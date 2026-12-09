@@ -36,9 +36,9 @@ def test_every_task_tag_defaults_to_haiku() -> None:
     assert g.model == _HAIKU
 
 
-def test_mark_scheme_parsing_stays_on_gemini() -> None:
-    """Haiku's LLM parse failed parity with the deterministic parser (c-p4-ms-parity.md)."""
-    assert Settings().gemini.model_for("mark_scheme") == "gemini-2.5-flash"
+def test_mark_scheme_parsing_runs_on_claude() -> None:
+    """The fin4 parse is Claude Haiku, like correction; a gemini- override fails startup."""
+    assert Settings().gemini.model_for("mark_scheme") == _HAIKU
 
 
 def test_there_is_no_default_escalation() -> None:
@@ -132,6 +132,8 @@ def test_the_documented_rollback_toml_restores_the_gemini_configuration(tmp_path
         got = getattr(getattr(s, section), field)
         if dotted == "gemini.adjudication_model":
             assert got == ""  # TOML cannot write None; "" means off
+        elif dotted == "gemini.mark_scheme_model":
+            assert got == _HAIKU  # Claude-only since fin4: not part of the rollback
         else:
             assert got == value, dotted
 

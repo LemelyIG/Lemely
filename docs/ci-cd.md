@@ -1318,7 +1318,8 @@ covered OIDC need it. The same applies to Cloud Scheduler: if the `oidc` jobs lo
 GitHub, per environment: secret `TASKS_SECRET` (`openssl rand -hex 32`, pasted into the UI, never
 echoed); variable `TASKS_BACKEND` left unset until the above is done, then `cloud`; variable
 `MARKING_VIA_TASKS` set to `true` only once marking is moved onto the queue (and, separately,
-`STUDENT_MARKING_VIA_TASKS` for student papers, unset until that move is soaked). The deploy account
+`STUDENT_MARKING_VIA_TASKS` for student papers, unset until that move is soaked). Variable
+`MARK_SCHEME_FALLBACK_ENABLED` (per environment) stays unset until the fin4 mark-scheme fallback is to be tried there, then `true`; unset turns it off again on the next deploy. It does not depend on `TASKS_BACKEND` or `MARKING_VIA_TASKS`. The deploy account
 needs `roles/run.admin` (it has it), which covers the `run.invoker` bindings the workflow makes. With
 `TASKS_BACKEND=cloud` the backend refuses to start if the project, worker URL, invoker account or
 secret is missing.

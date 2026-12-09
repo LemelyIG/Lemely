@@ -25,6 +25,7 @@ from __future__ import annotations
 import re
 import tempfile
 import threading
+import time
 import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -86,9 +87,10 @@ from lemely.db.upload_repo import (
 )
 from lemely.db.xp_repo import UserZoneReader, XpService, civil_date_in_zone
 from lemely.io.det.profiles import get_profile
+from lemely.io.fin4_scheme_parser import Fin4MarkSchemeParser
 from lemely.io.gemini import GeminiClient, paid_call_guard, script_cost_scope
 from lemely.io.grade_boundaries import GradeBoundaryStore
-from lemely.io.parsers import ChainedMarkSchemeParser, GeminiMarkSchemeParser
+from lemely.io.parsers import ChainedMarkSchemeParser
 from lemely.io.rasterise import ScanRenderFailedError
 from lemely.io.scan_limits import ScanRejectedError
 from lemely.io.scan_metadata import ScanMetadataExtractor
@@ -100,7 +102,7 @@ from lemely.io.scheme_parse import (
 )
 from lemely.io.storage import StorageBackend, StorageObjectNotFoundError
 from lemely.runtime.config import Settings, llm_key_configured
-from lemely.runtime.errors import PaidCallGuardError, RunStopError
+from lemely.runtime.errors import PaidCallGuardError, ParseError, RunStopError
 from lemely.web.deps import (
     AuthContext,
     get_attempt_repo,
@@ -973,6 +975,7 @@ def resolve_mark_scheme(
     gemini_client: GeminiClient,
     *,
     metadata: ExamMetadata | None,
+    request_deadline: float | None = None,
 ) -> MarkScheme | None:
     """Resolve a mark scheme: sibling PDF first, then the corpus by detected metadata.
 
@@ -980,9 +983,13 @@ def resolve_mark_scheme(
 
     1. ``sibling_scheme``, when given: a mark-scheme PDF uploaded alongside the
        scan, parsed via :class:`ChainedMarkSchemeParser` (deterministic first,
-       in the extraction worker, then Gemini on a ``ParseError``; a worker
-       failure raises :class:`~lemely.io.scheme_parse.SchemeReadFailedError`,
-       whose text is fixed, and calls no Gemini). A scheme handed to this call
+       in the extraction worker, then the fin4 Claude parse on a ``ParseError``,
+       only while ``[gemini] mark_scheme_fallback_enabled`` is on; with it off a
+       ``ParseError`` becomes the same fixed error as a worker failure, which
+       raises :class:`~lemely.io.scheme_parse.SchemeReadFailedError`, whose text
+       is fixed, and calls no model). ``request_deadline`` is the absolute
+       ``time.monotonic()`` time the caller's request ends, so the fin4 parse can
+       stop in time; without it the parse has its own wall budget. A scheme handed to this call
        explicitly always wins over the corpus, whatever the corpus holds for
        the same paper.
     2. Otherwise, when ``metadata`` was detected, the parsed scheme corpus
@@ -999,9 +1006,19 @@ def resolve_mark_scheme(
         # streams hold. A worker failure is a `SchemeReadFailedError` with a
         # fixed text, not a `ParseError`, so it fails the run without reaching
         # Gemini.
+        primary = WorkerSchemeParser(settings.det_parser)
+        if not settings.gemini.mark_scheme_fallback_enabled:
+            # The LLM fallback is off (``[gemini] mark_scheme_fallback_enabled``, off until it
+            # is turned on deliberately): a scheme the deterministic parser refuses fails with
+            # the established readable error, the parser's own text only in the log.
+            try:
+                return primary(sibling_scheme)
+            except ParseError as exc:
+                log.warning("scheme_fallback_off", reason="deterministic_parse_failed")
+                raise SchemeReadFailedError from exc
         parser = ChainedMarkSchemeParser(
-            WorkerSchemeParser(settings.det_parser),
-            GeminiMarkSchemeParser(gemini_client),
+            primary,
+            Fin4MarkSchemeParser(gemini_client, settings, request_deadline=request_deadline),
         )
         return parser(sibling_scheme)
     if metadata is None:
@@ -1217,6 +1234,8 @@ def student_correct(
     from lemely.runtime.events import EventType, bus
     from lemely.web.sse import bus_event_stream
 
+    # The request budget starts here, at route entry; the run adds the limit when it needs it.
+    request_started = time.monotonic()
     owned = upload_repo.get_owned_upload(user_id=auth.user_id, upload_id=payload.paperId)
     if owned is None:
         raise HTTPException(status_code=404, detail=f"Unknown paper: {payload.paperId}")
@@ -1504,7 +1523,14 @@ def student_correct(
                         lambda: progress_repo.set_stage(owned.id, "scheme", attempt=attempt),
                     )
                     mark_scheme = resolve_mark_scheme(
-                        sibling_scheme, corpus, settings, gemini_client, metadata=metadata
+                        sibling_scheme,
+                        corpus,
+                        settings,
+                        gemini_client,
+                        metadata=metadata,
+                        request_deadline=(
+                            request_started + settings.gemini.mark_scheme_request_seconds
+                        ),
                     )
                     owns_run()
                     # The resolved scheme names a paper too, and it can differ from the scan's (a

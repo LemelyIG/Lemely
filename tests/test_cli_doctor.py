@@ -15,9 +15,11 @@ from lemely.app.cli import cli
 from lemely.runtime.config import Settings
 
 #: Settings that put every task tag and the binder on Gemini, for the tests of the Gemini path.
+#: The mark-scheme parse is Claude-only (a gemini- value for it fails startup), so it stays on
+#: Claude here; it needs the Anthropic key only once its fallback switch is on.
 _ALL_GEMINI: dict[str, str | None] = {
     "LEMELY_GEMINI__MODEL": "gemini-2.5-flash",
-    "LEMELY_GEMINI__MARK_SCHEME_MODEL": "gemini-2.5-flash",
+    "LEMELY_GEMINI__MARK_SCHEME_MODEL": "claude-haiku-5-5",
     "LEMELY_GEMINI__EXTRACTION_MODEL": "gemini-3.5-flash-lite",
     "LEMELY_GEMINI__CORRECTION_MODEL": "gemini-3.1-flash-lite",
     "LEMELY_GEMINI__GENERATION_MODEL": "gemini-3.5-flash-lite",
@@ -31,7 +33,7 @@ _ALL_GEMINI: dict[str, str | None] = {
 class DoctorTests(unittest.TestCase):
     def setUp(self) -> None:
         self.runner = CliRunner()
-        keys = ("GEMINI_API_KEY", "ANTHROPIC_API_KEY")
+        keys = ("GEMINI_API_KEY", "ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL")
         snapshot = {k: v for k, v in os.environ.items() if k.startswith("LEMELY_") or k in keys}
 
         def restore() -> None:
@@ -216,34 +218,82 @@ class DoctorTests(unittest.TestCase):
         check = next(c for c in payload["checks"] if c["name"] == "anthropic_api_key")
         self.assertTrue(check["ok"])
 
-    def test_doctor_passes_the_gemini_key_check_with_no_key_when_every_tag_is_claude(self) -> None:
+    def test_doctor_needs_an_anthropic_key_for_the_scheme_parse_once_its_fallback_is_on(
+        self,
+    ) -> None:
+        """Every other tag may be on Gemini, but the mark-scheme parse is Claude-only."""
         with TemporaryDirectory() as tmp:
             result = self.runner.invoke(
                 cli,
                 ["--json", "doctor", "--no-network"],
                 env=self._doctor_env(
-                    tmp, GEMINI_API_KEY=None, LEMELY_GEMINI__MARK_SCHEME_MODEL="claude-haiku-5-5"
+                    tmp,
+                    ANTHROPIC_API_KEY=None,
+                    ANTHROPIC_BASE_URL="http://127.0.0.1:3425",
+                    LEMELY_GEMINI__MARK_SCHEME_FALLBACK_ENABLED="true",
+                    **_ALL_GEMINI,
                 ),
             )
-        self.assertEqual(result.exit_code, 0, msg=result.output)
+        self.assertEqual(result.exit_code, 3, msg=result.output)
         payload = json.loads(result.output)
-        check = next(c for c in payload["checks"] if c["name"] == "gemini_api_key")
-        self.assertTrue(check["ok"])
+        check = next(c for c in payload["checks"] if c["name"] == "anthropic_api_key")
+        self.assertFalse(check["ok"])
+        self.assertIn("mark_scheme=claude-haiku-5-5", check["detail"])
 
-    def test_doctor_lists_mark_scheme_under_the_gemini_key_by_default(self) -> None:
-        """Mark-scheme parsing stays on Gemini, so a default install needs the Gemini key."""
+    def test_doctor_passes_the_gemini_key_check_with_no_key_when_every_tag_is_claude(self) -> None:
         with TemporaryDirectory() as tmp:
             result = self.runner.invoke(
                 cli,
                 ["--json", "doctor", "--no-network"],
                 env=self._doctor_env(tmp, GEMINI_API_KEY=None),
             )
-        self.assertEqual(result.exit_code, 3, msg=result.output)
+        self.assertEqual(result.exit_code, 0, msg=result.output)
         payload = json.loads(result.output)
         check = next(c for c in payload["checks"] if c["name"] == "gemini_api_key")
+        self.assertTrue(check["ok"])
+
+    def test_doctor_does_not_ask_for_the_gemini_key_for_the_scheme_parse(self) -> None:
+        """A default install lists mark_scheme as a Claude tag: no Gemini key is asked for."""
+        with TemporaryDirectory() as tmp:
+            result = self.runner.invoke(
+                cli,
+                ["--json", "doctor", "--no-network"],
+                env=self._doctor_env(tmp, GEMINI_API_KEY=None),
+            )
+        payload = json.loads(result.output)
+        table = next(c for c in payload["checks"] if c["name"] == "gemini_model_table")
+        self.assertIn("mark_scheme=claude-haiku-5-5", table["detail"])
+        check = next(c for c in payload["checks"] if c["name"] == "gemini_api_key")
+        self.assertTrue(check["ok"])
+        self.assertNotIn("mark_scheme", check["detail"])
+
+    def _scheme_fallback_check(self, **extra: str | None) -> dict[str, object]:
+        with TemporaryDirectory() as tmp:
+            result = self.runner.invoke(
+                cli,
+                ["--json", "doctor", "--no-network"],
+                env=self._doctor_env(tmp, GEMINI_API_KEY=None, **extra),
+            )
+        payload = json.loads(result.output)
+        return next(c for c in payload["checks"] if c["name"] == "mark_scheme_fallback")
+
+    def test_doctor_reports_the_scheme_fallback_switched_off(self) -> None:
+        check = self._scheme_fallback_check()
+        self.assertTrue(check["ok"])
+        self.assertIn("off", str(check["detail"]))
+
+    def test_doctor_fails_a_local_scheme_fallback_with_no_gateway(self) -> None:
+        check = self._scheme_fallback_check(LEMELY_GEMINI__MARK_SCHEME_FALLBACK_ENABLED="true")
         self.assertFalse(check["ok"])
-        self.assertEqual(check["detail"].count("="), 1)
-        self.assertIn("mark_scheme=gemini-2.5-flash", check["detail"])
+        self.assertIn("ANTHROPIC_BASE_URL", str(check["detail"]))
+
+    def test_doctor_passes_a_local_scheme_fallback_with_a_gateway(self) -> None:
+        check = self._scheme_fallback_check(
+            LEMELY_GEMINI__MARK_SCHEME_FALLBACK_ENABLED="true",
+            ANTHROPIC_BASE_URL="http://127.0.0.1:3425",
+        )
+        self.assertTrue(check["ok"])
+        self.assertIn("gateway", str(check["detail"]))
 
     def test_doctor_fails_the_gemini_key_check_for_one_gemini_tag_and_no_key(self) -> None:
         with TemporaryDirectory() as tmp:

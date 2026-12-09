@@ -24,6 +24,7 @@ from lemely.io._scan_common import (
     _PAGE_COUNT_UNREADABLE_MESSAGE,
     _STRUCTURE_TOO_COMPLEX_MESSAGE,
     _UNCHECKABLE_MESSAGE,
+    MAX_SCAN_PAGES,
     ScanRejectedError,
     ScanTooLargeError,
     plan_pdf_pages,
@@ -66,6 +67,7 @@ def _check_opened(
     pdfium_pages: int | None,
     *,
     optional_content: bool = False,
+    max_pages: int = MAX_SCAN_PAGES,
 ) -> None:
     """:func:`check_pdf_content` on the document ``open_doc`` opens, failing closed.
 
@@ -97,7 +99,7 @@ def _check_opened(
             ) from exc
         return
     try:
-        check_pdf_content(doc, pdfium_pages=pdfium_pages)
+        check_pdf_content(doc, pdfium_pages=pdfium_pages, max_pages=max_pages)
         if optional_content:
             check_optional_content_bounds(doc)
     except ScanRejectedError:
@@ -113,6 +115,7 @@ def check_pdf_content_bytes(
     *,
     pdfium_pages: int | None = None,
     optional_content: bool = False,
+    max_pages: int = MAX_SCAN_PAGES,
 ) -> None:
     """:func:`check_pdf_content` on an in-memory PDF (see :func:`_check_opened`).
 
@@ -121,11 +124,18 @@ def check_pdf_content_bytes(
     pre-scan runs first, through :func:`open_checked_pdf`, unless ``data``
     is a :class:`PrescannedPdf`. ``optional_content``: also
     :func:`check_optional_content_bounds`, as the upload check asks.
+    ``max_pages``: the page limit, :data:`MAX_SCAN_PAGES` unless the caller reads
+    documents that legitimately run longer (the mark-scheme reader).
     """
-    _check_opened(lambda: open_checked_pdf(data), pdfium_pages, optional_content=optional_content)
+    _check_opened(
+        lambda: open_checked_pdf(data),
+        pdfium_pages,
+        optional_content=optional_content,
+        max_pages=max_pages,
+    )
 
 
-def canonical_pdf_bytes(data: bytes) -> bytes:
+def canonical_pdf_bytes(data: bytes, *, max_pages: int = MAX_SCAN_PAGES) -> bytes:
     """MuPDF's pages-only rewrite of ``data``: the one sanctioned source of pdfium input.
 
     Nothing may hand pdfium a PDF for rendering except through this function
@@ -185,6 +195,10 @@ def canonical_pdf_bytes(data: bytes) -> bytes:
     copied without being walked; a compressed object there is bounded by
     the object-stream bound, an uncompressed one by the upload size cap.
 
+    ``max_pages`` is the whole-document check's page limit
+    (:data:`MAX_SCAN_PAGES` unless the caller reads documents that run longer,
+    as the mark-scheme reader does); nothing else about the check changes.
+
     Raises :class:`ScanRejectedError` (or :class:`ScanTooLargeError`) for
     anything the check refuses, and when MuPDF cannot open or rewrite the
     bytes (garbage, or a password-protected file: extraction failed on both
@@ -206,7 +220,7 @@ def canonical_pdf_bytes(data: bytes) -> bytes:
         if doc.needs_pass:
             raise ScanRejectedError(_UNCHECKABLE_MESSAGE, reason="uncheckable")
         try:
-            check_pdf_content(doc)
+            check_pdf_content(doc, max_pages=max_pages)
             # #274 review round 2: the prune's bounds, on the original first,
             # as at upload, before anything is copied.
             check_optional_content_bounds(doc)

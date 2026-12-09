@@ -56,7 +56,10 @@ from lemely.io.llm.request import (
     CHARS_PER_TOKEN,
     LEGACY_CLAUDE_CACHE_PLAN,
     MAX_CACHE_BREAKPOINTS,
+    SCHEME_EFFORT,
+    SCHEME_MAX_OUTPUT_TOKENS,
     CachePlan,
+    scheme_page_label,
 )
 from lemely.io.providers import ProviderError, ProviderTransientError
 from lemely.io.providers.claude_schema import (
@@ -85,6 +88,8 @@ if TYPE_CHECKING:
         TextBlockParam,
         ThinkingConfigParam,
     )
+
+    from lemely.io.llm.request import SchemePageLike
 
 _T = TypeVar("_T", bound=BaseModel)
 
@@ -442,6 +447,40 @@ def _request_parts(
     return system, {"role": "user", "content": content}
 
 
+def scheme_content_blocks(
+    pages: Sequence[SchemePageLike], *, with_images: bool, user: str
+) -> list[ContentBlockParam]:
+    """The user content of a mark-scheme request, in the measured order.
+
+    For every page its labelled extracted text, then (``with_images``) its PNG as a base64
+    ``image`` block; then ``user`` as the last text block. No document block, no cache
+    breakpoint here: the one breakpoint is on the system text. The images are the renders
+    ``lemely.io.scheme_parse_input`` made, already sized, so only the API's own limits are
+    checked (:func:`image_blocks`).
+
+    Raises:
+        ProviderError: a page has no image while ``with_images`` is set, one is not a PNG or a
+            JPEG, one is over the per-image size, or there are more than
+            :data:`MAX_IMAGES_PER_REQUEST`.
+    """
+    pictures: list[ImageBlockParam] = []
+    if with_images:
+        images: list[bytes] = []
+        for page in pages:
+            if page.png is None:
+                raise ProviderError(f"page {page.number} has no image to send")
+            images.append(page.png)
+        pictures = image_blocks(images)
+    total = len(pages)
+    content: list[ContentBlockParam] = []
+    for index, page in enumerate(pages):
+        content.append({"type": "text", "text": scheme_page_label(page.number, total) + page.text})
+        if with_images:
+            content.append(pictures[index])
+    content.append({"type": "text", "text": user})
+    return content
+
+
 def _is_transient(exc: anthropic.APIError) -> bool:
     if isinstance(exc, anthropic.APIConnectionError):  # includes APITimeoutError
         return True
@@ -457,13 +496,17 @@ class AnthropicAdapter:
         self._client = client
 
     @classmethod
-    def from_api_key(cls, api_key: str) -> AnthropicAdapter:
+    def from_api_key(cls, api_key: str, base_url: str | None = None) -> AnthropicAdapter:
         """An adapter on a real SDK client.
 
         ``max_retries=0``: ``GeminiClient``'s retry policy is the only one, so
         a retried call is counted and logged once, not silently multiplied.
+        ``base_url`` points the client at a gateway (the local wrapper's); left out, the
+        client talks to the API directly, as it always did.
         """
-        return cls(anthropic.Anthropic(api_key=api_key, max_retries=0))
+        if base_url is None:
+            return cls(anthropic.Anthropic(api_key=api_key, max_retries=0))
+        return cls(anthropic.Anthropic(api_key=api_key, max_retries=0, base_url=base_url))
 
     @property
     def raw(self) -> anthropic.Anthropic:
@@ -564,6 +607,47 @@ class AnthropicAdapter:
         text = "".join(block.text for block in response.content if block.type == "text")
         if prompt_json:
             text = extract_json(text)
+        return AnthropicReply(
+            text=text, usage=_usage_of(response), stop_reason=response.stop_reason
+        )
+
+    def complete_scheme(
+        self,
+        *,
+        wire_model: str,
+        system_prompt: str,
+        content: Sequence[ContentBlockParam],
+        timeout_seconds: float,
+    ) -> AnthropicReply:
+        """Send one mark-scheme request exactly as the fin4 measurement did; no retry.
+
+        ``wire_model`` is the id on the wire (the bare model, or the gateway's route for
+        it). The system is one text block with a cache breakpoint; thinking is adaptive at
+        :data:`~lemely.io.llm.request.SCHEME_EFFORT`, and the reply is capped at
+        :data:`~lemely.io.llm.request.SCHEME_MAX_OUTPUT_TOKENS`. There is no
+        ``output_config.format``: the schema is in the system text and the caller reads the
+        raw reply, so the text comes back whole, never run through :func:`extract_json`. A
+        refusal or a cap stop is returned in ``stop_reason``, not raised. ``timeout_seconds``
+        is the whole HTTP timeout; one that passes is final (:meth:`_send`).
+
+        Raises:
+            ProviderTransientError: 429, 529, any 5xx, or a connection failure.
+            ProviderError: any other API error, or a request the API would refuse.
+        """
+        system: list[TextBlockParam] = [
+            {"type": "text", "text": system_prompt, "cache_control": _EPHEMERAL}
+        ]
+        output_config: OutputConfigParam = {"effort": SCHEME_EFFORT}
+        response = self._send(
+            model=wire_model,
+            max_tokens=SCHEME_MAX_OUTPUT_TOKENS,
+            system=system,
+            messages=[{"role": "user", "content": list(content)}],
+            thinking={"type": "adaptive"},
+            output_config=output_config,
+            timeout=timeout_seconds,
+        )
+        text = "".join(block.text for block in response.content if block.type == "text")
         return AnthropicReply(
             text=text, usage=_usage_of(response), stop_reason=response.stop_reason
         )
