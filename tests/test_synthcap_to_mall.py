@@ -130,8 +130,27 @@ def test_planning_is_deterministic_and_asks_for_no_more_than_the_pool_has(
     assert [canonical_json(g.record()) for g in again] == [
         canonical_json(g.record()) for g in planned
     ]
-    with pytest.raises(to_mall.ConvertError, match="complete groups for distinct papers"):
+    with pytest.raises(to_mall.ConvertError, match="complete groups"):
         to_mall.plan_b10(mcq_pool, "dev", manifest.master_seed("dev"), 99, PARAMS)
+
+
+def test_a_paper_can_have_fallback_groups_and_the_first_one_is_unchanged(
+    mcq_pool: pool.Pool,
+) -> None:
+    master = manifest.master_seed("dev")
+    one = to_mall.plan_b10(mcq_pool, "dev", master, 6, PARAMS)
+    three = {g.claimed_paper for g in one[:3]}
+    only_three = {"eligible": lambda p: p.code in three}
+    two = to_mall.plan_b10(mcq_pool, "dev", master, 6, PARAMS, per_paper=2, **only_three)
+    counts = {c: [g.claimed_paper for g in two].count(c) for c in three}
+    assert counts == dict.fromkeys(three, 2) and len({g.group_id for g in two}) == 6
+    with pytest.raises(
+        to_mall.ConvertError, match=r"only 6 complete groups \(at most 2 per paper\)"
+    ):
+        to_mall.plan_b10(mcq_pool, "dev", master, 7, PARAMS, per_paper=2, **only_three)
+    # the first group drawn for a paper is the one the one-per-paper plan gives it
+    wide = to_mall.plan_b10(mcq_pool, "dev", master, 18, PARAMS, per_paper=2)
+    assert {g.group_id for g in one} <= {g.group_id for g in wide}
 
 
 def test_a_paper_without_a_scheme_is_never_planned(mcq_pool: pool.Pool, tmp_path: Path) -> None:
@@ -210,57 +229,170 @@ def test_a_question_is_on_the_scan_page_that_shows_it(
     assert {r["page"] for r in _rows(data)} > {2}  # several pages carry questions (the fixture)
 
 
-def test_the_truth_never_saw_the_key(
+def _shift_key(key: dict[str, str]) -> dict[str, str]:
+    return {q: "ABCD"[("ABCD".index(letter) + 1) % 4] for q, letter in key.items()}
+
+
+def test_marks_are_planned_against_the_key_so_p_correct_is_in_the_drawn_range(
     rendered: Path, mcq_pool: pool.Pool, planned: list[manifest.GroupSpec], tmp_path: Path
 ) -> None:
+    lo, hi = PARAMS.tier_range("marks.p_correct", "range")
     data = tmp_path / "data"
-    summary = _convert(rendered, data, mcq_pool, planned)
-    rows = _rows(data)
-    # (1) the chosen options are not the key: a student who copied the key would score 1.0
+    summary = _convert(rendered, data, mcq_pool, planned, papers=4)
     for taken in summary["papers"]:
-        assert taken["p_correct_realised"] is not None and taken["p_correct_realised"] < 0.6
-    assert any(r["chosen"] != [r["key"]] for r in rows)
-    # (2) the marks do not depend on the key: a rotated key moves only the key column
+        record = _record(rendered, taken["group_id"])
+        key = to_mall.load_key(taken["paper_id"])
+        assert record["mcq_keyed"] is True
+        assert marks.realised_p_correct(record["mcq_truth"], key) == record["mcq_p_correct"]
+        assert lo - 0.02 <= taken["p_correct_realised"] <= hi + 0.02
+    rows = _rows(data)
+    assert any(r["chosen"] != [r["key"]] for r in rows)  # not a student who copied the key
+
+
+def test_a_shifted_key_moves_only_the_answers_never_the_structure_or_p_correct(
+    rendered: Path, planned: list[manifest.GroupSpec]
+) -> None:
+    for g in planned:
+        record = _record(rendered, g.group_id)
+        key = to_mall.load_key(to_mall.stem_of_code(record["group"]["paper"]))
+        seed, split = int(g.seed, 16), g.split
+        a = marks.plan_truth(seed, split, key=key)
+        b = marks.plan_truth(seed, split, key=_shift_key(key))
+        assert [(t["status"], t["style"], len(t["chosen"])) for t in a] == [
+            (t["status"], t["style"], len(t["chosen"])) for t in b
+        ]
+        assert marks.realised_p_correct(a, key) == marks.realised_p_correct(b, _shift_key(key))
+        assert a != b  # the answers follow the key
+
+
+def test_converting_against_another_key_is_refused(
+    rendered: Path, mcq_pool: pool.Pool, planned: list[manifest.GroupSpec], tmp_path: Path
+) -> None:
     shifted = tmp_path / "ms-shifted"
     shifted.mkdir()
-    for taken in summary["papers"]:
-        src = to_mall.scheme_path(taken["paper_id"])
-        scheme = json.loads(src.read_text())
+    for g in planned:
+        stem = to_mall.stem_of_code(g.claimed_paper)
+        scheme = json.loads(to_mall.scheme_path(stem).read_text())
         for q in scheme["questions"]:
-            q["mcq_answer"] = "ABCD"[("ABCD".index(q["mcq_answer"]) + 1) % 4]
-        to_mall.scheme_path(taken["paper_id"], shifted).write_text(json.dumps(scheme))
-    other = tmp_path / "data-shifted"
-    _convert(rendered, other, mcq_pool, planned, ms_dir=shifted)
-    moved = _rows(other)
-    assert len(moved) == len(rows)
-    for a, b in zip(rows, moved, strict=True):
-        assert a["chosen"] == b["chosen"] and a["status"] == b["status"] and a["page"] == b["page"]
-        assert a["key"] != b["key"]  # only the key moved
+            q["mcq_answer"] = _shift_key({"x": q["mcq_answer"]})["x"]
+        to_mall.scheme_path(stem, shifted).write_text(json.dumps(scheme))
+    with pytest.raises(to_mall.ConvertError, match="not the keyed plan"):
+        _convert(rendered, tmp_path / "data", mcq_pool, planned, ms_dir=shifted)
 
 
 def _record(rendered: Path, group_id: str) -> dict[str, Any]:
     return json.loads((rendered / "dev" / group_id / "group.json").read_text())
 
 
+def _key_of(record: dict[str, Any]) -> dict[str, str]:
+    return to_mall.load_key(to_mall.stem_of_code(record["group"]["paper"]))
+
+
 def test_truth_that_copies_the_key_or_does_not_replay_from_its_seed_is_refused(
     rendered: Path, planned: list[manifest.GroupSpec]
 ) -> None:
     record = _record(rendered, planned[0].group_id)
-    to_mall._check_truth_never_saw_the_key(record)  # the real thing passes
-    key = to_mall.load_key(to_mall.stem_of_code(record["group"]["paper"]))
+    key = _key_of(record)
+    to_mall._check_truth_is_the_keyed_plan(record, key)  # the real thing passes
     copied = copy.deepcopy(record)
     for t in copied["mcq_truth"]:  # a student who circled the key everywhere
         t["chosen"], t["status"], t["style"] = [key[t["q"]]], "single", "circle_letter"
-    with pytest.raises(to_mall.ConvertError, match="not the key-free plan"):
-        to_mall._check_truth_never_saw_the_key(copied)
+    with pytest.raises(to_mall.ConvertError, match="not the keyed plan"):
+        to_mall._check_truth_is_the_keyed_plan(copied, key)
     keyed = copy.deepcopy(record)
     keyed["mcq_truth"][0]["key"] = key["1"]
     with pytest.raises(to_mall.ConvertError, match="carries an answer key"):
-        to_mall._check_truth_never_saw_the_key(keyed)
+        to_mall._check_truth_is_the_keyed_plan(keyed, key)
     nudged = copy.deepcopy(record)
     nudged["mcq_truth"][3]["chosen"] = ["A"] if nudged["mcq_truth"][3]["chosen"] != ["A"] else ["B"]
-    with pytest.raises(to_mall.ConvertError, match="not the key-free plan"):
-        to_mall._check_truth_never_saw_the_key(nudged)
+    with pytest.raises(to_mall.ConvertError, match="not the keyed plan"):
+        to_mall._check_truth_is_the_keyed_plan(nudged, key)
+    with pytest.raises(to_mall.ConvertError, match="not the keyed plan"):  # another paper's key
+        to_mall._check_truth_is_the_keyed_plan(record, _shift_key(key))
+
+
+def _doctored_plan(monkeypatch: pytest.MonkeyPatch, change: Any) -> None:
+    """Make ``marks.plan_truth`` return a keyed plan ``change`` has bent; key-free stays real."""
+    real = marks.plan_truth
+
+    def bent(seed: int, split: str, *, key: Any = None, **kw: Any) -> list[dict[str, Any]]:
+        truth = real(seed, split, key=key, **kw)
+        if key is not None:
+            change(truth, key)
+        return truth
+
+    monkeypatch.setattr(to_mall.marks, "plan_truth", bent)
+
+
+def _wrong_to_other_wrong(truth: list[dict[str, Any]], key: dict[str, str]) -> None:
+    """Move a wrong single answer to another wrong letter: a move p(correct) never needs."""
+    for t in truth:
+        if t["status"] == "single" and t["chosen"] != [key[t["q"]]]:
+            others = [c for c in "ABCD" if c not in (key[t["q"]], t["chosen"][0])]
+            t["chosen"] = [others[0]]
+            return
+    raise AssertionError("no wrong single answer to move")
+
+
+def _status_changed(truth: list[dict[str, Any]], key: dict[str, str]) -> None:
+    del key
+    truth[0]["status"] = "double" if truth[0]["status"] != "double" else "single"
+
+
+def _all_correct(truth: list[dict[str, Any]], key: dict[str, str]) -> None:
+    for t in truth:
+        if len(t["chosen"]) == 1:
+            t["chosen"] = [key[t["q"]]]
+
+
+def _ghost_letter_changed(truth: list[dict[str, Any]], key: dict[str, str]) -> None:
+    """Re-letter a ghost without its answer moving: a change p(correct) never needs."""
+    del key
+    for t in truth:
+        if t["status"] == "ghost":
+            t["ghost"] = next(c for c in "ABCD" if c not in (*t["chosen"], t["ghost"]))
+            return
+    raise AssertionError("no ghost question in this plan")
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        (_ghost_letter_changed, "without its answer moving"),
+        (_wrong_to_other_wrong, "answers moved"),
+        (_status_changed, "beyond its answer"),
+        (_all_correct, "outside"),
+    ],
+)
+def test_a_keyed_plan_that_moves_more_than_p_correct_needs_is_refused(
+    rendered: Path,
+    planned: list[manifest.GroupSpec],
+    monkeypatch: pytest.MonkeyPatch,
+    change: Any,
+    message: str,
+) -> None:
+    record = _record(rendered, planned[0].group_id)
+    key = _key_of(record)
+    _doctored_plan(monkeypatch, change)
+    record["mcq_truth"] = to_mall.marks.plan_truth(int(record["group"]["seed"], 16), "dev", key=key)
+    with pytest.raises(to_mall.ConvertError, match=message):
+        to_mall._check_truth_is_the_keyed_plan(record, key)
+
+
+def test_a_group_rendered_without_a_scheme_is_planned_key_free_and_refused_by_convert(
+    mcq_pool: pool.Pool, planned: list[manifest.GroupSpec], tmp_path: Path
+) -> None:
+    out = tmp_path / "unkeyed"
+    empty_ms = tmp_path / "no-schemes"
+    empty_ms.mkdir()
+    group = planned[0]
+    build.render_group(group, mcq_pool, PARAMS, out, build.Spend(), scale=SCALE, ms_dir=empty_ms)
+    record = _record(out, group.group_id)
+    assert record["mcq_keyed"] is False and record["mcq_p_correct"] is None
+    assert canonical_json(record["mcq_truth"]) == canonical_json(
+        marks.plan_truth(int(group.seed, 16), group.split)
+    )
+    assert "without the answer key" in (to_mall.ineligible_reason(record, "dev") or "")
 
 
 def test_the_pen_is_the_one_marks_draw_chose(
@@ -291,6 +423,7 @@ def _damaged(rendered: Path, tmp_path: Path, group_id: str, change: Any) -> Path
         (lambda r: r["scans"].append(r["scans"][0]), "over the upload limit"),
         (lambda r: r["group"]["pages"][1].update(role="sibling_page"), "another paper's page"),
         (lambda r: r.update(mcq_truth=None), "no marks truth"),
+        (lambda r: r.update(mcq_keyed=False), "without the answer key"),
         (lambda r: r["group"].update(split="heldout"), "split heldout"),
     ],
 )
@@ -310,6 +443,19 @@ def test_a_group_that_is_not_a_clean_full_submission_is_skipped_with_its_reason(
     assert len(summary["papers"]) == 2  # the next usable groups were taken instead
 
 
+def test_the_first_usable_group_of_a_paper_wins_and_a_fallback_is_skipped(
+    rendered: Path, mcq_pool: pool.Pool, planned: list[manifest.GroupSpec], tmp_path: Path
+) -> None:
+    root = _copy_tree(rendered, tmp_path / "with-fallback")
+    shutil.copytree(root / "dev" / planned[0].group_id, root / "dev" / "b9999")  # same paper again
+    order = [planned[0].group_id, "b9999", planned[1].group_id]
+    summary = to_mall.convert(root, tmp_path / "data", mcq_pool, split="dev", papers=2, order=order)
+    assert [p["group_id"] for p in summary["papers"]] == [planned[0].group_id, planned[1].group_id]
+    assert summary["skipped"] == [
+        {"group_id": "b9999", "reason": "an earlier group already took this paper"}
+    ]
+
+
 def test_too_few_usable_groups_is_an_error_naming_every_skip(
     rendered: Path, mcq_pool: pool.Pool, planned: list[manifest.GroupSpec], tmp_path: Path
 ) -> None:
@@ -318,10 +464,10 @@ def test_too_few_usable_groups_is_an_error_naming_every_skip(
         _convert(rendered, tmp_path / "data", mcq_pool, planned, papers=5)
 
 
-def test_the_dev_set_is_eight_papers_and_the_held_out_set_twenty(
+def test_the_dev_set_is_eight_papers_and_the_held_out_set_fourteen(
     rendered: Path, mcq_pool: pool.Pool, planned: list[manifest.GroupSpec], tmp_path: Path
 ) -> None:
-    assert (to_mall.DEV_PAPERS, to_mall.HELDOUT_PAPERS) == (8, 20)
+    assert (to_mall.DEV_PAPERS, to_mall.HELDOUT_PAPERS) == (8, 14)
     with pytest.raises(to_mall.ConvertError, match="dev set is 8 papers, not 9"):
         _convert(rendered, tmp_path / "data", mcq_pool, planned, papers=9)
 

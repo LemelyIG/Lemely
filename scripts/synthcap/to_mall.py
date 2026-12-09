@@ -7,12 +7,15 @@ writes an ordinary synthcap manifest that ``run.py render`` renders. ``convert``
 for byte: one JPEG per page, as Lemely's upload makes it) and ``truth.jsonl`` with one row per
 question, plus ``papers.json`` listing what was taken and what was skipped and why.
 
-The truth is what the student did, drawn by ``marks.plan_truth`` BEFORE any mark was drawn and
-without the answer key. The key is read here only to fill the ``key`` column the scorer compares
-against; ``convert`` re-plans every group's marks without a key and refuses a group whose stored
-truth differs, so the marks provably never saw the key. Groups with a photograph the generator
-flags unreadable (a bitten, cropped or spread page) are skipped: the marks on it are hidden, so
-its truth is not a reading task.
+The truth is what the student did, drawn by ``marks.plan_truth`` BEFORE any mark was drawn. Its
+statuses, styles and options start as a uniform draw that never sees the answer key; the key
+enters only to make the share of single answers equal to it a drawn p(correct) of 0.55 to 0.80,
+by moving just enough answers (plan 2.2). ``convert`` replays every group's truth from its seed
+and the key and refuses a group whose stored truth differs, then replays it with no key and
+refuses one that differs from the key-free plan by anything but the moves p(correct) needs. The
+key also fills the ``key`` column the scorer compares against. Groups with a photograph the
+generator flags unreadable (a bitten, cropped or spread page) are skipped: the marks on it are
+hidden, so its truth is not a reading task.
 
 Run with ``python -I scripts/synthcap/to_mall.py plan|convert ...`` for the same reason
 ``run.py`` uses ``-I``: the fetched PDFs are untrusted data.
@@ -35,28 +38,29 @@ if __name__ == "__main__" and str(ROOT) not in sys.path:
 
 import pymupdf  # noqa: E402
 
-from scripts.synthcap import build, manifest, marks, pool  # noqa: E402
+from scripts.synthcap import build, keys, manifest, marks, pool  # noqa: E402
 from scripts.synthcap.common import canonical_json, rng  # noqa: E402
-from scripts.synthcap.params import Params  # noqa: E402
-from scripts.synthcap.vendor.mall_marks import (  # noqa: E402
-    LETTERS,
-    N_QUESTIONS,
-    PENS,
-    locate_options,
+from scripts.synthcap.keys import (  # noqa: E402,F401  # re-exported: the key helpers live in keys
+    MS_DIR,
+    has_scheme,
+    load_key,
+    scheme_path,
+    stem_of_code,
 )
+from scripts.synthcap.params import Params  # noqa: E402
+from scripts.synthcap.vendor.mall_marks import PENS, locate_options  # noqa: E402
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-#: Lead decision (2026-12-08): the dev set is 8 papers; the held-out set is 20 (plan 3.2, 5.3).
+#: Lead decisions (2026-12-08, 2026-12-09): the dev set is 8 papers; the held-out set is the 14
+#: scheme-bearing held-out papers (0625 m19, m20, m21, m22, s23; plan 3.2, 5.3).
 DEV_PAPERS = 8
-HELDOUT_PAPERS = 20
+HELDOUT_PAPERS = 14
 PAPERS_BY_SPLIT = {"dev": DEV_PAPERS, "heldout": HELDOUT_PAPERS}
 #: Complete groups are about one in twelve, so plan this many extra candidates per wanted paper.
 CANDIDATE_FACTOR = 3
 MAX_DRAWS = 20_000
-MS_DIR = ROOT / "corpus" / "mark-schemes"
-SERIES_LETTER = {"F/M": "m", "M/J": "s", "O/N": "w"}
 OWN_ROLES = ("cover", "question")
 #: B10 reads marks, not occlusions: no photo of a B10 paper has a finger on the page, a cropped
 #: edge or a two-page spread (the B9 readers' fail-safe cases carry those; plan 2.3).
@@ -79,42 +83,8 @@ class ConvertError(RuntimeError):
 
 def stem_of(paper: pool.PoolPaper) -> str:
     """``0625/22/M/J/23`` -> ``0625_s23_22``: the harness's paper id and scheme file stem."""
-    return f"{paper.subject}_{SERIES_LETTER[paper.series]}{paper.year}_{paper.paper}{paper.variant}"
-
-
-def stem_of_code(code: str) -> str:
-    """The stem of a printed paper code such as ``0625/22/M/J/23``."""
-    subject, pv, rest = code.split("/", 2)  # the series itself holds a slash: M/J, O/N, F/M
-    series, year = rest.rsplit("/", 1)
-    return f"{subject}_{SERIES_LETTER[series]}{year}_{pv}"
-
-
-def scheme_path(stem: str, ms_dir: Path = MS_DIR) -> Path:
-    """``0625_s23_22`` -> ``corpus/mark-schemes/0625_s23_ms_22.json``."""
-    subject, session, pv = stem.split("_")
-    return ms_dir / f"{subject}_{session}_ms_{pv}.json"
-
-
-def load_key(stem: str, ms_dir: Path = MS_DIR) -> dict[str, str]:
-    """The paper's answer key by question id, from the det-parsed mark scheme."""
-    data = json.loads(scheme_path(stem, ms_dir).read_text(encoding="utf-8"))
-    key: dict[str, str] = {}
-    for q in data["questions"]:
-        letter = q.get("mcq_answer")
-        if q.get("type") != "mcq" or letter not in tuple(LETTERS):
-            raise ConvertError(f"{stem}: question {q.get('id')} is not a lettered MCQ")
-        key[str(q["id"])] = letter
-    if sorted(key, key=int) != [str(i) for i in range(1, N_QUESTIONS + 1)]:
-        raise ConvertError(f"{stem}: expected questions 1..{N_QUESTIONS}, got {sorted(key)}")
-    return key
-
-
-def has_scheme(stem: str, ms_dir: Path = MS_DIR) -> bool:
-    try:
-        load_key(stem, ms_dir)
-    except (OSError, ValueError, KeyError, ConvertError):
-        return False
-    return True
+    letter = keys.SERIES_LETTER[paper.series]
+    return f"{paper.subject}_{letter}{paper.year}_{paper.paper}{paper.variant}"
 
 
 # ---------------------------------------------------------------------------------- planning
@@ -146,13 +116,16 @@ def plan_b10(
     *,
     ms_dir: Path = MS_DIR,
     eligible: Any = None,  # noqa: ANN401  # a PoolPaper predicate; tests pass a lenient one
+    per_paper: int = 1,
 ) -> list[manifest.GroupSpec]:
-    """``candidates`` complete groups, one per distinct paper, in a fixed order.
+    """``candidates`` complete groups, at most ``per_paper`` for each paper, in a fixed order.
 
     Groups are drawn exactly as ``manifest.plan_group`` draws them (same seeds, so a group's
     pages, tier and channel are the ones the ordinary plan would give that index) and only the
     complete ones are kept, each page pinned to ``NO_OCCLUSION``. A paper with no 40-question
-    lettered mark scheme is never drawn.
+    lettered mark scheme is never drawn. With ``per_paper`` above 1 a paper has fallbacks: the
+    held-out set is exactly 14 papers, so a scan over the upload limit must not cost a paper.
+    ``convert`` takes the first usable group of each paper in manifest order.
     """
     check = eligible or build.mcq_eligible
     pool_papers = [
@@ -161,12 +134,13 @@ def plan_b10(
     if not pool_papers:
         raise ConvertError(f"no multiple-choice paper with a mark scheme in the {split} split")
     kept: list[manifest.GroupSpec] = []
-    seen: set[str] = set()
+    drawn: dict[str, int] = {}
     for i in range(MAX_DRAWS):
-        if len(kept) == candidates or len(seen) == len(pool_papers):
+        full = len(drawn) == len(pool_papers) and min(drawn.values()) >= per_paper
+        if len(kept) == candidates or full:
             break
         pick = pool_papers[int(rng(master, "paper", "b10", i).integers(len(pool_papers)))]
-        if pick.code in seen:
+        if drawn.get(pick.code, 0) >= per_paper:
             continue
         group = manifest.plan_group(pl, pick.code, split, master, i, params, fmt="mcq", prefix="b")
         if is_complete(group):
@@ -176,11 +150,11 @@ def plan_b10(
                     pages=tuple(replace(p, scene_pins=dict(NO_OCCLUSION)) for p in group.pages),
                 )
             )
-            seen.add(pick.code)
+            drawn[pick.code] = drawn.get(pick.code, 0) + 1
     if len(kept) < candidates:
         raise ConvertError(
-            f"only {len(kept)} complete groups for distinct papers in the {split} split "
-            f"({len(pool_papers)} papers have a scheme), {candidates} wanted"
+            f"only {len(kept)} complete groups (at most {per_paper} per paper) in the {split} "
+            f"split ({len(pool_papers)} papers have a scheme), {candidates} wanted"
         )
     return kept
 
@@ -203,6 +177,8 @@ def ineligible_reason(record: dict[str, Any], split: str | None) -> str | None:
         return "not a plain multiple-choice group"
     if not record.get("mcq_truth"):
         return "no marks truth recorded"
+    if not record.get("mcq_keyed"):
+        return "its marks were planned without the answer key (no mark scheme when rendered)"
     pages = g["pages"]
     if g["pages_missing"] or g["order_shuffled"]:
         return "pages missing or out of order"
@@ -234,17 +210,51 @@ def _capture_fields(photo_truth: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _check_truth_never_saw_the_key(record: dict[str, Any]) -> None:
-    """Refuse truth that carries a key or does not regenerate from the seed with no key."""
+#: Slack on the drawn p(correct) range: the exact count is round(p * singles), a step of at most
+#: 0.5 / singles, and every paper has at least 30 single answers.
+P_CORRECT_SLACK = 0.02
+
+
+def _check_truth_is_the_keyed_plan(record: dict[str, Any], key: dict[str, str]) -> None:
+    """Refuse truth that is not the plan its seed and its paper's key give.
+
+    The stored truth must carry no key column and equal ``plan_truth(seed, split, key=key)``. Set
+    against the key-free plan of the same seed it may differ only by the answers p(correct) moved
+    (the plan's statuses, styles and letter counts are drawn before any key is seen), and the
+    realised p(correct) must sit in the drawn range. A truth planned against another paper's key,
+    or hand-edited towards the key, fails one of these.
+    """
     g = record["group"]
-    stored = record["mcq_truth"]
+    gid, stored = g["group_id"], record["mcq_truth"]
     if any("key" in row for row in stored):
-        raise ConvertError(f"{g['group_id']}: the stored truth carries an answer key")
-    replan = marks.plan_truth(int(g["seed"], 16), g["split"])
-    if canonical_json(replan) != canonical_json(stored):
+        raise ConvertError(f"{gid}: the stored truth carries an answer key")
+    seed, split = int(g["seed"], 16), g["split"]
+    keyed = marks.plan_truth(seed, split, key=key)
+    if canonical_json(keyed) != canonical_json(stored):
+        raise ConvertError(f"{gid}: the stored truth is not the keyed plan for its seed and paper")
+    free = marks.plan_truth(seed, split)
+    moved = 0
+    for a, b in zip(free, stored, strict=True):
+        same_shape = a["status"] == b["status"] and a["style"] == b["style"]
+        same_shape = same_shape and len(a["chosen"]) == len(b["chosen"])
+        same_shape = same_shape and (a["ghost"] is None) == (b["ghost"] is None)
+        same_shape = same_shape and all(len(a[f]) == len(b[f]) for f in ("deleted", "eliminated"))
+        if not same_shape:
+            raise ConvertError(f"{gid}: question {b['q']} differs from the plan beyond its answer")
+        if a["chosen"] != b["chosen"]:
+            moved += 1
+        elif a != b:  # an unmoved answer keeps its struck, deleted and ghost letters too
+            raise ConvertError(f"{gid}: question {b['q']} changed without its answer moving")
+    agree_free = sum(len(r["chosen"]) == 1 and r["chosen"] == [key[r["q"]]] for r in free)
+    agree_kept = sum(len(r["chosen"]) == 1 and r["chosen"] == [key[r["q"]]] for r in stored)
+    if moved != abs(agree_free - agree_kept):
         raise ConvertError(
-            f"{g['group_id']}: the stored truth is not the key-free plan for its seed"
+            f"{gid}: {moved} answers moved, {abs(agree_free - agree_kept)} were needed"
         )
+    lo, hi = Params.load().tier_range("marks.p_correct", "range")
+    p = marks.realised_p_correct(stored, key)
+    if not lo - P_CORRECT_SLACK <= p <= hi + P_CORRECT_SLACK:
+        raise ConvertError(f"{gid}: realised p(correct) {p:.3f} is outside {lo}..{hi}")
 
 
 def question_pages(pdf: bytes) -> dict[str, int]:
@@ -340,7 +350,8 @@ def convert(
         if reason is not None:
             skipped.append({"group_id": gid, "reason": reason})
             continue
-        _check_truth_never_saw_the_key(record)
+        key = load_key(stem, ms_dir)
+        _check_truth_is_the_keyed_plan(record, key)
         scan = folder / record["scans"][0]["file"]
         scan_bytes = scan.read_bytes()
         with pymupdf.open(stream=scan_bytes, filetype="pdf") as doc:
@@ -350,9 +361,7 @@ def convert(
             n: json.loads((folder / f"{n:02d}.truth.json").read_text(encoding="utf-8"))
             for n in range(1, record["group"]["total_pages"] + 1)
         }
-        group_rows = truth_rows(
-            stem, record, photo_truths, question_pages(pl.read(code)), load_key(stem, ms_dir)
-        )
+        group_rows = truth_rows(stem, record, photo_truths, question_pages(pl.read(code)), key)
         (out / f"{stem}.pdf").write_bytes(scan_bytes)
         rows += group_rows
         codes.add(code)
@@ -401,7 +410,14 @@ def cmd_plan(args: argparse.Namespace) -> int:
     wanted = args.papers or PAPERS_BY_SPLIT[args.split]
     if wanted > PAPERS_BY_SPLIT[args.split]:
         raise ConvertError(f"the {args.split} set is {PAPERS_BY_SPLIT[args.split]} papers")
-    groups = plan_b10(pl, args.split, master, args.candidates or wanted * CANDIDATE_FACTOR, params)
+    groups = plan_b10(
+        pl,
+        args.split,
+        master,
+        args.candidates or wanted * CANDIDATE_FACTOR,
+        params,
+        per_paper=args.per_paper,
+    )
     lines = manifest.manifest_lines(groups, args.split, master, params, pl)
     digest = manifest.write_manifest(Path(args.out), lines)
     print(f"{len(groups)} complete groups ({wanted} papers wanted) -> {args.out}\nsha256 {digest}")
@@ -431,6 +447,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     plan.add_argument("--split", choices=["dev", "heldout"], required=True)
     plan.add_argument("--papers", type=int, default=0, help="papers wanted (default: the set size)")
     plan.add_argument("--candidates", type=int, default=0, help="groups to plan (default 3x)")
+    plan.add_argument(
+        "--per-paper",
+        type=int,
+        default=1,
+        help="groups a paper may have: its fallbacks (default 1)",
+    )
     plan.add_argument("--pool", action="append", help="a directory of blank papers (repeatable)")
     plan.add_argument("--repo", default=str(ROOT))
     plan.add_argument("--out", required=True, help="manifest to write")

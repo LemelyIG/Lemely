@@ -23,7 +23,18 @@ from typing import TYPE_CHECKING, Any
 import pymupdf
 from PIL import Image
 
-from . import catalogue, check_ranges, manifest, marks, pdfwrap, photo, pool, sheets, theory_ink
+from . import (
+    catalogue,
+    check_ranges,
+    keys,
+    manifest,
+    marks,
+    pdfwrap,
+    photo,
+    pool,
+    sheets,
+    theory_ink,
+)
 from .common import canonical_json, rng
 from .params import Params
 from .vendor.mall_marks import locate_options
@@ -175,16 +186,24 @@ def render_group(
     spend: Spend,
     *,
     scale: float = 1.0,
+    ms_dir: Path = keys.MS_DIR,
 ) -> dict[str, Any]:
-    """Photograph every page of ``group`` into ``out_dir/<group_id>/`` and return its summary."""
+    """Photograph every page of ``group`` into ``out_dir/<group_id>/`` and return its summary.
+
+    A multiple-choice group's marks are planned against the paper's answer key when the corpus has
+    one (``ms_dir``): ``marks.plan_truth`` then fixes the share of single answers equal to the key
+    at a drawn p(correct) of 0.55 to 0.80 (plan 2.2). Without a scheme the plan is key-free; the
+    record says which (``mcq_keyed``) and B10's ``to_mall`` refuses a key-free group.
+    """
     folder = out_dir / group.split / group.group_id
     folder.mkdir(parents=True, exist_ok=True)
     codes = {s.paper for s in group.pages if s.kind == "pdf_page"} | {group.claimed_paper}
     pdfs = {code: pl.read(code) for code in sorted(codes)}
     marked: bytes | None = None
     mcq_truth: list[dict[str, Any]] | None = None
+    key = keys.key_for_code(group.claimed_paper, ms_dir) if group.format == "mcq" else None
     if group.format == "mcq":
-        mcq_truth = marks.plan_truth(int(group.seed, 16), group.split)
+        mcq_truth = marks.plan_truth(int(group.seed, 16), group.split, key=key)
         marked, _ = marks.draw(pdfs[group.claimed_paper], mcq_truth, int(group.seed, 16))
     jpegs: list[bytes] = []
     summaries: list[dict[str, Any]] = []
@@ -243,6 +262,9 @@ def render_group(
         spend.add(len(scan))
         scans.append({"file": name, "pages": [i + 1 for i in pages], "bytes": len(scan)})
     record = {"group": group.record(), "photos": summaries, "mcq_truth": mcq_truth,
+              "mcq_keyed": key is not None,
+              "mcq_p_correct": (marks.realised_p_correct(mcq_truth, key)
+                                if key is not None and mcq_truth is not None else None),
               "scan_bytes": sum(s["bytes"] for s in scans), "scans": scans}  # fmt: skip
     (folder / "group.json").write_bytes(canonical_json(record))
     return record
