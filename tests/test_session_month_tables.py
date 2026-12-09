@@ -50,7 +50,7 @@ COMPLETE: frozenset[str] = frozenset(
 _ADMIN = "admin console: january lands with #460"
 EXEMPT: dict[str, str] = {
     "lemely/core/waitlist.py::_SESSION_LABEL": "waitlist sittings: May/June and Oct/Nov only",
-    "lemely/db/pearson_paper.py::SESSION_BY_LETTER": "Pearson stem letters: no Feb/Mar, no specimen",
+    "lemely/db/pearson_paper.py::SESSION_BY_LETTER": "Pearson stem letters: no Feb/Mar or specimen",
     "lemely/io/grade_boundaries.py::_MONTH_NUMBER": "a specimen has no place in the year",
     "lemely/db/scheme_corpus_repo.py::_CAIE_LETTER_BY_MONTH": "Cambridge stem letters",
     "lemely/io/ciegt.py::_SESSIONS": "CIEGT (Cambridge) session codes",
