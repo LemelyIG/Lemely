@@ -187,7 +187,7 @@ _CHEMISTRY_O_LEVEL_PROFILE = SubjectProfile(
     },
 )
 
-# Pearson Edexcel International GCSE Mathematics A (4MA1) and its modular sibling (4XMA1).
+# Pearson Edexcel International GCSE Mathematics A (4MA1) and its modular sibling (4WM).
 # The default profile below says paper 1 is multiple choice, which is true of no Pearson
 # mathematics paper, so no spelling of a Pearson code may fall through to it (get_profile
 # below). Every component is written; the tier (Foundation or Higher) is not a paper
@@ -217,7 +217,7 @@ _REGISTRY: dict[str, SubjectProfile] = {
     "0610": _BIOLOGY_PROFILE,
     "5070": _CHEMISTRY_O_LEVEL_PROFILE,
     "4MA1": _PEARSON_MATHEMATICS_A_PROFILE,
-    "4XMA1": _PEARSON_MATHEMATICS_A_PROFILE,
+    "4WM": _PEARSON_MATHEMATICS_A_PROFILE,
 }
 
 

@@ -1,4 +1,4 @@
-"""Pearson 4MA1 / 4XMA1 through the existing det modules: never multiple choice, identity read.
+"""Pearson 4MA1 / 4WM through the existing det modules: never multiple choice, identity read.
 
 Cover strings are copied from real Pearson covers (shortened), not invented.
 """
@@ -18,9 +18,7 @@ from lemely.runtime.errors import ParseError
 # Every spelling a scan read, a catalogue row or a modular cover can hand the registry.
 PEARSON_CODES = (
     "4MA1",
-    "4XMA1",
-    "4XMAF",
-    "4XMAH",
+    "4WM",
     "4WMA1",
     "4WM1F",
     "4WM1H",
@@ -29,6 +27,8 @@ PEARSON_CODES = (
     "4ma1",
     " 4MA1 ",
     "4wm1h",
+    "4WM1HR",
+    "4WM2F/01R",
 )
 
 QP_1F = """Please check the examination details below before entering your candidate information
@@ -105,7 +105,7 @@ def test_caie_profiles_are_untouched() -> None:
         (MS_JAN_1FR, ("4MA1", 1)),
         (
             "Pearson Edexcel International GCSE\nPaper reference 4WM2H/01R\nMathematics A\n",
-            ("4XMA1", 2),
+            ("4WM", 2),
         ),
     ],
 )

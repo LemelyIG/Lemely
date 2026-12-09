@@ -56,7 +56,7 @@ def test_skip_token_sets_identical() -> None:
 
 def test_pearson_mathematics_never_uses_the_default_profile() -> None:
     default = get_profile("9999")
-    for code in ("4MA1", "4XMA1"):
+    for code in ("4MA1", "4WM"):
         p = get_profile(code)
         assert p is not default and p.code == "4MA1" and p.name == "Mathematics A"
         # The default profile calls paper 1 multiple choice; no Pearson mathematics paper is.

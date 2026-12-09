@@ -1,9 +1,11 @@
 """Pearson Edexcel International GCSE Mathematics A: paper identity read off a cover page.
 
-Covers the linear qualification (4MA1) and the modular one, whose units Pearson codes
-4WM1F, 4WM2F, 4WM1H and 4WM2H (cash-in 4XMAF / 4XMAH). The repo calls the modular
-qualification ``4XMA1`` (owner decision 63); that is not a Pearson code, so every Pearson
-spelling is accepted and mapped to it.
+Covers the linear qualification (4MA1) and the modular one, ``4WM`` (owner decision 128):
+the code every modular paper prints, with the unit as the paper (``4WM1H/01`` is unit 1,
+Higher; ``4WM1H/01R`` is the regional paper). A question paper prints ``4WM1H/01R``; a mark
+scheme or report may print ``(4WM1F) Paper 01``, ``4WM1/1F`` or ``(4WMA1) Paper 1HR``, and all of
+those are read. The cash-in codes 4XMAF and 4XMAH are one award for both units of a tier, never
+a paper, so they name no paper here. ``4XMA1`` is printed nowhere and is not accepted.
 
 This module is pure text in, plain values out: no PDF, no model, no database. The
 Cambridge parser keeps its own cover code (``0580/22``); a Pearson cover never reaches it.
@@ -47,22 +49,25 @@ from enum import StrEnum
 from lemely.core.loose_schemas import PaperType, SessionMonth
 
 LINEAR_CODE = "4MA1"
-MODULAR_CODE = "4XMA1"
+MODULAR_CODE = "4WM"
 
-#: Every spelling of the modular qualification or one of its units (upper case, no spaces).
-_MODULAR_SPELLINGS = frozenset(
-    {"4XMA1", "4XMAF", "4XMAH", "4WMA1", "4WM1", "4WM2", "4WM1F", "4WM1H", "4WM2F", "4WM2H"}
-)
+#: Every spelling of the modular qualification or one of its units, upper case, no spaces:
+#: ``4WM``, ``4WMA1`` (printed on some mark schemes), a unit (``4WM1``, ``4WM2H``, ``4WM1HR``)
+#: and the printed reference (``4WM1H/01``, ``4WM2F/01R``).
+_MODULAR_CODE_RE = re.compile(r"4WM(?:A1|[12](?:[FH](?:/01R?|R)?)?)?")
 
 
 def canonical_subject_code(raw: str | None) -> str | None:
-    """``4MA1`` or ``4XMA1`` for any spelling of a Pearson mathematics code, else ``None``."""
+    """``4MA1`` or ``4WM`` for any spelling of a Pearson mathematics code, else ``None``.
+
+    The cash-in codes (``4XMAF``, ``4XMAH``) and the unprinted ``4XMA1`` are not papers: ``None``.
+    """
     if raw is None:
         return None
     code = re.sub(r"\s+", "", raw).upper()
     if code == LINEAR_CODE:
         return LINEAR_CODE
-    if code in _MODULAR_SPELLINGS:
+    if _MODULAR_CODE_RE.fullmatch(code):
         return MODULAR_CODE
     return None
 
@@ -168,13 +173,18 @@ class PearsonCover:
 
 # 4MA1/1F, 4MA1/2HR (question papers; mark schemes from Nov 2025 print it too).
 _LINEAR_REF_RE = re.compile(r"\b4MA1\s*/\s*([12])([FH])(R?)\b", re.IGNORECASE)
-# 4WM1H/01, 4WM2F/01R: unit, tier, "/01", R.
-_MODULAR_REF_RE = re.compile(r"\b4WM([12])([FH])\s*/\s*0?1(R?)\b", re.IGNORECASE)
+# Modular units: unit, tier, then "/01" or "Paper 01", then R. Question papers print
+# "4WM1H/01R"; mark schemes and reports "4WM1H/01" or "(4WM2F) Paper 01R".
+_MODULAR_REF_RE = re.compile(
+    r"\b4WM([12])([FH])\)?(?:\s*/|\s+Paper\s*:?)\s*0?1(R?)\b", re.IGNORECASE
+)
+# "4WM1/1F" (a report): the unit code, then the paper label.
+_MODULAR_UNIT_LABEL_RE = re.compile(r"\b4WM[12]\s*/\s*([12])([FH])(R?)\b", re.IGNORECASE)
 # "PAPER 1F", "Paper: 2HR", "(4MA1) Paper 1H".
 _LABEL_RE = re.compile(r"\bPaper\s*:?\s*([12])([FH])(R?)\b", re.IGNORECASE)
 # Any sign the cover is a Pearson mathematics one, with or without a paper.
 _LINEAR_EVIDENCE_RE = re.compile(r"\b4MA1\b", re.IGNORECASE)
-_MODULAR_EVIDENCE_RE = re.compile(r"\b4(?:WM[12][FH]?|WMA1|XMA[1FH])\b", re.IGNORECASE)
+_MODULAR_EVIDENCE_RE = re.compile(r"\b4WM(?:A1|[12][FH]?)?\b", re.IGNORECASE)
 
 _MONTHS = (
     "January",
@@ -232,8 +242,12 @@ def _subject_of(text: str) -> str | None:
 def _read_paper(text: str, subject_code: str) -> PearsonPaper | None:
     """The one paper every printed form on the cover agrees on, else ``None``."""
     found: set[tuple[int, PearsonTier, bool]] = set()
-    refs = _LINEAR_REF_RE if subject_code == LINEAR_CODE else _MODULAR_REF_RE
-    for pattern in (refs, _LABEL_RE):
+    refs = (
+        (_LINEAR_REF_RE,)
+        if subject_code == LINEAR_CODE
+        else (_MODULAR_REF_RE, _MODULAR_UNIT_LABEL_RE)
+    )
+    for pattern in (*refs, _LABEL_RE):
         for match in pattern.finditer(text):
             number, tier, regional = match.groups()
             found.add((int(number), PearsonTier(tier.upper()), regional != ""))

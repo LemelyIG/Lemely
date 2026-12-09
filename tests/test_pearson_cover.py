@@ -125,13 +125,73 @@ Paper 1FR
 Foundation Tier
 """
 
-# Built, not copied: the unit codes and the "/01R" form are from Pearson's modular
-# specification and the June 2026 listing; the November date is the Pearson timetable's.
-QP_MODULAR_NOV_2026_1HR = """Pearson Edexcel International GCSE
-Wednesday 4 November 2026
-Paper reference 4WM1H/01R
+# Modular covers, copied from the real 2025 papers (shortened). A question paper prints the
+# unit reference ("4WM1H/01R"); the mark schemes and reports print it in four other ways.
+QP_MODULAR_MAY_2025_1HR = """\
+Please check the examination details below before entering your candidate information
+Pearson Edexcel International GCSE (9-1)
+Thursday 15 May 2025
+Morning (Time: 2 hours)
+4WM1H/01R
+Paper
+reference
 Mathematics A (Modular)
-Unit 1 Higher Tier
+UNIT 1H
+Higher Tier
+"""
+
+QP_MODULAR_NOV_2025_2F = """\
+Please check the examination details below before entering your candidate information
+Pearson Edexcel International GCSE (9\u20131)
+Friday 7 November 2025
+Morning (Time: 2 hours)
+4WM2F/01
+Paper
+reference
+Mathematics A (Modular)
+UNIT 2F
+Foundation Tier
+"""
+
+MS_MODULAR_SUMMER_2025_1F = """Mark Scheme (Results)
+Summer 2025
+Pearson Edexcel International GCSE
+In Mathematics A Modular (4WM1F) Paper 01
+Unit 1F Foundation Tier
+"""
+
+MS_MODULAR_SUMMER_2025_2FR = """Mark Scheme (Results)
+Summer 2025
+Pearson Edexcel International GCSE
+In Mathematics A (4WM2F) Paper 01R
+"""
+
+# The 4WMA1 spelling is printed too, on a mark scheme whose paper is "1HR".
+MS_MODULAR_SUMMER_2025_1HR = """Mark Scheme (Results)
+Summer 2025
+Pearson Edexcel International GCSE
+In Mathematics A (4WMA1) Paper 1HR
+"""
+
+ER_MODULAR_NOV_2025_1H = """November 2025
+Pearson Edexcel International GCSE In Mathematics A
+4WM1H/01
+"""
+
+ER_MODULAR_NOV_2025_1F = """November 2025
+Pearson Edexcel International GCSE In Mathematics
+4WM1/1F
+"""
+
+ER_MODULAR_SUMMER_2025_1FR = """Summer 2025
+Pearson Edexcel International GCSE
+In Mathematics A (4WM1) Paper 1FR
+"""
+
+# A cash-in award covers both units of a tier; it is never a paper.
+CASH_IN_COVER = """Pearson Edexcel International GCSE
+Mathematics A (Modular)
+Certification code 4XMAH
 """
 
 
@@ -148,7 +208,14 @@ Unit 1 Higher Tier
         (MS_UPDATED_2023_1H, (LINEAR_CODE, 1, H, False), (MAY, 2023)),
         (MS_NOV_2025_2H, (LINEAR_CODE, 2, H, False), (NOV, 2025)),
         (MS_STANDARDISATION_JAN_2021_1FR, (LINEAR_CODE, 1, F, True), (JAN, 2021)),
-        (QP_MODULAR_NOV_2026_1HR, (MODULAR_CODE, 1, H, True), (NOV, 2026)),
+        (QP_MODULAR_MAY_2025_1HR, (MODULAR_CODE, 1, H, True), (MAY, 2025)),
+        (QP_MODULAR_NOV_2025_2F, (MODULAR_CODE, 2, F, False), (NOV, 2025)),
+        (MS_MODULAR_SUMMER_2025_1F, (MODULAR_CODE, 1, F, False), (MAY, 2025)),
+        (MS_MODULAR_SUMMER_2025_2FR, (MODULAR_CODE, 2, F, True), (MAY, 2025)),
+        (MS_MODULAR_SUMMER_2025_1HR, (MODULAR_CODE, 1, H, True), (MAY, 2025)),
+        (ER_MODULAR_NOV_2025_1H, (MODULAR_CODE, 1, H, False), (NOV, 2025)),
+        (ER_MODULAR_NOV_2025_1F, (MODULAR_CODE, 1, F, False), (NOV, 2025)),
+        (ER_MODULAR_SUMMER_2025_1FR, (MODULAR_CODE, 1, F, True), (MAY, 2025)),
         (QP_MAY_2020_CANCELLED_1FR, (LINEAR_CODE, 1, F, True), (NOV, 2020)),
     ],
 )
@@ -304,10 +371,20 @@ def test_the_tier_sets_the_paper_type_and_it_is_never_mcq(
     [
         ("4MA1", LINEAR_CODE),
         (" 4ma1 ", LINEAR_CODE),
-        ("4XMA1", MODULAR_CODE),
-        ("4xmaf", MODULAR_CODE),
+        ("4WM", MODULAR_CODE),
+        ("4wm", MODULAR_CODE),
         ("4WM2H", MODULAR_CODE),
         ("4WM1 F", MODULAR_CODE),
+        ("4WM1HR", MODULAR_CODE),
+        ("4WM1H/01", MODULAR_CODE),
+        ("4WM2F/01R", MODULAR_CODE),
+        ("4WMA1", MODULAR_CODE),
+        # Not Pearson codes, or not papers: the cash-in awards never name a paper.
+        ("4XMA1", None),
+        ("4xmaf", None),
+        ("4XMAH", None),
+        ("4WM3H", None),
+        ("4WM1X", None),
         ("4MA0", None),
         ("0580", None),
         ("", None),
@@ -316,3 +393,34 @@ def test_the_tier_sets_the_paper_type_and_it_is_never_mcq(
 )
 def test_canonical_subject_code(raw: str | None, expected: str | None) -> None:
     assert canonical_subject_code(raw) == expected
+
+
+# --- the modular code ----------------------------------------------------------------------
+
+
+def test_the_modular_code_is_the_one_pearson_prints() -> None:
+    assert MODULAR_CODE == "4WM"
+
+
+def test_a_modular_unit_is_a_paper_with_the_same_variant_encoding() -> None:
+    assert PearsonPaper(MODULAR_CODE, 1, H).paper_variant == 2
+    assert PearsonPaper(MODULAR_CODE, 1, H, regional=True).paper_variant == 4
+    assert PearsonPaper(MODULAR_CODE, 2, F, regional=True).paper_variant == 3
+    assert PearsonPaper(MODULAR_CODE, 2, F).label == "2F"
+
+
+@pytest.mark.parametrize("code", ["4XMA1", "4XMAF", "4XMAH", "4WM1", "4MA0"])
+def test_a_code_that_is_not_a_paper_subject_is_refused(code: str) -> None:
+    with pytest.raises(ValueError, match="not a Pearson mathematics code"):
+        PearsonPaper(code, 1, F)
+
+
+def test_a_cash_in_cover_is_not_a_paper() -> None:
+    assert read_cover(CASH_IN_COVER) is None
+
+
+def test_a_modular_cover_that_names_two_papers_names_none() -> None:
+    cover = QP_MODULAR_MAY_2025_1HR.replace("UNIT 1H", "UNIT 1H\nPaper 2F")
+    read = read_cover(cover)
+    assert read is not None
+    assert read.paper is None
