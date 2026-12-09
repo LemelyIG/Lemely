@@ -1744,3 +1744,27 @@ def test_a_run_reads_every_cell_twice_unless_told_otherwise(
     help_text = " ".join(capsys.readouterr().out.split())
     assert "two reads must agree" in help_text
     assert "--repeats 1 reads once" in help_text
+
+
+# --- review fix S5: a point worth no marks is not a printed marking point -------------------------
+
+
+def test_a_zero_mark_point_does_not_make_up_a_missing_marking_point() -> None:
+    cell = cell_of(refusal("idea A ;\nidea B ;\nidea C ;", qid="1", marks=2, reason="other"))
+    padded = reply(
+        "1", 2, ["idea A", "idea B", "idea C"], sm(pt(1), pt(2)), point_marks={3: 0}
+    )  # p3 is returned with no marks and left out of the rule: it can never score
+    assert rejected_code(cell, padded) == "points_missing"
+    # the same cell read with two scoring points and an honest third is still not short
+    honest = reply("1", 3, ["idea A", "idea B", "idea C"], sm(pt(1), pt(2), pt(3)))
+    assert (
+        check_reply(
+            cell_of(refusal("idea A ;\nidea B ;\nidea C ;", qid="1", marks=3, reason="other")),
+            json.dumps(honest),
+        ).id
+        == "1"
+    )
+    # and a zero-mark point beside printed points that already cover the markers does no harm
+    spare = reply("1", 2, ["idea A", "idea B", "idea C"], sm(pt(1), pt(2)), point_marks={3: 0})
+    two = cell_of(refusal("idea A ;\nidea B ;\nidea C", qid="1", marks=2, reason="other"))
+    assert check_reply(two, json.dumps(spare)).id == "1"

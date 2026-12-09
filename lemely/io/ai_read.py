@@ -721,6 +721,8 @@ def validate(cell: AiReadCell, reply: AiReadReply) -> Question:
     paths = _route_paths(rule)
     capacity: dict[tuple[tuple[int, ...], str], int] = {}
     for point in reply.points:
+        if point.marks == 0:
+            continue  # worth nothing, it makes up no printed marking point
         text = folded[point.id]
         repeatable = _REPEATABLE_POINT.fullmatch(text) is not None
         key = (paths.get(point.id, ()), point.id if repeatable else text)
