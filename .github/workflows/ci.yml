@@ -19,6 +19,16 @@ jobs:
       fail-fast: false
       matrix:
         python-version: ["3.12", "3.13", "3.14"]
+        # The suite (16k+ tests) took 80-135 minutes serially. Each Python now
+        # runs it as 4 shard jobs (tests/conftest.py assigns every test file to
+        # exactly one shard) with xdist inside each job. Keep this list and the
+        # `/4` in LEMELY_TEST_SHARD below in step.
+        shard: [1, 2, 3, 4]
+    env:
+      # Coverage is measured on one interpreter only: 3.14, where it is
+      # cheapest (sys.monitoring). The `coverage` job below combines the four
+      # shards and enforces the 70% floor from pyproject.toml.
+      MEASURE_COVERAGE: ${{ matrix.python-version == '3.14' }}
     # Postgres on the Supabase-local port (54322) with the well-known dev
     # credentials so the DB/auth/authz/seat/device integration tests actually RUN
     # in CI instead of skipping when no server is reachable. (GoTrue is NOT run
@@ -53,13 +63,18 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e ".[dev,ui,web,db]"
 
+      # The static gates and the review-rate gate do not depend on the shard,
+      # so they run once per Python version, in shard 1.
       - name: Ruff (lint)
+        if: matrix.shard == 1
         run: ruff check .
 
       - name: Ruff (format check)
+        if: matrix.shard == 1
         run: ruff format --check .
 
       - name: Mypy
+        if: matrix.shard == 1
         run: mypy lemely
 
       # Task #42: mypy's pydantic plugin type-checks a BaseModel(...) call's
@@ -71,9 +86,11 @@ jobs:
       # handful of pre-existing, out-of-scope findings) is excluded per-file
       # per-rule with a named reason in pyproject.toml's [tool.pyright].
       - name: Pyright
+        if: matrix.shard == 1
         run: pyright lemely
 
       - name: Import-linter
+        if: matrix.shard == 1
         run: lint-imports
 
       # Apply migrations against the service Postgres — proves the Alembic head
@@ -81,8 +98,28 @@ jobs:
       - name: Alembic upgrade head
         run: alembic upgrade head
 
+      # `--cov-fail-under=0`: one shard covers only its own slice, so the floor
+      # is enforced on the combined data in the `coverage` job instead.
       - name: Pytest
-        run: pytest
+        env:
+          LEMELY_TEST_SHARD: ${{ matrix.shard }}/4
+          COVERAGE_FILE: .coverage.shard-${{ matrix.shard }}
+        run: |
+          if [ "$MEASURE_COVERAGE" = "true" ]; then
+            pytest -n auto --durations=20 --cov-report= --cov-fail-under=0
+          else
+            pytest -n auto --durations=20 --no-cov
+          fi
+
+      - name: Upload coverage data
+        if: env.MEASURE_COVERAGE == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-shard-${{ matrix.shard }}
+          path: .coverage.shard-${{ matrix.shard }}
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
 
       # M0.9 (#33): review-rate two-part ratchet gate (spec §4 M0.9, §5).
       #
@@ -108,7 +145,28 @@ jobs:
       # tests/golden/results/ is gitignored and will not exist on a fresh CI
       # checkout, so CI deterministically gates on the committed artifact.
       - name: Review-rate gate
+        if: matrix.shard == 1
         run: python scripts/check_review_rate_gate.py
+
+  # Combines the per-shard coverage data and enforces the floor that a single
+  # serial `pytest` run used to enforce through `--cov-fail-under` in addopts.
+  coverage:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - run: python -m pip install "coverage[toml]"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: coverage-shard-*
+          merge-multiple: true
+      - name: Combine and enforce coverage floor
+        run: |
+          coverage combine .coverage.shard-*
+          coverage report --skip-covered --show-missing --fail-under=70
 
   pre-commit:
     runs-on: ubuntu-latest

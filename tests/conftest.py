@@ -17,7 +17,9 @@ shell's exported vars (if any) still apply, exactly as in CI.
 from __future__ import annotations
 
 import logging
+import os
 import sys
+import zlib
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -97,6 +99,43 @@ def pytest_configure(config: pytest.Config) -> None:
             "with -O that forces a sympy recompile per subprocess and has "
             "already broken a timeout-bounded test on this branch."
         )
+
+
+# CI splits the suite across parallel jobs with `LEMELY_TEST_SHARD=<i>/<n>`
+# (1-based, see .github/workflows/ci.yml). Each test FILE lands in exactly one
+# shard, chosen by a stable hash of its repo-relative path, so the n shards
+# together run every test exactly once and a file's module/class fixtures are
+# never split across jobs. Unset (every local run) keeps the whole suite.
+#
+# A malformed value is refused rather than ignored: a shard that silently ran
+# everything would only be slow, but one that silently ran nothing would be a
+# green job that checked nothing.
+def _shard_from_env() -> tuple[int, int] | None:
+    raw = os.environ.get("LEMELY_TEST_SHARD")
+    if not raw:
+        return None
+    index, _, total = raw.partition("/")
+    if not (index.isdigit() and total.isdigit() and 1 <= int(index) <= int(total)):
+        raise pytest.UsageError(
+            f"LEMELY_TEST_SHARD must be '<i>/<n>' with 1 <= i <= n, got {raw!r}"
+        )
+    return int(index), int(total)
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    shard = _shard_from_env()
+    if shard is None:
+        return
+    index, total = shard
+    kept: list[pytest.Item] = []
+    dropped: list[pytest.Item] = []
+    for item in items:
+        relative = item.path.relative_to(config.rootpath).as_posix()
+        mine = zlib.crc32(relative.encode()) % total == index - 1
+        (kept if mine else dropped).append(item)
+    if dropped:
+        config.hook.pytest_deselected(items=dropped)
+        items[:] = kept
 
 
 def _scheme() -> MarkScheme:
