@@ -693,6 +693,20 @@ def _column_bounds(page: Any, bbox: Any) -> list[float]:
     return [x for x, length in clusters if length >= 0.6 * heaviest and length >= 0.5 * height]
 
 
+def _row_rules(page: Any, bbox: Any) -> list[float]:
+    """The y of each horizontal rule that runs the grid's whole width (a row boundary)."""
+    x0, top, x1, bottom = bbox
+    width = float(x1 - x0)
+    by_y: dict[float, float] = {}
+    for edge in page.edges:
+        if edge["orientation"] != "h" or not (top + 2 < edge["top"] < bottom - 2):
+            continue
+        lo, hi = max(float(edge["x0"]), x0), min(float(edge["x1"]), x1)
+        if hi > lo:
+            by_y[round(float(edge["top"]))] = by_y.get(round(float(edge["top"])), 0.0) + (hi - lo)
+    return sorted(y for y, total in by_y.items() if total >= 0.9 * width)
+
+
 def _column_of(bounds: list[float], x: float) -> int | None:
     """Index of the column between two ruled edges that holds ``x``, or None outside the grid."""
     for index in range(len(bounds) - 1):
@@ -705,9 +719,9 @@ def _render_inner_grid(page: Any, grid: Any) -> str | None:
     """An inner answer grid as one line per printed row, or None when its layout is unclear."""
     chars = _seat_scripts(_read_glyphs(_chars_in(page.chars, grid.bbox)))
     glyphs = [c for c in chars if not c["text"].isspace()]
-    if not any(c["text"] in (TICK, CROSS) for c in glyphs):
-        return None
-    return _render_tick_grid(page, grid.bbox, chars, glyphs)
+    if any(c["text"] in (TICK, CROSS) for c in glyphs):
+        return _render_tick_grid(page, grid.bbox, chars, glyphs)
+    return _render_text_grid(page, grid.bbox, chars, glyphs)
 
 
 def _render_tick_grid(page: Any, bbox: Any, chars: list[_Char], glyphs: list[_Char]) -> str | None:
@@ -805,3 +819,65 @@ def _header_text(words: list[dict[str, Any]], bounds: list[float]) -> str:
             continue
         kept.append(" ".join(w["text"] for w in sorted(line, key=itemgetter("x0"))))
     return " ".join(kept)
+
+
+def _cell_words(words: list[dict[str, Any]]) -> str:
+    """The words of one grid cell in reading order, wrapped lines joined with a space."""
+    ordered = sorted(words, key=lambda w: (float(w["top"]), float(w["x0"])))
+    lines: list[list[dict[str, Any]]] = []
+    for word in ordered:
+        if lines and abs(float(word["top"]) - float(lines[-1][0]["top"])) <= 3:
+            lines[-1].append(word)
+        else:
+            lines.append([word])
+    return " ".join(w["text"] for line in lines for w in sorted(line, key=itemgetter("x0")))
+
+
+def _render_text_grid(page: Any, bbox: Any, chars: list[_Char], glyphs: list[_Char]) -> str | None:
+    """A ruled grid of text: columns from its vertical rules, rows from the gaps between lines.
+
+    Cambridge leaves blank space between the rows of these grids and none inside a wrapped
+    cell, so a row is a run of text lines with no gap between them in any column. The first
+    row is the header. Anything that does not come out as a header and rows each with a label
+    is left unread (None).
+    """
+    from pdfplumber.utils import extract_words
+
+    bounds = _column_bounds(page, bbox)
+    if len(bounds) < 3:
+        return None
+    body = _median([float(c["size"]) for c in glyphs])
+    words = sorted(
+        extract_words(chars, x_tolerance=3, y_tolerance=3), key=lambda w: float(w["top"])
+    )
+    rules = _row_rules(page, bbox)
+    bands: list[list[dict[str, Any]]] = []
+    reach = float("-inf")
+    for word in words:
+        top = float(word["top"])
+        split = (
+            not bands or top - reach > 0.35 * body or any(reach - 1 <= y <= top + 1 for y in rules)
+        )
+        if split:
+            bands.append([word])
+            reach = float(word["bottom"])
+        else:
+            bands[-1].append(word)
+            reach = max(reach, float(word["bottom"]))
+    if len(bands) < 2:
+        return None
+    columns = len(bounds) - 1
+
+    def read(band: list[dict[str, Any]]) -> list[str | None]:
+        per_column: list[list[dict[str, Any]]] = [[] for _ in range(columns)]
+        for word in band:
+            col = _column_of(bounds, (float(word["x0"]) + float(word["x1"])) / 2)
+            if col is not None:
+                per_column[col].append(word)
+        return [_cell_words(cell) for cell in per_column]
+
+    header = read(bands[0])
+    rows = [read(band) for band in bands[1:]]
+    if not all(row[0] for row in rows):
+        return None
+    return render_answer_grid(rows, header)
