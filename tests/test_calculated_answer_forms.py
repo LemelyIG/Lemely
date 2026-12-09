@@ -549,7 +549,8 @@ def test_prefix_percent_and_grouped_forms_are_not_read_from_working(
         ("x = 9", "E = 1.7 × 10⁶ J", 1_700_000.0, None),  # standard form in working still counts
         ("x = 9", "2.2 x 10^-18", 2.2e-18, None),
         ("x = 9", "AC = 28.89", 28.89, None),  # plain numbers in working, as on develop
-        ("see working", "E = 3.3 \u00d7 10\u2076 = 3 300 000 J", 3.3e6, "J"),  # working: left side still read
+        # working: the left side of an equation is still read
+        ("see working", "E = 3.3 \u00d7 10\u2076 = 3 300 000 J", 3.3e6, "J"),
     ],
 )
 def test_forms_read_from_the_answer_and_standard_form_in_working_still_count(
@@ -558,7 +559,7 @@ def test_forms_read_from_the_answer_and_standard_form_in_working_still_count(
     assert _verify(answer, value, working, unit=unit) == []
 
 
-# --- a dash after a number keeps its sign: no positive value is made of "-3.3 x 10^6" (review of PR 472, B6, B7)
+# --- a dash after a number keeps its sign: no positive value from "-3.3 x 10^6" (PR 472, B6, B7)
 
 
 @pytest.mark.parametrize(
@@ -612,7 +613,7 @@ def test_reading_a_300k_character_answer_and_working_stays_fast(text: str) -> No
     assert time.process_time() - started < 1.0
 
 
-# --- the left side of an equation in the answer is a restated given, not the answer (review of PR 472, S2)
+# --- the left side of an equation in the answer is a restated given (review of PR 472, S2) ---
 
 
 @pytest.mark.parametrize(

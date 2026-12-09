@@ -1357,7 +1357,8 @@ def _in_bracket_or_list(m: re.Match[str]) -> bool:
 #: ``k(W)``), ``=``, and a number within a few characters. Every part is bounded, so a long run
 #: of spaces or letters costs a fixed amount per literal.
 _EQUATION_LHS_RE = re.compile(
-    r"(?:[ \t]{0,3}[A-Za-z\u03a9\u00b5\u00b0/\u00b2\u00b3\u00b7^()-]{1,12})?[ \t]{0,8}=[^\d]{0,16}\d"
+    r"(?:[ \t]{0,3}[A-Za-z\u03a9\u00b5\u00b0/\u00b2\u00b3\u00b7^()-]{1,12})?"
+    r"[ \t]{0,8}=[^\d]{0,16}\d"
 )
 
 
