@@ -463,6 +463,14 @@ def build_questions(
             and apply_scoring_rule(leaf, len(printed_points))
         )
         current_points[:] = printed_points  # the tariff below is the printed one
+        if not ruled:
+            # A compensation ladder (A3 / C2 / C1) pays its best row, not the sum of its rows.
+            levels = set(_routes.exclusive_ladder_rows(leaf.answer_points))
+            if levels:
+                leaf.answer_points = [
+                    p.model_copy(update={"exclusive": True}) if i in levels else p
+                    for i, p in enumerate(leaf.answer_points)
+                ]
         if q_row_had_answer and not ruled:
             # Sum only the PRIMARY branch (non-alternative points).
             # This correctly handles EITHER/OR: the alternative branch is
