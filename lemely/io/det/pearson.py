@@ -10,8 +10,8 @@ a paper, so they name no paper here. ``4XMA1`` is printed nowhere and is not acc
 This module is pure text in, plain values out: no PDF, no model, no database. The
 Cambridge parser keeps its own cover code (``0580/22``); a Pearson cover never reaches it.
 
-The tier and R encoding (the one place it is written down)
-==========================================================
+The tier and R encoding
+=======================
 
 A Cambridge paper is ``paper_number`` plus a ``paper_variant`` digit. A Pearson paper is
 the paper (or modular unit) number, the tier (Foundation F or Higher H), and whether it is
@@ -25,11 +25,13 @@ sit the plain papers). The stores keep two small integers, so the tier and R go 
                   3               Foundation, R     printed 1FR, 2FR
                   4               Higher, R         printed 1HR, 2HR
 
-Everything that writes or reads a Pearson ``paper_variant`` goes through
-:class:`PearsonPaper` (``paper_variant`` / ``from_variant``); nothing else may spell the
-numbers out. A Foundation paper is labelled ``theory_core`` and a Higher paper
-``theory_extended`` (the nearest Cambridge tiers); no Pearson mathematics paper is
-multiple choice.
+Inside ``lemely.io`` everything that writes or reads a Pearson ``paper_variant`` goes through
+:class:`PearsonPaper` (``paper_variant`` / ``from_variant``). The database layer keeps the
+same table in ``lemely.db.pearson_paper``, and ``tests/test_pearson_cover.py`` asserts the two
+agree, so changing one without the other turns that test red.
+
+A Foundation paper is labelled ``theory_core`` and a Higher paper ``theory_extended`` (the
+nearest Cambridge tiers); no Pearson mathematics paper is multiple choice.
 
 Series
 ======
@@ -80,7 +82,8 @@ class PearsonTier(StrEnum):
     HIGHER = "H"
 
 
-#: ``(tier, regional)`` to ``paper_variant``. The only table of the encoding.
+#: ``(tier, regional)`` to ``paper_variant``. Mirrors ``lemely.db.pearson_paper``'s table;
+#: ``tests/test_pearson_cover.py`` asserts the two agree.
 _VARIANT: dict[tuple[PearsonTier, bool], int] = {
     (PearsonTier.FOUNDATION, False): 1,
     (PearsonTier.HIGHER, False): 2,

@@ -11,7 +11,14 @@ import pytest
 
 from lemely.core.loose_schemas import PaperType
 from lemely.db.models.enums import ExamBoard, SessionMonth, session_month_choices
+from lemely.db.pearson_paper import (
+    _VARIANT_BY_FLAVOUR,
+    PearsonPaperCode,
+    columns_to_paper_code,
+    paper_code_to_columns,
+)
 from lemely.io.det.pearson import (
+    _VARIANT,
     LINEAR_CODE,
     MODULAR_CODE,
     PearsonPaper,
@@ -409,6 +416,32 @@ def test_a_modular_unit_is_a_paper_with_the_same_variant_encoding() -> None:
     assert PearsonPaper(MODULAR_CODE, 1, H, regional=True).paper_variant == 4
     assert PearsonPaper(MODULAR_CODE, 2, F, regional=True).paper_variant == 3
     assert PearsonPaper(MODULAR_CODE, 2, F).label == "2F"
+
+
+# --- agreement with lemely.db.pearson_paper ------------------------------------------------
+# The tier/R encoding is spelled twice: here (io layer, ``PearsonTier`` StrEnum) and in
+# ``lemely.db.pearson_paper`` (db layer, ``Literal["F", "H"]``). These pin that they agree.
+
+_PINNED = {("F", False): 1, ("H", False): 2, ("F", True): 3, ("H", True): 4}
+
+
+def test_the_det_and_db_encoding_tables_are_the_pinned_one() -> None:
+    assert {(t.value, r): v for (t, r), v in _VARIANT.items()} == _PINNED
+    assert dict(_VARIANT_BY_FLAVOUR) == _PINNED
+
+
+@pytest.mark.parametrize("number", [1, 2])
+@pytest.mark.parametrize("tier", list(PearsonTier))
+@pytest.mark.parametrize("regional", [False, True])
+def test_a_paper_has_the_same_columns_in_the_det_and_db_layers(
+    number: int, tier: PearsonTier, regional: bool
+) -> None:
+    paper = PearsonPaper(LINEAR_CODE, number, tier, regional)
+    code = PearsonPaperCode(number, tier.value, regional)  # type: ignore[arg-type]
+    assert paper_code_to_columns(code) == (number, paper.paper_variant)
+    assert columns_to_paper_code(number, paper.paper_variant) == code
+    assert PearsonPaper.from_variant(LINEAR_CODE, number, paper.paper_variant) == paper
+    assert code.label == paper.label
 
 
 @pytest.mark.parametrize("code", ["4XMA1", "4XMAF", "4XMAH", "4WM1", "4MA0"])
