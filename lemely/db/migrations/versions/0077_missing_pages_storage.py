@@ -1,7 +1,7 @@
 """Storage for the missing-pages feature (design v17 §6.1, D1-G2).
 
 Revision ID: 0077_missing_pages_storage
-Revises: 0076_teacher_upload_idempotency
+Revises: 0081_pearson_january_session
 
 Five new tables and no change to any existing one: ``feature_switches`` (both rows seeded off,
 epoch 0), ``upload_scheme_versions``, ``marking_generations``, ``result_publications`` and
@@ -36,7 +36,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision: str = "0077_missing_pages_storage"
-down_revision: str | Sequence[str] | None = "0076_teacher_upload_idempotency"
+down_revision: str | Sequence[str] | None = "0081_pearson_january_session"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

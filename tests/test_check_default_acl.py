@@ -33,6 +33,7 @@ if TYPE_CHECKING:
 
 REPO = Path(__file__).resolve().parents[1]
 DOWN_REVISION = "0064_bulk_upload_link"
+DEVELOP_HEAD_REVISION = "0081_pearson_january_session"
 GRANT = "ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON TABLES TO {role}"
 REVOKE = (
     "ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public REVOKE ALL ON TABLES FROM {role}"
@@ -127,6 +128,8 @@ def test_the_feature_revision_is_in_the_chain_and_pending_before_it() -> None:
     script = script_directory(REPO)
     assert script.get_revision(FEATURE_REVISION) is not None
     assert is_pending([DOWN_REVISION], script) is True
+    # Staging sat on develop's 0081 when the feature chain was re-parented onto it; 0077 follows it.
+    assert is_pending([DEVELOP_HEAD_REVISION], script) is True
     assert is_pending([], script) is True  # a fresh database
     assert is_pending([FEATURE_REVISION], script) is False
     assert is_pending([_head()], script) is False
