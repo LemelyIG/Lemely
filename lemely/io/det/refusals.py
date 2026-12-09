@@ -55,7 +55,15 @@ _MIN_LINE = 6
 
 @dataclass(frozen=True)
 class StructureRefusal:
-    """One leaf left out of the parsed tree (its parent is kept)."""
+    """One leaf left out of the parsed tree (its parent is kept).
+
+    ``question_id`` is not unique within a scheme. A scheme that prints one label on two cells
+    (5070_s19_ms_41 3a, 5070_w21_ms_22 9c) gives two refusals with the same id, and one that
+    prints a Braille reprint beside the real leaf (5070_w25_ms_22 6a, 7b_ii) gives a refusal
+    whose id is also a parsed leaf's. ``pages`` does not tell them apart. A reader that splices
+    answers back keys a refusal by ``(question_id, its position among the refusals of that id)``,
+    which is the order the cells are printed in, and never lets a refusal replace a parsed leaf.
+    """
 
     question_id: str  # the leaf id exactly as det would emit it ("4", "1b", "2c_i")
     parent_id: str | None

@@ -666,3 +666,17 @@ def test_c8_a_mark_line_that_ends_in_a_colon_is_not_a_heading() -> None:
     questions, refusals = _parse([["1", cell, "3"]], strict=True)
     assert refusals == []
     assert [p.marks for p in _leaf(questions, "1").answer_points] == [1, 1, 1]
+
+
+# --- one label printed on two cells -----------------------------------------------------
+
+
+def test_a_label_printed_twice_gives_two_refusals_in_print_order() -> None:
+    """5070_s19_ms_41 3a: a splice keys them by (id, position), as ``StructureRefusal`` says."""
+    rows = [
+        ["3(a)", "A = ethanol ✓", "2"],
+        ["3(a)", "Reagent Observations ✓", "3"],
+        ["3(b)", "x", "1"],
+    ]
+    _, refusals = _parse(rows, strict=True)
+    assert [(r.question_id, r.marks) for r in refusals] == [("3a", 2), ("3a", 3)]
