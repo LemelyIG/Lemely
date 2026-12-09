@@ -32,12 +32,13 @@ export function subjectFor(
 }
 
 /**
- * True once `/reference` has loaded and no longer lists `code`: `/reference` omits
- * inactive subjects, so an enrolled code missing from it is retired. Never true
- * while the reference is loading or has failed to load (`undefined`).
+ * True once `/reference` has loaded and lists `code` as retired: a catalogued subject that is
+ * switched off, the same rule the server applies (`is_subject_active`). A code the catalogue never
+ * held is not retired. Never true while the reference is loading or has failed to load
+ * (`undefined`), nor for a payload that predates the list.
  */
 export function isRetiredSubject(code: string, reference: ReferenceData | undefined): boolean {
-  return reference !== undefined && !reference.subjects.some((s) => s.code === code)
+  return reference?.retiredSubjectCodes?.includes(code) ?? false
 }
 
 /** A subject's display name, falling back to the raw code. */
