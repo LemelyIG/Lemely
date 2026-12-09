@@ -473,7 +473,7 @@ def test_ai_read_3_is_the_frozen_text_that_was_measured() -> None:
 
 #: The sha256 of the system text of ``ai-read-4``. Until the first paid run reads with it this pin
 #: moves with the text; from then on the text never changes (a change is ``ai-read-5``).
-AI_READ_4_SHA256 = "4c194fc25949c5fa3503620c390dec4f4e10d1216a65f3de20eb9e369375179a"
+AI_READ_4_SHA256 = "b8201ffeed1acf8b0a132cb7bb5ad2839f6d8e70a7fbbcf3d718401082af37e8"
 
 
 def test_ai_read_4_text_is_pinned() -> None:
@@ -532,6 +532,21 @@ def test_ai_read_4_reads_marks_printed_once_for_several_rows_as_one_mark_per_row
     flat = " ".join(v4_system().split())
     assert "one 1-mark point per row" in flat
     assert "one 1-mark point per row" not in " ".join(prompts().AI_READ_SYSTEM_V3.split())
+
+
+def test_ai_read_4_limits_one_mark_per_row_to_rows_as_many_as_the_tariff_and_no_band() -> None:
+    flat = " ".join(v4_system().split())
+    line = flat.split("Marks printed once for several rows", 1)[1].split(" - A heading", 1)[0]
+    assert "as many as the tariff" in line
+    assert 'prints no "N correct" or "all correct" band' in line
+
+
+def test_ai_read_4_keeps_a_banded_table_as_one_point_worth_the_tariff() -> None:
+    flat = " ".join(v4_system().split())
+    line = flat.split("Marks printed once for several rows", 1)[1].split(" - A heading", 1)[0]
+    assert "all three correct = 1 mark" in line
+    assert "4 correct = 2 marks; 2 or 3 correct = 1 mark" in line
+    assert "ONE point worth the tariff (all or nothing)" in line
 
 
 def test_ai_read_4_says_a_heading_cap_covers_the_lines_under_it() -> None:

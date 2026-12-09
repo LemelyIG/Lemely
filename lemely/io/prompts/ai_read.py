@@ -515,9 +515,12 @@ Never drop it.
 column header on the same line as a value, the point text keeps it ("<row label>: <value>", as \
 printed), so the value is never read without its label; a tick (✓) stays on its row. Where the \
 rows print the values only, copy the printed values. Never describe or summarise a table.
-- Marks printed once for several rows or lines that carry no marker of their own (a tariff of 3 \
-beside three rows) are one mark per row: one 1-mark point per row, together reaching the tariff. \
-Where the page marks a table as a whole, keep it one point.
+- Marks printed once for several rows or lines that carry no marker of their own, where the rows \
+are as many as the tariff (a tariff of 3 beside three rows) and the cell prints no "N correct" or \
+"all correct" band, are one mark per row: one 1-mark point per row, together reaching the tariff. \
+Where the rows are not as many as the tariff, or the cell prints a band ("all three correct = 1 \
+mark", "4 correct = 2 marks; 2 or 3 correct = 1 mark"), the page marks the table as a whole: keep \
+the whole table as ONE point worth the tariff (all or nothing), never one point per row.
 - A heading that carries marks (for example "method ;;;" or "constant variables ;;") is never a \
 point; its marks cap the lines under it (see below).
 - Never invent, merge or drop a point.
