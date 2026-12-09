@@ -45,6 +45,9 @@ def test_a_pearson_scheme_round_trips_through_json() -> None:
 
 def test_the_code_check_stays_out_of_the_json_schema() -> None:
     """A model-facing schema rejects the JSON-Schema ``pattern`` keyword (see loose_schemas)."""
-    assert "pattern" not in MarkScheme.model_json_schema()["$defs"]["MarkSchemeMetadata"][
-        "properties"
-    ]["subject_code"]
+    assert (
+        "pattern"
+        not in MarkScheme.model_json_schema()["$defs"]["MarkSchemeMetadata"]["properties"][
+            "subject_code"
+        ]
+    )

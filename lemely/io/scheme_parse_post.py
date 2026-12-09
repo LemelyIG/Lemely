@@ -108,8 +108,8 @@ class SchemeNormalizationError(LemelyError):
     does not validate once the fields a model may not write are removed), ``blank_answer_text``
     (an answer point with no text) or ``broken_hierarchy`` (a row not under the parent its id
     names, a missing container, or a numbered piece the paper does not print). ``ids`` are the
-    question ids involved, as the model wrote them. The text carries the reason only: no marking content,
-    no ids.
+    question ids involved, as the model wrote them. The text carries the reason only: no marking
+    content, no ids.
     """
 
     def __init__(self, reason: str, ids: Sequence[str] = ()) -> None:
