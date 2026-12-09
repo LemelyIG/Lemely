@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import math
 from collections.abc import Sequence
 from enum import StrEnum
@@ -46,6 +47,9 @@ from lemely.core.exam_codes import (
     SessionMonthLabel,
 )
 from lemely.core.loose_schemas import _SUBJECT_CODE_RE as _SUBJECT_CODE_RE
+from lemely.core.selection_snapshot import PaperSelectionSnapshot, with_unfit_review_reason
+
+log = logging.getLogger(__name__)
 
 
 class StrictModel(BaseModel):
@@ -453,6 +457,11 @@ class CorrectedQuestion(StrictModel):
     expected_answer: str | None = None
     topic: str | None = None
     review_reason: str | None = None
+    not_counted: bool = Field(default=False, exclude_if=lambda value: not value)
+    """The question is optional and the candidate's better questions count instead
+    (:mod:`lemely.core.selection_snapshot`). Its marks stay on the row, but no paper
+    total, weakness or "marks to win back" figure includes it. Set by
+    :class:`CorrectionResult`; left out of the dump while ``False``."""
     marker_source: MarkerSourceValue = "deterministic"
     """``"blank"`` (task #36, migration ``0040_marker_source_blank``): the
     student left this non-MCQ question EMPTY and no marking call was made --
@@ -613,6 +622,35 @@ class CorrectedQuestion(StrictModel):
         return self
 
 
+def _flag_unfit_rows(
+    questions: list[CorrectedQuestion], snapshot: PaperSelectionSnapshot
+) -> list[CorrectedQuestion]:
+    """Flag the optional-question rows of a paper that cannot be totalled under its rubric.
+
+    The rows that sit under the optional questions are flagged; if none of them is on
+    the paper, every row is, so the paper is never queued with nothing to review.
+    """
+    optional = snapshot.optional_leaves()
+    flag_all = not any(q.question_id in optional for q in questions)
+    flagged = [
+        q.model_copy(
+            update={
+                "needs_teacher_review": True,
+                "review_reason": with_unfit_review_reason(q.review_reason),
+            }
+        )
+        if flag_all or q.question_id in optional
+        else q
+        for q in questions
+    ]
+    if flagged != questions:  # a rebuilt result is already flagged: warn once
+        log.warning(
+            "paper rows do not fit the optional-question rubric; flagged for review",
+            extra={"rows": len(questions)},
+        )
+    return flagged
+
+
 class CorrectionResult(StrictModel):
     metadata: ExamMetadata
     questions: list[CorrectedQuestion]
@@ -620,11 +658,51 @@ class CorrectionResult(StrictModel):
     maximum_marks: int = 0
     needs_teacher_review: bool = False
     binding: BindingReport | None = None
+    selection_snapshot: PaperSelectionSnapshot | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    """The paper's optional-section rubric (5070 Paper 2 until 2022); ``None`` when
+    every question counts. Rebuilt results must pass it on: dropping it silently
+    totals the paper without the rubric."""
 
     @model_validator(mode="after")
     def calculate_totals(self) -> CorrectionResult:
-        object.__setattr__(self, "awarded_marks", sum(q.awarded_marks for q in self.questions))
-        object.__setattr__(self, "maximum_marks", sum(q.maximum_marks for q in self.questions))
+        """Total the counted questions, choosing the optional ones the rubric counts.
+
+        With a snapshot the leaf scores are rolled up and the best optional questions
+        count; the others are flagged ``not_counted``. A question the marker could not
+        score keeps its stored zero (it is already flagged for review), so the paper is
+        still totalled. Rows that do not fit the snapshot fall back to the plain total and
+        send the optional questions to a teacher, never a silent wrong maximum.
+        """
+        questions = self.questions
+        outcome = (
+            None
+            if self.selection_snapshot is None
+            else self.selection_snapshot.score(
+                (q.question_id, q.maximum_marks, q.awarded_marks) for q in questions
+            )
+        )
+        if outcome is None:
+            counted = [q for q in questions if not q.not_counted]
+            awarded = sum(q.awarded_marks for q in counted)
+            maximum = sum(q.maximum_marks for q in counted)
+            if self.selection_snapshot is not None:
+                object.__setattr__(
+                    self, "questions", _flag_unfit_rows(questions, self.selection_snapshot)
+                )
+        else:
+            awarded, maximum = outcome.awarded, outcome.available
+            object.__setattr__(
+                self,
+                "questions",
+                [
+                    q.model_copy(update={"not_counted": q.question_id in outcome.excluded_leaves})
+                    for q in questions
+                ],
+            )
+        object.__setattr__(self, "awarded_marks", awarded)
+        object.__setattr__(self, "maximum_marks", maximum)
         object.__setattr__(
             self,
             "needs_teacher_review",

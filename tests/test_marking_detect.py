@@ -64,6 +64,18 @@ class _Catalogue:
         subject.code, subject.name = "0580", "Mathematics"
         return [subject]
 
+    def window_refusal(
+        self,
+        code: str,
+        month: str,
+        year: int | None,
+        number: int | None,
+        variant: int | None,
+        *,
+        own_scheme: bool = False,
+    ) -> str | None:
+        return None
+
 
 class _BoardCatalogue:
     """A catalogue of ``(code, board)`` subjects that carry a real board, as production's do."""
@@ -182,7 +194,7 @@ def test_detect_without_a_key_is_unknown(
         .post(f"/api/student/uploads/{pid}/detect")
         .json()
     )
-    assert body == {"paper": None, "schemeSource": "unknown"}
+    assert body == {"paper": None, "schemeSource": "unknown", "refusal": None}
 
 
 def test_own_scheme_wins(
@@ -455,7 +467,7 @@ def test_a_failed_detection_is_unknown_and_never_leaks_its_error(
         f"/api/student/uploads/{pid}/detect"
     )
     assert resp.status_code == 200
-    assert resp.json() == {"paper": None, "schemeSource": "unknown"}
+    assert resp.json() == {"paper": None, "schemeSource": "unknown", "refusal": None}
     assert "secret" not in resp.text
     assert StudentUploadRepository(sm).get_metadata(pid) is None
 
@@ -610,7 +622,7 @@ def test_detect_with_invalid_stored_metadata_is_unknown_not_a_500(
         f"/api/student/uploads/{pid}/detect"
     )
     assert resp.status_code == 200
-    assert resp.json() == {"paper": None, "schemeSource": "unknown"}
+    assert resp.json() == {"paper": None, "schemeSource": "unknown", "refusal": None}
 
 
 def test_detect_replaces_invalid_stored_metadata(
@@ -663,7 +675,7 @@ def test_a_scan_download_failure_is_unknown_and_never_leaks_its_error(
         f"/api/student/uploads/{pid}/detect"
     )
     assert resp.status_code == 200
-    assert resp.json() == {"paper": None, "schemeSource": "unknown"}
+    assert resp.json() == {"paper": None, "schemeSource": "unknown", "refusal": None}
     assert SECRET not in resp.text
     assert calls == []
 

@@ -150,6 +150,7 @@ def _question_dto(question: ResultQuestion, view: PaperResultView) -> ResultQues
     return ResultQuestionDTO(
         questionResultId=str(question.question_result_id),
         questionId=question.question_id,
+        notCounted=question.not_counted,
         topic=question.topic,
         awardedMarks=question.awarded,
         maxMarks=question.maximum,
