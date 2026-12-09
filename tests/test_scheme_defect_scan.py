@@ -1338,3 +1338,76 @@ def test_require_pdf_needs_a_pdf_dir(tmp_path: Path, capsys: pytest.CaptureFixtu
     _write(tmp_path, "0610_s24_ms_42", _scheme(REAL["0610_s24_ms_42:2b_iii"]))
     assert mod.main([str(tmp_path), "--require-pdf"]) == 2
     assert "--pdf-dir" in capsys.readouterr().err
+
+
+# ---------------------------------------------------------------- a scheme with nothing in it (B1r)
+
+
+def _empty_scheme(subject: str = "0610", **overrides: Any) -> dict[str, Any]:
+    data: dict[str, Any] = {
+        "metadata": {"subject_code": subject, "maximum_mark": 60},
+        "questions": [],
+    }
+    data.update(overrides)
+    return data
+
+
+@pytest.mark.parametrize("subject", ["0610", "5070", "0580"])
+def test_a_scheme_with_no_questions_is_a_structure_hit(subject: str) -> None:
+    hits = mod.scan_scheme("s", _empty_scheme(subject), rules=frozenset({"S12"}))
+    assert [h.rule for h in hits] == ["S12 structure"]
+    assert "no questions" in hits[0].detail
+    assert "60" in hits[0].detail  # the mark total the scheme lost
+
+
+def test_a_scheme_whose_questions_are_null_is_a_structure_hit() -> None:
+    hits = mod.scan_scheme("s", _empty_scheme(questions=None), rules=frozenset({"S12"}))
+    assert [h.rule for h in hits] == ["S12 structure"]
+
+
+def test_cli_exits_one_on_a_scheme_with_no_questions_next_to_a_clean_one(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _write(tmp_path, "0580_m19_ms_12", _scheme(REAL["0610_s24_ms_42:2b_iii"], subject="0580"))
+    _write(tmp_path, "0610_s99_ms_41", _empty_scheme())
+    assert mod.main([str(tmp_path)]) == 1
+    captured = capsys.readouterr()
+    assert captured.out.startswith("0610_s99_ms_41\t-\tS12 structure\t")
+    assert "scanned 2 schemes, 1 leaves: 1 hits" in captured.err
+
+
+def test_cli_exits_two_on_a_scheme_with_no_leaves_when_s12_is_not_run(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _write(tmp_path, "0580_m19_ms_12", _scheme(REAL["0610_s24_ms_42:2b_iii"], subject="0580"))
+    _write(tmp_path, "0610_s99_ms_41", _empty_scheme())
+    assert mod.main([str(tmp_path), "--rules", "S2"]) == 2  # nothing in it was checked
+    assert "0610_s99_ms_41" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [{"questions": None}, {"questions": "none"}, {"questions": {"1": {}}}, {"no_questions": True}],
+)
+def test_cli_exits_two_on_a_file_with_metadata_but_no_question_list(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], overrides: dict[str, Any]
+) -> None:
+    _write(tmp_path, "0580_m19_ms_12", _scheme(REAL["0610_s24_ms_42:2b_iii"], subject="0580"))
+    data = _empty_scheme(**overrides)
+    if "no_questions" in overrides:
+        del data["questions"], data["no_questions"]
+    _write(tmp_path, "0610_s99_ms_41", data)
+    assert mod.main([str(tmp_path)]) == 2  # not skipped as a side file, and not a green run
+    err = capsys.readouterr().err
+    assert "0610_s99_ms_41.json" in err
+    assert "questions" in err
+
+
+def test_a_json_file_without_metadata_is_still_a_side_file(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _write(tmp_path, "0610_s24_ms_42", _scheme(REAL["0610_s24_ms_42:2b_iii"]))
+    (tmp_path / "manifest.json").write_text('{"file_sha256": {}, "questions": null}', "utf-8")
+    (tmp_path / "ai-read-cells.json").write_text("[1, 2]", encoding="utf-8")
+    assert mod.main([str(tmp_path)]) == 0
+    assert "skipped 2 JSON files" in capsys.readouterr().err

@@ -486,6 +486,11 @@ def rule_structure(scheme: Scheme) -> Iterator[tuple[str, str]]:
         if count > 1:
             yield qid, f"question id used {count} times"
     leaves = list(scheme.leaves())
+    if not leaves:
+        # Nothing to mark against is the worst structure defect there is, and no leaf rule sees it.
+        declared = scheme.data.get("metadata", {}).get("maximum_mark")
+        yield "", f"scheme has no questions (maximum_mark is {declared})"
+        return
     for leaf in leaves:
         marks = int(leaf.get("marks") or 0)
         if marks <= 0:
@@ -763,13 +768,24 @@ def main(argv: list[str] | None = None) -> int:
     skipped: list[str] = []
     no_pdf: list[str] = []
     scanned: set[str] = set()
+    n_scanned = 0
+    errors: list[str] = []
     for file in files:
         data = json.loads(file.read_text(encoding="utf-8"))
-        if not isinstance(data, dict) or not isinstance(data.get("questions"), list):
-            skipped.append(file.name)  # a manifest or another side file, not a scheme
+        has_questions = isinstance(data, dict) and isinstance(data.get("questions"), list)
+        if not isinstance(data, dict) or not (has_questions or "metadata" in data):
+            skipped.append(file.name)  # a manifest or another side file: no metadata, no questions
+            continue
+        if not has_questions:
+            # A scheme that lost its question list is the defect, not a side file to skip.
+            errors.append(f"{file.name} has metadata but no list of questions")
             continue
         scanned.add(file.stem)
-        leaves += sum(1 for _ in Scheme(file.stem, data).leaves())
+        n_scanned += 1
+        count = sum(1 for _ in Scheme(file.stem, data).leaves())
+        leaves += count
+        if not count and wanted is not None and "S12" not in wanted:
+            errors.append(f"{file.name} has no questions, and S12 (the rule that says so) is off")
         found = scan_scheme(file.stem, data, rules=wanted, all_subjects=args.all_subjects)
         pdf = args.pdf_dir / f"{file.stem}.pdf" if args.pdf_dir else None
         if pdf is not None and not pdf.exists():
@@ -781,6 +797,8 @@ def main(argv: list[str] | None = None) -> int:
                 if wanted is None or h.rule.split()[0] in wanted
             )
         hits.extend(found)
+    for error in errors:
+        print(f"error: {error}", file=sys.stderr)
     if len(files) == len(skipped):
         print(
             f"error: no schemes found under {', '.join(map(str, args.paths))} "
@@ -813,7 +831,7 @@ def main(argv: list[str] | None = None) -> int:
                 file=sys.stderr,
             )
     print(
-        f"scanned {len(files) - len(skipped)} schemes, {leaves} leaves: {len(open_hits)} hits "
+        f"scanned {n_scanned} schemes, {leaves} leaves: {len(open_hits)} hits "
         f"({len(hits) - len(open_hits)} baselined) in {len({h.stem for h in open_hits})} schemes; "
         + ", ".join(f"{rule} {n}" for rule, n in sorted(by_rule.items())),
         file=sys.stderr,
@@ -821,7 +839,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.json_out:
         rows = [{**asdict(h), "key": h.key, "baselined": h.key in baseline} for h in hits]
         args.json_out.write_text(json.dumps(rows, indent=1), encoding="utf-8")
-    if no_pdf and args.require_pdf:
+    if errors or (no_pdf and args.require_pdf):
         return 2
     return 1 if open_hits else 0
 
