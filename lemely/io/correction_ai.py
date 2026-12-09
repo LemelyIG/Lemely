@@ -1304,6 +1304,128 @@ def _extract_fraction_values(text: str) -> list[float]:
     return out
 
 
+_SUPERSCRIPT_RUN_RE = re.compile(r"[⁻⁺]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+")
+_SUPERSCRIPT_TABLE = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺", "0123456789-+")
+_GROUP_SEPARATORS_RE = re.compile(r"[ ,\u00a0\u202f\u2009]")
+_SI_PREFIX_FACTOR = {"k": 1e3, "M": 1e6, "G": 1e9}
+#: One numeric literal as a student or a mark scheme prints it. The branches of
+#: ``num`` are ordered most specific first: ``3,300,000`` must read as grouped
+#: thousands before ``3,3`` can read as a comma decimal mark.
+_NUMERIC_FORM_RE = re.compile(
+    r"""
+    (?<![\w.,])                                   # not glued to a word or a longer number
+    (?P<sign>[-+\u2212\u2013]?)
+    (?:
+        (?P<grouped>\d{1,3}(?:[ ,\u00a0\u202f\u2009]\d{3})+(?:\.\d+)?)(?!\d)
+      | (?P<comma>\d+,\d{1,2})(?![\d,])           # 4,4 (comma as the decimal mark)
+      | (?P<plain>\d+(?:\.\d+)?)
+    )
+    (?:
+        \s*(?:[\u00d7xX*\u00b7]|\\times)\s*10\s*(?:\^|\*\*)\s*\(?(?P<exp>[-+]?\d{1,3})\)?
+      | \s*(?P<pct>%)
+      | \s*(?P<prefix>[kMG])(?=\(|W|J|N|Pa|Hz|V|A|\u03a9|eV|Bq|g|m|s|C)
+    )?
+    """,
+    re.VERBOSE,
+)
+
+
+def _fold_superscripts(text: str) -> str:
+    """Rewrite Unicode superscript runs as ``^<digits>`` so ``10⁶`` reads like ``10^6``."""
+    return _SUPERSCRIPT_RUN_RE.sub(lambda m: "^" + m.group().translate(_SUPERSCRIPT_TABLE), text)
+
+
+def _numeric_form_value(m: re.Match[str]) -> tuple[float, bool] | None:
+    """The value of one ``_NUMERIC_FORM_RE`` match, and whether its form needed reading.
+
+    The flag is False for a plain ASCII-signed decimal: ``_extract_decimals``
+    already yields exactly that number. ``None`` when the literal overflows.
+    """
+    try:
+        if m["grouped"] is not None:
+            value, normalised = float(_GROUP_SEPARATORS_RE.sub("", m["grouped"])), True
+        elif m["comma"] is not None:
+            value, normalised = float(m["comma"].replace(",", ".")), True
+        else:
+            value, normalised = float(m["plain"]), False
+        if m["exp"] is not None:
+            value, normalised = value * 10.0 ** int(m["exp"]), True
+        elif m["pct"] is not None:
+            value, normalised = value / 100, True
+        elif m["prefix"] is not None:
+            value, normalised = value * _SI_PREFIX_FACTOR[m["prefix"]], True
+    except (ValueError, OverflowError):
+        return None
+    if m["sign"] in ("-", "\u2212", "\u2013"):
+        value = -value
+        normalised = normalised or m["sign"] != "-"
+    return value, normalised
+
+
+def _extract_normalised_numbers(text: str) -> list[float]:
+    """Numbers written in a printed-correct form ``_extract_decimals`` cannot read.
+
+    Extra *candidates* for ``_verify_calculated_answers`` only; the plain
+    decimals are still extracted separately, so this can only add. Pure string
+    matching, never evaluates the student's arithmetic. Forms read: standard
+    form (``3.3 x 10^6``, the Unicode times sign and superscripts, ``2.2 x 10^-18``),
+    grouped thousands (``11 000``, ``3,300,000``) alone or before an SI prefix (``14 000 kJ``), an
+    SI prefix on the unit (``1.7 MJ``, ``7.1 kW``, ``2.2 k(J)``; k, M and G
+    only), a percentage (``12.5 %`` -> ``0.125``), a comma decimal mark
+    (``4,4``), and a Unicode minus sign. The sign is kept: ``-3.3 x 10^6`` is
+    not ``3.3 x 10^6``. The unit itself is never checked, as for plain decimals.
+    """
+    out: list[float] = []
+    for m in _NUMERIC_FORM_RE.finditer(_fold_superscripts(text)):
+        parsed = _numeric_form_value(m)
+        if parsed is not None and parsed[1]:
+            out.append(parsed[0])
+    return out
+
+
+#: A scheme's ``accept`` entry may list several values (``7300 (W) OR 7.3 k(W)``,
+#: ``4.4 (m / s) to 4.6 (m / s) inclusive``): each side is read on its own.
+_ACCEPT_ALT_SPLIT_RE = re.compile(r"\s+(?:or|to)\s+", re.IGNORECASE)
+#: Conditions a printed accept value may carry; the marker already weighed them.
+_ACCEPT_CONDITION_RE = re.compile(r"\s+(?:for\s+\d+\s+marks?|if\b.*|inclusive)\s*$", re.IGNORECASE)
+#: ``3.8(4)`` and ``-273.1(5)``: the bracketed digits are optional.
+_ACCEPT_OPTIONAL_DIGITS_RE = re.compile(r"(?<=\d)\((\.?\d+)\)")
+#: What may follow the number: a unit, nothing longer than three letters a word.
+#: The look-ahead makes a letter run match one way only (no backtracking blow-up).
+_ACCEPT_UNIT_TAIL_RE = re.compile(r"(?:[\s/()·.*^\-\d]|[A-Za-zµμΩ°]{1,3}(?![A-Za-zµμΩ°]))*")
+
+
+def _extract_accepted_values(accept: Sequence[str]) -> list[float]:
+    """Values a point's own ``accept`` list prints as acceptable answers.
+
+    Only an entry (or one side of an ``OR`` / ``to``) that is *a number with its
+    unit* counts, optionally followed by ``for N marks`` / ``if <condition>`` /
+    ``inclusive``. Prose that merely contains numbers (``any rounding of 66.3265
+    to more than 2 s.f.``, ``use of -273.15 for absolute zero``) is skipped:
+    the number is not an answer. A printed range contributes its two printed
+    ends, not the values between them (the schema carries no range data for
+    those; ``CalculatedAnswer.tolerance`` is free text only the note-only
+    equivalence module reads).
+    """
+    out: list[float] = []
+    for entry in accept:
+        for side in _ACCEPT_ALT_SPLIT_RE.split(entry):
+            side = _ACCEPT_CONDITION_RE.sub("", side.strip())
+            for variant in (
+                _ACCEPT_OPTIONAL_DIGITS_RE.sub("", side),
+                _ACCEPT_OPTIONAL_DIGITS_RE.sub(r"\1", side),
+            ):
+                folded = _fold_superscripts(variant)
+                m = _NUMERIC_FORM_RE.match(folded)
+                tail = folded[m.end() :] if m else ""
+                if m is None or len(tail) > 40 or not _ACCEPT_UNIT_TAIL_RE.fullmatch(tail):
+                    continue
+                parsed = _numeric_form_value(m)
+                if parsed is not None and parsed[0] not in out:
+                    out.append(parsed[0])
+    return out
+
+
 def _sig_round(value: float, sig_figs: int) -> float:
     if value == 0:
         return 0.0
@@ -1328,6 +1450,21 @@ def _calculated_value_present(calc: CalculatedAnswer, candidates: list[float]) -
         if abs(c - calc.value) <= max(abs(calc.value) * 0.01, 1e-6):
             return True
     return False
+
+
+def _accepted_value_present(point: AnswerPoint, candidates: list[float]) -> bool:
+    """True if a value the point's own ``accept`` list prints is among the candidates.
+
+    Each printed value is compared with the same precision rule as the point's
+    ``calculated_answer.value`` (its dp / sig_figs, else 1% relative).
+    """
+    calc = point.calculated_answer
+    if calc is None or not point.accept:
+        return False
+    return any(
+        _calculated_value_present(calc.model_copy(update={"value": value}), candidates)
+        for value in _extract_accepted_values(point.accept)
+    )
 
 
 def _equivalence_fallback_verdict(
@@ -1406,6 +1543,14 @@ def _verify_calculated_answers(
     answer or working text. Points without a ``calculated_answer`` (method
     steps, prose, levels-based criteria) are untouched.
 
+    The value is also found when the student prints it in a form
+    ``_extract_decimals`` cannot read (standard form, spaced or comma thousands,
+    an SI prefix on the unit, a percentage, a comma decimal mark: see
+    ``_extract_normalised_numbers``), and a value the point's own ``accept``
+    list prints counts as well (``_accepted_value_present``). A bare
+    ``0.125`` against a scheme value of ``12.5``, with no ``%`` sign, is a
+    different number and is still rejected.
+
     Literal decimals are matched across both ``student_answer`` and
     ``student_working`` — extraction commonly splits a question's final
     requested value into ``answer`` while an intermediate value that still
@@ -1429,8 +1574,10 @@ def _verify_calculated_answers(
     points_by_id = {p.id: p for p in question.answer_points}
     candidates = _extract_fraction_values(student_answer)
     candidates += _extract_decimals(student_answer)
+    candidates += _extract_normalised_numbers(student_answer)
     if student_working:
         candidates += _extract_decimals(student_working)
+        candidates += _extract_normalised_numbers(student_working)
 
     awarded = starting_awarded
     matched: list[str] = []
@@ -1442,6 +1589,7 @@ def _verify_calculated_answers(
             and point.calculated_answer is not None
             and point.calculated_answer.value is not None
             and not _calculated_value_present(point.calculated_answer, candidates)
+            and not _accepted_value_present(point, candidates)
         ):
             reason = (
                 f"{point_id}: expected value {point.calculated_answer.value!r} not found "
