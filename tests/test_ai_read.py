@@ -1250,7 +1250,9 @@ def test_a_rule_that_only_adds_its_points_has_the_signature_of_a_flat_leaf() -> 
 # Run 20261209T050004Z-3a6096f8 (prompt ai-read-3). Each cell below was a correct reply that the
 # checks refused; the points and rule trees are copied from the stored raw replies.
 
-_ORT_TEXT = "oral rehydration therapy ;\nintake of water containing, salt / ions, and sugar ;\nAVP ;;"
+_ORT_TEXT = (
+    "oral rehydration therapy ;\nintake of water containing, salt / ions, and sugar ;\nAVP ;;"
+)
 _ORT_POINTS = [
     "oral rehydration therapy",
     "intake of water containing, salt / ions, and sugar",
