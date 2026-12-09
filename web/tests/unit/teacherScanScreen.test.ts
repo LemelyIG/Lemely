@@ -64,7 +64,7 @@ vi.mock("@/components/scan/FixCrop", async () => {
 vi.mock("@/components/scan/BatchSheet", () => ({ BatchSheet: () => null, ReleaseConfirmSheet: () => null }))
 vi.mock("@/components/scan/ClassPicker", () => ({ ClassPicker: () => null }))
 // The Send step is the hook's `assemble(filename)`; the page urls here are fake, so the PDF assembly is stubbed whole.
-vi.mock("@/lib/scan/useNormalisedPages", () => ({ useNormalisedPages: () => (filename: string) => h.assemble([], { filename }) }))
+vi.mock("@/lib/scan/useNormalisedPages", () => ({ useNormalisedPages: () => () => h.assemble() }))
 
 import { MarkPapers } from "@/portals/teacher/screens/upload/MarkPapers"
 
