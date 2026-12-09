@@ -273,11 +273,19 @@ def _usage_of(message: Message) -> Usage:
     u = message.usage
     cache_read = int(u.cache_read_input_tokens or 0)
     creation = getattr(u, "cache_creation", None)
+    written = int(u.cache_creation_input_tokens or 0)
     if creation is not None:
         write_5m = int(creation.ephemeral_5m_input_tokens or 0)
         write_1h = int(creation.ephemeral_1h_input_tokens or 0)
+        if written and write_5m + write_1h != written:
+            # The split must add up to the top-level write count. The gateway's did not (a
+            # 1-hour count repeating the read count: 135,768 tokens priced, tier 2, for a
+            # 73,324-token request), so the top-level count rules and the rest of it is
+            # priced at the dearer, 1-hour rate: a record is never made to look cheaper.
+            write_5m = min(write_5m, written)
+            write_1h = written - write_5m
     else:
-        write_5m, write_1h = int(u.cache_creation_input_tokens or 0), 0
+        write_5m, write_1h = written, 0
     details = u.output_tokens_details
     return Usage(
         input_tokens=int(u.input_tokens) + cache_read + write_5m + write_1h,
@@ -338,7 +346,11 @@ def file_image_blocks(file_ids: Sequence[str]) -> list[ImageBlockParam]:
     ]
 
 
-_EPHEMERAL: CacheControlEphemeralParam = {"type": "ephemeral"}
+# Every breakpoint states its lifetime. The API's default is already 5 minutes, but the gateway
+# the accuracy harnesses measure through writes an unstated one as a 1-hour entry (2x the input
+# price, and never read again on a single-read path); the 2026-12-08 probe showed it honours
+# an explicit "5m" (``lemely.io.llm.request.CachePlan.ttl``).
+_EPHEMERAL: CacheControlEphemeralParam = {"type": "ephemeral", "ttl": "5m"}
 
 
 def labelled_pictures(

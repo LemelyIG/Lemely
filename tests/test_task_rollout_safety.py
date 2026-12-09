@@ -146,3 +146,12 @@ def test_the_deploy_account_is_asked_for_no_impersonation_role() -> None:
         if "serviceAccount:$DEPLOYER" in command:
             assert "iam.serviceAccount" not in command.split("--role=")[1]
     assert "cloudscheduler.jobs.run" in docs
+
+
+def test_the_docs_cover_the_student_marking_switch_and_its_route_smoke() -> None:
+    """The variable is off by default and its smoke step is named where the operator reads it."""
+    docs = (ROOT / "docs/ci-cd.md").read_text()
+    assert "`STUDENT_MARKING_VIA_TASKS`" in docs
+    assert "Smoke the student marking worker route" in docs
+    assert "STUDENT_MARKING_VIA_TASKS" in DEPLOY
+    assert "Smoke the student marking worker route" in DEPLOY

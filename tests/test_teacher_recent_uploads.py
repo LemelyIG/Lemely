@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 import sqlalchemy as sa
 from fastapi.testclient import TestClient
 
+from lemely.db.catalogue_repo import PRACTICAL_PAPER_MESSAGE
 from lemely.db.models.enums import ReviewReason, ReviewStatus, Role, UploadStatus
 from lemely.db.models.ops import ReviewQueueItem
 from lemely.db.teacher_paper_repo import TeacherPaperRepository
@@ -66,6 +67,9 @@ def test_rows_map_each_state(pg_sessionmaker: sessionmaker[Session]) -> None:  #
     seed_teacher_paper(
         sm, t, original_filename="e.pdf", status=UploadStatus.failed, error=NO_SCHEME_MESSAGE
     )
+    seed_teacher_paper(
+        sm, t, original_filename="f.pdf", status=UploadStatus.failed, error=PRACTICAL_PAPER_MESSAGE
+    )
     rows = {
         r["title"]: r
         for r in _client(sm, t, Role.teacher).get("/api/teacher/uploads/recent").json()["uploads"]
@@ -79,6 +83,7 @@ def test_rows_map_each_state(pg_sessionmaker: sessionmaker[Session]) -> None:  #
     )
     assert rows["d.pdf"]["kind"] == "stopped"
     assert rows["e.pdf"]["kind"] == "no_scheme"
+    assert rows["f.pdf"]["kind"] == "refused"
     assert all(r["papers"] == 1 and r["namesNeedYou"] is None for r in rows.values())
 
 

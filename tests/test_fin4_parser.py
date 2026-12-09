@@ -249,6 +249,52 @@ def test_the_junction_targeted_redo_retry_rescue_is_four_calls(tmp_path: Path) -
     assert len(parser.last_run.phases) == 4
 
 
+def _replay_that_fails_closed(
+    tmp_path: Path, name: str, *, repeat_last: int = 0
+) -> tuple[SchemeFallbackFailed, _FakeClient, list[dict[str, Any]]]:
+    """Replay *name*'s stored replies through the real hierarchy check; the run must fail.
+
+    *repeat_last* appends that many copies of the last stored reply: a model asked again.
+    """
+    data = _replay(name)
+    replies = [_Reply(r["text"]) for r in data["replies"]]
+    replies += [_Reply(data["replies"][-1]["text"]) for _ in range(repeat_last)]
+    client = _FakeClient(replies, bound=0.01, cost=0.005)
+    parser = _parser(tmp_path, client, maximum=data["printed_maximum"])
+    with capture_logs() as logs, pytest.raises(SchemeFallbackFailed) as info:
+        parser(_pdf(tmp_path))
+    return info.value, client, logs
+
+
+def test_the_real_0625_m22_32_reply_fails_closed_under_the_hierarchy_check(tmp_path: Path) -> None:
+    """Production no longer accepts this stored reply: its targeted merge skips containers.
+
+    The merge is rejected, so the run asks for a full correction (``retry``) instead of taking
+    it; the stored strict-redo reply that answers that call is not a valid scheme, so the run
+    ends after three calls with no scheme. The recorded four-call rescue is not reachable.
+    """
+    failure, client, logs = _replay_that_fails_closed(tmp_path, "0625_m22_32")
+    assert failure.reason == "invalid_reply"
+    assert client.phases == ["full", "fixq5", "retry"]
+    assert len(client.requests) == 3
+    rejected = [e for e in logs if e["event"] == "fin4_scheme_rejected"]
+    assert [e["reason"] for e in rejected] == ["broken_hierarchy"]
+
+
+def test_the_real_0625_s25_43_reply_fails_closed_under_the_hierarchy_check(tmp_path: Path) -> None:
+    """Production no longer accepts this stored reply: its corrected JSON skips containers.
+
+    The corrected reply is rejected, so a strict redo is earned; a model that repeats the same
+    structure is rejected again and the run ends after three calls with no scheme.
+    """
+    failure, client, logs = _replay_that_fails_closed(tmp_path, "0625_s25_43", repeat_last=1)
+    assert failure.reason == "normalization"
+    assert client.phases == ["full", "retry", "redo"]
+    assert len(client.requests) == 3
+    rejected = [e for e in logs if e["event"] == "fin4_scheme_rejected"]
+    assert [e["reason"] for e in rejected] == ["broken_hierarchy", "broken_hierarchy"]
+
+
 def test_a_prose_reply_is_resent_then_corrected(tmp_path: Path) -> None:
     """0606_s23_23: non-JSON text, one identical resend, then the full schema retry."""
     scheme, client, data, _ = _replay_run(tmp_path, "0606_s23_23")

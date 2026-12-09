@@ -8,7 +8,7 @@ import type { DetectResult } from "@/lib/markingTypes"
 import { AppBar } from "./AppBar"
 import { InlineAlert } from "./InlineAlert"
 import { PageTiles } from "./MarkingBoard"
-import { PAGE_HEIGHT, btnPrimary, btnTonal } from "./styles"
+import { PAGE_COLUMN, PAGE_HEIGHT, btnPrimary, btnTonal } from "./styles"
 
 const SHORT_SESSION: Record<string, string> = { "May/June": "May/Jun" }
 
@@ -53,7 +53,7 @@ export function CheckPaper({ detect, detecting, detectFailed, detectError, billi
   const sub = pageCount ? pagesCountLabel(pageCount, expected) : undefined
   const missing = pageCount ? missingPageCount(pageCount, expected) : 0
   return (
-    <div className={`flex flex-col bg-surface tablet:mx-auto tablet:w-140 tablet:py-9 ${PAGE_HEIGHT}`}>
+    <div className={`flex flex-col ${PAGE_COLUMN} ${PAGE_HEIGHT}`}>
       <AppBar title="Check your paper" sub={sub} onBack={onBack} onDownload={noScheme ? undefined : onDownload} />
       <div className="flex flex-1 flex-col gap-4 px-4 pb-5 pt-1">
         {detecting ? (
@@ -74,7 +74,7 @@ export function CheckPaper({ detect, detecting, detectFailed, detectError, billi
         {noScheme ? (
           <>
             <InlineAlert sub="Add it and we’ll mark against it.">We don’t have the mark scheme for this paper yet.</InlineAlert>
-            <div className="relative mt-auto grid gap-2 bg-surface">
+            <div className="relative mt-auto grid gap-2 bg-surface tablet:bg-transparent">
               <button type="button" className={btnPrimary} onClick={onUploadScheme} disabled={schemePending} aria-busy={schemePending || undefined}>{schemePending ? "Adding your mark scheme…" : "Upload mark scheme"}</button>
               <button type="button" className={btnTonal} onClick={onChange}>No, change paper</button>
             </div>
@@ -109,7 +109,7 @@ export function CheckPaper({ detect, detecting, detectFailed, detectError, billi
             ) : null}
             {!emailVerified ? <InlineAlert tone="info">Verify your email to start marking.</InlineAlert> : null}
             {detectBlock ? <UsageBlockedNotice block={detectBlock} audience="student" paths={billingPaths} managedByName={managedByName} onRetry={onRetryDetect} /> : estimate}
-            <div className="relative mt-auto grid gap-2 bg-surface">
+            <div className="relative mt-auto grid gap-2 bg-surface tablet:bg-transparent">
               {detectBlock ? null : requestFailed && !detecting ? (
                 <>
                   <button type="button" className={btnPrimary} onClick={onRetryDetect} disabled={!emailVerified}>Try again</button>

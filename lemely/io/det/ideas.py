@@ -222,9 +222,7 @@ def split_ideas(text: str, marks: int) -> list[Idea] | None:
     markers do not account for *marks*.
     """
     if _EACH_SECTION_RE.search(text):
-        raise Ambiguous(
-            "marks from each section require a section-coverage rule", SECTION_COVERAGE
-        )
+        raise Ambiguous("marks from each section require a section-coverage rule", SECTION_COVERAGE)
     if _PLANNING_ROUTE_RE.match(text):
         raise Ambiguous("planning methods must be scored as exclusive routes", PLANNING_ROUTES)
     mode = _mode(_POOL_RE.sub("", text))
@@ -272,7 +270,9 @@ def split_ideas(text: str, marks: int) -> list[Idea] | None:
             raise Ambiguous(f"fewer marked ideas than the {stated} to choose")
         pooled = listed_marks > stated
         if pooled and any(i.marks != 1 for i in listed):
-            raise Ambiguous("a multi-mark idea in a pool needs its own credit rules", MULTI_MARK_POOL)
+            raise Ambiguous(
+                "a multi-mark idea in a pool needs its own credit rules", MULTI_MARK_POOL
+            )
         return fixed + [Idea(i.text, i.marks, pooled) for i in listed]
 
     ideas = _ideas(text, mode)
@@ -294,9 +294,7 @@ def split_ideas(text: str, marks: int) -> list[Idea] | None:
             "a multi-mark planning heading needs individually marked answers", PLANNING_ROUTES
         )
     if caps and _number(caps[0].group(1)) != marks:
-        raise Ambiguous(
-            f'a local "max" needs a cap separate from the tariff of {marks}', LOCAL_MAX
-        )
+        raise Ambiguous(f'a local "max" needs a cap separate from the tariff of {marks}', LOCAL_MAX)
     if len(ideas) < 2:
         return None
     total = sum(i.marks for i in ideas)
@@ -307,7 +305,9 @@ def split_ideas(text: str, marks: int) -> list[Idea] | None:
         # is in the question, the scheme lists every creditable answer). A cap
         # stated in the cell must agree with it.
         if any(i.marks != 1 for i in ideas):
-            raise Ambiguous("a multi-mark idea in a pool needs its own credit rules", MULTI_MARK_POOL)
+            raise Ambiguous(
+                "a multi-mark idea in a pool needs its own credit rules", MULTI_MARK_POOL
+            )
         return [Idea(i.text, i.marks, True) for i in ideas]
     raise Ambiguous(f"marked ideas are worth {total} against a tariff of {marks}")
 

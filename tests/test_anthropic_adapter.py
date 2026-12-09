@@ -348,7 +348,13 @@ class AdapterTests(unittest.TestCase):
         first = fake.messages.calls[0]
         self.assertEqual(
             first["system"],
-            [{"type": "text", "text": _LONG_SYSTEM, "cache_control": {"type": "ephemeral"}}],
+            [
+                {
+                    "type": "text",
+                    "text": _LONG_SYSTEM,
+                    "cache_control": {"type": "ephemeral", "ttl": "5m"},
+                }
+            ],
         )
         self.assertEqual(
             first["messages"],
@@ -359,7 +365,7 @@ class AdapterTests(unittest.TestCase):
                         {
                             "type": "text",
                             "text": "mark scheme",
-                            "cache_control": {"type": "ephemeral"},
+                            "cache_control": {"type": "ephemeral", "ttl": "5m"},
                         },
                         {"type": "text", "text": "user"},
                     ],
@@ -509,7 +515,11 @@ class ImageInputTests(unittest.TestCase):
         self.assertEqual(
             content[1:],
             [
-                {"type": "text", "text": _LONG_PREFIX, "cache_control": {"type": "ephemeral"}},
+                {
+                    "type": "text",
+                    "text": _LONG_PREFIX,
+                    "cache_control": {"type": "ephemeral", "ttl": "5m"},
+                },
                 {"type": "text", "text": "user"},
             ],
         )

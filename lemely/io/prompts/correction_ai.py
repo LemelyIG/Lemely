@@ -184,7 +184,7 @@ _DRAWING_ANSWER_HEADER = (
 #: physics scheme that gives rules for chemical equations and takes its spelling examples
 #: from chemistry and biology. No other syllabus is listed because no scheme of another was
 #: read. Mathematics prints different rules and must never be added here.
-SCIENCE_SYLLABUS_CODES: frozenset[str] = frozenset({"0610", "0620", "0625"})
+SCIENCE_SYLLABUS_CODES: frozenset[str] = frozenset({"0610", "0620", "0625", "5070"})
 
 #: The marking rules Cambridge publishes for its science papers, restated in this project's
 #: own words from the "Science-Specific Marking Principles" of the scheme named above. Sent
@@ -726,7 +726,7 @@ def build_marker_user_prompt(
             'different routes are never added together; a "cover" node takes `each` marks '
             "from every child (a child scores at most `each` first), then adds at most "
             "`extra` more from what its children scored beyond that, and a child with nothing "
-            "earned adds nothing; a \"penalty\" node scores its `base`, then takes off `per` "
+            'earned adds nothing; a "penalty" node scores its `base`, then takes off `per` '
             "marks for each answer given beyond `allowed` (the awarded points under `base` plus "
             "the awarded `extras`, each extra being a wrong answer worth no marks, awarded when "
             "the candidate gave it), and never scores below 0. The root's score, at most the "

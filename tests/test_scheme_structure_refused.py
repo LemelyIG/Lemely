@@ -109,9 +109,12 @@ def test_no_rule_or_route_refusal_in_the_row_builder_is_a_plain_parse_error() ->
         if not caught & handlers:
             continue
         for raised in ast.walk(node):
-            if isinstance(raised, ast.Raise) and isinstance(raised.exc, ast.Call):
-                if getattr(raised.exc.func, "id", "") == "ParseError":
-                    plain.append(raised.lineno)
+            if (
+                isinstance(raised, ast.Raise)
+                and isinstance(raised.exc, ast.Call)
+                and getattr(raised.exc.func, "id", "") == "ParseError"
+            ):
+                plain.append(raised.lineno)
             # The tag may be built and raised later (``failure = SchemeStructureRefused(...)``
             # when a collector is given), so a call counts as much as a raise.
             if isinstance(raised, ast.Call) and getattr(raised.func, "id", "") == (

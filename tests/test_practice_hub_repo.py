@@ -428,6 +428,36 @@ def test_past_papers_lists_servable_or_attempted_papers_in_order(
     assert first.awarded_marks is None
 
 
+def test_past_papers_never_list_a_practical_test(
+    service: PracticeHubService, sm: sessionmaker[Session]
+) -> None:
+    """A practical test is hidden even when it has questions banked and a past attempt."""
+    student = _user(sm)
+    theory = _paper(sm, number=4, variant=1, month=SessionMonth.may_june, year=2023)
+    practical = _paper(sm, number=5, variant=1, month=SessionMonth.may_june, year=2023)
+    _bank(sm, theory, [1])
+    _bank(sm, practical, [1], prefix="0625_s23_qp_51")
+    _paper_attempt(sm, student, practical, 20, 40)
+    _timing(sm, number=4, minutes=75, total=80)
+    with sm.begin() as session:
+        session.add(
+            SyllabusPaper(
+                board=ExamBoard.caie,
+                subject_code="0625",
+                paper_number=5,
+                name="Practical Test",
+                duration_minutes=75,
+                total_marks=40,
+                practical=True,
+                source_document="0625 syllabus",
+                source_url="https://example.org/0625.pdf",
+                syllabus_version="2023-2025",
+            )
+        )
+
+    assert [r.paper_id for r in service.past_papers(student, "0625")] == [theory]
+
+
 def test_past_papers_ignore_another_students_attempt(
     service: PracticeHubService, sm: sessionmaker[Session]
 ) -> None:

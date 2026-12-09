@@ -7,8 +7,8 @@ from typing import TYPE_CHECKING, Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 #: The deepest tree a rule may be: a point counts 1, each ``sum`` / ``best`` /
-#: ``cover`` / ``penalty`` around it one more. Printed schemes nest three or four levels; the bound keeps
-#: a malformed tree a validation error instead of a ``RecursionError``.
+#: ``cover`` / ``penalty`` around it one more. Printed schemes nest three or four levels; the
+#: bound keeps a malformed tree a validation error instead of a ``RecursionError``.
 MAX_RULE_DEPTH = 8
 
 if TYPE_CHECKING:
@@ -145,6 +145,17 @@ def _read_node(
     if validate_caps and node.cap > total:
         raise ValueError(f"scoring rule cap exceeds the attainable subtotal ({node.cap} > {total})")
     return min(node.cap, total), answers
+
+
+def attainable(node: ScoringNode, point_marks: Mapping[str, int]) -> int:
+    """The most *node* can score: every point under it awarded, no penalty extra given.
+
+    The same walk marking and :func:`validate_scoring_rule` use, so a cap, a cover and a
+    penalty are honoured; the question maximum is not applied. Every point under *node* must
+    be in *point_marks*.
+    """
+    score, _ = _read_node(node, point_marks.__getitem__, lambda _: False)
+    return score
 
 
 def evaluate_scoring_rule(

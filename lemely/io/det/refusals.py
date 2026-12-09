@@ -48,7 +48,9 @@ def _squash(text: str) -> str:
     return " ".join(text.split())
 
 
-def locate_pages(text: str, tables: Sequence[tuple[int, list[list[str | None]]]]) -> tuple[int, ...]:
+def locate_pages(
+    text: str, tables: Sequence[tuple[int, list[list[str | None]]]]
+) -> tuple[int, ...]:
     """The 1-based pages a leaf's *text* was read from, ``()`` when none of it is found.
 
     The parser rewrites rows several times before the leaf is built, so the page is found

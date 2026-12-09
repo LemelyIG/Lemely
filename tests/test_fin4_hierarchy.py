@@ -46,7 +46,11 @@ def _rejected(*questions: dict[str, Any]) -> SchemeNormalizationError:
 MISSING_CONTAINER = node(
     "17",
     0,
-    parts=[node("17a_i", 1, parent="17"), node("17a_ii", 2, parent="17"), node("17b", 2, parent="17")],
+    parts=[
+        node("17a_i", 1, parent="17"),
+        node("17a_ii", 2, parent="17"),
+        node("17b", 2, parent="17"),
+    ],
 )
 
 # 0625_m19_ms_42 question 2: (b)(i) is printed as one [4]; the pieces 2b_i_1 and 2b_i_2 are not.
@@ -216,7 +220,9 @@ def test_the_recorded_0625_m22_32_targeted_merge_is_rejected_and_its_redo_reply_
 
 def _reply(*questions: dict[str, Any], maximum: int) -> _Reply:
     return _Reply(
-        json.dumps({"metadata": {**METADATA, "maximum_mark": maximum}, "questions": list(questions)})
+        json.dumps(
+            {"metadata": {**METADATA, "maximum_mark": maximum}, "questions": list(questions)}
+        )
     )
 
 

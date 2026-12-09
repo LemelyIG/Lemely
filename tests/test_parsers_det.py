@@ -303,6 +303,18 @@ class FindMCQAnswerColTests(unittest.TestCase):
         ]
         self.assertEqual(find_mcq_answer_col(rows), 2)
 
+    def test_a_discounted_cell_is_neutral(self) -> None:
+        rows: list[list[str | None]] = [["1", "A"], ["2", "Question Discounted"], ["3", "C"]]
+        self.assertEqual(find_mcq_answer_col(rows), 1)
+
+    def test_a_discounted_cell_is_neutral_whatever_its_spacing_and_case(self) -> None:
+        rows: list[list[str | None]] = [["1", "A"], ["2", "question\n discounted"], ["3", "C"]]
+        self.assertEqual(find_mcq_answer_col(rows), 1)
+
+    def test_a_column_of_only_discounted_cells_is_not_an_answer_column(self) -> None:
+        rows: list[list[str | None]] = [["1", "Question Discounted"], ["2", "Question Discounted"]]
+        self.assertIsNone(find_mcq_answer_col(rows))
+
 
 # ---------------------------------------------------------------------------
 # mcq.parse_mcq_tables
@@ -328,7 +340,9 @@ class ParseMCQTablesTests(unittest.TestCase):
 
     def test_a_discounted_question_does_not_cost_the_rest_of_its_table(self) -> None:
         # 0625_s24_ms_21, p. 2: "14 | Question Discounted | 1". The question was
-        # removed from the paper, so it has no key; the other rows still do.
+        # removed from the paper, so it has no key, but it keeps its mark in the
+        # paper total: it is kept as a discounted question, and the other rows
+        # still have theirs.
         from lemely.io.det.mcq import MCQParseDiagnostics
 
         table: list[list[str | None]] = [
@@ -340,10 +354,23 @@ class ParseMCQTablesTests(unittest.TestCase):
         diag = MCQParseDiagnostics()
         questions = parse_mcq_tables([table], diagnostics=diag)
         self.assertEqual(
-            [(q.id, q.mcq_answer) for q in questions], [("13", MCQAnswer.D), ("15", MCQAnswer.A)]
+            [(q.id, q.mcq_answer, q.discounted) for q in questions],
+            [("13", MCQAnswer.D, False), ("14", None, True), ("15", MCQAnswer.A, False)],
         )
+        self.assertEqual([q.marks for q in questions], [1, 1, 1])
+        self.assertTrue(all(q.type == QuestionType.MCQ for q in questions))
         self.assertEqual(diag.questions_discounted, ["14"])
+        self.assertEqual(diag.questions_parsed, 3)
         self.assertEqual(diag.tables_without_answer_col, 0)
+
+    def test_a_discounted_question_repeated_in_a_table_is_kept_once(self) -> None:
+        table: list[list[str | None]] = [
+            ["13", "D"],
+            ["14", "Question Discounted"],
+            ["14", "Question Discounted"],
+        ]
+        questions = parse_mcq_tables([table])
+        self.assertEqual([q.id for q in questions], ["13", "14"])
 
     def test_extracts_answer_key(self) -> None:
         table: list[list[str | None]] = [["1", "A"], ["2", "B"], ["3", "C"]]
@@ -391,11 +418,11 @@ class MCQSilentLossInstrumentationTests(unittest.TestCase):
     def test_rejected_table_names_the_disqualifying_value(self) -> None:
         from lemely.io.det.mcq import describe_answer_col_rejection
 
-        rows: list[list[str | None]] = [["1", "A"], ["2", "B"], ["3", "QUESTION DISCOUNTED"]]
+        rows: list[list[str | None]] = [["1", "A"], ["2", "B"], ["3", "SEE NOTE"]]
         rejection = describe_answer_col_rejection(rows)
 
         self.assertEqual(rejection["column"], 1)
-        self.assertEqual(rejection["disqualifying_values"], ["QUESTION DISCOUNTED"])
+        self.assertEqual(rejection["disqualifying_values"], ["SEE NOTE"])
         self.assertEqual(rejection["disqualifying_count"], 1)
         self.assertEqual(rejection["values_in_column"], 3)
 
@@ -412,12 +439,25 @@ class MCQSilentLossInstrumentationTests(unittest.TestCase):
             ["QUESTION", "ANSWER", "MARKS"],
             ["1", "A", None],
             ["2", "B", None],
-            ["3", "QUESTION DISCOUNTED", None],
+            ["3", "SEE NOTE", None],
         ]
         rejection = describe_answer_col_rejection(rows)
 
         self.assertEqual(rejection["column"], 1, "the dense answer column, not the MARKS header")
-        self.assertIn("QUESTION DISCOUNTED", rejection["disqualifying_values"])
+        self.assertIn("SEE NOTE", rejection["disqualifying_values"])
+
+    def test_rejection_never_blames_a_discounted_cell(self) -> None:
+        from lemely.io.det.mcq import describe_answer_col_rejection
+
+        rows: list[list[str | None]] = [
+            ["1", "A"],
+            ["2", "SEE NOTE"],
+            ["3", "QUESTION DISCOUNTED"],
+        ]
+        rejection = describe_answer_col_rejection(rows)
+
+        self.assertEqual(rejection["disqualifying_values"], ["SEE NOTE"])
+        self.assertEqual(rejection["values_in_column"], 2)
 
     def test_discarded_table_rows_are_counted(self) -> None:
         from lemely.io.det.mcq import MCQParseDiagnostics, parse_mcq_tables
@@ -469,7 +509,7 @@ class MCQSilentLossRealPaperTests(unittest.TestCase):
 
     PDF = Path("/home/sico/PaperScraper/papers/CAIE/igcse/physics-0625/2024/s24/0625_s24_ms_21.pdf")
 
-    def test_0625_s24_ms_21_reads_every_key_except_the_discounted_question(self) -> None:
+    def test_0625_s24_ms_21_reads_all_forty_questions_with_the_discounted_one_kept(self) -> None:
         if not self.PDF.exists():
             self.skipTest(f"corpus PDF not present: {self.PDF}")
         try:
@@ -487,9 +527,12 @@ class MCQSilentLossRealPaperTests(unittest.TestCase):
         diag = MCQParseDiagnostics()
         questions = parse_mcq_tables(tables, source=self.PDF.name, diagnostics=diag)
 
-        # Question 14 was removed from the paper and has no key. The other 39
-        # are read; before, its cell cost the whole 28-question table.
-        self.assertEqual(len(questions), 39)
+        # Question 14 was removed from the paper and has no key, but it keeps its
+        # mark: all 40 are read and 14 is the discounted one. Before, its cell cost
+        # the whole 28-question table, and later the question itself.
+        self.assertEqual(len(questions), 40)
+        self.assertEqual([q.id for q in questions if q.discounted], ["14"])
+        self.assertEqual(sum(q.marks for q in questions), 40)
         self.assertEqual(diag.questions_discounted, ["14"])
         self.assertEqual(diag.tables_without_answer_col, 0)
 

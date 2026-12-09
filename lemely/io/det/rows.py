@@ -31,7 +31,7 @@ from typing import TYPE_CHECKING
 import structlog
 
 from lemely.core.loose_schemas import AnswerPoint, MathMarkType, Question, QuestionType
-from lemely.core.scoring_rules import ScoringRule, evaluate_scoring_rule, validate_scoring_rule
+from lemely.core.scoring_rules import ScoringRule, attainable, validate_scoring_rule
 from lemely.io.det import routes as _routes
 from lemely.io.det.ideas import (
     Ambiguous,
@@ -506,7 +506,7 @@ def build_questions(
                 return False
             rule = ScoringRule(version=1, root=root)
             point_marks = {point.id: point.marks for point in points}
-            marks = evaluate_scoring_rule(rule, point_marks, set(point_marks), maximum_marks=10**6)
+            marks = attainable(rule.root, point_marks)
             if not q_row_had_answer and (question.marks or marks) != marks:
                 raise _routes.UnprovenRouteError(
                     f"the routes reach {marks} against a printed {question.marks}"
