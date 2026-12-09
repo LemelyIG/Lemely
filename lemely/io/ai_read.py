@@ -322,15 +322,19 @@ def parse_reply(text: str) -> AiReadReply:
 # ---------------------------------------------------------------------------
 
 _QUOTES = str.maketrans({"\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '"'})
+#: Every dash and the minus sign read as one hyphen (a model may print U+2212 for a printed "-").
+_DASHES = str.maketrans(dict.fromkeys("\u2010\u2011\u2012\u2013\u2014\u2015\u2212", "-"))
+#: "AVP" (any valid point) is printed once per mark it is worth, so it may repeat as a point.
+_REPEATABLE_POINT = re.compile(r"avp|any other valid points?")
 _LEADING_MARK = re.compile(r"^(?:[mb]\d+|\d+)\b[\s.:)\-]*")
 
 
 def _fold(text: str) -> str:
-    """Casefold, join hyphenated line breaks, drop ``;``, collapse whitespace."""
-    folded = unicodedata.normalize("NFKC", text).translate(_QUOTES).casefold()
+    """Casefold, unify dashes, join hyphenated line breaks, drop ``;``, collapse whitespace."""
+    folded = unicodedata.normalize("NFKC", text).translate(_QUOTES).translate(_DASHES).casefold()
     folded = re.sub(r"(?<=\w)-[ \t]*\n[ \t]*(?=\w)", "", folded)
     folded = re.sub(r"(?<=\w)-[ \t]+(?=\w)", "", folded)
-    return " ".join(folded.replace(";", " ").split())
+    return re.sub(r" ?/ ?", "/", " ".join(folded.replace(";", " ").split()))
 
 
 def _fold_point(text: str) -> str:
@@ -511,7 +515,10 @@ def validate(cell: AiReadCell, reply: AiReadReply) -> Question:
             raise AiReadRejected(TEXT_NOT_IN_SOURCE, f"point {point.id}: {_short(point.text)}")
 
     paths = _route_paths(rule)
-    distinct = {(paths.get(pid, ()), text) for pid, text in folded.items()}
+    distinct = {
+        (paths.get(pid, ()), pid if _REPEATABLE_POINT.fullmatch(text) else text)
+        for pid, text in folded.items()
+    }
     markers = printed_marker_count(refusal.text)
     if markers > len(distinct):
         raise AiReadRejected(
@@ -649,6 +656,7 @@ class CellOutcome:
     calls: int
     usd: float
     seconds: float
+    reply_text: str | None = None  # the last reply as received, kept for diagnosis
 
 
 def _sha(text: str) -> str:
@@ -673,6 +681,7 @@ def read_cell(
     usd = 0.0
     calls = 0
     last_sha: str | None = None
+    last_text: str | None = None
     correction: str | None = None
     code, detail = CALL_FAILED, ""
     for attempt in (1, 2):
@@ -692,6 +701,7 @@ def read_cell(
         calls += 1
         usd += client.mark_scheme_reply_usd(reply)
         last_sha = _sha(reply.text)
+        last_text = reply.text
         if reply.stop_reason == "refusal":
             code, detail = REFUSED, "the model refused"
             break
@@ -716,6 +726,7 @@ def read_cell(
             calls=calls,
             usd=usd,
             seconds=clock() - started,
+            reply_text=last_text,
         )
     return CellOutcome(
         stem=cell.stem,
@@ -730,6 +741,7 @@ def read_cell(
         calls=calls,
         usd=usd,
         seconds=clock() - started,
+        reply_text=last_text,
     )
 
 

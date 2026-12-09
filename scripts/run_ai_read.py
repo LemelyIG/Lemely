@@ -688,6 +688,19 @@ def _write_jsonl(path: Path, rows: Sequence[Mapping[str, Any]]) -> None:
     path.write_text("".join(json.dumps(row, sort_keys=True) + "\n" for row in rows))
 
 
+def write_replies(run_dir: Path, outcomes: Sequence[CellOutcome]) -> int:
+    """Each cell's last raw reply under ``replies/``, so a rejection can be read, not guessed."""
+    folder = run_dir / "replies"
+    folder.mkdir(exist_ok=True)
+    written = 0
+    for o in outcomes:
+        if o.reply_text is not None:
+            name = f"{o.stem}__{o.question_id}__r{o.repeat}.txt"
+            (folder / name).write_text(o.reply_text)
+            written += 1
+    return written
+
+
 def write_stem(run_dir: Path, prepared: PreparedStem, verdicts: Sequence[CellVerdict]) -> str:
     """Write one stem's draft scheme (or its blocked note) and the admin flag file."""
     schemes = run_dir / "schemes"
@@ -885,6 +898,7 @@ def _run(args: argparse.Namespace) -> int:
     outcomes = [o for v in verdicts for o in v.outcomes]
     _write_jsonl(run_dir / "cells.jsonl", [_cell_row(o) for o in outcomes])
     _write_jsonl(run_dir / "verdicts.jsonl", [_verdict_row(v) for v in verdicts])
+    write_replies(run_dir, outcomes)
     written = {
         p.stem: write_stem(run_dir, p, by_stem.get(p.stem, [])) for p in prepared if p.refusals
     }

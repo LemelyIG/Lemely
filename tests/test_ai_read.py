@@ -341,6 +341,33 @@ def test_fewer_points_than_printed_markers_are_rejected() -> None:
     assert check_reply(cell, json.dumps(full)).marks == 4
 
 
+def test_a_dash_the_minus_sign_and_slash_spacing_do_not_change_a_text() -> None:
+    printed = (
+        "energy for bond breaking = 436 + 193 (1)\n"
+        "(enthalpy change = 629 \u2013 732) = -103 (kJ/mol)"
+    )
+    cell = cell_of(refusal(printed, qid="6b", marks=2, reason="other"))
+    texts = [
+        "energy for bond breaking = 436 + 193",
+        "(enthalpy change = 629 \u2013 732) = \u2212103 (kJ / mol)",
+    ]
+    assert check_reply(cell, json.dumps(reply("6b", 2, texts, sm(pt(1), pt(2))))).id == "6b"
+    invented = [texts[0], "(enthalpy change = 629 \u2013 732) = \u2212104 (kJ / mol)"]
+    assert rejected_code(cell, reply("6b", 2, invented, sm(pt(1), pt(2)))) == "text_not_in_source"
+
+
+_AVP_TEXT = "any two from:\n1 idea A ;\n2 idea B ;\n3&4 AVP ;;"
+
+
+def test_avp_may_repeat_as_a_point_but_another_idea_may_not_pad_the_count() -> None:
+    cell = cell_of(refusal(_AVP_TEXT, qid="1", marks=2, reason="multi_mark_pool"))
+    root = sm(pt(1), pt(2), pt(3), pt(4), cap=2)
+    twice = reply("1", 2, ["idea A", "idea B", "AVP", "AVP"], root)
+    assert check_reply(cell, json.dumps(twice)).id == "1"
+    padded = reply("1", 2, ["idea A", "idea B", "idea A", "idea A"], root)
+    assert rejected_code(cell, padded) == "points_missing"
+
+
 def test_a_point_repeated_in_another_route_is_not_a_padding_duplicate() -> None:
     text = (
         "either \u2013 method one\nadd the acid ;\nstir ;\n"
@@ -484,6 +511,22 @@ def test_a_failure_after_v1_is_never_retried() -> None:
     outcome = read_cell(client, section_cell())
     assert (outcome.status, outcome.reason, outcome.calls) == (REJECTED, "identity", 1)
     assert len(client.requests) == 1
+
+
+def test_the_last_reply_is_kept_on_the_outcome_and_written_to_the_run_folder(
+    tmp_path: Path,
+) -> None:
+    good = read_cell(FakeClient([section_reply()]), section_cell())
+    assert good.reply_text == json.dumps(section_reply())
+    wrong = json.dumps(section_reply() | {"marks": 5})
+    bad = read_cell(FakeClient([wrong]), section_cell(), repeat=2)
+    assert bad.status == REJECTED
+    assert bad.reply_text == wrong
+    script = _load_script()
+    assert script.write_replies(tmp_path, [good, bad]) == 2
+    folder = tmp_path / "replies"
+    assert (folder / "5070_s24_41__4__r1.txt").read_text() == good.reply_text
+    assert (folder / "5070_s24_41__4__r2.txt").read_text() == wrong
 
 
 def test_a_transport_failure_is_an_outcome_and_a_run_stop_is_raised() -> None:
