@@ -905,3 +905,21 @@ def test_cli_rules_filter_and_list(tmp_path: Path, capsys: pytest.CaptureFixture
     assert mod.main([str(tmp_path), "--rules", "S2"]) == 0
     assert mod.main(["--list-rules"]) == 0
     assert "S7 cap_unconsumed" in capsys.readouterr().out
+
+
+def test_cli_skips_json_files_that_are_not_schemes(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _write(tmp_path, "0610_s24_ms_42", _scheme(REAL["0610_s24_ms_42:2b_iii"]))
+    (tmp_path / "manifest.json").write_text('{"file_sha256": {}}', encoding="utf-8")
+    (tmp_path / "ai-read-cells.json").write_text("[1, 2]", encoding="utf-8")
+    assert mod.main([str(tmp_path)]) == 0
+    assert "skipped 2 JSON files" in capsys.readouterr().err
+
+
+def test_cli_reports_schemes_without_a_pdf(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _write(tmp_path, "0610_s24_ms_42", _scheme(REAL["0610_s24_ms_42:2b_iii"]))
+    assert mod.main([str(tmp_path), "--pdf-dir", str(tmp_path / "none")]) == 0
+    assert "no PDF for 1 schemes" in capsys.readouterr().err

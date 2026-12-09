@@ -615,12 +615,19 @@ def main(argv: list[str] | None = None) -> int:
     files = _scheme_files(args.paths)
     hits: list[Hit] = []
     leaves = 0
+    skipped: list[str] = []
+    no_pdf: list[str] = []
     for file in files:
         data = json.loads(file.read_text(encoding="utf-8"))
+        if not isinstance(data, dict) or not isinstance(data.get("questions"), list):
+            skipped.append(file.name)  # a manifest or another side file, not a scheme
+            continue
         leaves += sum(1 for _ in Scheme(file.stem, data).leaves())
         found = scan_scheme(file.stem, data, rules=wanted, all_subjects=args.all_subjects)
         pdf = args.pdf_dir / f"{file.stem}.pdf" if args.pdf_dir else None
-        if pdf is not None and pdf.exists():
+        if pdf is not None and not pdf.exists():
+            no_pdf.append(file.stem)
+        elif pdf is not None:
             found.extend(
                 h
                 for h in scan_pdf(file.stem, data, pdf)
@@ -631,8 +638,17 @@ def main(argv: list[str] | None = None) -> int:
     for hit in open_hits:
         print(f"{hit.stem}\t{hit.qid or '-'}\t{hit.rule}\t{hit.detail}")
     by_rule = Counter(h.rule for h in open_hits)
+    if skipped:
+        print(
+            f"skipped {len(skipped)} JSON files that are not schemes: {skipped[:5]}",
+            file=sys.stderr,
+        )
+    if no_pdf:
+        print(
+            f"no PDF for {len(no_pdf)} schemes (PDF rules not run): {no_pdf[:5]}", file=sys.stderr
+        )
     print(
-        f"scanned {len(files)} schemes, {leaves} leaves: {len(open_hits)} hits "
+        f"scanned {len(files) - len(skipped)} schemes, {leaves} leaves: {len(open_hits)} hits "
         f"({len(hits) - len(open_hits)} baselined) in {len({h.stem for h in open_hits})} schemes; "
         + ", ".join(f"{rule} {n}" for rule, n in sorted(by_rule.items())),
         file=sys.stderr,
