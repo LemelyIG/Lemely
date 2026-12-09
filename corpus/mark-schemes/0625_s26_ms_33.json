@@ -277,6 +277,7 @@
                   "math_mark_type": "C",
                   "is_alternative": true,
                   "is_optional": false,
+                  "exclusive": true,
                   "owtte": false,
                   "avp": false,
                   "accept": [
@@ -297,6 +298,7 @@
                   "math_mark_type": "C",
                   "is_alternative": true,
                   "is_optional": false,
+                  "exclusive": true,
                   "owtte": false,
                   "avp": false,
                   "accept": [
@@ -545,6 +547,7 @@
                   "math_mark_type": "C",
                   "is_alternative": true,
                   "is_optional": false,
+                  "exclusive": true,
                   "owtte": false,
                   "avp": false,
                   "accept": [
@@ -565,6 +568,7 @@
                   "math_mark_type": "C",
                   "is_alternative": true,
                   "is_optional": false,
+                  "exclusive": true,
                   "owtte": false,
                   "avp": false,
                   "accept": [
@@ -659,6 +663,7 @@
                   "math_mark_type": "C",
                   "is_alternative": true,
                   "is_optional": false,
+                  "exclusive": true,
                   "owtte": false,
                   "avp": false,
                   "accept": [],
@@ -677,6 +682,7 @@
                   "math_mark_type": "C",
                   "is_alternative": true,
                   "is_optional": false,
+                  "exclusive": true,
                   "owtte": false,
                   "avp": false,
                   "accept": [
@@ -1135,6 +1141,7 @@
               "math_mark_type": "C",
               "is_alternative": true,
               "is_optional": false,
+              "exclusive": true,
               "owtte": false,
               "avp": false,
               "accept": [
@@ -1155,6 +1162,7 @@
               "math_mark_type": "C",
               "is_alternative": true,
               "is_optional": false,
+              "exclusive": true,
               "owtte": false,
               "avp": false,
               "accept": [
@@ -2859,6 +2867,7 @@
               "math_mark_type": "C",
               "is_alternative": true,
               "is_optional": false,
+              "exclusive": true,
               "owtte": false,
               "avp": false,
               "accept": [],
@@ -2877,6 +2886,7 @@
               "math_mark_type": "C",
               "is_alternative": true,
               "is_optional": false,
+              "exclusive": true,
               "owtte": false,
               "avp": false,
               "accept": [
@@ -2949,6 +2959,7 @@
               "math_mark_type": "C",
               "is_alternative": true,
               "is_optional": false,
+              "exclusive": true,
               "owtte": false,
               "avp": false,
               "accept": [],
@@ -2967,6 +2978,7 @@
               "math_mark_type": "C",
               "is_alternative": true,
               "is_optional": false,
+              "exclusive": true,
               "owtte": false,
               "avp": false,
               "accept": [
@@ -3750,6 +3762,7 @@
               "math_mark_type": "C",
               "is_alternative": true,
               "is_optional": false,
+              "exclusive": true,
               "owtte": false,
               "avp": false,
               "accept": [
@@ -3770,6 +3783,7 @@
               "math_mark_type": "C",
               "is_alternative": true,
               "is_optional": false,
+              "exclusive": true,
               "owtte": false,
               "avp": false,
               "accept": [],
