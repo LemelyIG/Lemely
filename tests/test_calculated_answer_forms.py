@@ -555,39 +555,55 @@ def test_forms_read_from_the_answer_and_standard_form_in_working_still_count(
     assert _verify(answer, value, working, unit=unit) == []
 
 
-# --- a dash between numbers is a minus operator or a range, not a sign (review of PR 472, S4) ---
+# --- a dash after a number keeps its sign: no positive value is made of "-3.3 x 10^6" (review of PR 472, B6, B7)
 
 
 @pytest.mark.parametrize(
-    ("answer", "working", "value"),
+    ("answer", "working", "value", "unit"),
     [
-        ("5 –3", None, -3.0),
-        ("5 − 3", None, -3.0),  # a spaced dash is not a sign in any case
-        ("5 – 3", None, -3.0),
-        ("pages 3 –5", None, -5.0),
-        ("pages 3 −5", None, -5.0),
-        ("x = 9", "5 –3", -3.0),  # working too
-        ("x = 9", "pages 3 –5", -5.0),
-        ("5 –3 × 10^2", None, -300.0),
-        ("(5) –3", None, -3.0),
+        ("x = 2\n\u22123.3 \u00d7 10^6", None, 3.3e6, None),  # the sign opens a new line
+        ("x = 9", "m = 2\n-3.3 \u00d7 10^6", 3.3e6, None),  # in working, ASCII hyphen
+        ("(b) -3.3 \u00d7 10^6", None, 3.3e6, None),  # after a part label
+        ("(ii) \u22122.5%", None, 0.025, None),
+        ("(a) \u20131.7 MJ", None, 1.7e6, "J"),
+        ("\u0394H = 2 \u00d7 445\n\u2212890 kJ", None, 890_000.0, "J"),
     ],
 )
-def test_a_dash_after_a_number_is_not_a_negative_sign(
-    answer: str, working: str | None, value: float
+def test_a_negative_form_after_a_number_or_a_label_is_not_the_positive_value(
+    answer: str, working: str | None, value: float, unit: str | None
 ) -> None:
-    assert _verify(answer, value, working) != []
+    assert _verify(answer, value, working, unit=unit) != []
 
 
 @pytest.mark.parametrize(
-    ("answer", "value"),
+    ("answer", "value", "unit"),
     [
-        ("x = –3", -3.0),
-        ("x = −3", -3.0),
-        ("(−3)", -3.0),
-        ("answer is −3", -3.0),
-        ("−3", -3.0),
-        ("x = 2 − 3", 3.0),  # the plain 3 is unchanged
+        ("x = 2\n\u22123.3 \u00d7 10^6", -3.3e6, None),
+        ("(b) -3.3 \u00d7 10^6", -3.3e6, None),
+        ("(ii) \u22122.5%", -0.025, None),
+        ("\u0394H = 2 \u00d7 445\n\u2212890 kJ", -890_000.0, "J"),
     ],
 )
-def test_a_dash_before_a_number_is_still_a_negative_sign(answer: str, value: float) -> None:
-    assert _verify(answer, value) == []
+def test_the_same_negative_form_still_keeps_a_negative_value(
+    answer: str, value: float, unit: str | None
+) -> None:
+    assert _verify(answer, value, unit=unit) == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "1 \u2212" * 100_000,
+        "1 " * 150_000,
+        "1 \u2212 10^3 " * 25_000,
+        "2 \u00d7 10^3 " * 30_000,
+        "1 \n" * 100_000 + "\u22123.3 \u00d7 10^6",
+    ],
+    ids=["number-dash", "numbers", "number-dash-power", "standard-forms", "number-lines"],
+)
+def test_reading_a_300k_character_answer_and_working_stays_fast(text: str) -> None:
+    # CPU time, so other processes on the machine do not count; linear code takes ~0.3 s here
+    started = time.process_time()
+    _extract_normalised_numbers(text)
+    _extract_normalised_numbers(text, comma_decimal=False, standard_form_only=True)
+    assert time.process_time() - started < 1.0

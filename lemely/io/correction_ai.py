@@ -1353,15 +1353,6 @@ def _in_bracket_or_list(m: re.Match[str]) -> bool:
     return before in _LIST_OPENERS or after in _LIST_CLOSERS
 
 
-def _follows_number(m: re.Match[str]) -> bool:
-    """True if the match comes straight after a number or a closing bracket.
-
-    ``5 \u20133`` and ``pages 3 \u20135`` are a subtraction and a range: the dash is no sign.
-    """
-    before = m.string[: m.start()].rstrip()[-1:]
-    return before.isdigit() or before in (")", "]", "}")
-
-
 def _prefix_units(unit: str | None) -> frozenset[str] | None:
     """The unit symbols in a scheme unit string (``kg m / s`` -> kg, m, s), or ``None`` if blank."""
     return frozenset(re.findall(r"[A-Za-z\u03a9\u00b5\u03bc]+", unit or "")) or None
@@ -1404,10 +1395,9 @@ def _numeric_form_value(
             value, normalised = value * _SI_PREFIX_FACTOR[m["prefix"]], True
     except (ValueError, OverflowError):
         return None
-    sign = "" if _follows_number(m) else m["sign"]
-    if sign in ("-", "\u2212", "\u2013"):
+    if m["sign"] in ("-", "\u2212", "\u2013"):
         value = -value
-        normalised = normalised or sign != "-"
+        normalised = normalised or m["sign"] != "-"
     if not math.isfinite(value):  # 9 x 10^308 or a 400-digit run: float multiplication gives inf
         return None
     return value, normalised
