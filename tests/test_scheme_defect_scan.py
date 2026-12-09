@@ -1165,7 +1165,8 @@ def test_cli_reports_schemes_without_a_pdf(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     _write(tmp_path, "0610_s24_ms_42", _scheme(REAL["0610_s24_ms_42:2b_iii"]))
-    assert mod.main([str(tmp_path), "--pdf-dir", str(tmp_path / "none")]) == 0
+    (tmp_path / "pdfs").mkdir()
+    assert mod.main([str(tmp_path), "--pdf-dir", str(tmp_path / "pdfs")]) == 0
     assert "no PDF for 1 schemes" in capsys.readouterr().err
 
 
@@ -1411,3 +1412,89 @@ def test_a_json_file_without_metadata_is_still_a_side_file(
     (tmp_path / "ai-read-cells.json").write_text("[1, 2]", encoding="utf-8")
     assert mod.main([str(tmp_path)]) == 0
     assert "skipped 2 JSON files" in capsys.readouterr().err
+
+
+# ---------------------------------------------------------------- a crash is not a verdict (SF1, SF2, SF6)
+
+
+def test_cli_exits_two_when_the_pdf_dir_is_not_a_directory(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _write(tmp_path, "0610_s24_ms_42", _scheme(REAL["0610_s24_ms_42:2b_iii"]))
+    assert mod.main([str(tmp_path), "--pdf-dir", str(tmp_path / "none")]) == 2
+    assert "--pdf-dir" in capsys.readouterr().err
+    (tmp_path / "a-file").write_text("x", encoding="utf-8")
+    assert mod.main([str(tmp_path), "--pdf-dir", str(tmp_path / "a-file")]) == 2
+    assert "--pdf-dir" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("content", [b"{not json", b"\xff\xfe\x00", b""])
+def test_cli_exits_two_on_unreadable_json_and_names_the_file(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], content: bytes
+) -> None:
+    _write(tmp_path, "0610_s24_ms_31", _scheme(REAL["0610_s24_ms_31:7b"]))  # has an S3 hit
+    (tmp_path / "0610_s99_ms_41.json").write_bytes(content)
+    assert mod.main([str(tmp_path)]) == 2  # not 1: a crash is not "defects found"
+    captured = capsys.readouterr()
+    assert "0610_s99_ms_41.json" in captured.err
+    assert "0610_s24_ms_31\t7b\tS3 empty_point" in captured.out  # the rest was still scanned
+    assert "Traceback" not in captured.err
+
+
+def test_cli_exits_two_when_a_rule_crashes(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def boom(_scheme: Any) -> Any:
+        raise RuntimeError("rule blew up")
+
+    _write(tmp_path, "0610_s24_ms_42", _scheme(REAL["0610_s24_ms_42:2b_iii"]))
+    monkeypatch.setattr(mod, "RULES", (mod.Rule("S2", "glyph", boom),))
+    assert mod.main([str(tmp_path)]) == 2
+    err = capsys.readouterr().err
+    assert "0610_s24_ms_42.json" in err
+    assert "rule blew up" in err
+    assert "Traceback" not in err
+
+
+def test_cli_exits_two_when_a_pdf_cannot_be_read(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    src = tmp_path / "in"
+    src.mkdir()
+    pdfs = tmp_path / "pdfs"
+    pdfs.mkdir()
+    _write(src, "0610_s24_ms_42", _scheme(REAL["0610_s24_ms_42:2b_iii"]))
+    (pdfs / "0610_s24_ms_42.pdf").write_bytes(b"not a pdf")
+
+    def broken(*_args: Any) -> Any:
+        raise ValueError("cannot parse the PDF")
+
+    monkeypatch.setattr(mod, "scan_pdf", broken)
+    assert mod.main([str(src), "--pdf-dir", str(pdfs)]) == 2
+    err = capsys.readouterr().err
+    assert "0610_s24_ms_42.json" in err
+    assert "cannot parse the PDF" in err
+
+
+def test_cli_exits_two_when_the_requested_rules_ran_on_no_scheme(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _write(tmp_path, "0580_m19_ms_12", _scheme(REAL["0610_s24_ms_42:2b_iii"], subject="0580"))
+    assert mod.main([str(tmp_path), "--rules", "S4"]) == 2  # S4 is 0610/5070 only
+    assert "ran on no scheme" in capsys.readouterr().err
+    assert mod.main([str(tmp_path), "--rules", "S4,S5"]) == 2
+    capsys.readouterr()
+    assert mod.main([str(tmp_path), "--rules", "S4,S2"]) == 0  # S2 did run
+    capsys.readouterr()
+    assert mod.main([str(tmp_path), "--rules", "S4", "--all-subjects"]) == 0
+
+
+@pytest.mark.parametrize("content", ["{not json", "42", '{"a": 1}'])
+def test_cli_exits_two_on_an_unreadable_baseline(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], content: str
+) -> None:
+    _write(tmp_path, "0610_s24_ms_42", _scheme(REAL["0610_s24_ms_42:2b_iii"]))
+    baseline = tmp_path / "baseline.txt"
+    baseline.write_text(content, encoding="utf-8")
+    assert mod.main([str(tmp_path), "--baseline", str(baseline)]) == 2
+    assert "--baseline" in capsys.readouterr().err

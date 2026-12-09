@@ -560,6 +560,16 @@ RULES: tuple[Rule, ...] = (
 )
 
 
+def _rules_for(subject: str, rules: frozenset[str] | None, all_subjects: bool) -> list[Rule]:
+    """The JSON-side rules that run on a scheme of this subject."""
+    return [
+        rule
+        for rule in RULES
+        if (rules is None or rule.code in rules)
+        and not (rule.launch_only and not all_subjects and subject not in LAUNCH_SUBJECTS)
+    ]
+
+
 def scan_scheme(
     stem: str,
     data: dict[str, Any],
@@ -570,11 +580,7 @@ def scan_scheme(
     """Every JSON-side hit for one scheme, sorted."""
     scheme = Scheme(stem, data)
     hits: list[Hit] = []
-    for rule in RULES:
-        if rules is not None and rule.code not in rules:
-            continue
-        if rule.launch_only and not all_subjects and scheme.subject not in LAUNCH_SUBJECTS:
-            continue
+    for rule in _rules_for(scheme.subject, rules, all_subjects):
         hits.extend(Hit(stem, qid, rule.label, detail) for qid, detail in rule.check(scheme))
     return sorted(hits)
 
@@ -670,7 +676,10 @@ def _scheme_files(paths: Iterable[Path]) -> list[Path]:
 def _load_baseline(path: Path | None) -> set[str]:
     if path is None:
         return set()
-    return {str(k) for k in json.loads(path.read_text(encoding="utf-8"))}
+    keys = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(keys, list):
+        raise TypeError("expected a JSON list of keys")
+    return {str(k) for k in keys}
 
 
 _PDF_LABELS = ("S1 pua_glyph", "S12 cover_max", "S10 general_box")
@@ -761,17 +770,29 @@ def main(argv: list[str] | None = None) -> int:
     if missing:
         print(f"error: path does not exist: {', '.join(missing)}", file=sys.stderr)
         return 2
-    baseline = _load_baseline(args.baseline)
+    if args.pdf_dir is not None and not args.pdf_dir.is_dir():
+        print(f"error: --pdf-dir is not a directory: {args.pdf_dir}", file=sys.stderr)
+        return 2
+    try:
+        baseline = _load_baseline(args.baseline)
+    except (OSError, ValueError, TypeError) as error:
+        print(f"error: --baseline cannot be read: {error}", file=sys.stderr)
+        return 2
     files = _scheme_files(args.paths)
     hits: list[Hit] = []
     leaves = 0
     skipped: list[str] = []
     no_pdf: list[str] = []
     scanned: set[str] = set()
-    n_scanned = 0
     errors: list[str] = []
+    n_scanned = 0
+    ran_rules = False
     for file in files:
-        data = json.loads(file.read_text(encoding="utf-8"))
+        try:
+            data = json.loads(file.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as error:  # JSONDecodeError and UnicodeDecodeError
+            errors.append(f"{file.name} cannot be read: {error}")
+            continue
         has_questions = isinstance(data, dict) and isinstance(data.get("questions"), list)
         if not isinstance(data, dict) or not (has_questions or "metadata" in data):
             skipped.append(file.name)  # a manifest or another side file: no metadata, no questions
@@ -780,23 +801,38 @@ def main(argv: list[str] | None = None) -> int:
             # A scheme that lost its question list is the defect, not a side file to skip.
             errors.append(f"{file.name} has metadata but no list of questions")
             continue
+        try:
+            scheme = Scheme(file.stem, data)
+            count = sum(1 for _ in scheme.leaves())
+            found = scan_scheme(file.stem, data, rules=wanted, all_subjects=args.all_subjects)
+            pdf = args.pdf_dir / f"{file.stem}.pdf" if args.pdf_dir else None
+            pdf_hits: list[Hit] = []
+            if pdf is not None and pdf.exists():
+                pdf_hits = [
+                    h
+                    for h in scan_pdf(file.stem, data, pdf)
+                    if wanted is None or h.rule.split()[0] in wanted
+                ]
+        except Exception as error:  # a crash is exit 2, not a verdict (and not a traceback)
+            errors.append(f"{file.name}: {type(error).__name__}: {error}")
+            continue
         scanned.add(file.stem)
         n_scanned += 1
-        count = sum(1 for _ in Scheme(file.stem, data).leaves())
         leaves += count
         if not count and wanted is not None and "S12" not in wanted:
             errors.append(f"{file.name} has no questions, and S12 (the rule that says so) is off")
-        found = scan_scheme(file.stem, data, rules=wanted, all_subjects=args.all_subjects)
-        pdf = args.pdf_dir / f"{file.stem}.pdf" if args.pdf_dir else None
+        if _rules_for(scheme.subject, wanted, args.all_subjects):
+            ran_rules = True
         if pdf is not None and not pdf.exists():
             no_pdf.append(file.stem)
-        elif pdf is not None:
-            found.extend(
-                h
-                for h in scan_pdf(file.stem, data, pdf)
-                if wanted is None or h.rule.split()[0] in wanted
-            )
-        hits.extend(found)
+        elif pdf is not None and (wanted is None or wanted & {*PDF_ONLY_CODES, "S12"}):
+            ran_rules = True
+        hits.extend([*found, *pdf_hits])
+    if n_scanned and wanted is not None and not ran_rules:
+        errors.append(
+            f"--rules {','.join(sorted(wanted))} ran on no scheme "
+            "(S4, S5, S7, S11, S12b and C11 are 0610/5070 only unless --all-subjects)"
+        )
     for error in errors:
         print(f"error: {error}", file=sys.stderr)
     if len(files) == len(skipped):
