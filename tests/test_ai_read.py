@@ -1787,3 +1787,9 @@ def test_the_silently_wrong_count_states_that_it_compares_structure_signatures_o
         assert not_compared in scope
     assert "not compared" in scope
     assert "0 silently wrong" not in scope
+
+
+def test_an_en_dash_for_a_printed_hyphen_is_the_same_text() -> None:
+    cell = cell_of(refusal("a well-known fact ;\nidea B ;", qid="1", marks=2, reason="other"))
+    dashed = reply("1", 2, ["a well\u2013known fact", "idea B"], sm(pt(1), pt(2)))
+    assert check_reply(cell, json.dumps(dashed)).id == "1"
