@@ -7,6 +7,7 @@ import type { ProcessingStage } from "@/components/ui/processing-state"
 import { useToast } from "@/components/ui/toast"
 import { MarkingStates } from "@/components/scan/MarkingStates"
 import { downloadUrl } from "@/components/scan/downloadBlob"
+import { getSession } from "@/lib/auth/storage"
 import { billingPaths } from "@/lib/billingPaths"
 import { correctionFailureMessage } from "@/lib/correctionOutcome"
 import { useBillingSummary } from "@/lib/hooks/useBillingApi"
@@ -76,9 +77,11 @@ export function MarkingPaper() {
     setRunning(true)
     setRunError(null)
     setStages(STAGES)
+    // Read before the stream opens: a sign-in as someone else while this board is open must not mark into their account.
+    const ownerId = getSession()?.userId
     try {
       const outcome = await driveRun({
-        frames: runCorrection(paperId),
+        frames: runCorrection(paperId, ownerId),
         restartFollower: live.retry,
         onFrame: (frame) => {
           const id = stageOf(frame)
@@ -147,7 +150,8 @@ export function MarkingPaper() {
       onBack={() => navigate("/student")}
       onDownload={async () => {
         try {
-          downloadUrl(await fetchMarkingPdf(paperId), "scan.pdf")
+          const pdf = await fetchMarkingPdf(paperId)
+          downloadUrl(pdf.url, pdf.filename ?? "scan.pdf")
         } catch {
           toast({ title: "Couldn’t download the PDF", description: "Check your connection and try again.", variant: "error" })
         }
