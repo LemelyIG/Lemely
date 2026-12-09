@@ -224,6 +224,7 @@ class DeterministicMarkSchemeParser:
             refusals=refusals,
             keep_multi_idea_points_whole=profile.keeps_multi_idea_points_whole,
             strict_shapes=profile.strict_science_shapes,
+            strip_mark_markers=profile.strips_printed_mark_markers,
             extracted=extracted,
         )
         if refusals is not None:
@@ -237,6 +238,7 @@ class DeterministicMarkSchemeParser:
         refusals: list[StructureRefusal] | None = None,
         keep_multi_idea_points_whole: bool = False,
         strict_shapes: bool = False,
+        strip_mark_markers: bool = False,
         extracted: list[ExtractedTable] | None = None,
     ) -> list[Question]:
         cfg = self._cfg
@@ -309,6 +311,7 @@ class DeterministicMarkSchemeParser:
                 refusals=refusals,
                 keep_multi_idea_points_whole=keep_multi_idea_points_whole,
                 strict_shapes=strict_shapes,
+                strip_mark_markers=strip_mark_markers,
                 emphasis=emphasis,
             )
 
@@ -330,6 +333,7 @@ class DeterministicMarkSchemeParser:
             refusals=refusals,
             keep_multi_idea_points_whole=keep_multi_idea_points_whole,
             strict_shapes=strict_shapes,
+            strip_mark_markers=strip_mark_markers,
             emphasis=emphasis,
         )
 

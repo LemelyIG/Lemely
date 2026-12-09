@@ -24,11 +24,14 @@ WIDE_HEAD = ["Question", "Answer", "", "", "Marks"]
 
 
 def _parse(
-    rows: list[list[str]], *, strict: bool, head: list[str] = HEAD
+    rows: list[list[str]], *, strict: bool, head: list[str] = HEAD, strip_marks: bool = False
 ) -> tuple[list[Question], list[StructureRefusal]]:
     refusals: list[StructureRefusal] = []
     questions = DeterministicMarkSchemeParser()._parse_theory_tables(
-        [[head, *rows]], refusals=refusals, strict_shapes=strict
+        [[head, *rows]],
+        refusals=refusals,
+        strict_shapes=strict,
+        strip_mark_markers=strip_marks,
     )
     return questions, refusals
 
@@ -392,12 +395,38 @@ def test_only_the_emphasised_words_of_an_answer_are_required() -> None:
 def test_the_printed_mark_marker_is_not_part_of_the_point_text() -> None:
     """5070_w25_ms_22 4a_i: "M1 random (arrangement) (1)" reads "M1 random (arrangement)"."""
     cell = "M1 random (arrangement) (1)\nM2 (molecules are spread) far apart (1)"
-    questions, refusals = _parse([["1", cell, "2"]], strict=True)
+    questions, refusals = _parse([["1", cell, "2"]], strict=True, strip_marks=True)
     assert refusals == []
     texts = [p.point for p in _leaf(questions, "1").answer_points]
     assert texts == ["M1 random (arrangement)", "M2 (molecules are spread) far apart"]
     plain, _ = _parse([["1", cell, "2"]], strict=False)
     assert _leaf(plain, "1").answer_points[0].point.endswith("(1)")
+
+
+def test_a_trailing_figure_label_is_kept_unless_the_subject_prints_mark_markers() -> None:
+    """0610_w22_ms_42 2d: "... of stomach (3)" names region 3 of the figure."""
+    rows = [["1", "oesophagus (2)", "1"], ["", "small intestine (5)", "1"]]
+    kept, _ = _parse(rows, strict=True)
+    assert [p.point for p in _leaf(kept, "1").answer_points] == [
+        "oesophagus (2)",
+        "small intestine (5)",
+    ]
+
+
+def test_only_5070_prints_a_marker_after_each_mark() -> None:
+    assert get_profile("5070").strips_printed_mark_markers is True
+    assert get_profile("0610").strips_printed_mark_markers is False
+
+
+@pytest.mark.parametrize(("code", "text"), [("0610", "stomach (3)"), ("5070", "stomach")])
+def test_the_profile_decides_whether_a_trailing_number_is_a_marker(
+    monkeypatch: pytest.MonkeyPatch, code: str, text: str
+) -> None:
+    rows = [["1", "stomach (3)", "1"]]
+    pages = [_fake_page(), _fake_page(), _fake_page(tables=[_table(*rows)])]
+    _, kept, refusals = parse_with_refusals(_scheme_pdf(monkeypatch, pages, code))
+    assert refusals == []
+    assert kept[0].answer_points[0].point == text
 
 
 # --- a refused node that turns out to be a stem -----------------------------------

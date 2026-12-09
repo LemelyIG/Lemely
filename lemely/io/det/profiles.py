@@ -61,6 +61,10 @@ class SubjectProfile:
     #: tables with the font-aware readers. Set for 0610 and 5070 only (L8 repair, class C1-C11),
     #: so the other subjects' output cannot change.
     strict_science_shapes: bool = False
+    #: The scheme prints "(n)" after the text each mark is for ("M1 random arrangement (1)"), which
+    #: is notation, not answer text: it is dropped from the point. 5070 only; 0610 prints figure
+    #: labels in the same form ("... of stomach (3)"), which an answer refers to.
+    strips_printed_mark_markers: bool = False
     level: Literal["igcse", "o_level", "pearson"] = "igcse"
     #: Reads the paper type off the cover in place of the Cambridge keyword rules.
     cover_paper_type: Callable[[str], PaperType | None] | None = None
@@ -194,6 +198,7 @@ _CHEMISTRY_O_LEVEL_PROFILE = SubjectProfile(
     name="Chemistry",
     level="o_level",
     strict_science_shapes=True,
+    strips_printed_mark_markers=True,
     paper_type_by_number={
         1: PaperType.MCQ,
         2: PaperType.THEORY_EXTENDED,

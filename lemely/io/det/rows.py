@@ -488,6 +488,7 @@ def build_questions(
     refusals: list[StructureRefusal] | None = None,
     keep_multi_idea_points_whole: bool = False,
     strict_shapes: bool = False,
+    strip_mark_markers: bool = False,
     emphasis: Mapping[str, tuple[str, ...]] | None = None,
 ) -> list[Question]:
     """Row-by-row state machine that builds nested :class:`Question` objects.
@@ -532,6 +533,8 @@ def build_questions(
         strict_shapes: Refuse a leaf whose shape is read silently wrong (see
             ``SubjectProfile.strict_science_shapes``) and read the guidance printed beside
             every row of a leaf, not only beside its label.
+        strip_mark_markers: Drop the "(n)" a scheme prints after the text of each mark
+            (``SubjectProfile.strips_printed_mark_markers``; 5070 only).
         emphasis: The underlined or bold runs printed in a cell, by the cell's text (0610 and
             5070): the runs that occur in a point's text become its ``underlined_required``.
     """
@@ -646,7 +649,7 @@ def build_questions(
                 leaf.marks = primary_total
         if strict_shapes:
             _refuse_unencodable_guidance(leaf, printed_points)
-        if strict_shapes:
+        if strip_mark_markers:
             leaf.answer_points = [
                 p.model_copy(update={"point": strip_trailing_mark_marker(p.point)})
                 for p in leaf.answer_points
