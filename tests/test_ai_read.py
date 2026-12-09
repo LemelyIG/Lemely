@@ -1432,3 +1432,65 @@ def test_a_point_respaced_around_a_slash_is_not_a_second_point() -> None:
     assert rejected_code(cell, padded) == "points_missing"
     honest = reply("1", 2, ["idea A / idea B", "idea C"], sm(pt(1), pt(2)))
     assert check_reply(cell, json.dumps(honest)).id == "1"
+
+
+# --- review fix B1: a leading number is part of the text unless the cell prints it as a label ----
+
+_CONDITIONS_TEXT = (  # 5070_s21_ms_22, leaf 5c (stored cell)
+    "(reaction with) nitrogen (1)\nAND\nAny two conditions from:\nFe (catalyst) (1)\n"
+    "400 to 500 °C (1)\n200 to 400 atmosphere (pressure) (1)"
+)
+_CONDITIONS_POINTS = [
+    "(reaction with) nitrogen",
+    "Fe (catalyst)",
+    "400 to 500 °C",
+    "200 to 400 atmosphere (pressure)",
+]
+
+
+def _conditions_cell() -> AiReadCell:
+    cell = refusal(_CONDITIONS_TEXT, qid="5c", marks=3, reason="other")
+    return cell_of(cell, stem="5070_s21_ms_22")
+
+
+def _conditions_reply(texts: list[str]) -> dict[str, Any]:
+    return reply("5c", 3, texts, sm(pt(1), sm(pt(2), pt(3), pt(4), cap=2)))
+
+
+def test_a_wrong_leading_number_is_not_stripped_before_the_text_check() -> None:
+    honest = _conditions_reply(_CONDITIONS_POINTS)
+    assert check_reply(_conditions_cell(), json.dumps(honest)).id == "5c"
+    for wrong in ("450 to 500 °C", "300 to 400 atmosphere (pressure)"):
+        misread = _conditions_reply([*_CONDITIONS_POINTS[:2], wrong, _CONDITIONS_POINTS[3]])
+        assert rejected_code(_conditions_cell(), misread) == "text_not_in_source"
+
+
+@pytest.mark.parametrize(
+    ("printed", "misread"),
+    [
+        ("rise in temperature = 25 °C ;\nidea B ;", "35 °C"),
+        ("mass = 12 g ;\nidea B ;", "15 g"),
+        ("3 cm3 of acid ;\nidea B ;", "7 cm3 of acid"),
+    ],
+)
+def test_a_misread_value_with_the_printed_unit_is_rejected(printed: str, misread: str) -> None:
+    cell = cell_of(refusal(printed, qid="1", marks=2, reason="other"))
+    honest_text = printed.split(" ;")[0].split("= ")[-1]
+    honest = reply("1", 2, [honest_text, "idea B"], sm(pt(1), pt(2)))
+    assert check_reply(cell, json.dumps(honest)).id == "1"
+    wrong = reply("1", 2, [misread, "idea B"], sm(pt(1), pt(2)))
+    assert rejected_code(cell, wrong) == "text_not_in_source"
+
+
+def test_a_leading_number_is_stripped_only_where_the_cell_prints_it_as_a_label() -> None:
+    cell = cell_of(refusal("1 idea A ;\nM2 idea B ;", qid="1", marks=2, reason="other"))
+    texts = ["1. idea A", "M2: idea B"]
+    assert check_reply(cell, json.dumps(reply("1", 2, texts, sm(pt(1), pt(2))))).id == "1"
+    # a label the cell does not print before that text is not a label
+    swapped = reply("1", 2, ["2 idea A", "M2: idea B"], sm(pt(1), pt(2)))
+    assert rejected_code(cell, swapped) == "text_not_in_source"
+    invented = reply("1", 2, ["1 idea A", "3 idea B"], sm(pt(1), pt(2)))
+    assert rejected_code(cell, invented) == "text_not_in_source"
+    plain = cell_of(refusal("idea A ;\nidea B ;", qid="1", marks=2, reason="other"))
+    numbered = reply("1", 2, ["1 idea A", "idea B"], sm(pt(1), pt(2)))
+    assert rejected_code(plain, numbered) == "text_not_in_source"

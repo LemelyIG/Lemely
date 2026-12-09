@@ -328,7 +328,7 @@ _DASHES = str.maketrans(dict.fromkeys("\u2010\u2011\u2012\u2013\u2014\u2015\u221
 #: "AVP" (any valid point) is printed once per mark it is worth, so it may repeat as a point.
 _REPEATABLE_POINT = re.compile(r"avp|any other valid points?")
 #: A mark number before the text ("1 idea", "M2 idea"), not the start of a decimal ("4.00").
-_LEADING_MARK = re.compile(r"^(?:[mb]\d+|\d+)\b(?![.,]\d)[\s.:)\-]*")
+_LEADING_MARK = re.compile(r"^(?P<label>[mb]\d+|\d+)\b(?![.,]\d)[\s.:)\-]*")
 
 
 def _fold(text: str) -> str:
@@ -350,7 +350,29 @@ def _same_id(answered: str, expected: str) -> bool:
 
 
 def _fold_point(text: str) -> str:
+    """The folded text without a leading mark number: what V5 counts distinct points by."""
     return _LEADING_MARK.sub("", _fold(text)).strip()
+
+
+def _printed(text: str, source: str) -> bool:
+    """V4: the folded text is in the cell, number and all.
+
+    A number at the start of the text is part of the text ("35 °C" is not "25 °C"), so it is
+    never dropped before the check. It is only read as a mark label ("1. idea A" for a cell that
+    prints "1 idea A", "M2: idea" for "M2 idea") when the cell prints that same label directly
+    before the rest of the text.
+    """
+    folded = _fold(text)
+    if _in_source(folded, source):
+        return True
+    lead = _LEADING_MARK.match(folded)
+    if lead is None or not (rest := folded[lead.end() :]):
+        return False
+    label = re.escape(lead["label"])
+    for printed, tail in ((source, rest), (_squash(source), _squash(rest))):
+        if re.search(rf"(?<![\w.,]){label}[\s.:)\-]*{re.escape(tail)}", printed):
+            return True
+    return False
 
 
 def _in_source(point: str, source: str) -> bool:
@@ -571,7 +593,7 @@ def validate(cell: AiReadCell, reply: AiReadReply) -> Question:
     folded: dict[str, str] = {}
     for point in reply.points:
         folded[point.id] = _fold_point(point.text)
-        if not _in_source(folded[point.id], source):
+        if not _printed(point.text, source):
             raise AiReadRejected(TEXT_NOT_IN_SOURCE, f"point {point.id}: {_short(point.text)}")
 
     paths = _route_paths(rule)
