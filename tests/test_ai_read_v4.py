@@ -687,3 +687,24 @@ def test_settle_open_charges_a_killed_call_at_its_reservation_and_never_less(tmp
     assert script().lane_committed(ledger, "l6") == (0.07, 1)  # another lane is untouched
     assert script().settle_open(ledger, "l8") == 0
     assert script().main(["--settle-open"]) == 3
+
+
+# --- the Opus pre-check sees what the read added --------------------------------------------------
+
+
+def test_the_precheck_tree_shows_the_reject_and_ignore_lists() -> None:
+    payload = plain_reply(reject=["each additional tick"], ignore=["one which goes milkier"])
+    tree = script().render_tree(check_reply(plain_cell(), json.dumps(payload)))
+    assert 'reject: "each additional tick"' in tree
+    assert 'ignore: "one which goes milkier"' in tree
+
+
+def test_the_precheck_tree_has_no_list_lines_when_there_are_none() -> None:
+    tree = script().render_tree(check_reply(plain_cell(), json.dumps(plain_reply())))
+    assert "reject" not in tree
+    assert "ignore" not in tree
+
+
+def test_the_precheck_checklist_asks_about_the_reject_and_ignore_lists() -> None:
+    checklist = " ".join(script()._CHECKLIST.split())
+    assert "accept / underlined / reject / ignore lists hold only printed text" in checklist

@@ -638,6 +638,12 @@ def render_tree(question: Question) -> str:
 
     if question.scoring_rule is not None:
         visit(question.scoring_rule.root, 0)
+    for label, items in (
+        ("reject", question.rejected_answers),
+        ("ignore", question.ignored_answers),
+    ):
+        if items:
+            lines.append(f"{label}: " + ", ".join(f'"{item}"' for item in items))
     return "\n".join(lines)
 
 
@@ -649,7 +655,7 @@ with one line of reason:
 3. every printed cap, "any N", "max N", "each section", slot count and route header is a node
    with the right numbers;
 4. routes are exclusive and a point shared by routes is repeated per route;
-5. accept / underlined lists hold only printed text;
+5. accept / underlined / reject / ignore lists hold only printed text;
 6. a full-marks answer scores the tariff and no combination scores above it.
 """
 
