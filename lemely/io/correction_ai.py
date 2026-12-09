@@ -1313,7 +1313,7 @@ _SI_PREFIX_FACTOR = {"k": 1e3, "M": 1e6, "G": 1e9}
 #: thousands before ``3,3`` can read as a comma decimal mark.
 _NUMERIC_FORM_RE = re.compile(
     r"""
-    (?<![\w.,])                                   # not glued to a word or a longer number
+    (?<![\w.,^])                                  # not glued to a word, number or exponent
     (?P<sign>[-+\u2212\u2013]?)
     (?:
         (?P<grouped>\d{1,3}(?:[ ,\u00a0\u202f\u2009]\d{3})+(?:\.\d+)?)(?!\d)

@@ -361,3 +361,24 @@ def test_overflow_yields_no_normalised_candidate_and_no_accepted_value() -> None
 @pytest.mark.parametrize("value", [float("inf"), float("-inf"), float("nan")])
 def test_a_non_finite_scheme_value_is_cut_without_raising(value: float) -> None:
     assert _verify("5", value, sig_figs=2) != []
+
+
+# --- an exponent is not read again as a coefficient (review of PR 472, S2) -----
+
+
+@pytest.mark.parametrize(
+    ("working", "value"),
+    [
+        ("10^2 × 10^3", 2_000.0),
+        ("10^4 × 10^4", 40_000.0),
+        ("10² × 10³", 2_000.0),
+        ("10^2 x 10^3", 2_000.0),
+    ],
+)
+def test_an_exponent_is_not_read_again_as_a_coefficient(working: str, value: float) -> None:
+    assert _verify("E = 50 J", value, working) != []
+
+
+def test_a_coefficient_before_a_power_of_ten_is_still_read() -> None:
+    assert _verify("see working", 2_000.0, "2 × 10^3") == []
+    assert _verify("see working", 3e-5, "3 × 10^-5") == []
