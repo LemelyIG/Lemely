@@ -279,6 +279,13 @@ def _load_progress(
         dto = dto.model_copy(update={"stage": "refused"})
     if paper.link is not None:
         dto = dto.model_copy(update={"link": paper.link})
+    if paper.owner_kind == "student" and paper.status is UploadStatus.complete:
+        # The screen opens the finished run's result by this id; the upload id is not one.
+        attempt_id = upload_repo.get_result_attempt_id(
+            user_id=auth.user_id, upload_id=str(paper.paper_id)
+        )
+        if attempt_id is not None:
+            dto = dto.model_copy(update={"attemptId": str(attempt_id)})
     return dto
 
 

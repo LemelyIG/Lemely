@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import {
   binnyFor,
   etaLabel,
+  finishedRunPath,
   footerFor,
   groupTiles,
   joinList,
@@ -200,5 +201,18 @@ describe("resultsPath", () => {
     const row = recentRowFromUpload({ paperId: "p", title: "t", code: null, uploadedAt: "2026-11-15T11:58:00Z", papers: 1, kind: "marked", done: null, total: null, toReview: 0, namesNeedYou: null, results })
     expect(row.openTo).toBe("/teacher/students/s1/papers/a1")
     expect(recentRowFromUpload({ paperId: "p", title: "t", code: null, uploadedAt: "2026-11-15T11:58:00Z", papers: 1, kind: "marked", done: null, total: null, toReview: 0, namesNeedYou: null }).openTo).toBe("/teacher/review")
+  })
+})
+
+describe("finishedRunPath (a followed run that finished opens its result)", () => {
+  it("opens by the attempt id, never by the upload id the board holds", () => {
+    const done = prog({ paperId: "upload-1", status: "complete", attemptId: "attempt-9" })
+    expect(finishedRunPath(done)).toBe("/student/result/attempt-9")
+    expect(finishedRunPath(done)).not.toContain("upload-1")
+  })
+  it("goes home when no attempt is named, instead of opening an address that 404s", () => {
+    expect(finishedRunPath(prog({ status: "complete" }))).toBe("/student")
+    expect(finishedRunPath(prog({ status: "complete", attemptId: null }))).toBe("/student")
+    expect(finishedRunPath(undefined)).toBe("/student")
   })
 })

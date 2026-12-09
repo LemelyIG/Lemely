@@ -440,6 +440,8 @@ export function useReviewItemImage(
   itemId: string | undefined,
   kind: "crop" | "page",
   enabled: boolean,
+  /** Bump to ask again after a failure: it is part of the fetch's identity, nothing else. */
+  retryKey = 0,
 ): ReviewItemCrop {
   const [fetched, setFetched] = useState<FetchedCrop | null>(null)
   const [failedFor, setFailedFor] = useState<string | null>(null)
@@ -486,7 +488,7 @@ export function useReviewItemImage(
       cancelled = true
       if (objectUrl !== null) URL.revokeObjectURL(objectUrl)
     }
-  }, [itemId, kind, enabled])
+  }, [itemId, kind, enabled, retryKey])
 
   // A decoded 2xx blob can still fail to render (see this hook's own doc).
   // The functional updater reads the CURRENT `fetched` without needing it in
