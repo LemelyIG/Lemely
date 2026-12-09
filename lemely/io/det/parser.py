@@ -35,7 +35,11 @@ from lemely.io.det.mcq import MCQParseDiagnostics, parse_mcq_tables
 from lemely.io.det.profiles import get_profile
 from lemely.io.det.refusals import StructureRefusal, locate_pages
 from lemely.io.det.rows import GRID_MARK, build_questions
-from lemely.io.det.tables import select_tables_with_pages
+from lemely.io.det.tables import (
+    ExtractedTable,
+    select_tables_with_emphasis,
+    select_tables_with_pages,
+)
 from lemely.runtime.config import DetParserSettings
 from lemely.runtime.errors import ParseError
 
@@ -187,11 +191,21 @@ class DeterministicMarkSchemeParser:
             return questions_mcq
 
         # Theory / practical papers
-        paged = select_tables_with_pages(
-            pdf,
-            page_start=2,
-            max_mark=cfg.max_mark_per_point,
-        )
+        profile = get_profile(metadata.subject_code)
+        extracted: list[ExtractedTable] | None = None
+        if profile.strict_science_shapes:
+            # 0610 and 5070: cells rebuilt from the page's characters (font-aware ticks, inline
+            # sub/superscripts, inner answer grids one line per row, underlined and bold runs).
+            extracted = select_tables_with_emphasis(
+                pdf, page_start=2, max_mark=cfg.max_mark_per_point
+            )
+            paged = [(table.page, table.rows) for table in extracted]
+        else:
+            paged = select_tables_with_pages(
+                pdf,
+                page_start=2,
+                max_mark=cfg.max_mark_per_point,
+            )
         all_tables = [table for _, table in paged]
         if not all_tables:
             raise ParseError(
@@ -204,13 +218,13 @@ class DeterministicMarkSchemeParser:
             source=metadata.source_document,
             table_count=len(all_tables),
         )
-        profile = get_profile(metadata.subject_code)
         questions = self._parse_theory_tables(
             all_tables,
             source=metadata.source_document or "",
             refusals=refusals,
             keep_multi_idea_points_whole=profile.keeps_multi_idea_points_whole,
             strict_shapes=profile.strict_science_shapes,
+            extracted=extracted,
         )
         if refusals is not None:
             refusals[:] = [replace(r, pages=locate_pages(r.text, paged)) for r in refusals]
@@ -223,8 +237,12 @@ class DeterministicMarkSchemeParser:
         refusals: list[StructureRefusal] | None = None,
         keep_multi_idea_points_whole: bool = False,
         strict_shapes: bool = False,
+        extracted: list[ExtractedTable] | None = None,
     ) -> list[Question]:
         cfg = self._cfg
+        # Rows holding a cell rebuilt from an inner answer grid, and the emphasised runs per cell
+        # text (both from ``extracted``; empty for every subject that does not rebuild its cells).
+        grid_rows, emphasis = _rebuilt_cell_facts(extracted)
 
         # Rows per table, header rows filtered out. Table boundaries are kept
         # until each table's own layout is known: one PDF mixes table widths,
@@ -264,7 +282,7 @@ class DeterministicMarkSchemeParser:
                 normalised = [normalise_row(row, layout) for row in body]
                 if strict_shapes and layout is not EMBEDDED_LAYOUT:
                     for source_row, row in zip(body, normalised, strict=True):
-                        if _spans_answer_columns(source_row, layout):
+                        if id(source_row) in grid_rows or _spans_answer_columns(source_row, layout):
                             row[1] = f"{row[1]}{GRID_MARK}" if row[1] else row[1]
                 if layout is EMBEDDED_LAYOUT:
                     _append_embedded_table(rows, normalised, mark=strict_shapes)
@@ -289,6 +307,7 @@ class DeterministicMarkSchemeParser:
                 refusals=refusals,
                 keep_multi_idea_points_whole=keep_multi_idea_points_whole,
                 strict_shapes=strict_shapes,
+                emphasis=emphasis,
             )
 
         # No table prints a Question/Marks header: infer one layout from the data.
@@ -309,6 +328,7 @@ class DeterministicMarkSchemeParser:
             refusals=refusals,
             keep_multi_idea_points_whole=keep_multi_idea_points_whole,
             strict_shapes=strict_shapes,
+            emphasis=emphasis,
         )
 
     def _table_layouts(
@@ -353,6 +373,22 @@ def _revalidate_ruled_leaves(questions: list[Question]) -> None:
             _revalidate_ruled_leaves(question.parts)
         elif question.scoring_rule is not None:
             Question.model_validate(question.model_dump(mode="json"))
+
+
+def _rebuilt_cell_facts(
+    extracted: list[ExtractedTable] | None,
+) -> tuple[set[int], dict[str, tuple[str, ...]]]:
+    """The rows that hold a grid-rebuilt cell (by ``id``) and the emphasised runs by cell text."""
+    grid_rows: set[int] = set()
+    emphasis: dict[str, tuple[str, ...]] = {}
+    for table in extracted or []:
+        grid_rows.update(id(table.rows[r]) for r, _ in table.grid_cells)
+        for r, per_cell in enumerate(table.emphasis):
+            for c, runs in enumerate(per_cell):
+                text = (table.rows[r][c] or "").strip() if c < len(table.rows[r]) else ""
+                if runs and text:
+                    emphasis.setdefault(text, runs)
+    return grid_rows, emphasis
 
 
 def _spans_answer_columns(source: list[str | None], layout: ColumnLayout) -> bool:

@@ -52,9 +52,12 @@ from lemely.io.det.refusals import (
     UNMARKED_ROWS,
     StructureRefusal,
 )
+from lemely.io.det.tables import required_words_in
 from lemely.runtime.errors import ParseError, SchemeStructureRefused
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from lemely.io.det.columns import ColumnLayout
 
 log = structlog.get_logger(__name__)
@@ -315,11 +318,17 @@ def split_multi_idea_points(
     return [p.model_copy(update={"id": f"p{n}"}) for n, p in enumerate(out, start=1)]
 
 
+def _with_required_words(point: AnswerPoint, runs: list[str]) -> AnswerPoint:
+    """*point* with the emphasised runs of its cell that it prints as ``underlined_required``."""
+    words = required_words_in(point.point, tuple(runs))
+    return point.model_copy(update={"underlined_required": words}) if words else point
+
+
 def _refuse_unreadable_shapes(leaf: Question, points: list[AnswerPoint], *, grid: bool) -> None:
     """Refuse a leaf whose cells sit in a grid or carry a tick (classes C1 and C2)."""
     if grid:
         raise SchemeStructureRefused(
-            f"Question {leaf.id}: the answer is a grid or table whose cells sit in rows and columns",
+            f"Question {leaf.id}: the answer is a grid whose cells sit in rows and columns",
             reason=TABLE_CELLS,
         )
     if any(_TICK_GLYPH_RE.search(p.point) for p in points):
@@ -340,7 +349,7 @@ def _refuse_unencodable_guidance(leaf: Question, points: list[AnswerPoint]) -> N
         if leaf.scoring_rule is not None and found.group(0).lower().startswith("no more"):
             continue
         raise SchemeStructureRefused(
-            f'Question {leaf.id}: the guidance states a penalty or an exclusion ("{found.group(0)}")',
+            f'Question {leaf.id}: the guidance states a penalty or exclusion ("{found.group(0)}")',
             reason=GUIDANCE_RULE,
         )
 
@@ -431,6 +440,7 @@ def build_questions(
     refusals: list[StructureRefusal] | None = None,
     keep_multi_idea_points_whole: bool = False,
     strict_shapes: bool = False,
+    emphasis: Mapping[str, tuple[str, ...]] | None = None,
 ) -> list[Question]:
     """Row-by-row state machine that builds nested :class:`Question` objects.
 
@@ -474,6 +484,8 @@ def build_questions(
         strict_shapes: Refuse a leaf whose shape is read silently wrong (see
             ``SubjectProfile.strict_science_shapes``) and read the guidance printed beside
             every row of a leaf, not only beside its label.
+        emphasis: The underlined or bold runs printed in a cell, by the cell's text (0610 and
+            5070): the runs that occur in a point's text become its ``underlined_required``.
     """
     _hkw = header_keywords or frozenset(
         {"question", "answer", "marks", "guidance", "notes", "input", "output"}
@@ -492,6 +504,8 @@ def build_questions(
     pending: dict[int, SchemeStructureRefused] = {}  # refused, rest of the leaf still being read
     kept_roots: set[str] = set()  # top-level parents of the leaves left out
     kinds: list[str] = []  # per point: how its mark was printed (see routes)
+    row_runs: tuple[str, ...] = ()  # emphasised runs of the row being read (``emphasis``)
+    leaf_runs: list[str] = []  # emphasised runs of every row of the open leaf
     pending_grid = False  # the row being read is part of an answer grid (strict_shapes)
     leaf_grid = False  # a row of the open leaf is part of an answer grid (strict_shapes)
     route_starts: list[_routes.RouteStart] = []
@@ -532,6 +546,7 @@ def build_questions(
             if failure is not None:
                 refuse(leaf, failure, printed_points)
         current_points.clear()
+        leaf_runs.clear()
         folded.clear()
         kinds.clear()
         route_starts.clear()
@@ -579,6 +594,8 @@ def build_questions(
                 leaf.marks = primary_total
         if strict_shapes:
             _refuse_unencodable_guidance(leaf, printed_points)
+        if leaf_runs:
+            leaf.answer_points = [_with_required_words(p, leaf_runs) for p in leaf.answer_points]
 
     def refuse(leaf: Question, failure: SchemeStructureRefused, points: list[AnswerPoint]) -> None:
         """Leave *leaf* out of the tree and describe it in ``refusals`` (the first reason wins)."""
@@ -672,6 +689,7 @@ def build_questions(
     ) -> AnswerPoint:
         nonlocal point_idx
         point_idx += 1
+        leaf_runs.extend(row_runs)
         if mark_is_alternative:
             kinds.append(_routes.BRACKETED)
         elif math_type == MathMarkType.C and has_a_mark:
@@ -700,6 +718,7 @@ def build_questions(
         if not whole_answer_tariff or marks_int is not None or not stack or stack[-1].parts:
             return False
         if current_points:
+            leaf_runs.extend(row_runs)
             last = current_points[-1]
             current_points[-1] = last.model_copy(update={"point": f"{last.point}\n{text}"})
             folded.add(len(current_points) - 1)
@@ -756,8 +775,12 @@ def build_questions(
                 or GRID_MARK in answer_cell
                 or GRID_MARK in (guidance_cell or "")
             )
+            answer_parts = [part.replace(GRID_MARK, "").strip() for part in answer_parts]
             answer_cell = answer_cell.replace(GRID_MARK, "").strip()
             guidance_cell = (guidance_cell or "").replace(GRID_MARK, "").strip() or None
+
+        if emphasis:
+            row_runs = tuple(run for part in answer_parts for run in emphasis.get(part, ()))
 
         marks_raw = ((row[marks_col] if len(row) > marks_col else None) or "").strip()
         parsed_mark = parse_marks_cell(marks_raw, max_mark)

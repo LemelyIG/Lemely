@@ -1,4 +1,4 @@
-"""0610 and 5070: shapes the parser read silently wrong are refused behind ``strict_science_shapes``.
+"""0610 and 5070: shapes the parser read wrong are refused behind ``strict_science_shapes``.
 
 L8 repair, lane B (classes C1, C2, C4, C5, C7, C8, C10 of the repair plan). The cells below are the
 real ones of the schemes the PR #477 review found misgraded; each is shown refused with the flag
@@ -14,6 +14,7 @@ from lemely.io.det.parser import DeterministicMarkSchemeParser, parse_with_refus
 from lemely.io.det.profiles import get_profile
 from lemely.io.det.refusals import REFUSAL_REASONS, StructureRefusal
 from lemely.io.det.rows import GRID_MARK
+from lemely.io.det.tables import ExtractedTable
 from lemely.runtime.errors import ParseError
 from tests.test_parse_with_refusals import _fake_page, _scheme_pdf, _table
 
@@ -73,6 +74,12 @@ def test_the_profile_decides_end_to_end(monkeypatch: pytest.MonkeyPatch) -> None
     """The same table is refused for 0610 and read, unchanged, for 0625."""
     rows = [["1", "process 1\nprocess 2\nprocess 3", "3"]]
     pages = [_fake_page(), _fake_page(), _fake_page(tables=[_table(*rows)])]
+    # The 0610 profile reads the page's characters; the fake page has none, so the rebuilt-cell
+    # selector is handed the same table (extraction itself is tested in test_det_extraction_*).
+    monkeypatch.setattr(
+        "lemely.io.det.parser.select_tables_with_emphasis",
+        lambda *_a, **_k: [ExtractedTable(page=3, rows=_table(*rows))],
+    )
     _, kept, kept_refusals = parse_with_refusals(_scheme_pdf(monkeypatch, pages, "0625"))
     assert kept_refusals == []
     assert [(p.marks, p.point) for p in kept[0].answer_points] == [(3, rows[0][1])]
@@ -221,7 +228,10 @@ def test_c8_a_note_that_became_its_own_mark_is_refused() -> None:
 
 def test_c8_a_heading_that_slid_into_the_previous_idea_is_refused() -> None:
     """5070_s22_ms_42 4b_ii: 'hydrogen' ended M2 instead of heading M3."""
-    cell = "oxygen\nM1 glowing splint (1)\nM2 relights (1)\nhydrogen\nM3 burning splint (1)\nM4 pop (1)"
+    cell = (
+        "oxygen\nM1 glowing splint (1)\nM2 relights (1)\n"
+        "hydrogen\nM3 burning splint (1)\nM4 pop (1)"
+    )
     _refused_with([["1", cell, "4"]], "label_slide")
 
 
@@ -247,9 +257,9 @@ def test_c4_a_lower_case_or_line_between_pairs_is_a_bare_or() -> None:
 # --- C1 and C2: ticks and grids --------------------------------------------------
 
 
-@pytest.mark.parametrize("glyph", ["✓", "✗", "Π", "Ο", "�", ""])
+@pytest.mark.parametrize("glyph", ["✓", "✗", "Π", "Ο", "�", ""])  # noqa: RUF001
 def test_c1_a_tick_or_an_unreadable_glyph_in_an_answer_is_refused(glyph: str) -> None:
-    """0610_w22_ms_32 2b and 8: ticks stored as a Greek capital Pi; a cross as a letter-like Omicron."""
+    """0610_w22_ms_32 2b and 8: ticks stored as a Greek capital Pi, a cross as an Omicron."""
     _refused_with([["1", f"diffusion {glyph}\nosmosis {glyph} {glyph}\n;;", "2"]], "table_cells")
 
 
@@ -260,7 +270,7 @@ def test_c2_an_answer_grid_read_as_extra_columns_is_refused() -> None:
         ["", "cervix", "D", "1"],
         ["", "umbilical cord", "F", "1"],
     ]
-    _refused_with(rows, "table_cells", head=WIDE_HEAD[:1] + ["Answer", "", "Marks"])
+    _refused_with(rows, "table_cells", head=[*WIDE_HEAD[:1], "Answer", "", "Marks"])
 
 
 def test_c2_a_row_label_in_the_question_column_is_kept_and_the_leaf_refused() -> None:
@@ -321,4 +331,3 @@ def test_without_the_flag_the_cells_parse_as_they_always_did(rows: list[list[str
     questions, refusals = _parse(rows, strict=False)
     assert refusals == []
     assert _leaf(questions, "1").answer_points
-

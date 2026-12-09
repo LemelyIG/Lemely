@@ -24,7 +24,9 @@ MULTI_MARK_POOL: Final = "multi_mark_pool"  # a pool idea worth several marks
 OTHER: Final = "other"
 # The next four are raised only for a subject whose profile sets ``strict_science_shapes``
 # (0610 and 5070): shapes the parser reads silently wrong rather than refusing.
-TABLE_CELLS: Final = "table_cells"  # an answer grid or a tick table: the cell is in a row and column
+TABLE_CELLS: Final = (
+    "table_cells"  # an answer grid or tick table: the cell sits in a row and column
+)
 GUIDANCE_RULE: Final = "guidance_rule"  # printed guidance states a penalty or an exclusion
 UNMARKED_ROWS: Final = "unmarked_rows"  # one tariff over several printed rows with no mark per row
 LABEL_SLIDE: Final = "label_slide"  # a heading or label sits in the wrong idea
