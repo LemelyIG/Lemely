@@ -59,6 +59,12 @@ class GateThresholds:
     skipped_parts_rate: float = 0.33
     unplaced_labels_max: int = 2
     listing_suspects_min: int = 2
+    #: G10: an all-multiple-choice paper fails when more than this share of its leaves has
+    #: no answer text (no entry, or a blank one) and there are at least ``unread_min_count``.
+    #: Provisional like the others: of 24 stored live reads of 40-question papers, the 23
+    #: normal ones had no missing entry and at most 5 blank answers; the failing one had 36.
+    unread_rate: float = 0.75
+    unread_min_count: int = 3
 
 
 def _leaves(mark_scheme: MarkScheme) -> list[Question]:
@@ -530,6 +536,45 @@ def check_shape(
             "which is within the limit."
         )
     return BindingCheck(id="G6", passed=True, scope="paper", detail=detail)
+
+
+def check_answer_coverage(
+    extracted: ExtractedAnswers, mark_scheme: MarkScheme, thresholds: GateThresholds
+) -> BindingCheck:
+    """G10: fails when most leaves of the paper came back with no answer text.
+
+    For a paper whose every leaf is multiple choice, read by the legacy extractor. The
+    extractor is told to return an entry for every leaf, an empty string for a blank, so
+    a reply with no answer for most leaves is a read that stopped or broke, not a script
+    that was left empty. Counts leaves with no non-blank answer (no entry, or ``""``).
+    Fails at paper scope when at least ``unread_min_count`` leaves are unread and they
+    exceed ``unread_rate`` of the leaves. A paper-scope failure is retried once, then
+    held (``gate_legacy``), as G7's are.
+    """
+    leaves = _leaves(mark_scheme)
+    answered = _answers_by_id(extracted)
+    unread = [leaf.id for leaf in leaves if leaf.id not in answered]
+    if (
+        leaves
+        and len(unread) >= thresholds.unread_min_count
+        and len(unread) / len(leaves) > thresholds.unread_rate
+    ):
+        return BindingCheck(
+            id="G10",
+            passed=False,
+            scope="paper",
+            question_ids=unread,
+            detail=(
+                f"{len(unread)} of {len(leaves)} questions came back with no answer: "
+                f"{_listed(unread)}."
+            ),
+        )
+    return BindingCheck(
+        id="G10",
+        passed=True,
+        scope="paper",
+        detail=f"{len(unread)} of {len(leaves)} questions have no answer, within the limit.",
+    )
 
 
 _NUMBER_WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"]

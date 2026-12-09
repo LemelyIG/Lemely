@@ -661,7 +661,8 @@ def test_g10_counts_a_blank_entry_as_unread_and_an_empty_reply_as_unread() -> No
 
 def test_g10_leaves_a_normal_read_alone_and_has_a_boundary() -> None:
     paper = _mcq_paper()
-    normal = [(str(i), "A" if i not in (14, 21) else "") for i in range(1, 41)]  # 2 blanks
+    blank = (3, 14, 21, 30, 37)  # the most blanks any of the 23 normal stored live reads had
+    normal = [(str(i), "" if i in blank else "A") for i in range(1, 41)]
     assert check_answer_coverage(_extracted(normal), paper, DEFAULTS).passed
     ten = [(str(i), "A") for i in range(1, 11)]  # 30 of 40 unread = exactly 0.75: passes
     nine = [(str(i), "A") for i in range(1, 10)]  # 31 of 40 unread: fails
