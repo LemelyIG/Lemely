@@ -232,6 +232,18 @@ def test_c8_a_clean_numbered_cell_is_unchanged() -> None:
     assert [p.marks for p in _leaf(questions, "1").answer_points] == [1, 1, 1, 1]
 
 
+def test_c8_a_subscript_line_that_started_the_next_idea_is_refused() -> None:
+    """5070_s24_ms_22 8e: 'E - CO (1)' lost its 2 to the start of the next idea."""
+    cell = "E \u2013 CO (1)\n2\nF \u2013 H O (1)\n2"
+    _refused_with([["1", cell, "2"]], "label_slide")
+
+
+def test_c4_a_lower_case_or_line_between_pairs_is_a_bare_or() -> None:
+    """0610_w20_ms_62 1d_i: 'hydrogencarbonate / yellow' OR 'limewater / cloudy', 2 marks."""
+    cell = "hydrogencarbonate ;\nyellow ;\nor\nlimewater ;\ncloudy ;"
+    _refused_with([["1", cell, "2"]], "bare_or")
+
+
 # --- C1 and C2: ticks and grids --------------------------------------------------
 
 
@@ -249,6 +261,20 @@ def test_c2_an_answer_grid_read_as_extra_columns_is_refused() -> None:
         ["", "umbilical cord", "F", "1"],
     ]
     _refused_with(rows, "table_cells", head=WIDE_HEAD[:1] + ["Answer", "", "Marks"])
+
+
+def test_c2_a_row_label_in_the_question_column_is_kept_and_the_leaf_refused() -> None:
+    """5070_w19_ms_31 2a: 'Test 1' .. 'Test 6' printed beside their observations were dropped."""
+    rows = [
+        ["2(a)", "", "16"],
+        ["Test 1", "bubbles (1)\ngas pops with a lighted splint (1)", ""],
+        ["Test 2", "white ppt (1)\ninsoluble in excess (1)", ""],
+    ]
+    _, refusals = _parse(rows, strict=True)
+    [refusal] = refusals
+    assert refusal.reason == "table_cells"
+    assert "Test 1: bubbles (1)" in refusal.text
+    assert "Test 2: white ppt (1)" in refusal.text
 
 
 def test_c2_a_single_answer_cell_in_a_wide_table_is_not_a_grid() -> None:

@@ -62,6 +62,8 @@ _ANY_N_RE = re.compile(r"\b(?:any|total\s+of)\s+" + _NUMBER + r"\b", re.IGNORECA
 _TRAILING_HEADING_RE = re.compile(r"(?:\(\d\)|;)[^\S\n]*\n[^\S\n]*[A-Za-z][A-Za-z ]{0,25}$")
 # An idea that is only a bracketed note: "(needed to penetrate egg)".
 _NOTE_ONLY_RE = re.compile(r"\([^()]*\)")
+# "or" printed in lower case on a line of its own: CAIE writes the alternative marker both ways.
+_LOWER_OR_LINE_RE = re.compile(r"^([^\S\n]*)or([^\S\n]*)$", re.MULTILINE)
 _EACH_SECTION_RE = re.compile(r"\bfrom each section\b", re.IGNORECASE)
 _ROUTE_SPLIT_RE = re.compile(r"^[^\S\n]*OR[^\S\n]*$", re.MULTILINE)
 _PLANNING_ROUTE_RE = re.compile(r"^\s*either\s+[-\u2013\u2014]", re.IGNORECASE)
@@ -233,6 +235,7 @@ def split_ideas(text: str, marks: int, *, strict: bool = False) -> list[Idea] | 
     heading, and when a heading or a label sits in the wrong idea.
     """
     if strict:
+        text = _LOWER_OR_LINE_RE.sub(r"\1OR\2", text)
         extra = _unconsumed_cap(text)
         if extra is not None:
             raise Ambiguous(f'a cap ("{extra}") stated where the split cannot apply it', LOCAL_MAX)
@@ -264,6 +267,9 @@ def _refuse_misplaced_text(ideas: list[Idea]) -> None:
             raise Ambiguous("an idea that starts mid-phrase or is only a note", LABEL_SLIDE)
         if index + 1 < len(ideas) and _TRAILING_HEADING_RE.search(body):
             raise Ambiguous("an idea that ends in the heading of the next", LABEL_SLIDE)
+        first, _, rest = body.partition("\n")
+        if index and rest.strip() and len(first) <= 12 and _RESIDUE_RE.fullmatch(first.strip()):
+            raise Ambiguous("an idea that starts with a stray sub/superscript line", LABEL_SLIDE)
 
 
 def _split_ideas(text: str, marks: int) -> list[Idea] | None:

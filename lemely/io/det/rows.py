@@ -345,6 +345,11 @@ def _refuse_unencodable_guidance(leaf: Question, points: list[AnswerPoint]) -> N
         )
 
 
+def _is_row_label(cell: str) -> bool:
+    """A word label printed in the question column of a continuation row ("Test 1")."""
+    return len(cell) <= 60 and cell[:1].isalpha() and sum(c.isalpha() for c in cell) >= 3
+
+
 def _printed_rows(text: str) -> int:
     """How many printed rows or lines *text* holds, not counting a stray sub/superscript line."""
     return sum(
@@ -947,6 +952,10 @@ def build_questions(
             if strict_shapes:
                 leaf_grid = leaf_grid or pending_grid
                 note_guidance(guidance_cell)
+                if answer_cell and stack and not stack[-1].parts and _is_row_label(q_cell):
+                    # "Test 1" printed in the question column beside the answer it labels.
+                    answer_cell = f"{q_cell}: {answer_cell}"
+                    leaf_grid = True
 
             # #136 mechanism (A) / DA21: a row carrying a real mark but no
             # answer text. pdfplumber merges some layouts (matching tables,
