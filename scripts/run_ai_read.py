@@ -655,7 +655,8 @@ with one line of reason:
 3. every printed cap, "any N", "max N", "each section", slot count and route header is a node
    with the right numbers;
 4. routes are exclusive and a point shared by routes is repeated per route;
-5. accept / underlined / reject / ignore lists hold only printed text;
+5. accept / underlined / reject / ignore lists hold only printed text, and no reject / ignore
+   string is a creditable answer (not the words of a credited row or an accepted wording);
 6. a full-marks answer scores the tariff and no combination scores above it.
 """
 

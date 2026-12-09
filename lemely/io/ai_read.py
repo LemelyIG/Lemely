@@ -17,7 +17,8 @@ the first of these checks (the design's V1 to V7):
 - V3 the rule and points build a valid ``Question`` of a point-based type: ``rule_invalid``
   or ``type``
 - V4 every point's text, and every accept, reject and ignore string, is in the printed cell:
-  ``text_not_in_source``
+  ``text_not_in_source``; a reject or ignore string is printed in the guidance (after an R / I /
+  "not" in the rows when there is no guidance) and is never the words of a credited point
 - V5 no fewer points than printed mark markers: ``points_missing``
 - V6 the printed phrases (each section, max N, either/OR, "3, 4 and 5" slots) appear as the
   nodes they mean: ``trigger_1`` to ``trigger_4``
@@ -471,6 +472,34 @@ def _in_source(point: str, source: str, *, after_negation: bool = False) -> bool
     )
 
 
+#: What a cell prints in front of text it does not credit (folded text; "R", "I", "reject",
+#: "ignore", "not"): the inverse of :data:`_NEGATED`, for the strings of a reject or ignore list.
+_REJECT_MARKER = re.compile(r"(?:\b(?:r|i|reject|rejected|ignore|ignored|not)\b|n't\b)")
+#: How far before a reject or ignore string its R / I / "not" marker may stand.
+_MARKER_REACH = 40
+
+
+def _occurs_after_marker(point: str, hay: str) -> bool:
+    """``point`` is in ``hay`` as whole words with a reject marker in the 40 characters before."""
+    if not point:
+        return False
+    at = hay.find(point)
+    while at != -1:
+        if (
+            _left_ok(point[0], hay, at)
+            and _right_ok(point[-1], hay, at + len(point))
+            and _REJECT_MARKER.search(hay[max(0, at - _MARKER_REACH) : at]) is not None
+        ):
+            return True
+        at = hay.find(point, at + 1)
+    return False
+
+
+def _printed_after_marker(text: str, hay: str) -> bool:
+    folded = _fold(text)
+    return _occurs_after_marker(folded, hay) or _occurs_after_marker(_squash(folded), _squash(hay))
+
+
 #: A hyphen that starts a token before a number is a minus sign, not a joining hyphen.
 _MINUS = re.compile(r"(?<![\w.,])-(?=\.?\d)")
 
@@ -675,14 +704,46 @@ def _reason_shape_ok(reason: str, rule: ScoringRule, text: str, marks: int) -> b
 # ---------------------------------------------------------------------------
 
 
+def _check_lists(reply: AiReadReply, rows: str, guidance: str) -> None:
+    """V4 for the reject and ignore lists: each string is printed text the cell does NOT credit.
+
+    A string is not a creditable answer, which is what the marker would otherwise be told to
+    refuse. So (a) when there is a guidance column each string is printed in it, and when there
+    is none each string stands within 40 characters after an R, I, "reject", "ignore" or "not"
+    (the inverse of :data:`_NEGATED`); a row of the answer cell alone is a credited answer, not
+    an R line. And (b) no string equals, or lies inside, the text or an ``accept`` string of a
+    point that is worth marks.
+    """
+    credited: list[str] = []
+    for point in reply.points:
+        if point.marks > 0:
+            credited += [_fold(point.text), _fold_point(point.text)]
+            credited += [_fold(item) for item in point.accept]
+    for label, listed in (("reject", reply.reject), ("ignore", reply.ignore)):
+        for item in listed:
+            if guidance:
+                if not _printed(item, guidance, after_negation=True):
+                    raise AiReadRejected(
+                        TEXT_NOT_IN_SOURCE, f"{label}: {_short(item)} is not in the guidance"
+                    )
+            elif not _printed_after_marker(item, rows):
+                raise AiReadRejected(
+                    TEXT_NOT_IN_SOURCE, f"{label}: {_short(item)} does not follow an R / I / not"
+                )
+            folded = _fold(item)
+            if any(_in_source(folded, text, after_negation=True) for text in credited):
+                raise AiReadRejected(
+                    TEXT_NOT_IN_SOURCE, f"{label}: {_short(item)} is a credited answer"
+                )
+
+
 def _check_extras(reply: AiReadReply, source: str) -> None:
     """V4 for what a reply carries beside its point texts.
 
     An ``accept`` string is printed in the cell (or its guidance). An ``underlined`` string is
     printed there too and is part of its own point (a word stem such as "decomposi" counts, so it
     is matched as plain text). ``owtte`` is set only when the cell prints "owtte", "AW" or "ora".
-    A ``reject`` or ``ignore`` string is printed in the cell or its guidance as well, usually
-    straight after the R, I, "reject" or "ignore" that names it.
+    The reject and ignore lists are checked apart (:func:`_check_lists`).
     """
     for point in reply.points:
         for item in point.accept:
@@ -699,12 +760,6 @@ def _check_extras(reply: AiReadReply, source: str) -> None:
             raise AiReadRejected(
                 TEXT_NOT_IN_SOURCE, f"point {point.id} owtte: the cell prints no owtte, AW or ora"
             )
-    # A reject or ignore string is printed after its R / I / "not" marker, so the negation that
-    # ``accept`` must not follow is exactly where it sits.
-    for label, listed in (("reject", reply.reject), ("ignore", reply.ignore)):
-        for item in listed:
-            if not _printed(item, source, after_negation=True):
-                raise AiReadRejected(TEXT_NOT_IN_SOURCE, f"{label}: {_short(item)}")
 
 
 def validate(cell: AiReadCell, reply: AiReadReply) -> Question:
@@ -753,6 +808,7 @@ def validate(cell: AiReadCell, reply: AiReadReply) -> Question:
             raise AiReadRejected(TEXT_NOT_IN_SOURCE, f"point {point.id}: {_short(point.text)}")
 
     _check_extras(reply, source)
+    _check_lists(reply, _fold(refusal.text), _fold(refusal.guidance or ""))
 
     paths = _route_paths(rule)
     capacity: dict[tuple[tuple[int, ...], str], int] = {}

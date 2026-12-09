@@ -145,6 +145,156 @@ def test_reject_and_ignore_are_not_part_of_the_structure_signature() -> None:
     assert structure_signature(bare) == structure_signature(listed)
 
 
+# --- B1 (review of PR #483): a reject or ignore string is never a creditable answer ------------
+
+#: A cell with no guidance column that prints its R / I inside the rows.
+INLINE_TEXT = """\
+volume of gas produced ;
+the reaction is faster ; R decreases
+more collisions per second ; I the word quickly"""
+
+
+def inline_cell() -> Any:
+    return cell_of(refusal(INLINE_TEXT, qid="3", marks=3, reason="other", guidance=None))
+
+
+def test_a_reject_string_that_is_only_a_credited_row_is_refused_when_there_is_guidance() -> None:
+    # The string is printed in the rows, not in the guidance: a creditable answer, not an R line.
+    caught = rejects_with(plain_cell(), plain_reply(reject=["volume of gas produced"]))
+    assert caught.code == "text_not_in_source"
+    assert "reject" in caught.detail
+
+
+def test_an_ignore_string_that_is_only_a_credited_row_is_refused_when_there_is_guidance() -> None:
+    caught = rejects_with(plain_cell(), plain_reply(ignore=["more collisions per second"]))
+    assert caught.code == "text_not_in_source"
+    assert "ignore" in caught.detail
+
+
+def test_a_tick_row_cannot_be_the_reject_string_of_its_own_table() -> None:
+    cell = cell_of(
+        refusal(TICK_TEXT, qid="3c_ii", marks=3, reason="other", guidance="R each additional tick")
+    )
+    payload = reply(
+        "3c_ii",
+        3,
+        [*TICK_POINTS, "breasts develop", "menstruation begins", "pelvis widens"],
+        {
+            "kind": "penalty",
+            "base": sm(pt(1), pt(2), pt(3)),
+            "extras": [pt(4), pt(5), pt(6)],
+            "allowed": 3,
+            "per": 1,
+        },
+        point_marks={4: 0, 5: 0, 6: 0},
+        reject=["deepening of the voice ✓"],
+    )
+    assert rejects_with(cell, payload).code == "text_not_in_source"
+
+
+def test_without_guidance_a_reject_string_must_follow_an_r_or_reject_marker() -> None:
+    cell = plain_cell(None)
+    assert rejects_with(cell, plain_reply(reject=["volume of gas produced"])).code == (
+        "text_not_in_source"
+    )
+    assert rejects_with(cell, plain_reply(ignore=["the reaction is faster"])).code == (
+        "text_not_in_source"
+    )
+
+
+def test_without_guidance_a_string_printed_after_r_or_i_in_the_rows_is_accepted() -> None:
+    payload = reply(
+        "3",
+        3,
+        [
+            "volume of gas produced",
+            "the reaction is faster",
+            "more collisions per second",
+        ],
+        sm(pt(1), pt(2), pt(3)),
+        reject=["decreases"],
+        ignore=["the word quickly"],
+    )
+    question = check_reply(inline_cell(), json.dumps(payload))
+    assert question.rejected_answers == ["decreases"]
+    assert question.ignored_answers == ["the word quickly"]
+
+
+def test_a_marker_far_before_the_string_does_not_make_it_a_reject_string() -> None:
+    far = (
+        "R decreases\nvolume of gas produced ;\nthe reaction is faster and so the rate of "
+        "reaction increases over the whole of the investigation ;\nmore collisions per second ;"
+        "\nthe magnet attracts iron"
+    )
+    payload = reply(
+        "3",
+        3,
+        [
+            "volume of gas produced",
+            "the reaction is faster and so the rate of reaction increases over the whole of the "
+            "investigation",
+            "more collisions per second",
+        ],
+        sm(pt(1), pt(2), pt(3)),
+        reject=["the magnet attracts iron"],
+    )
+    cell = cell_of(refusal(far, qid="3", marks=3, reason="other", guidance=None))
+    assert rejects_with(cell, payload).code == "text_not_in_source"
+    near = {**payload, "reject": ["decreases"]}
+    assert check_reply(cell, json.dumps(near)).rejected_answers == ["decreases"]
+
+
+def test_a_reject_string_inside_the_text_of_a_credited_point_is_refused() -> None:
+    # Printed in the guidance after an R, yet a credited point's own words contain it.
+    cell = plain_cell("R volume\nA gas collected")
+    caught = rejects_with(cell, plain_reply(reject=["volume"]))
+    assert caught.code == "text_not_in_source"
+    assert "credited" in caught.detail
+
+
+def test_an_ignore_string_equal_to_a_credited_point_is_refused() -> None:
+    cell = plain_cell("I more collisions per second")
+    caught = rejects_with(cell, plain_reply(ignore=["more collisions per second"]))
+    assert caught.code == "text_not_in_source"
+    assert "credited" in caught.detail
+
+
+def test_a_reject_string_equal_to_an_accept_of_a_credited_point_is_refused() -> None:
+    cell = plain_cell("A gas collected\nR gas collected")
+    payload = plain_reply(reject=["gas collected"])
+    payload["points"][0]["accept"] = ["gas collected"]
+    caught = rejects_with(cell, payload)
+    assert caught.code == "text_not_in_source"
+    assert "credited" in caught.detail
+
+
+def test_a_reject_string_may_equal_a_zero_mark_row_of_a_tick_table() -> None:
+    # "breasts develop" is a printed wrong row (0 marks), not a creditable answer.
+    cell = cell_of(
+        refusal(TICK_TEXT, qid="3c_ii", marks=3, reason="other", guidance="R breasts develop")
+    )
+    payload = reply(
+        "3c_ii",
+        3,
+        [*TICK_POINTS, "breasts develop", "menstruation begins", "pelvis widens"],
+        {
+            "kind": "penalty",
+            "base": sm(pt(1), pt(2), pt(3)),
+            "extras": [pt(4), pt(5), pt(6)],
+            "allowed": 3,
+            "per": 1,
+        },
+        point_marks={4: 0, 5: 0, 6: 0},
+        reject=["breasts develop"],
+    )
+    assert check_reply(cell, json.dumps(payload)).rejected_answers == ["breasts develop"]
+
+
+def test_the_precheck_checklist_asks_that_no_reject_or_ignore_string_is_creditable() -> None:
+    checklist = " ".join(script()._CHECKLIST.split())
+    assert "no reject / ignore string is a creditable answer" in checklist
+
+
 # --- C5.3: a tick table with "R each additional tick" is a penalty node -------------------------
 
 
