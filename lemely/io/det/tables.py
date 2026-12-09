@@ -36,7 +36,7 @@ from typing import Any
 from pdfplumber.utils.clustering import cluster_objects
 
 from lemely.io.det.marks import is_marks_column, parse_marks_cell
-from lemely.io.det.symbols import CROSS, TICK, desymbolize
+from lemely.io.det.symbols import CROSS, TICK, desymbolize, desymbolize_char
 
 # Keywords that strongly indicate a row is a mark-scheme column header.
 _MS_HEADER_TOKENS: frozenset[str] = frozenset({"question", "answer", "marks", "guidance", "notes"})
@@ -304,15 +304,165 @@ def select_tables_with_emphasis(
 
     Text contract: subscripts are plain digits ("CO2"), superscripts are Unicode ("10²¹",
     "Fe³⁺"), ticks and crosses are "✓" and "✗", any other glyph that cannot be read is
-    ``symbols.UNMAPPED_GLYPH``, and an inner answer grid is one line per printed row.
+    ``symbols.UNMAPPED_GLYPH``, and an inner answer grid is one line per printed row. A table
+    printed inside another table's cell is dropped: its text is in that cell.
     """
-    return [
-        ExtractedTable(
-            page=number,
-            rows=table,
-            emphasis=[[() for _ in row] for row in table],
+    pages = pdf.pages
+    for start in (page_start, max(0, page_start - 1)):
+        found: list[ExtractedTable] = []
+        for number, page in enumerate(pages[start:], start=start + 1):
+            found.extend(
+                table
+                for table in _rebuilt_page_tables(page, number, max_mark)
+                if qualifies_as_mark_scheme_table(table.rows, max_mark)
+            )
+        if found:
+            return found
+    return []
+
+
+# --- characters: font-aware glyphs, sub- and superscripts ----------------------------------------
+
+#: A character smaller than this fraction of the cell's body size is a sub- or superscript
+#: candidate (CAIE sets them at about 0.63 of the body size).
+_SCRIPT_RATIO = 0.8
+#: A script sits at most this far (points) to the right of the character it belongs to.
+_SCRIPT_GAP = 2.0
+#: Its centre must be this fraction of the body size above (superscript) or below (subscript) the
+#: centre of that base character; closer than that is just small text.
+_SCRIPT_OFFSET = 0.1
+_SUPERSCRIPT_FROM = "0123456789+-−–=()abcdefghijklmnoprstuvwxyzABDEGHIJKLMNOPRTUVW"
+_SUPERSCRIPT_TO = "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁻⁻⁼⁽⁾ᵃᵇᶜᵈᵉᶠᵍʰⁱʲᵏˡᵐⁿᵒᵖʳˢᵗᵘᵛʷˣʸᶻᴬᴮᴰᴱᴳᴴᴵᴶᴷᴸᴹᴺᴼᴾᴿᵀᵁⱽᵂ"
+_SUPERSCRIPT = str.maketrans(_SUPERSCRIPT_FROM, _SUPERSCRIPT_TO)
+#: A lone raised "o" is the degree sign (5070_s20_ms_22 prints "115 – 130 (oC)" that way).
+_DEGREE_SIGNS = frozenset({"o", "ο", "°"})
+_Char = dict[str, Any]
+
+
+def _centre(char: _Char) -> float:
+    return (float(char["top"]) + float(char["bottom"])) / 2
+
+
+def _median(values: list[float]) -> float:
+    ordered = sorted(values)
+    return ordered[len(ordered) // 2]
+
+
+def _read_glyphs(chars: list[_Char]) -> list[_Char]:
+    """Each private-use glyph read in its own font (copies only the characters that change)."""
+    out: list[_Char] = []
+    for char in chars:
+        text = desymbolize_char(char["text"], char.get("fontname", ""))
+        out.append(char if text == char["text"] else {**char, "text": text})
+    return out
+
+
+def _seat_scripts(chars: list[_Char]) -> list[_Char]:
+    """Sub- and superscripts moved onto their base line, superscripts as Unicode.
+
+    pdfplumber puts a script on a line of its own whenever it is more than three points off the
+    base line, so "CO" and its "2" reach the scheme as two lines, and a power of ten sits on
+    its base line and reads as "1021". A character smaller than the body text, directly right
+    of a base character (or of a script already attached to one), above or below that
+    character's centre, takes the base's line. Text that is merely small is left alone.
+    """
+    glyphs = [c for c in chars if not c["text"].isspace()]
+    if len(glyphs) < 2:
+        return chars
+    body = _median([float(c["size"]) for c in glyphs])
+    small = [c for c in glyphs if float(c["size"]) < _SCRIPT_RATIO * body]
+    if not small:
+        return chars
+    bases = [c for c in glyphs if float(c["size"]) >= _SCRIPT_RATIO * body]
+    attached: dict[int, tuple[_Char, str | None]] = {}
+    placed: list[_Char] = []  # attached script glyphs so far, a later script may follow one
+    for script in sorted(small, key=lambda c: float(c["x0"])):
+        neighbours = [
+            c
+            for c in bases + placed
+            if float(c["x1"]) <= float(script["x0"]) + 1.0
+            and float(script["x0"]) - float(c["x1"]) <= _SCRIPT_GAP
+            and abs(_centre(attached[id(c)][0] if id(c) in attached else c) - _centre(script))
+            <= 0.8 * body
+        ]
+        if not neighbours:
+            continue
+        near = max(neighbours, key=lambda c: float(c["x1"]))
+        base = attached[id(near)][0] if id(near) in attached else near
+        offset = _centre(script) - _centre(base)
+        if offset > _SCRIPT_OFFSET * body:
+            attached[id(script)] = (base, "sub")
+            placed.append(script)
+        elif offset < -_SCRIPT_OFFSET * body:
+            attached[id(script)] = (base, "sup")
+            placed.append(script)
+    if not attached:
+        return chars
+    # A superscript run is mapped as a whole: all of it has a Unicode form, or none of it does.
+    texts: dict[int, str] = {}
+    run: list[_Char] = []
+
+    def close() -> None:
+        if not run:
+            return
+        joined = "".join(c["text"] for c in run)
+        if joined in _DEGREE_SIGNS:
+            texts[id(run[0])] = "°"
+        elif all(ch in _SUPERSCRIPT_FROM for ch in joined):
+            for c in run:
+                texts[id(c)] = c["text"].translate(_SUPERSCRIPT)
+        else:
+            texts[id(run[0])] = "^" + joined
+            for c in run[1:]:
+                texts[id(c)] = ""
+        run.clear()
+
+    for char in sorted(chars, key=lambda c: float(c["x0"])):
+        entry = attached.get(id(char))
+        if entry is not None and entry[1] == "sup":
+            if run and attached[id(run[-1])][0] is not entry[0]:
+                close()
+            run.append(char)
+        else:
+            close()
+    close()
+    out: list[_Char] = []
+    for char in chars:
+        entry = attached.get(id(char))
+        if entry is None:
+            out.append(char)
+            continue
+        base = entry[0]
+        out.append(
+            {
+                **char,
+                "text": texts.get(id(char), char["text"]),
+                "top": base["top"],
+                "bottom": base["bottom"],
+                "doctop": base.get("doctop", base["top"]),
+            }
         )
-        for number, table in select_tables_with_pages(pdf, page_start, max_mark)
+    return out
+
+
+def _cell_text(chars: list[_Char]) -> tuple[str, list[Line]]:
+    """One cell's text and printed lines (top, text), rebuilt from its characters.
+
+    The lines are empty when they cannot be matched one to one with the text's own lines, which
+    only costs the stacked-marks split on that cell, as in :func:`_cell_lines`.
+    """
+    from pdfplumber.utils import extract_text
+
+    if not chars:
+        return "", []
+    seated = _seat_scripts(_read_glyphs(chars))
+    text = extract_text(seated, x_tolerance=3, y_tolerance=3)
+    printed = cluster_objects([c for c in seated if not c["text"].isspace()], itemgetter("top"), 3)
+    wanted = text.splitlines()
+    if len(printed) != len(wanted):
+        return text, []
+    return text, [
+        (min(float(c["top"]) for c in line), t) for line, t in zip(printed, wanted, strict=True)
     ]
 
 
@@ -372,3 +522,55 @@ def required_words_in(point_text: str, emphasis: tuple[str, ...]) -> list[str]:
         if run and run in point_text and run not in found:
             found.append(run)
     return found
+
+
+def _rebuilt_page_tables(page: Any, number: int, max_mark: int) -> list[ExtractedTable]:
+    """Every table of one page with its cells rebuilt from characters (placeholder, see below)."""
+    return [
+        ExtractedTable(page=number, rows=rows, emphasis=[[() for _ in row] for row in rows])
+        for rows in _rebuilt_tables(page, max_mark)
+    ]
+
+
+def _chars_in(chars: list[_Char], bbox: Any) -> list[_Char]:
+    """The characters whose centre is inside ``bbox`` (the test pdfplumber's extract() uses)."""
+    x0, top, x1, bottom = bbox
+    return [
+        c
+        for c in chars
+        if x0 <= (float(c["x0"]) + float(c["x1"])) / 2 < x1 and top <= _centre(c) < bottom
+    ]
+
+
+def _rebuilt_tables(page: Any, max_mark: int) -> list[list[list[str | None]]]:
+    """The page's tables as pdfplumber would extract them, cells rebuilt from the characters."""
+    tables: list[list[list[str | None]]] = []
+    for table in page.find_tables():
+        rows: list[list[str | None]] = []
+        for row in table.rows:
+            row_chars = _chars_in(page.chars, row.bbox)
+            cells: list[list[Line]] = []
+            texts: list[str | None] = []
+            for bbox in row.cells:
+                if bbox is None:
+                    texts.append(None)
+                    cells.append([])
+                    continue
+                text, lines = _cell_text(_chars_in(row_chars, bbox))
+                texts.append(text)
+                cells.append(lines)
+            split = None
+            if _row_is_stacked(texts, max_mark) and all(
+                lines or not text for text, lines in zip(texts, cells, strict=True)
+            ):
+                split = split_row_at_mark_lines(cells, max_mark)
+            if split is None:
+                rows.append(texts)
+            else:
+                rows.extend([[cell or None for cell in part] for part in split])
+        tables.append(rows)
+    return tables
+
+
+def _row_is_stacked(row: list[str | None], max_mark: int) -> bool:
+    return any(_is_stacked_marks((cell or "").splitlines(), max_mark) for cell in row[1:])
