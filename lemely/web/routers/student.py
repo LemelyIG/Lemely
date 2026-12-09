@@ -82,7 +82,7 @@ from lemely.db.upload_repo import (
 )
 from lemely.db.xp_repo import UserZoneReader, XpService, civil_date_in_zone
 from lemely.io.det.profiles import get_profile
-from lemely.io.fin4_scheme_parser import Fin4MarkSchemeParser
+from lemely.io.fin4_scheme_parser import Fin4MarkSchemeParser, SchemeFallbackFailed
 from lemely.io.gemini import GeminiClient, paid_call_guard, script_cost_scope
 from lemely.io.grade_boundaries import GradeBoundaryStore
 from lemely.io.parsers import ChainedMarkSchemeParser
@@ -965,7 +965,10 @@ def resolve_mark_scheme(
        ``time.monotonic()`` time the caller's request ends, so the fin4 parse can
        stop in time; without it the parse has its own wall budget. A scheme handed to this call
        explicitly always wins over the corpus, whatever the corpus holds for
-       the same paper.
+       the same paper, while it can be read: one that cannot (a structure refused
+       by the deterministic parser, or no accepted fin4 read) gives way to the
+       corpus scheme of the detected paper when there is one, and fails with the
+       fixed error only when there is none.
     2. Otherwise, when ``metadata`` was detected, the parsed scheme corpus
        (:meth:`SchemeCorpusRepository.find_for`) — a query keyed on the exact
        detected paper identity, never a free-text/fuzzy match, so a near-miss
@@ -989,7 +992,7 @@ def resolve_mark_scheme(
                 return primary(sibling_scheme)
             except ParseError as exc:
                 log.warning("scheme_fallback_off", reason="deterministic_parse_failed")
-                raise SchemeReadFailedError from exc
+                return _stored_scheme_or_read_error(corpus, metadata, exc)
         parser = ChainedMarkSchemeParser(
             primary,
             Fin4MarkSchemeParser(gemini_client, settings, request_deadline=request_deadline),
@@ -1000,10 +1003,29 @@ def resolve_mark_scheme(
             # A structure only a scoring rule can express is never read by the AI parser at
             # upload: the same fixed error as with the fallback off, with the reason in the log.
             log.warning("scheme_structure_refused", reason=str(exc))
-            raise SchemeReadFailedError from exc
+            return _stored_scheme_or_read_error(corpus, metadata, exc)
+        except SchemeFallbackFailed as exc:
+            # The AI parser read nothing it could accept after the deterministic parse failed.
+            return _stored_scheme_or_read_error(corpus, metadata, exc)
     if metadata is None:
         return None
     return corpus.find_for(metadata)
+
+
+def _stored_scheme_or_read_error(
+    corpus: SchemeCorpusRepository, metadata: ExamMetadata | None, cause: Exception
+) -> MarkScheme:
+    """The detected paper's stored scheme when an uploaded scheme could not be read.
+
+    A student whose paper has a stored scheme never meets a read error because of the PDF they
+    uploaded: the lookup is the one a scan with no scheme would have made (exact detected
+    identity, never a fuzzy match). Without detected metadata, or with no stored scheme, it
+    raises the fixed :class:`SchemeReadFailedError`, *cause* kept as its ``__cause__``.
+    """
+    if metadata is not None and (stored := corpus.find_for(metadata)) is not None:
+        log.warning("sibling_scheme_replaced_by_stored", reason=type(cause).__name__)
+        return stored
+    raise SchemeReadFailedError from cause
 
 
 def _alert_teachers_and_parents(
