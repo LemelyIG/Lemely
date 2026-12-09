@@ -1768,3 +1768,22 @@ def test_a_zero_mark_point_does_not_make_up_a_missing_marking_point() -> None:
     spare = reply("1", 2, ["idea A", "idea B", "idea C"], sm(pt(1), pt(2)), point_marks={3: 0})
     two = cell_of(refusal("idea A ;\nidea B ;\nidea C", qid="1", marks=2, reason="other"))
     assert check_reply(two, json.dumps(spare)).id == "1"
+
+
+# --- review fix S4: "silently wrong" says what it measures ----------------------------------------
+
+
+def test_the_silently_wrong_count_states_that_it_compares_structure_signatures_only() -> None:
+    script = _load_script()
+    summary = script.summarise([], usd=0.0, p95_seconds=0.0)
+    scope = " ".join(summary["silently_wrong_scope"].split())
+    assert "structure signature" in scope
+    for not_compared in (
+        "point text",
+        "values",
+        "accept lists",
+        "which points sit under which cap",
+    ):
+        assert not_compared in scope
+    assert "not compared" in scope
+    assert "0 silently wrong" not in scope

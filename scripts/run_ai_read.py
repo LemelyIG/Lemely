@@ -315,6 +315,15 @@ class LeafOut:
     precheck: str  # ok | wrong | unsure | pending | n/a
 
 
+#: What the "silently wrong" count measures; it travels with every summary that reports it.
+SILENTLY_WRONG_SCOPE = (
+    "Accepted cells the Opus pre-check marked ok whose structure signature differs from the key. "
+    "The signature holds points as marks, with caps, routes and covers: point text, values, "
+    "accept lists and which points sit under which cap are not compared, so 0 here does not "
+    "show the text or the grouping is right."
+)
+
+
 @dataclass(frozen=True)
 class PaperScore:
     stem: str
@@ -322,7 +331,7 @@ class PaperScore:
     leaf_ids_equal: bool
     tariffs_matching: int
     tariffs_total: int
-    silently_wrong: list[str]  # accepted, Opus ok, structure differs from the key
+    silently_wrong: list[str]  # accepted, Opus ok, structure signature differs (SCOPE above)
     not_comparable: list[str]  # a read leaf whose key leaf has no comparable structure
     blocked: bool
     ai_mismatch: list[str] = field(default_factory=list)  # every read leaf differing from the key
@@ -392,6 +401,7 @@ def summarise(scores: Sequence[PaperScore], *, usd: float, p95_seconds: float) -
         "blocked_papers": sum(1 for s in scores if s.blocked),
         "leaf_tariff_accuracy": accuracy,
         "silently_wrong_cells": silent,
+        "silently_wrong_scope": SILENTLY_WRONG_SCOPE,
         "ai_mismatch_cells": [f"{s.stem}/{q}" for s in scores for q in s.ai_mismatch],
         "not_comparable_cells": [f"{s.stem}/{q}" for s in scores for q in s.not_comparable],
         "usd": usd,
