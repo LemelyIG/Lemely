@@ -561,6 +561,18 @@ class GeminiSettings(BaseModel):
     reread_concurrency: int = Field(default=4, ge=1, le=16)
     reread_budget_seconds: float = Field(default=45.0, gt=0, allow_inf_nan=False)
     upload_concurrency: int = Field(default=4, ge=1, le=16)
+    # Flow step S1: how many leaves ``correct_paper`` marks at once. Only unrelated question
+    # groups overlap -- sibling leaves still go one after another, because each is told its
+    # earlier siblings' marks -- and the first call runs alone so it writes the paper's shared
+    # prefix into the provider's cache before the rest read it. 6 matches the plan's measured
+    # fan-out (marking p50 563 s -> ~90-150 s); 1 restores strictly one-at-a-time marking. It is
+    # bounded by the provider's rate limit, not the CPU: a 429 backs off per call
+    # (``max_retries``, ``backoff_seconds``, and the provider's ``Retry-After``, never retried
+    # sooner; a longer ask than 60 s, the Anthropic SDK's own limit, ends that call). Each call
+    # promises its projected cost against the USD and token ceilings before it is sent, so with
+    # calls in flight no new one starts once the promises would cross a ceiling; the ones in
+    # flight finish. A leaf whose call fails is flagged for review, never marked 0 silently.
+    marking_concurrency: int = Field(default=6, ge=1, le=16)
 
     def model_for(self, task_tag: str) -> str:
         """Resolve the Gemini model name for a task, falling back to the global default.
