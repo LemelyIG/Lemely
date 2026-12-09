@@ -1,0 +1,966 @@
+"""Offline AI read for the leaves the deterministic parser refused for their structure.
+
+The parser (``lemely.io.det.parser.parse_with_refusals``) hands back the rest of a mark scheme and
+one :class:`~lemely.io.det.refusals.StructureRefusal` per leaf it would not score. This module
+reads each such leaf with a model, checks the reply against the printed text with deterministic
+rules, and splices the accepted leaves back into the scheme. It is **offline only**: nothing under
+``lemely/`` imports it, it is never part of ``ChainedMarkSchemeParser``, and a source scan
+(``tests/test_ai_read_offline_guard.py``) enforces both.
+
+The model writes points and a :class:`~lemely.core.scoring_rules.ScoringRule`; it is never trusted
+for either. A reply is rejected, with a reason code that is logged and never shown to a user, at
+the first of these checks (the design's V1 to V7):
+
+- V1 the reply is JSON with no extra keys and the reply shape: ``invalid_reply``
+- V2 the question id and tariff equal the refusal's: ``identity``
+- V3 the rule and points build a valid ``Question`` of a point-based type: ``rule_invalid``
+  or ``type``
+- V4 every point's text is in the printed cell: ``text_not_in_source``
+- V5 no fewer points than printed mark markers: ``points_missing``
+- V6 the printed phrases (each section, max N, either/OR, "3, 4 and 5" slots) appear as the
+  nodes they mean: ``trigger_1`` to ``trigger_4``
+- V7 the refusal's reason is met by the shape the rule has: ``reason_shape``
+
+Only V1 failures are retried, once, with the error named; a retry after V2 to V7 would tune the
+answer to the checker. A cell is ``accepted`` only when every repeat validates and the repeats'
+structure signatures are equal.
+"""
+
+from __future__ import annotations
+
+import contextvars
+import hashlib
+import json
+import re
+import time
+import unicodedata
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any, Final, Protocol
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+from lemely.core.loose_schemas import (
+    AnswerPoint,
+    MarkScheme,
+    MarkSchemeMetadata,
+    Question,
+    QuestionType,
+)
+from lemely.core.scoring_rules import (
+    ScoringBest,
+    ScoringCover,
+    ScoringNode,
+    ScoringPenalty,
+    ScoringPoint,
+    ScoringRule,
+    ScoringSum,
+)
+from lemely.io.det import reconcile as _reconcile
+from lemely.io.llm.request import SCHEME_TASK_TAG, MarkSchemeRequest
+from lemely.io.prompts.ai_read import (
+    AI_READ_PROMPT_VERSION,
+    AI_READ_SYSTEM,
+    ai_read_user_text,
+    correction_line,
+    prompt_sha256,
+)
+from lemely.io.providers import ProviderError, ProviderTransientError, is_anthropic_model
+from lemely.runtime.config import DetParserSettings
+from lemely.runtime.errors import ExternalServiceError, ParseError, RunStopError
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterator, Mapping, Sequence
+
+    from lemely.io.det.refusals import StructureRefusal
+    from lemely.io.llm.provider import ProviderReply
+    from lemely.io.llm.request import SchemePageLike
+    from lemely.runtime.config import Settings
+
+__all__ = [
+    "ACCEPTED",
+    "DISAGREE",
+    "REJECTED",
+    "AiReadCell",
+    "AiReadRejected",
+    "AiReadReply",
+    "AiReadStopped",
+    "Blocked",
+    "CellOutcome",
+    "CellVerdict",
+    "SchemeClient",
+    "admin_flags",
+    "agree",
+    "build_request",
+    "call_tag",
+    "check_reply",
+    "merge_prechecks",
+    "parse_reply",
+    "read_cell",
+    "require_claude_scheme_model",
+    "require_loopback_gateway",
+    "shape_signature",
+    "splice",
+    "structure_signature",
+    "validate",
+]
+
+# ---------------------------------------------------------------------------
+# Codes
+# ---------------------------------------------------------------------------
+
+ACCEPTED: Final = "accepted"
+REJECTED: Final = "rejected"
+DISAGREE: Final = "disagree"
+
+INVALID_REPLY: Final = "invalid_reply"
+IDENTITY: Final = "identity"
+RULE_INVALID: Final = "rule_invalid"
+TYPE: Final = "type"
+TEXT_NOT_IN_SOURCE: Final = "text_not_in_source"
+POINTS_MISSING: Final = "points_missing"
+REASON_SHAPE: Final = "reason_shape"
+#: Outcomes that are not a validation verdict: nothing usable came back from the call.
+REFUSED: Final = "refused"
+CALL_FAILED: Final = "call_failed"
+STOPPED: Final = "stopped"
+NO_PAGES: Final = "no_pages"
+
+#: Question types a scoring rule cannot stand on.
+_NOT_POINT_BASED: Final = frozenset(
+    {
+        QuestionType.LIST,
+        QuestionType.TICKBOX,
+        QuestionType.MCQ,
+        QuestionType.LEVELS_BASED,
+        QuestionType.INDICATIVE_CONTENT,
+    }
+)
+
+#: The only keys each rule node may carry; any other key is an invalid reply, not a rule error.
+_NODE_KEYS: Final = {
+    "point": frozenset({"kind", "point_id"}),
+    "sum": frozenset({"kind", "children", "cap"}),
+    "best": frozenset({"kind", "children"}),
+    "cover": frozenset({"kind", "children", "each", "extra"}),
+    "penalty": frozenset({"kind", "base", "extras", "allowed", "per"}),
+}
+_RULE_KEYS: Final = frozenset({"version", "root"})
+
+#: Most nodes read when looking for stray keys (a model cannot make this walk unbounded).
+_MAX_NODES: Final = 5_000
+_MAX_ERROR_CHARS: Final = 200
+
+#: ``(stem, cell id, call number)`` of the call in flight, for the spend ledger's lines.
+call_tag: contextvars.ContextVar[dict[str, object] | None] = contextvars.ContextVar(
+    "ai_read_call_tag", default=None
+)
+
+
+class AiReadRejected(Exception):
+    """A reply failed a check. ``code`` is the reason code; ``detail`` is for logs only."""
+
+    def __init__(self, code: str, detail: str = "") -> None:
+        super().__init__(f"{code}: {detail}" if detail else code)
+        self.code = code
+        self.detail = detail
+
+
+class AiReadStopped(Exception):
+    """The run must not make this call (wrong model, no gateway, spend over its limit)."""
+
+
+class SchemeClient(Protocol):
+    """The scheme surface of :class:`~lemely.io.gemini.GeminiClient` the read uses."""
+
+    def complete_mark_scheme(
+        self, request: MarkSchemeRequest, *, deadline: float
+    ) -> ProviderReply: ...
+
+    def mark_scheme_call_bound_usd(self, request: MarkSchemeRequest) -> float: ...
+
+    def mark_scheme_reply_usd(self, reply: ProviderReply) -> float: ...
+
+
+# ---------------------------------------------------------------------------
+# Cells and replies
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class AiReadCell:
+    """One refused leaf and the pages of the scheme it was read from."""
+
+    stem: str  # "5070_s24_41"
+    refusal: StructureRefusal
+    pages: tuple[SchemePageLike, ...]
+
+
+class _ReplyPoint(BaseModel):  # type: ignore[explicit-any]  # pydantic plugin
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(min_length=1)
+    text: str
+    marks: int = Field(ge=0, strict=True)
+    accept: list[str] = Field(default_factory=list)
+    underlined: list[str] = Field(default_factory=list)
+    owtte: bool = False
+
+
+class AiReadReply(BaseModel):  # type: ignore[explicit-any]  # pydantic plugin
+    """The reply shape. ``rule`` stays a plain dict here: V3 turns it into a ``ScoringRule``."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    question_id: str
+    marks: int = Field(ge=0, strict=True)
+    points: list[_ReplyPoint] = Field(min_length=1)
+    rule: dict[str, Any]  # type: ignore[explicit-any]
+
+
+def require_claude_scheme_model(settings: Settings) -> str:
+    """The scheme model, or stop: the read runs on Claude only, never a ``gemini-`` id."""
+    model = settings.gemini.model_for(SCHEME_TASK_TAG)
+    if not is_anthropic_model(model):
+        raise AiReadStopped(
+            f"the AI read runs on Claude only, but the mark-scheme model resolves to {model!r}"
+        )
+    return model
+
+
+def require_loopback_gateway(settings: Settings) -> str:
+    """The gateway URL, or stop: a local read goes through the loopback gateway only."""
+    url = settings.anthropic_base_url or ""
+    host = re.sub(r"^https?://", "", url).split("/", 1)[0].rsplit(":", 1)[0].strip("[]")
+    if host not in {"127.0.0.1", "localhost", "::1"}:
+        raise AiReadStopped("the AI read goes through the loopback gateway only")
+    return url
+
+
+# ---------------------------------------------------------------------------
+# Request
+# ---------------------------------------------------------------------------
+
+
+def build_request(
+    cell: AiReadCell, *, correction: str | None = None, phase: str = "full"
+) -> MarkSchemeRequest:
+    """The request for one cell; ``correction`` is the V1 retry's added line."""
+    user = ai_read_user_text(cell.refusal)
+    if correction:
+        user = f"{user}\n{correction}"
+    return MarkSchemeRequest(
+        system=AI_READ_SYSTEM, user=user, pages=cell.pages, with_images=True, phase=phase
+    )
+
+
+# ---------------------------------------------------------------------------
+# V1: the reply
+# ---------------------------------------------------------------------------
+
+_FENCE = re.compile(r"^```(?:json)?[ \t]*\n(?P<body>.*?)\n?```[ \t]*$", re.DOTALL | re.IGNORECASE)
+
+
+def _short(text: str) -> str:
+    one_line = " ".join(text.split())
+    return one_line[:_MAX_ERROR_CHARS]
+
+
+def _rule_nodes(root: object) -> Iterator[dict[str, Any]]:  # type: ignore[explicit-any]
+    """Every dict node of a raw rule tree, parents first, bounded (never recursive)."""
+    stack: list[object] = [root]
+    seen = 0
+    while stack:
+        node = stack.pop()
+        if not isinstance(node, dict):
+            continue
+        seen += 1
+        if seen > _MAX_NODES:
+            return
+        yield node
+        below: list[object] = []
+        for key in ("children", "extras"):
+            if isinstance(listed := node.get(key), list):
+                below.extend(listed)
+        below.append(node.get("base"))
+        stack.extend(reversed(below))
+
+
+def _forbid_rule_extras(rule: object) -> None:
+    """A key the reply grammar has no place for, anywhere in the rule, is an invalid reply."""
+    if not isinstance(rule, dict):
+        return
+    if extra := set(rule) - _RULE_KEYS:
+        raise AiReadRejected(INVALID_REPLY, f"unexpected key in rule: {sorted(extra)}")
+    for node in _rule_nodes(rule.get("root")):
+        allowed = _NODE_KEYS.get(str(node.get("kind")))
+        if allowed is not None and (extra := set(node) - allowed):
+            raise AiReadRejected(INVALID_REPLY, f"unexpected key in rule node: {sorted(extra)}")
+
+
+def parse_reply(text: str) -> AiReadReply:
+    """V1: the reply text as an :class:`AiReadReply`, or an ``invalid_reply`` rejection."""
+    body = text.strip()
+    if (fenced := _FENCE.match(body)) is not None:
+        body = fenced["body"].strip()
+    try:
+        raw = json.loads(body)
+    except (ValueError, RecursionError) as exc:
+        raise AiReadRejected(INVALID_REPLY, f"not JSON: {_short(str(exc))}") from exc
+    if not isinstance(raw, dict):
+        raise AiReadRejected(INVALID_REPLY, "the reply is not a JSON object")
+    _forbid_rule_extras(raw.get("rule"))
+    try:
+        return AiReadReply.model_validate(raw)
+    except ValidationError as exc:
+        first = exc.errors()[0]
+        where = ".".join(str(part) for part in first["loc"])
+        raise AiReadRejected(INVALID_REPLY, _short(f"{where}: {first['msg']}")) from exc
+
+
+# ---------------------------------------------------------------------------
+# V4/V5: the printed text
+# ---------------------------------------------------------------------------
+
+_QUOTES = str.maketrans({"\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '"'})
+_LEADING_MARK = re.compile(r"^(?:[mb]\d+|\d+)\b[\s.:)\-]*")
+
+
+def _fold(text: str) -> str:
+    """Casefold, join hyphenated line breaks, drop ``;``, collapse whitespace."""
+    folded = unicodedata.normalize("NFKC", text).translate(_QUOTES).casefold()
+    folded = re.sub(r"(?<=\w)-[ \t]*\n[ \t]*(?=\w)", "", folded)
+    folded = re.sub(r"(?<=\w)-[ \t]+(?=\w)", "", folded)
+    return " ".join(folded.replace(";", " ").split())
+
+
+def _fold_point(text: str) -> str:
+    return _LEADING_MARK.sub("", _fold(text)).strip()
+
+
+def _in_source(point: str, source: str) -> bool:
+    if not point:
+        return False
+    if point in source:
+        return True
+    return point.replace("-", "") in source.replace("-", "")
+
+
+_NUMBER_WORDS: Final = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6}
+_N: Final = r"(\d+|one|two|three|four|five|six)"
+_SLOTS = re.compile(r"\b(\d+(?:\s*,\s*\d+)+)\s*(?:,\s*)?(?:and|&)\s*(\d+)\b(?=\s+[A-Za-z])")
+
+
+def _number(token: str) -> int:
+    return int(token) if token.isdigit() else _NUMBER_WORDS[token.lower()]
+
+
+def printed_marker_count(text: str) -> int:
+    """The marks the cell prints as markers: ``;`` marks, ``M1``/``B1`` codes, numbered slots.
+
+    The three kinds describe the same marks in different cells, so the largest is taken.
+    """
+    semicolons = text.count(";")
+    codes = len(re.findall(r"\b[MB]\d\b", text))
+    slots = sum(len(m[1].split(",")) + 1 for m in _SLOTS.finditer(text))
+    return max(semicolons, codes, slots)
+
+
+# ---------------------------------------------------------------------------
+# Rule helpers
+# ---------------------------------------------------------------------------
+
+
+def _below(node: ScoringNode) -> list[ScoringNode]:
+    """The nodes directly under a node: its children, or a penalty's base then its extras."""
+    if isinstance(node, ScoringPoint):
+        return []
+    if isinstance(node, ScoringPenalty):
+        return [node.base, *node.extras]
+    return list(node.children)
+
+
+def _walk(node: ScoringNode) -> Iterator[ScoringNode]:
+    yield node
+    for child in _below(node):
+        yield from _walk(child)
+
+
+def _route_paths(rule: ScoringRule) -> dict[str, tuple[int, ...]]:
+    """Each point's place among exclusive routes: the child index at every ``best`` above it."""
+    paths: dict[str, tuple[int, ...]] = {}
+
+    def visit(node: ScoringNode, path: tuple[int, ...]) -> None:
+        if isinstance(node, ScoringPoint):
+            paths[node.point_id] = path
+        elif isinstance(node, ScoringBest):
+            for index, child in enumerate(node.children):
+                visit(child, (*path, index))
+        else:
+            for child in _below(node):
+                visit(child, path)
+
+    visit(rule.root, ())
+    return paths
+
+
+def _best_root(rule: ScoringRule) -> ScoringBest | None:
+    """The root when it is a ``best``, or the only child of a capless root ``sum``."""
+    root = rule.root
+    if isinstance(root, ScoringSum) and root.cap is None and len(root.children) == 1:
+        root = root.children[0]
+    return root if isinstance(root, ScoringBest) else None
+
+
+def _has_cap(rule: ScoringRule, cap: int) -> bool:
+    return any(isinstance(n, ScoringSum) and n.cap == cap for n in _walk(rule.root))
+
+
+# ---------------------------------------------------------------------------
+# V6/V7: triggers
+# ---------------------------------------------------------------------------
+
+_EACH_SECTION = re.compile(rf"(?:{_N}\s+marks?\s+from\s+)?each\s+section", re.IGNORECASE)
+_ANY_OTHER = re.compile(rf"any\s+other\s+{_N}\b", re.IGNORECASE)
+_MAX_N = re.compile(rf"\bmax(?:imum)?\.?(?:\s+of)?\s+{_N}\b", re.IGNORECASE)
+_ANY_N = re.compile(rf"\bany\s+{_N}\b", re.IGNORECASE)
+_EITHER_LINE = re.compile(r"^\s*either\b", re.IGNORECASE | re.MULTILINE)
+_OR_LINE = re.compile(r"^\s*OR\b", re.MULTILINE)
+
+
+def _trigger_codes(text: str, rule: ScoringRule) -> str | None:
+    """V6: the first printed phrase whose node the rule lacks, as ``trigger_<n>``."""
+    if (section := _EACH_SECTION.search(text)) is not None:
+        each = _number(section[1]) if section[1] else 1
+        other = _ANY_OTHER.search(text)
+        extra = _number(other[1]) if other else None
+        covers = [n for n in _walk(rule.root) if isinstance(n, ScoringCover)]
+        if not any(c.each == each and (extra is None or c.extra == extra) for c in covers):
+            return "trigger_1"
+    caps = {_number(m[1]) for m in _MAX_N.finditer(text)} | {
+        _number(m[1]) for m in _ANY_N.finditer(text)
+    }
+    if any(not _has_cap(rule, cap) for cap in caps):
+        return "trigger_2"
+    if _EITHER_LINE.search(text) and _OR_LINE.search(text):
+        best = _best_root(rule)
+        if best is None or not all(isinstance(c, ScoringSum) for c in best.children):
+            return "trigger_3"
+    for slots in _SLOTS.finditer(text):
+        if not _has_cap(rule, len(slots[1].split(",")) + 1):
+            return "trigger_4"
+    return None
+
+
+def _reason_shape_ok(reason: str, rule: ScoringRule) -> bool:
+    """V7: the node the refusal's reason names is in the rule."""
+    if reason == "section_coverage":
+        return any(isinstance(n, ScoringCover) for n in _walk(rule.root))
+    if reason == "planning_routes":
+        best = _best_root(rule)
+        return best is not None and all(isinstance(c, ScoringSum) for c in best.children)
+    if reason == "local_max":
+        return any(isinstance(n, ScoringSum) and n.cap is not None for n in _walk(rule.root))
+    return True
+
+
+# ---------------------------------------------------------------------------
+# V2-V7: validate
+# ---------------------------------------------------------------------------
+
+
+def validate(cell: AiReadCell, reply: AiReadReply) -> Question:
+    """The reply as a ``Question`` for the refused leaf, or an :class:`AiReadRejected`."""
+    refusal = cell.refusal
+    if reply.question_id != refusal.question_id or reply.marks != refusal.marks:
+        raise AiReadRejected(
+            IDENTITY,
+            f"reply is for {reply.question_id!r} ({reply.marks}), "
+            f"expected {refusal.question_id!r} ({refusal.marks})",
+        )
+    if refusal.question_type in _NOT_POINT_BASED:
+        raise AiReadRejected(TYPE, f"{refusal.question_type} is not a point-based leaf")
+    try:
+        rule = ScoringRule.model_validate(reply.rule)
+        question = Question(
+            id=refusal.question_id,
+            parent_id=refusal.parent_id,
+            marks=refusal.marks,
+            type=refusal.question_type,
+            answer_points=[
+                AnswerPoint(
+                    id=point.id,
+                    point=point.text,
+                    marks=point.marks,
+                    accept=point.accept,
+                    owtte=point.owtte,
+                    underlined_required=point.underlined,
+                )
+                for point in reply.points
+            ],
+            scoring_rule=rule,
+        )
+    except ValidationError as exc:
+        first = exc.errors()[0]
+        raise AiReadRejected(RULE_INVALID, _short(f"{first['loc']}: {first['msg']}")) from exc
+
+    source = _fold(f"{refusal.text}\n{refusal.guidance or ''}")
+    folded: dict[str, str] = {}
+    for point in reply.points:
+        folded[point.id] = _fold_point(point.text)
+        if not _in_source(folded[point.id], source):
+            raise AiReadRejected(TEXT_NOT_IN_SOURCE, f"point {point.id}: {_short(point.text)}")
+
+    paths = _route_paths(rule)
+    distinct = {(paths.get(pid, ()), text) for pid, text in folded.items()}
+    markers = printed_marker_count(refusal.text)
+    if markers > len(distinct):
+        raise AiReadRejected(
+            POINTS_MISSING, f"{markers} printed mark markers, {len(distinct)} distinct points"
+        )
+
+    if (code := _trigger_codes(refusal.text, rule)) is not None:
+        raise AiReadRejected(code, "a printed phrase has no matching node in the rule")
+    if not _reason_shape_ok(refusal.reason, rule):
+        raise AiReadRejected(REASON_SHAPE, f"the rule has no node for {refusal.reason}")
+    return question
+
+
+def check_reply(cell: AiReadCell, text: str) -> Question:
+    """V1 to V7 on a reply's text."""
+    return validate(cell, parse_reply(text))
+
+
+# ---------------------------------------------------------------------------
+# Signature
+# ---------------------------------------------------------------------------
+
+Shape = tuple[Any, ...]  # type: ignore[explicit-any]
+
+
+def _attainable(shape: Shape) -> int:
+    kind = shape[0]
+    if kind == "p":
+        return int(shape[1])
+    if kind == "flat":
+        return 0
+    if kind == "sum":
+        total = sum(_attainable(child) for child in shape[2])
+        return min(int(shape[1]), total) if shape[1] is not None else total
+    if kind == "best":
+        return max(_attainable(child) for child in shape[1])
+    if kind == "penalty":
+        return _attainable(shape[3])
+    scores = [_attainable(child) for child in shape[3]]
+    each, extra = int(shape[1]), int(shape[2])
+    spare = sum(max(0, score - each) for score in scores)
+    return sum(min(score, each) for score in scores) + min(extra, spare)
+
+
+def _order(shapes: list[Shape]) -> tuple[Shape, ...]:
+    return tuple(sorted(shapes, key=lambda shape: json.dumps(shape, separators=(",", ":"))))
+
+
+def _normalise(shape: Shape) -> Shape:
+    """The shape with what carries no meaning removed.
+
+    Ids and order mean nothing; a capless sum inside a capless sum, a capless sum of one, and a
+    cap equal to the children's total are the same rule without them.
+    """
+    kind = shape[0]
+    if kind in ("p", "flat"):
+        return shape
+    if kind == "best":
+        return ("best", _order([_normalise(child) for child in shape[1]]))
+    if kind == "penalty":
+        return ("penalty", shape[1], shape[2], _normalise(shape[3]))
+    if kind == "cover":
+        return ("cover", shape[1], shape[2], _order([_normalise(c) for c in shape[3]]))
+    cap = shape[1]
+    children: list[Shape] = []
+    for child in (_normalise(c) for c in shape[2]):
+        if child[0] == "sum" and child[1] is None:
+            children.extend(child[2])  # a capless sum inside a sum adds to it
+        else:
+            children.append(child)
+    if cap is not None and cap >= sum(_attainable(child) for child in children):
+        cap = None
+    if cap is None and len(children) == 1:
+        return children[0]
+    return ("sum", cap, _order(children))
+
+
+def _shape(node: ScoringNode, marks: Mapping[str, int]) -> Shape:
+    if isinstance(node, ScoringPoint):
+        return ("p", marks[node.point_id])
+    if isinstance(node, ScoringPenalty):
+        return ("penalty", node.allowed, node.per, _shape(node.base, marks))
+    children = [_shape(child, marks) for child in node.children]
+    if isinstance(node, ScoringBest):
+        return ("best", tuple(children))
+    if isinstance(node, ScoringCover):
+        return ("cover", node.each, node.extra, tuple(children))
+    return ("sum", node.cap, tuple(children))
+
+
+def _jsonable(shape: Shape) -> list[object]:
+    kind = shape[0]
+    if kind in ("p", "flat"):
+        return list(shape)
+    if kind == "sum":
+        return ["sum", shape[1], [_jsonable(child) for child in shape[2]]]
+    if kind == "best":
+        return ["best", [_jsonable(child) for child in shape[1]]]
+    if kind == "penalty":
+        return ["penalty", shape[1], shape[2], _jsonable(shape[3])]
+    return ["cover", shape[1], shape[2], [_jsonable(child) for child in shape[3]]]
+
+
+def shape_signature(shape: Shape) -> str:
+    """Canonical JSON of a normalised structure shape (what a key leaf is compared by too)."""
+    return json.dumps(_jsonable(_normalise(shape)), separators=(",", ":"))
+
+
+def structure_signature(question: Question) -> str:
+    """The structure of a leaf: points as their marks, caps, routes and covers, no ids or text."""
+    if question.scoring_rule is None:
+        return shape_signature(("flat",))
+    marks = {point.id: point.marks for point in question.answer_points}
+    return shape_signature(_shape(question.scoring_rule.root, marks))
+
+
+# ---------------------------------------------------------------------------
+# Reading one cell
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class CellOutcome:
+    """One repeat of one cell."""
+
+    stem: str
+    question_id: str
+    repeat: int
+    status: str  # ACCEPTED | REJECTED
+    reason: str | None
+    detail: str
+    signature: str | None
+    question: Question | None
+    reply_sha256: str | None
+    calls: int
+    usd: float
+    seconds: float
+
+
+def _sha(text: str) -> str:
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def read_cell(
+    client: SchemeClient,
+    cell: AiReadCell,
+    *,
+    repeat: int = 1,
+    deadline_seconds: float = 120.0,
+    clock: Callable[[], float] = time.monotonic,
+) -> CellOutcome:
+    """Read one cell: at most two calls, the second only after an invalid reply (V1).
+
+    A spend or run stop (:class:`~lemely.runtime.errors.RunStopError`,
+    :class:`AiReadStopped`) is raised to the caller; a transport failure is an outcome.
+    """
+    started = clock()
+    refusal = cell.refusal
+    usd = 0.0
+    calls = 0
+    last_sha: str | None = None
+    correction: str | None = None
+    code, detail = CALL_FAILED, ""
+    for attempt in (1, 2):
+        request = build_request(
+            cell, correction=correction, phase="full" if attempt == 1 else "retry"
+        )
+        token = call_tag.set({"stem": cell.stem, "cell": refusal.question_id, "call": attempt})
+        try:
+            reply = client.complete_mark_scheme(request, deadline=clock() + deadline_seconds)
+        except (RunStopError, AiReadStopped):
+            raise
+        except (ProviderError, ProviderTransientError, ExternalServiceError, OSError) as exc:
+            code, detail = CALL_FAILED, _short(f"{type(exc).__name__}: {exc}")
+            break
+        finally:
+            call_tag.reset(token)
+        calls += 1
+        usd += client.mark_scheme_reply_usd(reply)
+        last_sha = _sha(reply.text)
+        if reply.stop_reason == "refusal":
+            code, detail = REFUSED, "the model refused"
+            break
+        try:
+            question = check_reply(cell, reply.text)
+        except AiReadRejected as exc:
+            code, detail = exc.code, exc.detail
+            if exc.code == INVALID_REPLY and attempt == 1:
+                correction = correction_line(exc.detail)
+                continue
+            break
+        return CellOutcome(
+            stem=cell.stem,
+            question_id=refusal.question_id,
+            repeat=repeat,
+            status=ACCEPTED,
+            reason=None,
+            detail="",
+            signature=structure_signature(question),
+            question=question,
+            reply_sha256=last_sha,
+            calls=calls,
+            usd=usd,
+            seconds=clock() - started,
+        )
+    return CellOutcome(
+        stem=cell.stem,
+        question_id=refusal.question_id,
+        repeat=repeat,
+        status=REJECTED,
+        reason=code,
+        detail=detail,
+        signature=None,
+        question=None,
+        reply_sha256=last_sha,
+        calls=calls,
+        usd=usd,
+        seconds=clock() - started,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Repeat agreement
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class CellVerdict:
+    """What a cell came to over its repeats."""
+
+    stem: str
+    question_id: str
+    refusal_reason: str
+    status: str  # ACCEPTED | REJECTED | DISAGREE
+    reason: str | None
+    question: Question | None
+    signature: str | None
+    reply_sha256: str | None
+    outcomes: tuple[CellOutcome, ...]
+
+    @property
+    def usd(self) -> float:
+        return sum(o.usd for o in self.outcomes)
+
+    @property
+    def calls(self) -> int:
+        return sum(o.calls for o in self.outcomes)
+
+
+def agree(cell: AiReadCell, outcomes: Sequence[CellOutcome]) -> CellVerdict:
+    """``accepted`` only if every repeat validated with the same structure signature.
+
+    All repeats rejected is ``rejected`` (the first reason); a mix of accepted and rejected, or
+    accepted with different signatures, is ``disagree``.
+    """
+    first = outcomes[0]
+    accepted = [o for o in outcomes if o.status == ACCEPTED]
+    if not accepted:
+        status, reason = REJECTED, first.reason
+    elif len(accepted) < len(outcomes):
+        status, reason = DISAGREE, "repeat_rejected"
+    elif len({o.signature for o in outcomes}) > 1:
+        status, reason = DISAGREE, "signatures_differ"
+    else:
+        status, reason = ACCEPTED, None
+    return CellVerdict(
+        stem=cell.stem,
+        question_id=cell.refusal.question_id,
+        refusal_reason=cell.refusal.reason,
+        status=status,
+        reason=reason,
+        question=first.question if status == ACCEPTED else None,
+        signature=first.signature if status == ACCEPTED else None,
+        reply_sha256=first.reply_sha256,
+        outcomes=tuple(outcomes),
+    )
+
+
+# ---------------------------------------------------------------------------
+# Splice
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Blocked:
+    """A scheme that cannot be completed: no draft scheme is written for it."""
+
+    stem: str
+    reason: str
+    cells: tuple[dict[str, object], ...]
+
+
+_ROMAN: Final = {
+    "i": 1,
+    "ii": 2,
+    "iii": 3,
+    "iv": 4,
+    "v": 5,
+    "vi": 6,
+    "vii": 7,
+    "viii": 8,
+    "ix": 9,
+    "x": 10,
+}
+
+
+def _id_key(question_id: str) -> tuple[tuple[int, str], ...]:
+    """Source order of a leaf id: ``2``, ``2a``, ``2c_i``, ``2c_ii``, ``10``."""
+    key: list[tuple[int, str]] = []
+    for index, part in enumerate(question_id.split("_")):
+        digits = re.match(r"\d+", part)
+        if digits:
+            key.append((int(digits[0]), ""))
+            part = part[digits.end() :]
+        if part:
+            roman = _ROMAN.get(part) if index else None
+            key.append((roman, "") if roman is not None else (0, part))
+    return tuple(key)
+
+
+def _find(questions: list[Question], question_id: str) -> Question | None:
+    for question in questions:
+        if question.id == question_id:
+            return question
+        if (found := _find(question.parts, question_id)) is not None:
+            return found
+    return None
+
+
+def _insert(siblings: list[Question], leaf: Question) -> None:
+    here = _id_key(leaf.id)
+    for index, sibling in enumerate(siblings):
+        if _id_key(sibling.id) > here:
+            siblings.insert(index, leaf)
+            return
+    siblings.append(leaf)
+
+
+def splice(
+    stem: str,
+    metadata: MarkSchemeMetadata,
+    questions: Sequence[Question],
+    refusals: Sequence[StructureRefusal],
+    verdicts: Mapping[str, CellVerdict],
+) -> MarkScheme | Blocked:
+    """The parsed tree with every refused leaf put back, or :class:`Blocked`.
+
+    Only when every refusal is ``accepted``. The paper-total reconcile det left out runs here,
+    on the whole scheme, with det's strict settings, and the scheme is validated as a whole.
+    """
+    unread: list[dict[str, object]] = []
+    for refusal in refusals:
+        verdict = verdicts.get(refusal.question_id)
+        if verdict is None or verdict.status != ACCEPTED or verdict.question is None:
+            unread.append(
+                {
+                    "question_id": refusal.question_id,
+                    "status": verdict.status if verdict else "not_read",
+                    "reason": verdict.reason if verdict else None,
+                }
+            )
+    if unread:
+        return Blocked(stem, "cell_not_accepted", tuple(unread))
+    tree = [question.model_copy(deep=True) for question in questions]
+    for refusal in refusals:
+        leaf = verdicts[refusal.question_id].question
+        assert leaf is not None  # accepted verdicts carry their question  # noqa: S101
+        parent = _find(tree, refusal.parent_id) if refusal.parent_id else None
+        if refusal.parent_id and parent is None:
+            return Blocked(
+                stem,
+                "parent_missing",
+                ({"question_id": refusal.question_id, "parent_id": refusal.parent_id},),
+            )
+        _insert(parent.parts if parent else tree, leaf.model_copy(deep=True))
+    cfg = DetParserSettings()
+    try:
+        _reconcile.check(
+            tree,
+            metadata,
+            escalate_on_mark_mismatch=cfg.escalate_on_mark_mismatch,
+            mark_reconcile_tolerance=cfg.mark_reconcile_tolerance,
+            escalate_on_defaulted_marks=cfg.escalate_on_defaulted_marks,
+            escalate_on_duplicate_leaf_ids=cfg.escalate_on_duplicate_leaf_ids,
+            escalate_on_primary_sum_breach=cfg.escalate_on_primary_sum_breach,
+            source=stem,
+        )
+        scheme = MarkScheme(metadata=metadata, questions=tree)
+    except (ParseError, ValidationError) as exc:
+        return Blocked(stem, "reconcile_failed", ({"detail": _short(str(exc))},))
+    if blanks := scheme.blank_answer_point_ids():
+        return Blocked(stem, "blank_answer_point", ({"points": blanks},))
+    return scheme
+
+
+# ---------------------------------------------------------------------------
+# The admin flag (owner decision 124)
+# ---------------------------------------------------------------------------
+
+PRECHECK_PENDING: Final = "pending"
+PRECHECK_VERDICTS: Final = frozenset({"ok", "wrong", "unsure"})
+
+
+def admin_flags(
+    stem: str, verdicts: Sequence[CellVerdict], *, prompt_version: str = AI_READ_PROMPT_VERSION
+) -> dict[str, object]:
+    """The per-cell flags an admin draft shows beside each AI-read question.
+
+    One row per refused leaf. ``precheck`` is the Opus check (``pending`` until one is merged);
+    an admin publishing the scheme is the human check, so no field asks for another. The admin
+    draft reads this file, ``<stem>.ai_read.json``, by ``question_id``.
+    """
+    return {
+        "version": 1,
+        "stem": stem,
+        "prompt_version": prompt_version,
+        "prompt_sha256": prompt_sha256(),
+        "cells": [
+            {
+                "question_id": v.question_id,
+                "ai_read": True,
+                "status": v.status,
+                "reason": v.reason,
+                "refusal_reason": v.refusal_reason,
+                "precheck": PRECHECK_PENDING,
+                "needs_review": True,
+                "reply_sha256": v.reply_sha256,
+            }
+            for v in verdicts
+        ],
+    }
+
+
+def merge_prechecks(  # type: ignore[explicit-any]
+    flags: Mapping[str, Any], rows: Sequence[Mapping[str, Any]]
+) -> dict[str, Any]:
+    """The flags with each cell's Opus verdict attached.
+
+    A row counts only when its ``reply_sha256`` is the cell's: a verdict on another reply says
+    nothing about this one. A cell with no matching row stays ``pending``; any verdict other
+    than ``ok`` leaves ``needs_review`` set.
+    """
+    merged: dict[str, Any] = json.loads(json.dumps(flags))  # type: ignore[explicit-any]
+    by_cell = {(str(r.get("question_id")), str(r.get("reply_sha256"))): r for r in rows}
+    for cell in merged["cells"]:
+        row = by_cell.get((cell["question_id"], str(cell["reply_sha256"])))
+        verdict = str(row.get("verdict", "")) if row else ""
+        verdict = verdict.split("(", 1)[0]
+        if verdict in PRECHECK_VERDICTS and cell["status"] == ACCEPTED:
+            cell["precheck"] = verdict
+            cell["needs_review"] = verdict != "ok"
+    return merged

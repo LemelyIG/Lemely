@@ -1,0 +1,1066 @@
+"""The offline AI read: reply checks, triggers, signatures, splice, ledger, scorer (fakes only).
+
+No test here reaches a network, a database or a model. The fake client returns scripted replies.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import os
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from lemely.core.loose_schemas import (
+    AnswerPoint,
+    MarkScheme,
+    MarkSchemeMetadata,
+    PaperType,
+    Question,
+    QuestionType,
+    SchemeFormat,
+)
+from lemely.core.loose_schemas import SessionMonth as LooseSessionMonth
+from lemely.core.scoring_rules import ScoringRule, evaluate_scoring_rule
+from lemely.io import ai_read
+from lemely.io.ai_read import (
+    ACCEPTED,
+    DISAGREE,
+    REJECTED,
+    AiReadCell,
+    AiReadRejected,
+    AiReadStopped,
+    Blocked,
+    agree,
+    check_reply,
+    read_cell,
+    require_claude_scheme_model,
+    splice,
+    structure_signature,
+)
+from lemely.io.det.refusals import StructureRefusal
+from lemely.io.llm.provider import ProviderReply
+from lemely.io.prompts.ai_read import AI_READ_EXAMPLES, example_stems_in_split
+from lemely.io.scheme_parse_post import SchemeNormalizationError, without_untrusted_fields
+
+_SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "run_ai_read.py"
+
+
+def _load_script() -> Any:
+    spec = importlib.util.spec_from_file_location("run_ai_read", _SCRIPT)
+    assert spec is not None
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["run_ai_read"] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+# --- builders ---------------------------------------------------------------------------------
+
+#: Question 4 of 5070 s24 paper 41, as the parser extracted it (its refusal text).
+SECTION_TEXT = """\
+One mark from each section and any other two marks:
+apparatus
+M1 uses a suitable named container (to heat the solid)
+method & measurements
+M2 weigh / measures the mass of container / places beaker on balance and uses tare / sets to zero
+M3 adds a sample of B and reweigh / adds 1 g of sample
+M4 heats the sample of B in the container
+M5 reweighs / measures the mass of the beaker and sample
+accuracy
+M6 reheats and reweighs until constant mass or no further change in mass is obtained
+M7 repeat and take an average (of the mass) / repeat to test for reliability / reproducibility
+calculation
+M8 (initial mass of sample - final mass of sample) \u00f7 initial mass sample \u00d7 100"""
+
+SECTION_POINTS = [
+    "uses a suitable named container (to heat the solid)",
+    "weigh / measures the mass of container / places beaker on balance "
+    "and uses tare / sets to zero",
+    "adds a sample of B and reweigh / adds 1 g of sample",
+    "heats the sample of B in the container",
+    "reweighs / measures the mass of the beaker and sample",
+    "reheats and reweighs until constant mass or no further change in mass is obtained",
+    "repeat and take an average (of the mass) / repeat to test for reliability / reproducibility",
+    "(initial mass of sample - final mass of sample) \u00f7 initial mass sample \u00d7 100",
+]
+
+
+def pt(number: int) -> dict[str, Any]:
+    return {"kind": "point", "point_id": f"p{number}"}
+
+
+def sm(*children: dict[str, Any], cap: int | None = None) -> dict[str, Any]:
+    node: dict[str, Any] = {"kind": "sum", "children": list(children)}
+    if cap is not None:
+        node["cap"] = cap
+    return node
+
+
+def best(*children: dict[str, Any]) -> dict[str, Any]:
+    return {"kind": "best", "children": list(children)}
+
+
+def cover(*children: dict[str, Any], extra: int, each: int = 1) -> dict[str, Any]:
+    return {"kind": "cover", "children": list(children), "each": each, "extra": extra}
+
+
+def reply(
+    question_id: str,
+    marks: int,
+    texts: list[str],
+    root: dict[str, Any],
+    *,
+    point_marks: dict[int, int] | None = None,
+    **extra: Any,
+) -> dict[str, Any]:
+    point_marks = point_marks or {}
+    return {
+        "question_id": question_id,
+        "marks": marks,
+        "points": [
+            {
+                "id": f"p{i}",
+                "text": text,
+                "marks": point_marks.get(i, 1),
+                "accept": [],
+                "underlined": [],
+                "owtte": False,
+            }
+            for i, text in enumerate(texts, start=1)
+        ],
+        "rule": {"version": 1, "root": root},
+        **extra,
+    }
+
+
+def section_root() -> dict[str, Any]:
+    return cover(sm(pt(1)), sm(pt(2), pt(3), pt(4), pt(5)), sm(pt(6), pt(7)), sm(pt(8)), extra=2)
+
+
+def section_reply(**kwargs: Any) -> dict[str, Any]:
+    return reply("4", 6, SECTION_POINTS, kwargs.pop("root", section_root()), **kwargs)
+
+
+def refusal(
+    text: str,
+    *,
+    qid: str = "4",
+    marks: int = 6,
+    reason: str = "section_coverage",
+    parent: str | None = None,
+    qtype: QuestionType = QuestionType.RECALL,
+    guidance: str | None = None,
+    pages: tuple[int, ...] = (8,),
+) -> StructureRefusal:
+    return StructureRefusal(
+        question_id=qid,
+        parent_id=parent,
+        marks=marks,
+        question_type=qtype,
+        text=text,
+        guidance=guidance,
+        reason=reason,
+        pages=pages,
+    )
+
+
+@dataclass(frozen=True)
+class FakePage:
+    number: int
+    text: str = "page text"
+    png: bytes | None = b"png"
+
+
+def cell_of(r: StructureRefusal, stem: str = "5070_s24_41") -> AiReadCell:
+    return AiReadCell(stem=stem, refusal=r, pages=tuple(FakePage(n) for n in r.pages))
+
+
+def section_cell() -> AiReadCell:
+    return cell_of(refusal(SECTION_TEXT))
+
+
+def rejected_code(cell: AiReadCell, payload: dict[str, Any] | str) -> str:
+    text = payload if isinstance(payload, str) else json.dumps(payload)
+    with pytest.raises(AiReadRejected) as caught:
+        check_reply(cell, text)
+    return caught.value.code
+
+
+class FakeClient:
+    """Returns scripted replies (a dict is dumped to JSON; an exception is raised)."""
+
+    def __init__(self, replies: list[Any], *, bound: float = 0.05, reply_usd: float = 0.01) -> None:
+        self.replies = list(replies)
+        self.requests: list[Any] = []
+        self.bound = bound
+        self.reply_usd = reply_usd
+
+    def complete_mark_scheme(self, request: Any, *, deadline: float) -> ProviderReply:
+        self.requests.append(request)
+        item = self.replies.pop(0)
+        if isinstance(item, Exception):
+            raise item
+        text = item if isinstance(item, str) else json.dumps(item)
+        return ProviderReply(
+            text=text, usage_response=None, stop_reason="end_turn", stop_detail="", latency_ms=1
+        )
+
+    def mark_scheme_call_bound_usd(self, request: Any) -> float:
+        return self.bound
+
+    def mark_scheme_reply_usd(self, reply: ProviderReply) -> float:
+        return self.reply_usd
+
+
+# --- 1-4: an invalid rule is rejected ----------------------------------------------------------
+
+
+def test_a_rule_that_names_an_unknown_point_is_rejected() -> None:
+    root = cover(sm(pt(1)), sm(pt(2), pt(3), pt(4), pt(5)), sm(pt(6), pt(7)), sm(pt(9)), extra=2)
+    assert rejected_code(section_cell(), section_reply(root=root)) == "rule_invalid"
+
+
+def test_a_rule_that_repeats_a_point_is_rejected() -> None:
+    root = cover(
+        sm(pt(1)), sm(pt(2), pt(3), pt(4), pt(5)), sm(pt(6), pt(7)), sm(pt(8), pt(1)), extra=2
+    )
+    assert rejected_code(section_cell(), section_reply(root=root)) == "rule_invalid"
+
+
+def test_a_rule_that_omits_a_point_with_marks_is_rejected() -> None:
+    short = cover(sm(pt(1)), sm(pt(2), pt(3), pt(4), pt(5)), sm(pt(6)), sm(pt(8)), extra=2)
+    assert rejected_code(section_cell(), section_reply(root=short)) == "rule_invalid"
+
+
+def test_a_rule_that_cannot_reach_the_tariff_is_rejected() -> None:
+    root = cover(sm(pt(1)), sm(pt(2), pt(3), pt(4), pt(5)), sm(pt(6), pt(7)), sm(pt(8)), extra=1)
+    assert rejected_code(section_cell(), section_reply(root=root)) == "rule_invalid"
+
+
+def test_the_section_reply_is_accepted() -> None:
+    question = check_reply(section_cell(), json.dumps(section_reply()))
+    assert question.id == "4"
+    assert question.marks == 6
+    assert question.scoring_rule is not None
+    assert question.scoring_rule.root.kind == "cover"
+
+
+# --- 5: identity -------------------------------------------------------------------------------
+
+
+def test_a_reply_for_another_tariff_or_question_is_rejected() -> None:
+    assert rejected_code(section_cell(), section_reply() | {"marks": 5}) == "identity"
+    assert rejected_code(section_cell(), section_reply() | {"question_id": "5"}) == "identity"
+
+
+# --- 6: the text must be the printed text ------------------------------------------------------
+
+_MAX_TEXT = (
+    "photo-\nsynthesis occurs ;\nstarch  is stored ;\nwater is lost ;\nany two from the above"
+)
+
+
+def _max_cell(text: str = _MAX_TEXT, marks: int = 2) -> AiReadCell:
+    return cell_of(refusal(text, qid="2h", marks=marks, reason="local_max"))
+
+
+def test_a_point_text_that_is_not_in_the_cell_is_rejected() -> None:
+    texts = ["photosynthesis occurs", "starch is stored", "oxygen is released"]
+    payload = reply("2h", 2, texts, sm(pt(1), pt(2), pt(3), cap=2))
+    assert rejected_code(_max_cell(), payload) == "text_not_in_source"
+
+
+def test_a_hyphenated_line_break_and_extra_spaces_still_match() -> None:
+    texts = ["photosynthesis   occurs", "starch is stored", "water is lost"]
+    payload = reply("2h", 2, texts, sm(pt(1), pt(2), pt(3), cap=2))
+    assert check_reply(_max_cell(), json.dumps(payload)).id == "2h"
+
+
+def test_a_blank_point_text_is_rejected() -> None:
+    texts = ["photosynthesis occurs", "starch is stored", " ;"]
+    payload = reply("2h", 2, texts, sm(pt(1), pt(2), pt(3), cap=2))
+    assert rejected_code(_max_cell(), payload) == "text_not_in_source"
+
+
+# --- 7: fewer points than printed marks --------------------------------------------------------
+
+
+def test_fewer_points_than_printed_markers_are_rejected() -> None:
+    text = (
+        "volume of gas ;\nrate is faster ;\ncollisions more often ;\nparticles have more energy ;"
+    )
+    cell = cell_of(refusal(text, qid="3", marks=4, reason="other"))
+    short = reply(
+        "3",
+        4,
+        ["volume of gas", "rate is faster", "collisions more often"],
+        sm(pt(1), pt(2), pt(3)),
+        point_marks={3: 2},
+    )
+    assert rejected_code(cell, short) == "points_missing"
+    full = reply(
+        "3",
+        4,
+        ["volume of gas", "rate is faster", "collisions more often", "particles have more energy"],
+        sm(pt(1), pt(2), pt(3), pt(4)),
+    )
+    assert check_reply(cell, json.dumps(full)).marks == 4
+
+
+def test_a_point_repeated_in_another_route_is_not_a_padding_duplicate() -> None:
+    text = (
+        "either \u2013 method one\nadd the acid ;\nstir ;\n"
+        "OR \u2013 method two\nadd the acid ;\nfilter ;"
+    )
+    cell = cell_of(refusal(text, qid="2", marks=2, reason="planning_routes"))
+    payload = reply(
+        "2",
+        2,
+        ["add the acid", "stir", "add the acid", "filter"],
+        best(sm(pt(1), pt(2)), sm(pt(3), pt(4))),
+    )
+    assert check_reply(cell, json.dumps(payload)).id == "2"
+
+
+# --- 8: printed phrases must appear as nodes ---------------------------------------------------
+
+
+def test_each_section_without_a_cover_is_trigger_1() -> None:
+    flat = sm(sm(pt(1)), sm(pt(2), pt(3), pt(4), pt(5)), sm(pt(6), pt(7)), sm(pt(8)), cap=6)
+    assert rejected_code(section_cell(), section_reply(root=flat)) == "trigger_1"
+    wrong_extra = cover(
+        sm(pt(1)), sm(pt(2), pt(3), pt(4), pt(5)), sm(pt(6), pt(7)), sm(pt(8)), extra=3
+    )
+    assert rejected_code(section_cell(), section_reply(root=wrong_extra)) == "trigger_1"
+    assert check_reply(section_cell(), json.dumps(section_reply())).id == "4"
+
+
+def test_a_stated_maximum_without_a_capped_sum_is_trigger_2() -> None:
+    text = "idea A ;\nidea B ;\nidea C ;\nmaximum of two"
+    cell = cell_of(refusal(text, qid="1", marks=2, reason="local_max"))
+    texts = ["idea A", "idea B", "idea C"]
+    assert rejected_code(cell, reply("1", 2, texts, sm(pt(1), pt(2), pt(3)))) == "trigger_2"
+    capped = reply("1", 2, texts, sm(pt(1), pt(2), pt(3), cap=2))
+    assert check_reply(cell, json.dumps(capped)).id == "1"
+
+
+def test_either_and_or_without_a_best_of_sums_is_trigger_3() -> None:
+    text = (
+        "either \u2013 reducing sugar method\nadd Benedict's solution ;\nheat ;\n"
+        "OR \u2013 iodine method\nadd iodine solution ;\nobserve the colour change ;"
+    )
+    cell = cell_of(refusal(text, qid="2", marks=2, reason="planning_routes"))
+    texts = ["add Benedict's solution", "heat", "add iodine solution", "observe the colour change"]
+    flat = reply("2", 2, texts, sm(pt(1), pt(2), pt(3), pt(4)))
+    assert rejected_code(cell, flat) == "trigger_3"
+    routes = reply("2", 2, texts, best(sm(pt(1), pt(2)), sm(pt(3), pt(4))))
+    assert check_reply(cell, json.dumps(routes)).id == "2"
+
+
+def test_numbered_slots_without_a_cap_of_their_count_are_trigger_4() -> None:
+    text = "3, 4 and 5 variables kept constant: volume, temperature, time, mass ;;;"
+    cell = cell_of(refusal(text, qid="2", marks=3, reason="other"))
+    texts = ["volume", "temperature", "time", "mass"]
+    assert rejected_code(cell, reply("2", 3, texts, sm(pt(1), pt(2), pt(3), pt(4)))) == "trigger_4"
+    capped = reply("2", 3, texts, sm(pt(1), pt(2), pt(3), pt(4), cap=3))
+    assert check_reply(cell, json.dumps(capped)).id == "2"
+
+
+def test_the_reason_decides_which_node_must_exist() -> None:
+    text = "idea A ;\nidea B ;"
+    texts = ["idea A", "idea B"]
+    capless = reply("1", 2, texts, sm(pt(1), pt(2)))
+    for reason in ("section_coverage", "planning_routes", "local_max"):
+        cell = cell_of(refusal(text, qid="1", marks=2, reason=reason))
+        assert rejected_code(cell, capless) == "reason_shape"
+    other = cell_of(refusal(text, qid="1", marks=2, reason="other"))
+    assert check_reply(other, json.dumps(capless)).id == "1"
+
+
+def test_the_leaf_type_must_be_point_based() -> None:
+    for qtype in (QuestionType.LIST, QuestionType.TICKBOX, QuestionType.MCQ):
+        cell = cell_of(refusal(SECTION_TEXT, qtype=qtype))
+        assert rejected_code(cell, section_reply()) == "type"
+
+
+# --- 9: no extra keys, anywhere ----------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        lambda r: r.update(select_count=2),
+        lambda r: r.update(paper_selection={"rubric": 3}),
+        lambda r: r.update(parts=[]),
+        lambda r: r["points"][0].update(select_count=1),
+        lambda r: r["rule"].update(paper_selection=1),
+        lambda r: r["rule"]["root"].update(select_count=2),
+        lambda r: r["rule"]["root"]["children"][0].update(label="apparatus"),
+    ],
+)
+def test_an_extra_key_anywhere_is_an_invalid_reply(mutate: Any) -> None:
+    payload = section_reply()
+    mutate(payload)
+    assert rejected_code(section_cell(), payload) == "invalid_reply"
+
+
+# --- 10: depth ---------------------------------------------------------------------------------
+
+
+def _nested(levels: int) -> dict[str, Any]:
+    node: dict[str, Any] = pt(1)
+    for _ in range(levels - 1):
+        node = sm(node)
+    return node
+
+
+def test_a_rule_nested_nine_deep_is_rejected_and_eight_is_not() -> None:
+    cell = cell_of(refusal("one idea ;", qid="1", marks=1, reason="other"))
+    assert rejected_code(cell, reply("1", 1, ["one idea"], _nested(9))) == "rule_invalid"
+    assert check_reply(cell, json.dumps(reply("1", 1, ["one idea"], _nested(8)))).id == "1"
+
+
+# --- 11: fences and the one retry --------------------------------------------------------------
+
+
+def test_fenced_json_is_accepted() -> None:
+    fenced = "```json\n" + json.dumps(section_reply()) + "\n```"
+    assert check_reply(section_cell(), fenced).id == "4"
+
+
+def test_prose_then_valid_json_is_accepted_after_one_corrective_retry() -> None:
+    client = FakeClient(["Here is the answer: it is a cover rule.", section_reply()])
+    outcome = read_cell(client, section_cell())
+    assert outcome.status == ACCEPTED
+    assert outcome.calls == 2
+    assert "Your last reply was not valid" in client.requests[1].user
+    assert "Your last reply was not valid" not in client.requests[0].user
+    assert client.requests[0].with_images is True
+
+
+def test_prose_twice_is_an_invalid_reply_after_exactly_two_calls() -> None:
+    client = FakeClient(["no json here", "still no json", section_reply()])
+    outcome = read_cell(client, section_cell())
+    assert (outcome.status, outcome.reason, outcome.calls) == (REJECTED, "invalid_reply", 2)
+    assert len(client.requests) == 2
+
+
+def test_a_failure_after_v1_is_never_retried() -> None:
+    client = FakeClient([section_reply() | {"marks": 5}, section_reply()])
+    outcome = read_cell(client, section_cell())
+    assert (outcome.status, outcome.reason, outcome.calls) == (REJECTED, "identity", 1)
+    assert len(client.requests) == 1
+
+
+def test_a_transport_failure_is_an_outcome_and_a_run_stop_is_raised() -> None:
+    from lemely.io.providers import ProviderTransientError
+    from lemely.runtime.errors import RunStopError
+
+    outcome = read_cell(FakeClient([ProviderTransientError("429")]), section_cell())
+    assert (outcome.status, outcome.reason, outcome.calls) == (REJECTED, "call_failed", 0)
+    with pytest.raises(RunStopError):
+        read_cell(FakeClient([RunStopError("stop")]), section_cell())
+
+
+# --- 12: repeats -------------------------------------------------------------------------------
+
+_FOUR = "idea A ;\nidea B ;\nidea C ;\nidea D ;"
+_FOUR_TEXTS = ["idea A", "idea B", "idea C", "idea D"]
+
+
+def _four_cell() -> AiReadCell:
+    return cell_of(refusal(_FOUR, qid="1", marks=2, reason="other"))
+
+
+def _verdict(first: dict[str, Any], second: dict[str, Any]) -> Any:
+    cell = _four_cell()
+    outcomes = [
+        read_cell(FakeClient([first]), cell, repeat=1),
+        read_cell(FakeClient([second]), cell, repeat=2),
+    ]
+    return agree(cell, outcomes)
+
+
+def test_two_repeats_with_different_caps_disagree() -> None:
+    capped_2 = reply("1", 2, _FOUR_TEXTS, sm(pt(1), pt(2), pt(3), pt(4), cap=2))
+    capped_3 = reply("1", 2, _FOUR_TEXTS, sm(pt(1), pt(2), pt(3), pt(4), cap=3))
+    verdict = _verdict(capped_2, capped_3)
+    assert verdict.status == DISAGREE
+    assert verdict.question is None
+
+
+def test_two_repeats_with_only_children_permuted_are_accepted() -> None:
+    first = reply("1", 2, _FOUR_TEXTS, sm(pt(1), pt(2), pt(3), pt(4), cap=2))
+    second = reply("1", 2, _FOUR_TEXTS, sm(pt(4), pt(2), pt(3), pt(1), cap=2))
+    verdict = _verdict(first, second)
+    assert verdict.status == ACCEPTED
+    assert verdict.question is not None
+
+
+def test_one_repeat_rejected_disagrees_and_both_rejected_is_rejected() -> None:
+    good = reply("1", 2, _FOUR_TEXTS, sm(pt(1), pt(2), pt(3), pt(4), cap=2))
+    bad = good | {"marks": 9}
+    assert _verdict(good, bad).status == DISAGREE
+    assert _verdict(bad, bad).status == REJECTED
+
+
+# --- 13: signature -----------------------------------------------------------------------------
+
+
+def _signature(root: dict[str, Any]) -> str:
+    return structure_signature(check_reply(_four_cell(), json.dumps(_four_reply(root))))
+
+
+def _four_reply(root: dict[str, Any]) -> dict[str, Any]:
+    return reply("1", 2, _FOUR_TEXTS, root)
+
+
+def test_signature_ignores_child_order_and_capless_nesting_but_not_a_cap() -> None:
+    flat = _signature(sm(pt(1), pt(2), pt(3), pt(4), cap=2))
+    assert _signature(sm(pt(4), pt(3), pt(2), pt(1), cap=2)) == flat
+    assert _signature(sm(sm(pt(1), pt(2)), sm(pt(3), pt(4)), cap=2)) == flat
+    assert _signature(sm(pt(1), pt(2), pt(3), pt(4), cap=3)) != flat
+    nested = _signature(sm(sm(pt(1), pt(2)), pt(3), pt(4)))
+    assert nested == _signature(sm(pt(1), pt(2), pt(3), pt(4)))
+    assert _signature(sm(sm(pt(1), pt(2), pt(3), pt(4)))) == nested
+
+
+def test_signature_drops_a_cap_equal_to_the_total_and_sees_routes_and_covers() -> None:
+    assert _signature(sm(pt(1), pt(2), pt(3), pt(4), cap=4)) == _signature(
+        sm(pt(1), pt(2), pt(3), pt(4))
+    )
+    routes = _signature(best(sm(pt(1), pt(2)), sm(pt(3), pt(4))))
+    assert routes == _signature(best(sm(pt(3), pt(4)), sm(pt(2), pt(1))))
+    assert routes != _signature(sm(sm(pt(1), pt(2)), sm(pt(3), pt(4))))
+    covered = _signature(cover(sm(pt(1), pt(2)), sm(pt(3), pt(4)), extra=0))
+    assert covered != _signature(cover(sm(pt(1), pt(2)), sm(pt(3), pt(4)), extra=1))
+
+
+# --- 14: the penalty node -------------------------------------------------------------------
+
+#: A leaf worth two marks with two wrong ticks that cost a mark each beyond two answers.
+PENALTY_TEXT = """\
+two correct statements ;;
+X is a metal
+Y conducts electricity
+incorrect statements (no marks):
+Z is a gas
+W is a liquid
+-1 for each extra answer beyond 2 (minimum 0)"""
+
+PENALTY_POINTS = ["X is a metal", "Y conducts electricity", "Z is a gas", "W is a liquid"]
+
+
+def penalty_node(
+    base: dict[str, Any], *extras: int, allowed: int = 2, per: int = 1
+) -> dict[str, Any]:
+    return {
+        "kind": "penalty",
+        "base": base,
+        "extras": [pt(number) for number in extras],
+        "allowed": allowed,
+        "per": per,
+    }
+
+
+def penalty_reply(root: dict[str, Any] | None = None, **kwargs: Any) -> dict[str, Any]:
+    root = root or penalty_node(sm(pt(1), pt(2)), 3, 4)
+    return reply("1", 2, PENALTY_POINTS, root, point_marks={3: 0, 4: 0}, **kwargs)
+
+
+def penalty_cell() -> AiReadCell:
+    return cell_of(refusal(PENALTY_TEXT, qid="1", marks=2, reason="other"))
+
+
+def test_a_penalty_rule_is_accepted_and_scores_the_printed_minus_one() -> None:
+    question = check_reply(penalty_cell(), json.dumps(penalty_reply()))
+    assert question.scoring_rule is not None
+    assert question.scoring_rule.root.kind == "penalty"
+    marks = {point.id: point.marks for point in question.answer_points}
+    rule = question.scoring_rule
+    assert evaluate_scoring_rule(rule, marks, {"p1", "p2"}, maximum_marks=2) == 2
+    assert evaluate_scoring_rule(rule, marks, {"p1", "p2", "p3"}, maximum_marks=2) == 1
+    assert evaluate_scoring_rule(rule, marks, {"p1", "p2", "p3", "p4"}, maximum_marks=2) == 0
+
+
+def test_a_penalty_signature_sees_allowed_and_per_and_ignores_the_extras_ids() -> None:
+    def sig(root: dict[str, Any]) -> str:
+        return structure_signature(check_reply(penalty_cell(), json.dumps(penalty_reply(root))))
+
+    base = sig(penalty_node(sm(pt(1), pt(2)), 3, 4))
+    assert sig(penalty_node(sm(pt(2), pt(1)), 4, 3)) == base
+    assert sig(penalty_node(sm(pt(1), pt(2)), 3, 4, allowed=3)) != base
+    assert sig(penalty_node(sm(pt(1), pt(2)), 3, 4, per=2)) != base
+    assert sig(sm(pt(1), pt(2))) != base
+
+
+def test_a_penalty_node_with_a_stray_key_is_an_invalid_reply() -> None:
+    payload = penalty_reply()
+    payload["rule"]["root"]["label"] = "extra ticks"
+    assert rejected_code(penalty_cell(), payload) == "invalid_reply"
+    payload = penalty_reply()
+    payload["rule"]["root"]["extras"][0]["label"] = "wrong"
+    assert rejected_code(penalty_cell(), payload) == "invalid_reply"
+
+
+def test_a_stray_key_under_a_penalty_base_is_an_invalid_reply() -> None:
+    payload = penalty_reply()
+    payload["rule"]["root"]["base"]["children"][0]["label"] = "right"
+    assert rejected_code(penalty_cell(), payload) == "invalid_reply"
+
+
+def test_a_penalty_extra_with_marks_is_a_rule_error_not_a_crash() -> None:
+    payload = penalty_reply()
+    payload["points"][2]["marks"] = 1
+    assert rejected_code(penalty_cell(), payload) == "rule_invalid"
+
+
+def test_a_penalty_rule_counts_its_points_on_each_route() -> None:
+    two_routes = best(penalty_node(sm(pt(1), pt(2)), 3, 4), sm(pt(1), pt(2)))
+    # pt(1) and pt(2) twice in one rule is a repeated point, a rule error, never a crash
+    assert rejected_code(penalty_cell(), penalty_reply(two_routes)) == "rule_invalid"
+
+
+def test_the_precheck_tree_names_a_penalty_node() -> None:
+    script = _load_script()
+    question = check_reply(penalty_cell(), json.dumps(penalty_reply()))
+    tree = script.render_tree(question)
+    assert "penalty: lose 1 per answer beyond 2" in tree
+    assert "wrong answers: p3, p4" in tree
+    assert "- p1 [1] X is a metal" in tree
+
+
+# --- 15: the examples ---------------------------------------------------------------------------
+
+
+def test_every_worked_example_passes_the_checker_it_teaches() -> None:
+    for example in AI_READ_EXAMPLES:
+        cell = cell_of(
+            refusal(
+                example.text, qid=example.question_id, marks=example.marks, reason=example.reason
+            )
+        )
+        assert check_reply(cell, json.dumps(example.reply)).marks == example.marks
+
+
+def test_example_stems_in_the_measured_split_are_found() -> None:
+    assert example_stems_in_split({"5070_s24_ms_41"}) == []
+    from lemely.io.prompts import ai_read as prompt
+
+    leaked = prompt.AiReadExample(
+        stem="5070_s24_ms_41", question_id="4", marks=1, reason="other", text="x", reply={}
+    )
+    original = prompt.AI_READ_EXAMPLES
+    try:
+        prompt.AI_READ_EXAMPLES = (*original, leaked)
+        assert prompt.example_stems_in_split({"5070_s24_ms_41"}) == ["5070_s24_ms_41"]
+    finally:
+        prompt.AI_READ_EXAMPLES = original
+
+
+def test_no_worked_example_comes_from_the_measured_split() -> None:
+    path = Path(
+        os.environ.get(
+            "LEMELY_LAUNCH_SPLITS",
+            "/home/sico/.cache/lemely-synth/scratch/launch-keys/splits.json",
+        )
+    )
+    if not path.exists():
+        pytest.skip(f"the launch-acc-v1 split file is not here ({path}); the runner re-checks it")
+    subjects = json.loads(path.read_text())["subjects"]
+    stems = {
+        row["stem"] for rows in subjects.values() for key in ("dev", "holdout") for row in rows[key]
+    }
+    assert stems
+    assert example_stems_in_split(stems) == []
+
+
+# --- 16, 20, 21: splice, the rule is kept, the award set --------------------------------------
+
+
+def _metadata(maximum: int = 8) -> MarkSchemeMetadata:
+    return MarkSchemeMetadata(
+        subject="Chemistry",
+        subject_code="5070",
+        paper_number=4,
+        paper_variant=1,
+        session_month=LooseSessionMonth.MAY_JUNE,
+        session_year=2024,
+        paper_type=PaperType.THEORY_EXTENDED,
+        maximum_mark=maximum,
+        source_document="5070_s24_ms_41.pdf",
+        scheme_format=SchemeFormat.POINT_BASED,
+    )
+
+
+def _flat(qid: str, marks: int = 1) -> Question:
+    return Question(
+        id=qid,
+        marks=marks,
+        type=QuestionType.RECALL,
+        answer_points=[AnswerPoint(id="p1", point=f"idea {qid}", marks=marks)],
+    )
+
+
+def _verdict_for(cell: AiReadCell, payload: dict[str, Any]) -> Any:
+    return agree(cell, [read_cell(FakeClient([payload]), cell)])
+
+
+def test_splice_puts_every_accepted_leaf_back_and_the_total_is_the_maximum() -> None:
+    refused = refusal(SECTION_TEXT)
+    cell = cell_of(refused)
+    verdict = _verdict_for(cell, section_reply())
+    result = splice(
+        "5070_s24_41", _metadata(8), [_flat("1"), _flat("2")], [refused], {"4": verdict}
+    )
+    assert isinstance(result, MarkScheme)
+    assert [q.id for q in result.questions] == ["1", "2", "4"]
+    assert sum(q.marks for q in result.all_questions_flat()) == 8
+    assert result.get_question_by_id("4") is not None
+
+
+def test_splice_goes_under_its_parent_in_source_order() -> None:
+    refused = refusal("idea A ;\nidea B ;", qid="3b", marks=2, reason="other", parent="3")
+    cell = cell_of(refused)
+    payload = reply("3b", 2, ["idea A", "idea B"], sm(pt(1), pt(2)))
+    payload["question_id"] = "3b"
+    verdict = _verdict_for(cell, payload)
+    container = Question(
+        id="3",
+        marks=0,
+        type=QuestionType.RECALL,
+        parts=[_flat("3a"), _flat("3c")],
+    )
+    result = splice("s", _metadata(4), [container], [refused], {"3b": verdict})
+    assert isinstance(result, MarkScheme)
+    assert [q.id for q in result.questions[0].parts] == ["3a", "3b", "3c"]
+
+
+def test_splice_is_blocked_when_one_cell_is_not_accepted() -> None:
+    refused = refusal(SECTION_TEXT)
+    cell = cell_of(refused)
+    bad = _verdict_for(cell, section_reply() | {"marks": 5})
+    result = splice("5070_s24_41", _metadata(8), [_flat("1"), _flat("2")], [refused], {"4": bad})
+    assert isinstance(result, Blocked)
+    assert result.cells[0]["question_id"] == "4"
+    assert result.cells[0]["status"] == REJECTED
+    missing = splice("5070_s24_41", _metadata(8), [_flat("1"), _flat("2")], [refused], {})
+    assert isinstance(missing, Blocked)
+    assert missing.cells[0]["status"] == "not_read"
+
+
+def test_splice_is_blocked_when_the_total_does_not_reconcile() -> None:
+    refused = refusal(SECTION_TEXT)
+    verdict = _verdict_for(cell_of(refused), section_reply())
+    result = splice("s", _metadata(9), [_flat("1"), _flat("2")], [refused], {"4": verdict})
+    assert isinstance(result, Blocked)
+    assert result.reason == "reconcile_failed"
+
+
+def test_the_spliced_leaf_keeps_its_scoring_rule_the_shared_ai_strip_would_remove() -> None:
+    refused = refusal(SECTION_TEXT)
+    verdict = _verdict_for(cell_of(refused), section_reply())
+    result = splice("s", _metadata(8), [_flat("1"), _flat("2")], [refused], {"4": verdict})
+    assert isinstance(result, MarkScheme)
+    leaf = result.get_question_by_id("4")
+    assert leaf is not None
+    assert leaf.scoring_rule is not None
+    assert (
+        json.loads(result.model_dump_json())["questions"][2]["scoring_rule"]["root"]["kind"]
+        == "cover"
+    )
+    # the hazard: the shared AI-parse strip refuses such a scheme, so this path never meets it
+    with pytest.raises(SchemeNormalizationError):
+        without_untrusted_fields(result)
+    source = Path(ai_read.__file__).read_text()
+    assert "scheme_parse_post" not in source
+    assert "without_untrusted_fields" not in source
+
+
+def test_the_award_set_of_5070_s24_q4_scores_five_through_the_accepted_rule() -> None:
+    question = check_reply(section_cell(), json.dumps(section_reply()))
+    assert question.scoring_rule is not None
+    marks = {p.id: p.marks for p in question.answer_points}
+    earned = {"p1", "p2", "p3", "p4", "p6", "p7"}  # M1, M2-M4, M6-M7, not M8
+    assert evaluate_scoring_rule(question.scoring_rule, marks, earned, maximum_marks=6) == 5
+    full = set(marks)
+    assert evaluate_scoring_rule(question.scoring_rule, marks, full, maximum_marks=6) == 6
+    # the best nested-cap tree the old grammar had says 6: why a cover node exists
+    old = ScoringRule.model_validate(
+        {
+            "version": 1,
+            "root": sm(
+                sm(pt(1), cap=1),
+                sm(pt(2), pt(3), pt(4), pt(5), cap=3),
+                sm(pt(6), pt(7), cap=2),
+                sm(pt(8), cap=1),
+                cap=6,
+            ),
+        }
+    )
+    assert evaluate_scoring_rule(old, marks, earned, maximum_marks=6) == 6
+
+
+# --- the admin flag and the Opus pre-check -----------------------------------------------------
+
+
+def test_the_admin_flag_carries_the_precheck_and_only_a_matching_reply_counts() -> None:
+    cell = section_cell()
+    verdict = _verdict_for(cell, section_reply())
+    flags = ai_read.admin_flags("5070_s24_41", [verdict])
+    [row] = flags["cells"]  # type: ignore[misc]
+    assert (row["ai_read"], row["precheck"], row["needs_review"]) == (True, "pending", True)
+    sha = verdict.reply_sha256
+    ok = ai_read.merge_prechecks(
+        flags, [{"question_id": "4", "reply_sha256": sha, "verdict": "ok"}]
+    )
+    assert (ok["cells"][0]["precheck"], ok["cells"][0]["needs_review"]) == ("ok", False)
+    wrong = ai_read.merge_prechecks(
+        flags, [{"question_id": "4", "reply_sha256": sha, "verdict": "wrong(3): a cap is missing"}]
+    )
+    assert (wrong["cells"][0]["precheck"], wrong["cells"][0]["needs_review"]) == ("wrong", True)
+    stale = ai_read.merge_prechecks(
+        flags, [{"question_id": "4", "reply_sha256": "other", "verdict": "ok"}]
+    )
+    assert stale["cells"][0]["precheck"] == "pending"
+
+
+# --- 17: the ledger ----------------------------------------------------------------------------
+
+
+def _ledger_lines(path: Path) -> list[dict[str, Any]]:
+    return [json.loads(line) for line in path.read_text().splitlines() if line]
+
+
+def test_the_ledger_reserves_before_the_call_and_settles_after(tmp_path: Path) -> None:
+    script = _load_script()
+    path = tmp_path / "ledger.jsonl"
+    seen: list[int] = []
+
+    class Spy(FakeClient):
+        def complete_mark_scheme(self, request: Any, *, deadline: float) -> ProviderReply:
+            seen.append(len(_ledger_lines(path)))
+            return super().complete_mark_scheme(request, deadline=deadline)
+
+    ledger = script.SpendLedger(path, lane="l6", max_usd=1.0)
+    client = script.LedgeredClient(Spy([section_reply()], bound=0.2, reply_usd=0.03), ledger)
+    outcome = read_cell(client, section_cell())
+    assert outcome.status == ACCEPTED
+    assert seen == [1]  # the reserve line was already written when the call went out
+    reserve, settle = _ledger_lines(path)
+    assert (reserve["kind"], reserve["lane"], reserve["usd"]) == ("reserve", "l6", 0.2)
+    assert (reserve["stem"], reserve["cell"], reserve["call"]) == ("5070_s24_41", "4", 1)
+    assert (settle["kind"], settle["usd"], settle["reserved"]) == ("settle", 0.03, 0.2)
+    assert settle["id"] == reserve["id"]
+    assert ledger.spent_usd == pytest.approx(0.03)
+
+
+def test_a_call_that_raises_keeps_its_reservation(tmp_path: Path) -> None:
+    from lemely.io.providers import ProviderTransientError
+
+    script = _load_script()
+    path = tmp_path / "ledger.jsonl"
+    ledger = script.SpendLedger(path, lane="l6", max_usd=1.0)
+    client = script.LedgeredClient(FakeClient([ProviderTransientError("down")], bound=0.2), ledger)
+    outcome = read_cell(client, section_cell())
+    assert outcome.reason == "call_failed"
+    assert [line["kind"] for line in _ledger_lines(path)] == ["reserve"]
+    assert ledger.spent_usd == pytest.approx(0.2)
+
+
+def test_the_call_that_would_pass_max_usd_is_not_sent(tmp_path: Path) -> None:
+    script = _load_script()
+    path = tmp_path / "ledger.jsonl"
+    ledger = script.SpendLedger(path, lane="l6", max_usd=0.25)
+    inner = FakeClient([section_reply(), section_reply()], bound=0.2, reply_usd=0.2)
+    client = script.LedgeredClient(inner, ledger)
+    assert read_cell(client, section_cell()).status == ACCEPTED  # 0.2 spent
+    with pytest.raises(AiReadStopped):
+        read_cell(client, section_cell())  # 0.2 + 0.2 > 0.25
+    assert len(inner.requests) == 1
+    assert [line["kind"] for line in _ledger_lines(path)] == ["reserve", "settle"]
+
+
+# --- 18: the model guard -----------------------------------------------------------------------
+
+
+@dataclass
+class _Gemini:
+    model: str
+
+    def model_for(self, task_tag: str) -> str:
+        return self.model
+
+
+@dataclass
+class _Settings:
+    gemini: _Gemini
+    anthropic_base_url: str | None = "http://127.0.0.1:3425"
+
+
+def test_a_gemini_scheme_model_stops_the_run_before_any_call(tmp_path: Path) -> None:
+    script = _load_script()
+    client = FakeClient([section_reply()])
+    settings = _Settings(_Gemini("gemini-3.8-flash"))
+    with pytest.raises(AiReadStopped):
+        require_claude_scheme_model(settings)  # type: ignore[arg-type]
+    with pytest.raises(AiReadStopped):
+        script.execute(
+            settings, client, [section_cell()], ledger_path=tmp_path / "l.jsonl", max_usd=1.0
+        )
+    assert client.requests == []
+    assert not (tmp_path / "l.jsonl").exists()
+
+
+def test_a_gateway_that_is_not_loopback_stops_the_run(tmp_path: Path) -> None:
+    script = _load_script()
+    client = FakeClient([section_reply()])
+    settings = _Settings(_Gemini("claude-haiku-5-5"), "https://api.example.com")
+    with pytest.raises(AiReadStopped):
+        script.execute(
+            settings, client, [section_cell()], ledger_path=tmp_path / "l.jsonl", max_usd=1.0
+        )
+    assert client.requests == []
+
+
+def test_execute_reads_every_cell_and_repeat_through_the_ledger(tmp_path: Path) -> None:
+    script = _load_script()
+    client = FakeClient([section_reply(), section_reply()])
+    settings = _Settings(_Gemini("claude-haiku-5-5"))
+    verdicts = script.execute(
+        settings,
+        client,
+        [section_cell()],
+        ledger_path=tmp_path / "l.jsonl",
+        max_usd=1.0,
+        repeats=2,
+        workers=1,
+    )
+    [verdict] = verdicts
+    assert verdict.status == ACCEPTED
+    assert len(client.requests) == 2
+    assert [line["kind"] for line in _ledger_lines(tmp_path / "l.jsonl")] == [
+        "reserve",
+        "settle",
+        "reserve",
+        "settle",
+    ]
+
+
+# --- 19: the scorer ----------------------------------------------------------------------------
+
+
+def _key(**leaves: dict[str, Any]) -> dict[str, Any]:
+    return {"stem": "0610_s21_ms_41", "subject": "0610", "leaves": leaves}
+
+
+def test_the_key_grammar_is_compared_by_signature() -> None:
+    script = _load_script()
+    sig = script.key_signature
+    pool = {"kind": "pool", "cap": 2, "points": 4}
+    expected = structure_signature(
+        check_reply(_four_cell(), json.dumps(_four_reply(sm(pt(1), pt(2), pt(3), pt(4), cap=2))))
+    )
+    assert sig(pool) == expected
+    assert sig({"kind": "flat"}) == structure_signature(_flat("9"))
+    assert sig({"kind": "banded", "items": 6, "bands": {}}) is None
+    assert sig({"kind": "unspecified", "items": 5}) is None
+    each_plus_any = {
+        "kind": "each_plus_any",
+        "sections": [
+            {"label": "a", "points": 1},
+            {"label": "b", "points": 4},
+            {"label": "c", "points": 2},
+            {"label": "d", "points": 1},
+        ],
+        "each": 1,
+        "any_other": 2,
+        "cap": 6,
+    }
+    section = structure_signature(check_reply(section_cell(), json.dumps(section_reply())))
+    assert sig(each_plus_any) == section
+
+
+def test_the_scorer_counts_exact_tariff_and_silently_wrong_leaves() -> None:
+    script = _load_script()
+    LeafOut = script.LeafOut
+    pool_sig = script.key_signature({"kind": "pool", "cap": 2, "points": 4})
+    other_sig = script.key_signature({"kind": "pool", "cap": 3, "points": 4})
+    key = _key(
+        **{
+            "1": {"tariff": 2, "structure": {"kind": "pool", "cap": 2, "points": 4}},
+            "2": {"tariff": 3, "structure": {"kind": "pool", "cap": 2, "points": 4}},
+            "3": {"tariff": 1, "structure": {"kind": "flat"}},
+            "4": {"tariff": 6, "structure": {"kind": "banded", "items": 6, "bands": {}}},
+        }
+    )
+    outs = [
+        LeafOut("1", 2, pool_sig, True, "accepted", "ok"),
+        LeafOut("2", 3, other_sig, True, "accepted", "ok"),  # structure differs, Opus said ok
+        LeafOut("3", 1, None, False, "det", "n/a"),
+        LeafOut("4", 6, pool_sig, True, "accepted", "ok"),  # key not comparable
+    ]
+    score = script.score_paper(key, outs)
+    assert score.leaf_ids_equal is True
+    assert (score.tariffs_matching, score.tariffs_total) == (4, 4)
+    assert score.silently_wrong == ["2"]
+    assert score.not_comparable == ["4"]
+    assert score.exact is False
+
+    good = script.score_paper(
+        key,
+        [
+            outs[0],
+            LeafOut("2", 3, pool_sig, True, "accepted", "ok"),
+            outs[2],
+            LeafOut("4", 6, None, False, "det", "n/a"),
+        ],
+    )
+    assert good.exact is True
+    assert good.silently_wrong == []
+
+
+def test_the_scorer_notices_a_wrong_tariff_a_missing_leaf_and_a_blocked_paper() -> None:
+    script = _load_script()
+    LeafOut = script.LeafOut
+    key = _key(
+        **{
+            "1": {"tariff": 2, "structure": {"kind": "flat"}},
+            "2": {"tariff": 3, "structure": {"kind": "flat"}},
+        }
+    )
+    wrong = script.score_paper(
+        key,
+        [LeafOut("1", 2, None, False, "det", "n/a"), LeafOut("2", 4, None, False, "det", "n/a")],
+    )
+    assert (wrong.tariffs_matching, wrong.tariffs_total, wrong.exact) == (1, 2, False)
+    missing = script.score_paper(key, [LeafOut("1", 2, None, False, "det", "n/a")])
+    assert missing.leaf_ids_equal is False
+    assert missing.exact is False
+    blocked = script.score_paper(key, None)
+    assert blocked.exact is False
+    assert blocked.blocked is True
+
+
+def test_the_summary_applies_the_holdout_bar() -> None:
+    script = _load_script()
+    Score = script.PaperScore
+    ok = Score("a", True, True, 4, 4, [], [], False)
+    one_off = Score("b", False, True, 3, 4, [], [], False)
+    summary = script.summarise([ok, one_off], usd=0.04, p95_seconds=20.0)
+    assert summary["papers"] == 2
+    assert summary["exact_papers"] == 1
+    assert summary["leaf_tariff_accuracy"] == pytest.approx(7 / 8)
+    assert summary["bar"]["exact_papers"] is True  # at most one not exact
+    assert summary["bar"]["leaf_tariff_accuracy"] is False  # below 98%
+    assert summary["bar"]["usd_per_paper"] is True
+    silent = Score("c", False, True, 4, 4, ["1"], [], False)
+    assert (
+        script.summarise([ok, silent], usd=0.0, p95_seconds=1.0)["bar"]["silently_wrong"] is False
+    )
