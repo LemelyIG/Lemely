@@ -18,6 +18,7 @@ from lemely.io.fin4_scheme_parser import SchemeFallbackFailed
 from lemely.io.scheme_parse import SchemeReadFailedError
 from lemely.runtime.config import Settings
 from lemely.runtime.errors import ParseError, SchemeStructureRefused
+from lemely.runtime.sandbox import SandboxBusy, SandboxCrash, SandboxTimeout
 from lemely.web.routers import student
 
 
@@ -57,7 +58,10 @@ def _wire(
 
 
 def _resolve(
-    corpus: MagicMock, *, fallback_enabled: bool, metadata: object | None
+    corpus: MagicMock,
+    *,
+    fallback_enabled: bool,
+    metadata: object | None,
 ) -> MarkScheme | None:
     settings = Settings(gemini={"mark_scheme_fallback_enabled": fallback_enabled})
     return student.resolve_mark_scheme(
@@ -67,6 +71,14 @@ def _resolve(
         MagicMock(),
         metadata=metadata,  # type: ignore[arg-type]
     )
+
+
+def _read_failed(cause: Exception) -> SchemeReadFailedError:
+    """A `SchemeReadFailedError` as the worker parser raises it: *cause* travels as `__cause__`."""
+    try:
+        raise SchemeReadFailedError from cause
+    except SchemeReadFailedError as exc:
+        return exc
 
 
 def _corpus(stored: MarkScheme | None) -> MagicMock:
@@ -102,6 +114,81 @@ def test_an_unreadable_sibling_scheme_marks_with_the_stored_scheme(
     assert [e["event"] for e in logs if e["event"] == "sibling_scheme_replaced_by_stored"] == [
         "sibling_scheme_replaced_by_stored"
     ]
+
+
+#: Failures that reach the resolver as a plain `SchemeReadFailedError`, not a `ParseError`: a
+#: worker failure (the parse worker busy with other scans is `SandboxBusy`) and a fin4 input
+#: failure. Under load these are the ones a student meets.
+_PLAIN_READ_FAILURES = [
+    _read_failed(SandboxBusy()),
+    _read_failed(SandboxTimeout("scheme parse timed out", "timeout")),
+    _read_failed(SandboxCrash("worker died", "crash")),
+    SchemeFallbackFailed("input"),
+]
+_PLAIN_READ_FAILURE_IDS = ["busy", "timeout", "crash", "fin4-input"]
+
+
+@pytest.mark.parametrize("fallback_enabled", [False, True])
+@pytest.mark.parametrize("error", _PLAIN_READ_FAILURES, ids=_PLAIN_READ_FAILURE_IDS)
+def test_a_worker_or_input_failure_on_the_sibling_scheme_marks_with_the_stored_scheme(
+    monkeypatch: pytest.MonkeyPatch, fallback_enabled: bool, error: SchemeReadFailedError
+) -> None:
+    fin4_calls = _wire(monkeypatch, error)
+    stored = _stored()
+    corpus = _corpus(stored)
+    metadata = object()
+    with capture_logs() as logs:
+        result = _resolve(corpus, fallback_enabled=fallback_enabled, metadata=metadata)
+    assert result is stored
+    corpus.find_for.assert_called_once_with(metadata)
+    fin4_calls.assert_not_called()
+    assert [e["event"] for e in logs if e["event"] == "sibling_scheme_replaced_by_stored"] == [
+        "sibling_scheme_replaced_by_stored"
+    ]
+
+
+@pytest.mark.parametrize("fallback_enabled", [False, True])
+@pytest.mark.parametrize("error", _PLAIN_READ_FAILURES, ids=_PLAIN_READ_FAILURE_IDS)
+def test_a_worker_or_input_failure_with_no_stored_scheme_or_no_metadata_fails_as_before(
+    monkeypatch: pytest.MonkeyPatch, fallback_enabled: bool, error: SchemeReadFailedError
+) -> None:
+    _wire(monkeypatch, error)
+    no_stored = _corpus(None)
+    with pytest.raises(SchemeReadFailedError) as no_scheme:
+        _resolve(no_stored, fallback_enabled=fallback_enabled, metadata=object())
+    assert no_scheme.value is error
+    no_stored.find_for.assert_called_once()
+
+    with_stored = _corpus(_stored())
+    with pytest.raises(SchemeReadFailedError) as no_metadata:
+        _resolve(with_stored, fallback_enabled=fallback_enabled, metadata=None)
+    assert no_metadata.value is error
+    with_stored.find_for.assert_not_called()
+
+
+@pytest.mark.parametrize("fallback_enabled", [False, True])
+def test_a_busy_worker_reaches_the_resolver_as_the_fixed_error_and_still_falls_back(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, fallback_enabled: bool
+) -> None:
+    """The real `WorkerSchemeParser`: a `SandboxBusy` from the worker, not a stand-in parser."""
+
+    def busy(*_args: object, **_kwargs: object) -> MarkScheme:
+        raise SandboxBusy()
+
+    class Fin4:
+        def __init__(self, *args: object, **kwargs: object) -> None:
+            pass
+
+        def __call__(self, path: Path) -> MarkScheme:
+            raise AssertionError("the AI parser must not be called")
+
+    monkeypatch.setattr("lemely.io.scheme_parse.parse_scheme_in_worker", busy)
+    monkeypatch.setattr(student, "Fin4MarkSchemeParser", Fin4)
+    monkeypatch.chdir(tmp_path)
+    Path("scheme.pdf").write_bytes(b"%PDF-1.4")
+    stored = _stored()
+    result = _resolve(_corpus(stored), fallback_enabled=fallback_enabled, metadata=object())
+    assert result is stored
 
 
 @pytest.mark.parametrize("fallback_enabled", [False, True])
