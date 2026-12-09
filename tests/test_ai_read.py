@@ -992,13 +992,16 @@ def test_the_ledger_reserves_before_the_call_and_settles_after(tmp_path: Path) -
     assert ledger.spent_usd == pytest.approx(0.03)
 
 
-def test_a_call_that_raises_keeps_its_reservation(tmp_path: Path) -> None:
+def test_a_call_with_an_unknown_outcome_keeps_its_reservation(tmp_path: Path) -> None:
     from lemely.io.providers import ProviderTransientError
 
     script = _load_script()
     path = tmp_path / "ledger.jsonl"
     ledger = script.SpendLedger(path, lane="l6", max_usd=1.0)
-    client = script.LedgeredClient(FakeClient([ProviderTransientError("down")], bound=0.2), ledger)
+    # a dropped connection or a timeout: no error status came back, so the call may have been billed
+    down = ProviderTransientError("down")
+    down.__cause__ = TimeoutError("timed out")
+    client = script.LedgeredClient(FakeClient([down], bound=0.2), ledger)
     outcome = read_cell(client, section_cell())
     assert outcome.reason == "call_failed"
     assert [line["kind"] for line in _ledger_lines(path)] == ["reserve"]
