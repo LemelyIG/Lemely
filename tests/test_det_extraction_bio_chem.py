@@ -360,3 +360,54 @@ def test_emphasis_is_parallel_to_the_rows() -> None:
             assert len(row) == len(runs)
             for text, cell_runs in zip(row, runs, strict=True):
                 assert all(run in (text or "") for run in cell_runs)
+
+
+def test_real_pdf_rebuilt_path_reads_a_plain_scheme_exactly_as_the_default_does() -> None:
+    # No glyph, script or inner grid in these two: rebuilding changes nothing.
+    for stem in ("0610_w21_ms_33", "0610_w23_ms_51"):
+        with _pdf(stem) as pdf:
+            default = select_tables_with_pages(pdf, 2)
+            rebuilt = select_tables_with_pages(pdf, 2, rebuild_cells=True)
+        assert default == rebuilt, stem
+
+
+def test_real_pdf_cid_tick_glyphs_read_as_ticks() -> None:
+    # 0610_m19_ms_32 p11: Wingdings 2 ticks that pdfminer prints as "(cid:51)".
+    joined = "\n".join(text for page, text in _cells("0610_m19_ms_32") if page == 11)
+    assert "(cid:" not in joined
+    assert "absorption: in animals, in plants" in joined
+    assert "egestion: in animals" in joined
+
+
+def test_real_pdf_text_grid_keeps_each_row_with_its_columns() -> None:
+    # 0610_s19_ms_42 p6: a feature/adaptation grid whose rows run together without blank space.
+    joined = "\n".join(text for page, text in _cells("0610_s19_ms_42") if page == 6)
+    assert (
+        "transparent / clear / no chloroplasts: adaptation allows light to pass through" in joined
+    )
+    assert "thin / flat: adaptation so less cytoplasm" in joined
+
+
+def test_real_pdf_inner_grid_table_is_not_a_table_of_its_own() -> None:
+    # 0610_w22_ms_32 p12: the grid is in the answer cell, so only the scheme table is selected.
+    with _pdf("0610_w22_ms_32") as pdf:
+        rebuilt = select_tables_with_emphasis(pdf, 2)
+    on_page = [t for t in rebuilt if t.page == 12]
+    assert all(row[0] != "example" for t in on_page for row in t.rows)
+    assert any(t.grid_cells for t in on_page)
+    (row, col) = next(iter(next(t.grid_cells for t in on_page if t.grid_cells)))
+    cell = next(t.rows[row][col] for t in on_page if t.grid_cells)
+    assert cell is not None
+    assert "circulatory: organ system" in cell
+    assert cell.rstrip().endswith(";;;;;")  # the scheme's own marks stay below the grid
+
+
+def test_real_pdf_underlined_word_is_reported_as_emphasis() -> None:
+    # 0610_s22_ms_41 p5 6(?): "denatur" is underlined in the scheme.
+    with _pdf("0610_s22_ms_41") as pdf:
+        tables = select_tables_with_emphasis(pdf, 2)
+    runs = [run for t in tables for row in t.emphasis for cell in row for run in cell]
+    assert "denatur" in runs
+    # Column headings and marks are printed wholly in bold: no word is singled out there.
+    assert "Question" not in runs
+    assert "Marks" not in runs
