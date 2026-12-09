@@ -1421,6 +1421,12 @@ _ACCEPT_PRECISION_WORD_RE = re.compile(
     r"(?<![A-Za-z])(?:s\.?\s?f\b\.?|d\.?\s?p\b\.?|sig\w*|figures?|decimals?|places?|marks?)(?![A-Za-z])",
     re.IGNORECASE,
 )
+#: A run of three or more whitespace characters is read as two: ``\s+`` in the
+#: split and condition patterns backtracks quadratically over a long run.
+_ACCEPT_WHITESPACE_RUN_RE = re.compile(r"\s{3,}")
+#: The longest accept entry read. Printed values and their conditions are far
+#: shorter; a longer entry is prose or a corrupt parse and prints no answer.
+_ACCEPT_MAX_ENTRY_CHARS = 200
 #: ``3.8(4)`` and ``-273.1(5)``: the bracketed digits are optional.
 _ACCEPT_OPTIONAL_DIGITS_RE = re.compile(r"(?<=\d)\((\.?\d+)\)")
 #: What may follow the number: a unit, nothing longer than three letters a word.
@@ -1472,7 +1478,12 @@ def _extract_accepted_values(accept: Sequence[str]) -> list[float]:
     equivalence module reads).
     """
     out: list[float] = []
-    for entry in accept:
+    for raw in accept:
+        # Scheme text is the input here, but a corrupt parse must not stall a paper:
+        # bound the whitespace runs the alternation regexes backtrack over, and the length.
+        entry = _ACCEPT_WHITESPACE_RUN_RE.sub("  ", raw)
+        if len(entry) > _ACCEPT_MAX_ENTRY_CHARS:
+            continue
         sides = [_accept_side_values(side) for side in _ACCEPT_ALT_SPLIT_RE.split(entry)]
         if any(values is None for values in sides):
             continue

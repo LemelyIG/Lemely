@@ -6,6 +6,8 @@ comma thousands, an SI prefix on the unit, a percentage, a comma decimal mark).
 Pure functions: no DB, no network.
 """
 
+import time
+
 import pytest
 
 from lemely.core.loose_schemas import (
@@ -14,7 +16,7 @@ from lemely.core.loose_schemas import (
     Question,
     QuestionType,
 )
-from lemely.io.correction_ai import _verify_calculated_answers
+from lemely.io.correction_ai import _extract_accepted_values, _verify_calculated_answers
 
 
 def _verify(
@@ -280,3 +282,44 @@ def test_coordinates_and_lists_are_not_comma_decimals(
 )
 def test_comma_forms_in_the_answer_field_are_still_read(answer: str, value: float) -> None:
     assert _verify(answer, value) == []
+
+
+# --- the accept parser is bounded on hostile scheme text (review of PR 472, B3) -
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        "1" + " " * 20_000 + "x",
+        " " * 20_000,
+        "1" + " " * 20_000 + "\u00d7",
+        "1 \u00d7 10" + " " * 20_000 + "y",
+        "1" + " \t\n" * 7_000 + "to 2",
+        "5 or " * 5_000,
+        "1" * 100_000,
+    ],
+    ids=[
+        "number-then-spaces",
+        "spaces-only",
+        "number-times-spaces",
+        "standard-form-spaces",
+        "mixed-whitespace-to",
+        "repeated-or",
+        "long-digit-run",
+    ],
+)
+def test_accept_parser_is_fast_on_hostile_entries(entry: str) -> None:
+    started = time.perf_counter()
+    _extract_accepted_values([entry])
+    assert time.perf_counter() - started < 1.0
+
+
+def test_oversized_or_empty_accept_entries_print_nothing() -> None:
+    assert _extract_accepted_values([" " * 20_000, "5 or " * 5_000, "1" * 100_000]) == []
+
+
+def test_accept_parser_still_reads_a_value_set_in_a_long_run_of_spaces() -> None:
+    # whitespace runs are collapsed before parsing, so a padded entry is read as its short form
+    assert _extract_accepted_values(
+        ["7300" + " " * 5_000 + "(W)" + " " * 5_000 + "OR  7.3 k(W)"]
+    ) == [7_300.0]
