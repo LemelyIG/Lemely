@@ -1131,7 +1131,7 @@ the plan.
 **Two log lines to watch.**
 
 - `binding_gate_result`: one per scanned paper. Carries the binder, the gate mode,
-  the failed check ids (`G1` to `G9`), whether the second read replaced the first
+  the failed check ids (`G1` to `G10`), whether the second read replaced the first
   (`retried`), the items the reader's reply lost (`drops`) and the unaligned leaf
   count and reasons.
 - `binding_held`: one per held paper, from the student upload job (`upload_id`) and
