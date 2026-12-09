@@ -22,7 +22,13 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from lemely.core.loose_schemas import MathMarkType
-from lemely.core.scoring_rules import ScoringBest, ScoringNode, ScoringPoint, ScoringSum
+from lemely.core.scoring_rules import (
+    ScoringBest,
+    ScoringNode,
+    ScoringPenalty,
+    ScoringPoint,
+    ScoringSum,
+)
 
 if TYPE_CHECKING:
     from lemely.core.loose_schemas import AnswerPoint
@@ -160,6 +166,8 @@ def _attainable(points: list[AnswerPoint], units: list[_Unit]) -> int:
 def _full(node: Node, marks: dict[str, int]) -> int:
     if isinstance(node, ScoringPoint):
         return marks[node.point_id]
+    if isinstance(node, ScoringPenalty):
+        return _full(node.base, marks)  # the best case gives no extra answer
     scores = [_full(child, marks) for child in node.children]
     return max(scores) if isinstance(node, ScoringBest) else sum(scores)
 

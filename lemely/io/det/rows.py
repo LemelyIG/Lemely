@@ -189,6 +189,7 @@ def split_multi_idea_points(
     folded: set[int],
     *,
     sections: bool = False,
+    keep_whole: bool = False,
 ) -> list[AnswerPoint]:
     """Replace each multi-idea point with one point per creditable idea.
 
@@ -210,6 +211,10 @@ def split_multi_idea_points(
     a cell of capped sections, graded ladders or a numbered planning scheme
     gets its ideas as points and a ``scoring_rule`` (see
     :func:`_split_sectioned_point`). A cell that splits plainly carries no rule.
+
+    With *keep_whole*, a point that cannot be split stays one point of its tariff, and so does
+    every point of a leaf whose pools cannot be capped together, instead of refusing the leaf
+    (the way the published 0580 and 0625 schemes read; see ``SubjectProfile``).
     """
     out: list[AnswerPoint] = []
     pools = 0
@@ -228,11 +233,12 @@ def split_multi_idea_points(
                     sectioned = _split_sectioned_point(question, point)
                     if sectioned is not None:
                         return sectioned
-                raise SchemeStructureRefused(
-                    f"Question {question.id}: a {point.marks}-mark point lists several "
-                    f"creditable ideas that cannot be marked separately ({exc})",
-                    reason=exc.reason,
-                ) from exc
+                if not keep_whole:
+                    raise SchemeStructureRefused(
+                        f"Question {question.id}: a {point.marks}-mark point lists several "
+                        f"creditable ideas that cannot be marked separately ({exc})",
+                        reason=exc.reason,
+                    ) from exc
         if ideas is None:
             if index in folded:
                 raise ParseError(
@@ -255,11 +261,13 @@ def split_multi_idea_points(
             or any(p.is_alternative for p in points)
             or (question.marks or printed) != printed
         ):
-            raise SchemeStructureRefused(
-                f'Question {question.id}: an "any N from" pool beside another pool, an '
-                "alternative or an unmatched tariff cannot be capped correctly",
-                reason=LOCAL_MAX,
-            )
+            if not keep_whole:
+                raise SchemeStructureRefused(
+                    f'Question {question.id}: an "any N from" pool beside another pool, an '
+                    "alternative or an unmatched tariff cannot be capped correctly",
+                    reason=LOCAL_MAX,
+                )
+            out = list(points)
     return [p.model_copy(update={"id": f"p{n}"}) for n, p in enumerate(out, start=1)]
 
 
@@ -333,6 +341,7 @@ def build_questions(
     marks_column_known: bool = False,
     emit_scoring_rules: bool = False,
     refusals: list[StructureRefusal] | None = None,
+    keep_multi_idea_points_whole: bool = False,
 ) -> list[Question]:
     """Row-by-row state machine that builds nested :class:`Question` objects.
 
@@ -370,6 +379,9 @@ def build_questions(
             :class:`~lemely.runtime.errors.SchemeStructureRefused`. The leaf is left
             out of the tree (its parent stays) and described once here; the rest of
             its rows are read as its text, never as questions. ``None`` raises.
+        keep_multi_idea_points_whole: A multi-mark point that cannot be split into
+            creditable ideas stays one point of its tariff instead of being refused
+            (:func:`split_multi_idea_points`); set from the subject profile.
     """
     _hkw = header_keywords or frozenset(
         {"question", "answer", "marks", "guidance", "notes", "input", "output"}
@@ -442,10 +454,13 @@ def build_questions(
                 printed_points,
                 folded,
                 sections=emit_scoring_rules and not route_starts,
+                keep_whole=keep_multi_idea_points_whole,
             )
         leaf.answer_points = list(current_points)
         ruled = (
-            emit_scoring_rules and marks_column_known and apply_scoring_rule(leaf, len(printed_points))
+            emit_scoring_rules
+            and marks_column_known
+            and apply_scoring_rule(leaf, len(printed_points))
         )
         current_points[:] = printed_points  # the tariff below is the printed one
         if q_row_had_answer and not ruled:
