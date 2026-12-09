@@ -214,10 +214,11 @@ def test_the_run_halts_at_each_stop_and_goes_on_only_with_its_own_confirmation(
         assert halted.value.step == name
         assert ledger.confirm(name) is True
     _spend_to(ledger, stop - 0.01)
-    ledger.reserve(ALLOWED_MODEL, 0.01)  # up to the stop itself is allowed
-    assert ledger.committed_usd() == pytest.approx(stop)
+    rid = ledger.reserve(ALLOWED_MODEL, 0.05)  # settled spend is under the stop: the request goes
+    ledger.settle(rid, 0.05)  # ... and its charge takes settled spend 4 cents past the stop
+    assert ledger.committed_usd() == pytest.approx(stop + 0.04)
     with pytest.raises(StepStop, match=f"--confirm-step {step}") as halted:
-        ledger.reserve(ALLOWED_MODEL, 0.01)  # one cent past it halts
+        ledger.reserve(ALLOWED_MODEL, 0.01)  # the next request halts
     assert halted.value.step == step
     assert [e["kind"] for e in _lines(ledger) if e.get("step") == step] == ["halt"]
     size = ledger.path.stat().st_size
@@ -287,12 +288,41 @@ def test_stops_and_confirmations_are_durable_across_processes(tmp_path: Path) ->
     assert DurableLedger(ledger.path).current_stop() == ("S2", 4.5)
 
 
+def test_a_stop_trips_on_settled_spend_not_on_settled_spend_plus_the_next_hold(
+    tmp_path: Path,
+) -> None:
+    ledger = _ledger(tmp_path)
+    _spend_to(ledger, 0.9)
+    rid = ledger.reserve(ALLOWED_MODEL, 0.5)  # 0.9 + 0.5 is past $1.00, but 0.9 settled is not
+    assert ledger.status()["halted"] == [] and ledger.status()["settled_usd"] == pytest.approx(0.9)
+    ledger.settle(rid, 0.5)  # the request cost what it cost: settled spend crosses the stop
+    with pytest.raises(StepStop, match=r"settled \$1\.400000 has reached stop \$1\.00"):
+        ledger.reserve(ALLOWED_MODEL, 0.01)
+    assert [e["settled_usd"] for e in _lines(ledger) if e["kind"] == "halt"] == [pytest.approx(1.4)]
+
+
+def test_requests_in_flight_do_not_count_toward_a_stop_but_do_count_toward_the_cap(
+    tmp_path: Path,
+) -> None:
+    ledger = _ledger(tmp_path)
+    first = ledger.reserve(ALLOWED_MODEL, 0.8)  # two reads in flight at once (the label binder)
+    second = ledger.reserve(ALLOWED_MODEL, 0.8)  # 1.6 held, no stop reached: not refused
+    assert ledger.committed_usd() == pytest.approx(1.6) and ledger.status()["halted"] == []
+    ledger.settle(first, 0.03)
+    ledger.settle(second, 0.04)
+    assert ledger.status()["settled_usd"] == pytest.approx(0.07)
+    ledger.reserve(ALLOWED_MODEL, 14.0)  # a hold in flight is still committed ...
+    with pytest.raises(CapExceeded) as over:  # ... so the hard cap sees it
+        ledger.reserve(ALLOWED_MODEL, 1.0)
+    assert not isinstance(over.value, StepStop)
+
+
 def test_a_failed_calls_hold_counts_toward_a_stop(tmp_path: Path) -> None:
     ledger = _ledger(tmp_path)
-    rid = ledger.reserve(ALLOWED_MODEL, 0.9)
-    ledger.settle(rid, None, note="no usable usage")  # kept in full
+    rid = ledger.reserve(ALLOWED_MODEL, 1.0)
+    ledger.settle(rid, None, note="no usable usage")  # settled, kept in full: it counts
     with pytest.raises(StepStop):
-        ledger.reserve(ALLOWED_MODEL, 0.2)  # 0.9 held + 0.2 > $1.00
+        ledger.reserve(ALLOWED_MODEL, 0.2)
     ledger.settle(rid, 0.05, note="proof found afterwards")  # a later line lowers it
     ledger.reserve(ALLOWED_MODEL, 0.2)
 
@@ -316,9 +346,9 @@ def test_the_guard_refuses_a_request_past_a_stop_and_sends_nothing(tmp_path: Pat
     GuardedAnthropic(_FakeAnthropic(_message("{}")), probe, offline=True).messages.create(**_KW)
     held = probe.attempts[0].held_usd
     assert held is not None
-    # S1 leaves room for one hold and a half: a failed first request keeps its hold, so the
-    # second request is past the stop.
-    ledger = _ledger(tmp_path, stops=(("S1", held * 1.5),))
+    # S1 is under one hold: the first request is sent and fails, keeping its hold, which takes
+    # settled spend to the stop, so the second request is refused.
+    ledger = _ledger(tmp_path, stops=(("S1", held * 0.9),))
     guard = _guard(tmp_path, ledger)
     fake = _FakeAnthropic(_status_error(500), _message("{}"))
     client = GuardedAnthropic(fake, guard, offline=True)
