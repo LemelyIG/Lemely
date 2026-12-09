@@ -73,6 +73,7 @@ _SHORT_MONTH: dict[SessionMonth, str] = {
     SessionMonth.oct_nov: "Oct/Nov",
     SessionMonth.feb_mar: "Feb/Mar",
     SessionMonth.specimen: "Specimen",
+    SessionMonth.january: "Jan",
 }
 
 

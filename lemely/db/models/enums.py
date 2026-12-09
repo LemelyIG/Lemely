@@ -9,10 +9,13 @@ from __future__ import annotations
 
 import enum
 from datetime import datetime
-from typing import Literal
+from typing import TYPE_CHECKING
 
 import sqlalchemy as sa
 from sqlalchemy.orm import Mapped, mapped_column
+
+if TYPE_CHECKING:
+    from lemely.core.exam_codes import SessionMonthLabel
 
 # ---------------------------------------------------------------------------
 # Enum definitions
@@ -61,14 +64,13 @@ class PaperTier(enum.Enum):
 class SessionMonth(enum.Enum):
     """Exam session month codes.
 
-    ``SESSION_MONTH_LABELS`` maps the four CAIE members to their display strings.
+    ``SESSION_MONTH_LABELS`` maps every member to its display string.
 
     ``january`` (migration ``0081_pearson_january_session``) exists for Pearson
     Edexcel's January series: 4MA1 sat it up to January 2023, inside the 2019
-    window. CAIE never sits January, so the member is deliberately absent from
-    ``SESSION_MONTH_LABELS``: that map feeds the student session picker and is typed
-    to the four labels ``ExamMetadata`` accepts. Pearson's June series is stored as
-    ``may_june`` and its November series as ``oct_nov``.
+    window. CAIE never sits January, so a Cambridge subject never offers it:
+    :func:`session_month_choices` adds it for the Edexcel board only. Pearson's June
+    series is stored as ``may_june`` and its November series as ``oct_nov``.
     """
 
     may_june = "may_june"
@@ -79,18 +81,19 @@ class SessionMonth(enum.Enum):
 
 
 #: Display labels for :class:`SessionMonth` members. Typed onto the exact
-#: ``Literal["May/June", "Oct/Nov", "Feb/Mar", "Specimen"]`` that
-#: ``lemely.core.schemas.ExamMetadata.session_month`` declares (same four
-#: values), rather than the wider ``str`` this dict used to carry -- a
-#: ``dict[SessionMonth, str]`` let ``history_repo.py``/``review_repo.py``
-#: feed a value with no static guarantee of membership into that ``Literal``
-#: field, which mypy's pydantic plugin does not check on construction.
-#: Typing the lookup table itself closes every call site at once.
-SESSION_MONTH_LABELS: dict[SessionMonth, Literal["May/June", "Oct/Nov", "Feb/Mar", "Specimen"]] = {
+#: :data:`~lemely.core.exam_codes.SessionMonthLabel` ``Literal`` that
+#: ``lemely.core.schemas.ExamMetadata.session_month`` declares, rather than the
+#: wider ``str`` this dict used to carry -- a ``dict[SessionMonth, str]`` let
+#: ``history_repo.py``/``review_repo.py`` feed a value with no static guarantee
+#: of membership into that ``Literal`` field, which mypy's pydantic plugin does
+#: not check on construction. Typing the lookup table itself closes every call
+#: site at once. The four CAIE entries keep their order; ``january`` follows them.
+SESSION_MONTH_LABELS: dict[SessionMonth, SessionMonthLabel] = {
     SessionMonth.may_june: "May/June",
     SessionMonth.oct_nov: "Oct/Nov",
     SessionMonth.feb_mar: "Feb/Mar",
     SessionMonth.specimen: "Specimen",
+    SessionMonth.january: "January",
 }
 
 
@@ -104,6 +107,30 @@ class ExamBoard(enum.Enum):
     caie = "caie"
     edexcel = "edexcel"
     oxford_aqa = "oxford_aqa"
+
+
+_CAMBRIDGE_SESSION_CHOICES: tuple[SessionMonth, ...] = (
+    SessionMonth.may_june,
+    SessionMonth.oct_nov,
+    SessionMonth.feb_mar,
+    SessionMonth.specimen,
+)
+
+
+def session_month_choices(board: ExamBoard) -> tuple[SessionMonth, ...]:
+    """The session months a student can pick for a subject of ``board``.
+
+    Cambridge: May/June, Oct/Nov, Feb/Mar and Specimen, in that order. Pearson Edexcel adds
+    January after them, because its January series (to January 2023) holds papers a student
+    can sit at home or has to correct by hand. Any other board gets Cambridge's four.
+    """
+    if board is ExamBoard.edexcel:
+        return (*_CAMBRIDGE_SESSION_CHOICES, SessionMonth.january)
+    return _CAMBRIDGE_SESSION_CHOICES
+
+
+#: What a subject with no board of its own gets, and the global session list: Cambridge's four.
+SESSION_MONTH_CHOICES: tuple[SessionMonth, ...] = session_month_choices(ExamBoard.caie)
 
 
 class ConfidenceBand(enum.Enum):
@@ -678,6 +705,7 @@ class TimestampMixin:
 # ---------------------------------------------------------------------------
 
 __all__ = [
+    "SESSION_MONTH_CHOICES",
     "SESSION_MONTH_LABELS",
     "AttemptOrigin",
     "AuthTokenPurpose",
@@ -726,4 +754,5 @@ __all__ = [
     "TutoringMode",
     "UploadStatus",
     "XpSource",
+    "session_month_choices",
 ]

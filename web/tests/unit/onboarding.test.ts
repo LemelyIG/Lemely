@@ -14,7 +14,7 @@ import {
 } from "@/portals/student/screens/onboarding/onboardingData"
 
 function cat(code: string): CatalogueSubject {
-  return { code, name: code, board: "caie", qualificationLevel: "igcse", papers: [], topics: [] }
+  return { code, name: code, board: "caie", qualificationLevel: "igcse", papers: [], topics: [], sessionMonths: [] }
 }
 
 // Catalogue order is `code` order now (spec D3 drops the display-order

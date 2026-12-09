@@ -6,7 +6,7 @@ timetable, the catalogue and the corpus import these helpers rather than restati
 ``papers`` is identified by ``(board, subject_code, session_month, session_year,
 paper_number, paper_variant)``. Cambridge fills the last two from the two digits of its paper
 code (``0580/42`` is paper 4, variant 2). Pearson International GCSE Mathematics A (``4MA1``;
-the modular cash-in is filed as ``4XMA1``) prints a paper number plus a tier instead: ``1F``,
+the modular route is ``4WM``) prints a paper number plus a tier instead: ``1F``,
 ``1H``, ``2F``, ``2H``, and the regional ``R`` papers ``1FR``, ``1HR``, ``2FR``, ``2HR``. The
 tier and the R flag need no column of their own. They ride in ``paper_variant``:
 
@@ -22,7 +22,14 @@ paper label    paper_number  paper_variant
 Eight papers, eight distinct column pairs, so ``uq_papers_identity`` keeps them apart. R papers
 have their own question papers, mark schemes and grade boundaries, which is why they are
 separate rows rather than a flag on the plain paper. Pearson's modular units map the same
-way: unit 1 or 2 is ``paper_number``, Foundation or Higher is the tier.
+way, under subject code ``4WM`` (Mathematics A (Modular)): unit 1 or 2 is ``paper_number``,
+Foundation or Higher is the tier, and units have R papers too (``4WM1H/01`` is paper 1,
+variant 2; ``4WM1H/01R`` is paper 1, variant 4).
+
+Why ``4WM`` and not ``4XMA1``. Every modular question paper, mark scheme and examiner report
+prints its reference as ``4WM<unit><tier>/01`` under the title "Mathematics A (Modular)". The
+qualification's cash-in codes are ``4XMAF`` and ``4XMAH`` (a combined award of unit 1 and unit
+2, one per tier, so never a paper). ``4XMA1`` is printed nowhere by Pearson.
 
 Series. Pearson's January series is the one new ``SessionMonth`` (``january``, migration 0081).
 June is stored as ``may_june`` and November (and the one October/November 2020 series) as
@@ -40,12 +47,13 @@ import re
 from dataclasses import dataclass
 from typing import Final, Literal
 
+from lemely.core.exam_codes import PEARSON_SUBJECT_CODES as PEARSON_SUBJECT_CODES
 from lemely.db.models.enums import SessionMonth
 
 PearsonTier = Literal["F", "H"]
 
-#: Subject codes filed under the Edexcel board by this convention.
-PEARSON_SUBJECT_CODES: Final[frozenset[str]] = frozenset({"4MA1", "4XMA1"})
+#: The modular subject code. Its units are printed ``4WM1F``, ``4WM2F``, ``4WM1H``, ``4WM2H``.
+MODULAR_SUBJECT_CODE: Final = "4WM"
 
 #: ``paper_variant`` for each (tier, regional) pair. The reverse map is derived from it.
 _VARIANT_BY_FLAVOUR: Final[dict[tuple[PearsonTier, bool], int]] = {
@@ -73,8 +81,13 @@ LETTER_BY_SESSION: Final[dict[SessionMonth, str]] = {
 
 _LABEL_RE: Final = re.compile(r"(?P<paper>[12])(?P<tier>[FH])(?P<regional>R?)", re.IGNORECASE)
 _STEM_RE: Final = re.compile(
-    r"(?P<subject>4X?MA1)_(?P<session>[jsw])(?P<year>\d{2})_(?P<kind>ms|qp)_(?P<label>[12][FH]R?)",
+    r"(?P<subject>4MA1|4WM)_(?P<session>[jsw])(?P<year>\d{2})_(?P<kind>ms|qp)_(?P<label>[12][FH]R?)",
     re.IGNORECASE,
+)
+# `4WM1H`, `4WM1HR`, and the printed paper reference `4WM1H/01` / `4WM1H/01R` (the `/01` is the
+# assessment component, always 01, and is not part of a paper's identity).
+_UNIT_RE: Final = re.compile(
+    r"4WM(?P<label>[12][FH])(?:/01(?P<printed_r>R)?|(?P<plain_r>R))?", re.IGNORECASE
 )
 _KINDS: Final[frozenset[str]] = frozenset({"ms", "qp"})
 
@@ -100,8 +113,28 @@ class PearsonPaperCode:
 
 
 def is_pearson_subject(subject_code: str) -> bool:
-    """True for the codes this convention covers (``4MA1`` and ``4XMA1``)."""
+    """True for the codes this convention covers (``4MA1`` and ``4WM``)."""
     return subject_code.upper() in PEARSON_SUBJECT_CODES
+
+
+def parse_unit_label(label: str) -> PearsonPaperCode:
+    """``"4WM2H"`` to ``PearsonPaperCode(2, "H")``: a modular unit is a paper by another name.
+
+    Reads the compact forms (``4WM1H``, ``4WM1HR``) and the printed paper reference
+    (``4WM1H/01``, ``4WM1H/01R``). ``ValueError`` outside the unit codes Pearson prints: unit 1 or
+    2, Foundation or Higher, plain or regional R.
+    """
+    match = _UNIT_RE.fullmatch(label)
+    if match is None:
+        msg = f"not a Pearson modular unit code: {label!r}"
+        raise ValueError(msg)
+    regional = bool(match.group("printed_r") or match.group("plain_r"))
+    return parse_paper_label(f"{match.group('label')}{'R' if regional else ''}")
+
+
+def format_unit_label(code: PearsonPaperCode) -> str:
+    """The compact modular unit code for ``code``: ``4WM1F``, ``4WM2HR``."""
+    return f"{MODULAR_SUBJECT_CODE}{code.label}"
 
 
 def paper_code_to_columns(code: PearsonPaperCode) -> tuple[int, int]:

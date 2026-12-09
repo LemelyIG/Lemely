@@ -8,11 +8,12 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
+from lemely.core.exam_codes import SessionMonthLabel
 from lemely.web.schemas import ApiModel
 
 TileStateLiteral = Literal["waiting", "done", "missing", "stopped"]
 StageLiteral = Literal["queued", "scheme", "extract", "mark", "done", "no_scheme"]
-SessionMonthLiteral = Literal["May/June", "Oct/Nov", "Feb/Mar", "Specimen"]
+SessionMonthLiteral = SessionMonthLabel
 
 #: The most pages one saved set of crops may describe; a crop's ``page`` is 1..this.
 MAX_PAGES = 60

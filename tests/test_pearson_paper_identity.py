@@ -15,16 +15,25 @@ import itertools
 
 import pytest
 
-from lemely.db.models.enums import SESSION_MONTH_LABELS, ExamBoard, SessionMonth
+from lemely.core.loose_schemas import MarkSchemeMetadata
+from lemely.core.loose_schemas import SessionMonth as SchemeSessionMonth
+from lemely.db.models.enums import ExamBoard, SessionMonth
 from lemely.db.pearson_paper import (
     PearsonPaperCode,
     columns_to_paper_code,
+    format_unit_label,
     is_pearson_subject,
     paper_code_to_columns,
     parse_paper_label,
+    parse_unit_label,
 )
 from lemely.db.question_bank_repo import PaperIdentity
-from lemely.db.scheme_corpus_repo import _console_key, identity_from_stem, stem_from_identity
+from lemely.db.scheme_corpus_repo import (
+    _console_key,
+    _identity_from,
+    identity_from_stem,
+    stem_from_identity,
+)
 
 # --- the January session month --------------------------------------------------------
 
@@ -32,21 +41,6 @@ from lemely.db.scheme_corpus_repo import _console_key, identity_from_stem, stem_
 def test_january_is_a_session_month_with_a_stable_database_value() -> None:
     assert SessionMonth("january") is SessionMonth.january
     assert SessionMonth.january.value == "january"
-
-
-def test_january_stays_out_of_the_student_facing_session_labels() -> None:
-    """Only Pearson sat January and that series ended in January 2023.
-
-    ``SESSION_MONTH_LABELS`` feeds the student session picker and is typed to the four
-    labels ``ExamMetadata`` accepts, so January is deliberately not in it. Widening it is a
-    separate, owner-reviewed change, not a side effect of the schema lane.
-    """
-    assert list(SESSION_MONTH_LABELS) == [
-        SessionMonth.may_june,
-        SessionMonth.oct_nov,
-        SessionMonth.feb_mar,
-        SessionMonth.specimen,
-    ]
 
 
 # --- the tier / R encoding in paper_variant --------------------------------------------
@@ -106,7 +100,8 @@ def test_lowercase_labels_are_read_and_written_in_one_case() -> None:
 
 def test_only_the_edexcel_mathematics_codes_are_pearson() -> None:
     assert is_pearson_subject("4MA1")
-    assert is_pearson_subject("4XMA1")
+    assert is_pearson_subject("4WM")
+    assert not is_pearson_subject("4XMA1")  # not a code Pearson prints on any paper
     for cambridge in ("0580", "0610", "0625", "5070", "9709"):
         assert not is_pearson_subject(cambridge)
 
@@ -137,10 +132,10 @@ def test_a_january_pearson_stem_round_trips_through_identity() -> None:
         "4MA1_s25_ms_2HR",
         "4MA1_w20_ms_2F",
         "4MA1_w25_ms_1H",
-        "4XMA1_s25_ms_1F",
-        "4XMA1_w25_ms_2H",
+        "4WM_s25_ms_1F",
+        "4WM_w25_ms_2H",
         "4MA1_j19_qp_1H",
-        "4XMA1_s25_qp_2FR",
+        "4WM_s25_qp_2FR",
     ],
 )
 def test_every_pearson_stem_round_trips(stem: str) -> None:
@@ -271,3 +266,97 @@ def test_an_identity_with_no_stem_in_its_convention_gives_none() -> None:
         )
         is None
     )
+
+
+# --- 4WM modular units and the scheme-identity board ---------------------------------------
+
+
+def test_the_modular_units_are_pearson_and_round_trip_as_stems() -> None:
+    assert is_pearson_subject("4WM")
+    identity = identity_from_stem("4WM_s25_ms_2H")
+    assert identity == PaperIdentity(
+        board=ExamBoard.edexcel,
+        subject_code="4WM",
+        session_month=SessionMonth.may_june,
+        session_year=2025,
+        paper_number=2,
+        paper_variant=2,
+    )
+    assert stem_from_identity(identity) == "4WM_s25_ms_2H"
+
+
+@pytest.mark.parametrize(
+    ("label", "paper", "tier", "regional", "compact"),
+    [
+        ("4WM1F", 1, "F", False, "4WM1F"),
+        ("4WM2F", 2, "F", False, "4WM2F"),
+        ("4WM1H", 1, "H", False, "4WM1H"),
+        ("4wm2h", 2, "H", False, "4WM2H"),
+        # The printed paper reference: /01 is the component, /01R the regional paper.
+        ("4WM1H/01", 1, "H", False, "4WM1H"),
+        ("4WM2F/01R", 2, "F", True, "4WM2FR"),
+        ("4WM1HR", 1, "H", True, "4WM1HR"),
+    ],
+)
+def test_a_printed_modular_unit_code_is_a_paper_code(
+    label: str, paper: int, tier: str, regional: bool, compact: str
+) -> None:
+    code = parse_unit_label(label)
+    assert (code.paper, code.tier, code.regional) == (paper, tier, regional)
+    assert format_unit_label(code) == compact
+
+
+def test_a_regional_modular_unit_is_its_own_row() -> None:
+    plain = parse_unit_label("4WM1H/01")
+    regional = parse_unit_label("4WM1H/01R")
+    assert paper_code_to_columns(plain) == (1, 2)
+    assert paper_code_to_columns(regional) == (1, 4)
+
+
+@pytest.mark.parametrize(
+    "label",
+    ["", "4WM3F", "4WM1X", "4WM1", "4MA11F", "1F", "4WM1FR ", "4WM1H/02", "4WM1H/01RR", "4XMAF"],
+)
+def test_a_unit_code_outside_the_convention_is_refused(label: str) -> None:
+    with pytest.raises(ValueError, match="Pearson"):
+        parse_unit_label(label)
+
+
+def _scheme_metadata(subject_code: str) -> MarkSchemeMetadata:
+    # `model_construct` skips validation: the loose schema's own subject_code widening is
+    # another lane's change, and this test is about which board the identity carries.
+    return MarkSchemeMetadata.model_construct(
+        subject_code=subject_code,
+        paper_number=1,
+        paper_variant=2,
+        session_month=SchemeSessionMonth.MAY_JUNE,
+        session_year=2023,
+    )
+
+
+def test_a_pearson_scheme_identity_is_edexcel_and_a_cambridge_one_stays_caie() -> None:
+    pearson = _identity_from(_scheme_metadata("4MA1"))
+    assert pearson is not None
+    assert pearson.board is ExamBoard.edexcel
+    cambridge = _identity_from(_scheme_metadata("0580"))
+    assert cambridge == PaperIdentity(
+        board=ExamBoard.caie,
+        subject_code="0580",
+        session_month=SessionMonth.may_june,
+        session_year=2023,
+        paper_number=1,
+        paper_variant=2,
+    )
+
+
+def test_a_january_scheme_label_maps_to_the_january_month() -> None:
+    meta = MarkSchemeMetadata.model_construct(
+        subject_code="4MA1",
+        paper_number=1,
+        paper_variant=1,
+        session_month="January",
+        session_year=2019,
+    )
+    identity = _identity_from(meta)
+    assert identity is not None
+    assert identity.session_month is SessionMonth.january

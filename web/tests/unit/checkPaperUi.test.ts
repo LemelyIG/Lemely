@@ -1,11 +1,11 @@
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
-import { ChangePaperForm, keepSheetOnListboxEscape, validYear } from "@/components/scan/ChangePaperSheet"
+import { ChangePaperForm, keepSheetOnListboxEscape, sessionMonthsFor, validYear } from "@/components/scan/ChangePaperSheet"
 import { CheckPaper, shortSession } from "@/components/scan/CheckPaper"
 import { ThemedSelect, typeaheadIndex } from "@/components/scan/ThemedSelect"
 import { SharedFile } from "@/components/scan/SharedFile"
-import type { DetectResult } from "@/lib/markingTypes"
+import type { DetectResult, PaperChoice } from "@/lib/markingTypes"
 import { ApiError } from "@/lib/api"
 
 const noop = (): void => undefined
@@ -300,5 +300,46 @@ describe("fix round", () => {
     expect(html).toContain("text-display-lg")
     expect(html).not.toContain("text-4xl")
     expect(html).toContain("rtl:rotate-4")
+  })
+})
+
+describe("sessionMonthsFor", () => {
+  const CAMBRIDGE = ["May/June", "Oct/Nov", "Feb/Mar", "Specimen"]
+  const PEARSON = [...CAMBRIDGE, "January"]
+
+  it("offers a Cambridge subject its four sessions, in order, and never January", () => {
+    expect(sessionMonthsFor({ sessionMonths: CAMBRIDGE })).toEqual(CAMBRIDGE)
+    expect(sessionMonthsFor({ sessionMonths: CAMBRIDGE })).not.toContain("January")
+  })
+
+  it("offers a Pearson subject January after the four, so a Jan 2019-2023 sitting can be picked by hand", () => {
+    expect(sessionMonthsFor({ sessionMonths: PEARSON })).toEqual(PEARSON)
+  })
+
+  it("falls back to the Cambridge four without a server list", () => {
+    expect(sessionMonthsFor(undefined)).toEqual(CAMBRIDGE)
+    expect(sessionMonthsFor({})).toEqual(CAMBRIDGE)
+    expect(sessionMonthsFor({ sessionMonths: [] })).toEqual(CAMBRIDGE)
+  })
+
+  const pearson = { code: "4MA1", name: "Mathematics A", papers: [{ number: 1 }], sessionMonths: PEARSON }
+  const cambridge = { code: "0580", name: "Mathematics", papers: [{ number: 1 }], sessionMonths: CAMBRIDGE }
+  const form = (subjects: typeof pearson[], month: PaperChoice["sessionMonth"]) =>
+    renderToStaticMarkup(
+      createElement(ChangePaperForm, {
+        subjects,
+        initial: { subjectCode: subjects[0].code, paperNumber: 1, variant: 2, sessionMonth: month, sessionYear: 2019 },
+        onChosen: noop, pending: false, error: null,
+      }),
+    )
+
+  it("keeps a January 2019 Pearson paper selected as January in the form", () => {
+    expect(form([pearson], "January")).toContain("January")
+  })
+
+  it("never shows January for a Cambridge subject, even when a misread cover said January", () => {
+    const html = form([cambridge], "January")
+    expect(html).not.toContain("January")
+    expect(html).toContain("May/June")
   })
 })

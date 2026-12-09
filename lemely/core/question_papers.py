@@ -32,7 +32,12 @@ from typing import Literal
 
 from pydantic import Field, field_validator
 
-from lemely.core.schemas import _SUBJECT_CODE_RE, StrictModel
+from lemely.core.exam_codes import (
+    EXAM_SUBJECT_CODE_MESSAGE,
+    EXAM_SUBJECT_CODE_RE,
+    SessionMonthLabel,
+)
+from lemely.core.schemas import StrictModel
 
 FigureKind = Literal["image", "vector_drawing", "unmapped_symbol", "diagram_only_option"]
 
@@ -107,7 +112,7 @@ class QuestionPaperMetadata(StrictModel):
     subject_code: str = Field(...)
     paper_number: int = Field(..., ge=1, le=9)
     paper_variant: int = Field(..., ge=1, le=9)
-    session_month: Literal["May/June", "Oct/Nov", "Feb/Mar", "Specimen"]
+    session_month: SessionMonthLabel
     session_year: int | None = Field(default=None, ge=2000, le=2100)
     is_mcq: bool = Field(..., description="True for the MCQ paper shape, False for theory.")
     stated_total_marks: int | None = Field(
@@ -121,9 +126,9 @@ class QuestionPaperMetadata(StrictModel):
     @field_validator("subject_code")
     @classmethod
     def validate_subject_code(cls, v: str) -> str:
-        # F1: moved off `Field(pattern=...)` — see lemely.core.schemas._SUBJECT_CODE_RE.
-        if not _SUBJECT_CODE_RE.fullmatch(v):
-            raise ValueError(f"subject_code must be a four-digit CAIE syllabus code, got {v!r}.")
+        # F1: moved off `Field(pattern=...)` — see lemely.core.exam_codes.EXAM_SUBJECT_CODE_RE.
+        if not EXAM_SUBJECT_CODE_RE.fullmatch(v):
+            raise ValueError(EXAM_SUBJECT_CODE_MESSAGE.format(code=v))
         return v
 
 

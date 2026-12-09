@@ -39,6 +39,12 @@ from pydantic_core import core_schema as pydantic_core_schema
 # not, since question_papers.py already imports StrictModel from here with
 # no cycle either way.
 from lemely.core.binding import BindingReport, BindingSource, BindingStatus, ReadAnswer
+from lemely.core.exam_codes import (
+    CAMBRIDGE_SESSION_LABELS,
+    EXAM_SUBJECT_CODE_MESSAGE,
+    EXAM_SUBJECT_CODE_RE,
+    SessionMonthLabel,
+)
 from lemely.core.loose_schemas import _SUBJECT_CODE_RE as _SUBJECT_CODE_RE
 
 
@@ -245,19 +251,30 @@ def confidence_tier_for(
     return "uncertain" if confidence_score < REVIEW_CONFIDENCE_THRESHOLD else "confident"
 
 
+def _model_facing_session_months(schema: JsonSchemaValue) -> None:
+    """Tell a model the Cambridge months only, while validation also accepts ``January``.
+
+    The schema the student/teacher scan path sends is pinned byte for byte
+    (``tests/test_scan_cover_read.py``), and its prompt names the four Cambridge months.
+    Pearson's January joins the schema together with Pearson cover reading and its prompt, by
+    deleting this hook, not before.
+    """
+    schema["enum"] = list(CAMBRIDGE_SESSION_LABELS)
+
+
 class ExamMetadata(StrictModel):
     subject_code: str = Field(...)
     paper_number: int = Field(..., ge=1, le=9)
     paper_variant: int = Field(..., ge=1, le=9)
-    session_month: Literal["May/June", "Oct/Nov", "Feb/Mar", "Specimen"]
+    session_month: SessionMonthLabel = Field(..., json_schema_extra=_model_facing_session_months)
     session_year: int | None = Field(default=None, ge=2000, le=2100)
     source_document: str | None = None
 
     @field_validator("subject_code")
     @classmethod
     def validate_subject_code(cls, v: str) -> str:
-        if not _SUBJECT_CODE_RE.fullmatch(v):
-            raise ValueError(f"subject_code must be a four-digit CAIE syllabus code, got {v!r}.")
+        if not EXAM_SUBJECT_CODE_RE.fullmatch(v):
+            raise ValueError(EXAM_SUBJECT_CODE_MESSAGE.format(code=v))
         return v
 
 
@@ -1133,7 +1150,7 @@ def marker_response_schema(
 
 class SubjectResult(StrictModel):
     subject_code: str = Field(...)
-    session_month: Literal["May/June", "Oct/Nov", "Feb/Mar", "Specimen"]
+    session_month: SessionMonthLabel
     session_year: int | None = Field(default=None, ge=2000, le=2100)
     paper_results: list[CorrectionResult] = Field(..., min_length=1)
     awarded_marks: int = 0
@@ -1146,8 +1163,8 @@ class SubjectResult(StrictModel):
     @field_validator("subject_code")
     @classmethod
     def validate_subject_code(cls, v: str) -> str:
-        if not _SUBJECT_CODE_RE.fullmatch(v):
-            raise ValueError(f"subject_code must be a four-digit CAIE syllabus code, got {v!r}.")
+        if not EXAM_SUBJECT_CODE_RE.fullmatch(v):
+            raise ValueError(EXAM_SUBJECT_CODE_MESSAGE.format(code=v))
         return v
 
     @model_validator(mode="after")

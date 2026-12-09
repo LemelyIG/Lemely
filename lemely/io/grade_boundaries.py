@@ -23,6 +23,7 @@ import sqlalchemy as sa
 
 from lemely.db.models.enums import SessionMonth
 from lemely.db.models.thresholds import ComponentThreshold
+from lemely.db.pearson_paper import columns_to_paper_code, is_pearson_subject
 from lemely.db.session import get_sessionmaker
 from lemely.io.reference_version import VersionedCache
 from lemely.runtime.errors import EmptyGradeBoundaryStoreError
@@ -38,6 +39,7 @@ _SESSION_CODE: dict[str, str] = {
     "Oct/Nov": "w",
     "Feb/Mar": "s",
     "Specimen": "sp",
+    "January": "j",
 }
 
 # The reverse mapping, keyed on the ORM enum, for building keys from stored rows.
@@ -46,19 +48,40 @@ _SESSION_CODE_BY_MONTH: dict[SessionMonth, str] = {
     SessionMonth.oct_nov: "w",
     SessionMonth.feb_mar: "s",
     SessionMonth.specimen: "sp",
+    SessionMonth.january: "j",
 }
 
 # Chronological order of sessions within a calendar year, for finding "the most
 # recent session" a paper number was examined in. Specimen carries no real
 # session and is never the most recent (see `_load`).
 _MONTH_ORDER: dict[SessionMonth, int] = {
-    SessionMonth.feb_mar: 0,
-    SessionMonth.may_june: 1,
-    SessionMonth.oct_nov: 2,
+    SessionMonth.january: 0,
+    SessionMonth.feb_mar: 1,
+    SessionMonth.may_june: 2,
+    SessionMonth.oct_nov: 3,
     SessionMonth.specimen: -1,
 }
 
 BoundarySource = Literal["exact", "subject_default", "global_default"]
+
+
+def _default_key(subject_code: str, paper_number: int, paper_variant: int) -> str:
+    """The subject-default bucket a paper falls into.
+
+    Cambridge: ``(subject, paper number)``, whatever the variant: ``0625_p4``. Those keys are
+    unchanged. Pearson keeps its tier (and the regional R flag) in ``paper_variant``, so a
+    bucket per paper number would blend Foundation's grades 5 to 1 with Higher's 9 to 4. A
+    Pearson bucket is per printed paper instead: ``4MA1_p1H``, ``4MA1_p2FR``. A Pearson
+    variant outside the F/H/R encoding gets a bucket of its own and joins no tier's default.
+    """
+    if not is_pearson_subject(subject_code):
+        return f"{subject_code}_p{paper_number}"
+    try:
+        label = columns_to_paper_code(paper_number, paper_variant).label
+    except ValueError:
+        return f"{subject_code}_p{paper_number}_variant{paper_variant}"
+    return f"{subject_code}_p{label}"
+
 
 _ReferenceTuple = tuple[dict[str, dict[str, float]], dict[str, dict[str, float]], dict[str, float]]
 
@@ -132,8 +155,9 @@ def _load(session: Session) -> _ReferenceTuple:
     skipped here entirely. A paper whose only row is unverified falls through
     to the subject/global default instead, which is the intended behaviour.
 
-    ``by_paper`` is keyed ``(subject_code, paper_number)`` rather than just
-    ``subject_code`` so the fallback map for a Core paper is built only from
+    ``by_paper`` is keyed by :func:`_default_key`: ``(subject_code, paper_number)`` for
+    Cambridge, and per printed paper (tier and R flag included) for Pearson, rather than
+    just ``subject_code``, so the fallback map for a Core paper is built only from
     other Core papers. Grade vocabularies differ by tier at the same subject
     (Core C-G, Extended A*-G) — grouping by subject alone would let an
     Extended paper's A/B boundaries leak into a Core paper's fallback, which a
@@ -157,9 +181,9 @@ def _load(session: Session) -> _ReferenceTuple:
             correct failure mode instead.
     """
     exact: dict[str, dict[str, float]] = {}
-    by_paper: dict[tuple[str, int], dict[str, list[float]]] = defaultdict(lambda: defaultdict(list))
-    latest_session: dict[tuple[str, int], tuple[int, int]] = {}
-    latest_grades: dict[tuple[str, int], set[str]] = defaultdict(set)
+    by_paper: dict[str, dict[str, list[float]]] = defaultdict(lambda: defaultdict(list))
+    latest_session: dict[str, tuple[int, int]] = {}
+    latest_grades: dict[str, set[str]] = defaultdict(set)
     everything: dict[str, list[float]] = defaultdict(list)
     for row in session.scalars(sa.select(ComponentThreshold)):
         if not row.verified:
@@ -176,7 +200,7 @@ def _load(session: Session) -> _ReferenceTuple:
         key = f"{row.subject_code}_{code}{year_suffix:02d}_p{row.paper_number}{row.paper_variant}"
         exact[key] = pct
 
-        paper_key = (row.subject_code, row.paper_number)
+        paper_key = _default_key(row.subject_code, row.paper_number, row.paper_variant)
         session_key = (row.session_year, _MONTH_ORDER[row.session_month])
         for grade, value in pct.items():
             by_paper[paper_key][grade].append(value)
@@ -189,12 +213,10 @@ def _load(session: Session) -> _ReferenceTuple:
             latest_grades[paper_key] |= set(pct)
 
     subject_defaults = {
-        f"{subject}_p{paper_number}": {
-            g: round(mean(v), 2)
-            for g, v in grades.items()
-            if g in latest_grades[(subject, paper_number)]
+        paper_key: {
+            g: round(mean(v), 2) for g, v in grades.items() if g in latest_grades[paper_key]
         }
-        for (subject, paper_number), grades in by_paper.items()
+        for paper_key, grades in by_paper.items()
     }
     if not everything:
         raise EmptyGradeBoundaryStoreError(
@@ -265,7 +287,9 @@ class GradeBoundaryStore:
         if key and key in exact:
             return exact[key], "exact"
 
-        paper_key = f"{metadata.subject_code}_p{metadata.paper_number}"
+        paper_key = _default_key(
+            metadata.subject_code, metadata.paper_number, metadata.paper_variant
+        )
         if paper_key in defaults:
             return defaults[paper_key], "subject_default"
 

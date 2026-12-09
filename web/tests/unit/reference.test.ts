@@ -8,7 +8,7 @@ import {
 import type { CatalogueSubject, ReferenceData } from "@/lib/referenceTypes"
 
 function subject(code: string, name: string, topics: string[] = []): CatalogueSubject {
-  return { code, name, board: "caie", qualificationLevel: "igcse", papers: [], topics }
+  return { code, name, board: "caie", qualificationLevel: "igcse", papers: [], topics, sessionMonths: [] }
 }
 
 const REFERENCE: ReferenceData = {
