@@ -16,6 +16,11 @@ from pydantic import ValidationError
 from lemely.core.binding_gate import all_multiple_choice
 from lemely.core.correction import DISCOUNTED_QUESTION_NOTE, correct_mcq_answers
 from lemely.core.loose_schemas import MarkScheme, Question
+from lemely.core.question_papers import (
+    QuestionPaper,
+    QuestionPaperMetadata,
+    QuestionPaperQuestion,
+)
 from lemely.core.schemas import (
     CorrectedQuestion,
     CorrectionResult,
@@ -23,6 +28,8 @@ from lemely.core.schemas import (
     ExtractedAnswers,
 )
 from lemely.io.correction_ai import correct_paper
+from lemely.io.question_papers import _pair_paper
+from lemely.io.validation import validate_mark_scheme
 
 
 def discounted_scheme() -> dict[str, Any]:
@@ -252,3 +259,53 @@ class TestCorrectMcqAnswersCreditsEveryone:
     def test_a_perfect_script_scores_the_printed_maximum(self) -> None:
         result = correct_mcq_answers(discounted_scheme(), {"1": "A", "2": "A", "3": "D"})
         assert (result.awarded_marks, result.maximum_marks) == (3, 3)
+
+
+# ---------------------------------------------------------------------------
+# Step 3: the rest of the pipeline leaves a discounted question alone
+# ---------------------------------------------------------------------------
+
+
+def _question_paper() -> QuestionPaper:
+    return QuestionPaper(
+        metadata=QuestionPaperMetadata(
+            subject_code="0625",
+            paper_number=2,
+            paper_variant=1,
+            session_month="May/June",
+            session_year=2024,
+            is_mcq=True,
+            stated_total_marks=3,
+            source_document="0625_s24_qp_21.pdf",
+        ),
+        questions=[
+            QuestionPaperQuestion(
+                ref=ref,
+                stem=f"Stem of question {ref}.",
+                options={"A": "one", "B": "two", "C": "three", "D": "four"},
+                marks=1,
+                page_number=2,
+                has_figure=False,
+            )
+            for ref in ("1", "2", "3")
+        ],
+    )
+
+
+class TestRestOfThePipeline:
+    def test_a_discounted_question_is_not_a_validation_warning(self) -> None:
+        assert validate_mark_scheme(MarkScheme.model_validate(discounted_scheme())) == []
+
+    def test_a_discounted_question_never_enters_the_question_bank(self) -> None:
+        outcome = _pair_paper(
+            _question_paper(),
+            MarkScheme.model_validate(discounted_scheme()),
+            qp_stem="0625_s24_qp_21",
+            already_banked=set(),
+        )
+        assert {row.source_question_id for row in outcome.rows} == {
+            "0625_s24_qp_21#1",
+            "0625_s24_qp_21#3",
+        }
+        assert outcome.skipped_no_marking_points == 1
+        assert all(row.mcq_answer is not None for row in outcome.rows)

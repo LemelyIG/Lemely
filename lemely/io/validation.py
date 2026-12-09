@@ -16,7 +16,8 @@ class ValidationWarning:
 def _check_leaf_question(q: Question, warnings: list[ValidationWarning]) -> None:
     """Append warnings for a single leaf question."""
     if q.type == QuestionType.MCQ:
-        if q.mcq_answer is None:
+        # A discounted question has no answer letter by design: it credits everyone.
+        if q.mcq_answer is None and not q.discounted:
             warnings.append(ValidationWarning(q.id, "MCQ has no valid expected answer (A–D)"))
     else:
         has_points = bool(
