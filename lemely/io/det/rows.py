@@ -73,9 +73,10 @@ _BAND_LANGUAGE_RE = re.compile(r"descriptors|marks\s+available|AO\d", re.IGNOREC
 _INDICATIVE_CONTENT_RE = re.compile(r"indicative\s+content", re.IGNORECASE)
 
 #: Ends the answer cell of a row whose answer spans several printed columns (an answer grid) or
-#: that continues an embedded answer table. Control characters never occur in extracted text.
+#: that continues an embedded answer table. STX and ETX never occur in extracted text and, unlike
+#: the other control characters, are not whitespace, so no ``strip`` in between removes them.
 #: Only ``strict_science_shapes`` subjects add it, and ``build_questions`` strips it again.
-GRID_MARK = "\x1fgrid\x1f"
+GRID_MARK = "\x02GRID\x03"
 
 # A tick, a cross, or a glyph the font map could not read, inside answer text (class C1).
 _TICK_GLYPH_RE = re.compile("[\u2713\u2714\u2717\u2718\u03a0\u039f\u03a1\ue000-\uf8ff\ufffd]")

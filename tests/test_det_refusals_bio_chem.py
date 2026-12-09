@@ -1,0 +1,298 @@
+"""0610 and 5070: shapes the parser read silently wrong are refused behind ``strict_science_shapes``.
+
+L8 repair, lane B (classes C1, C2, C4, C5, C7, C8, C10 of the repair plan). The cells below are the
+real ones of the schemes the PR #477 review found misgraded; each is shown refused with the flag
+and parsed as before without it, so every other subject reads exactly as it did.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from lemely.core.loose_schemas import Question
+from lemely.io.det.parser import DeterministicMarkSchemeParser, parse_with_refusals
+from lemely.io.det.profiles import get_profile
+from lemely.io.det.refusals import REFUSAL_REASONS, StructureRefusal
+from lemely.io.det.rows import GRID_MARK
+from lemely.runtime.errors import ParseError
+from tests.test_parse_with_refusals import _fake_page, _scheme_pdf, _table
+
+HEAD = ["Question", "Answer", "Marks"]
+HEAD_G = ["Question", "Answer", "Marks", "Guidance"]
+WIDE_HEAD = ["Question", "Answer", "", "", "Marks"]
+
+
+def _parse(
+    rows: list[list[str]], *, strict: bool, head: list[str] = HEAD
+) -> tuple[list[Question], list[StructureRefusal]]:
+    refusals: list[StructureRefusal] = []
+    questions = DeterministicMarkSchemeParser()._parse_theory_tables(
+        [[head, *rows]], refusals=refusals, strict_shapes=strict
+    )
+    return questions, refusals
+
+
+def _leaf(questions: list[Question], leaf_id: str) -> Question:
+    for q in questions:
+        if q.id == leaf_id:
+            return q
+        if q.parts:
+            try:
+                return _leaf(q.parts, leaf_id)
+            except KeyError:
+                continue
+    raise KeyError(leaf_id)
+
+
+def _refused_with(rows: list[list[str]], reason: str, *, head: list[str] = HEAD) -> None:
+    """Refused with *reason* under the flag, and read as before without it."""
+    _, refusals = _parse(rows, strict=True, head=head)
+    assert [r.reason for r in refusals] == [reason]
+    _, plain = _parse(rows, strict=False, head=head)
+    assert plain == []
+
+
+# --- the flag -------------------------------------------------------------
+
+
+@pytest.mark.parametrize(("code", "expected"), [("0610", True), ("5070", True)])
+def test_the_flag_is_set_for_biology_and_o_level_chemistry(code: str, expected: bool) -> None:
+    assert get_profile(code).strict_science_shapes is expected
+
+
+@pytest.mark.parametrize("code", ["0580", "0606", "0625", "9709", "4MA1", "4WM", "0000", "nope"])
+def test_the_flag_is_off_for_every_other_subject(code: str) -> None:
+    assert get_profile(code).strict_science_shapes is False
+
+
+def test_new_reason_codes_are_registered() -> None:
+    assert {"table_cells", "guidance_rule", "unmarked_rows", "label_slide"} <= REFUSAL_REASONS
+
+
+def test_the_profile_decides_end_to_end(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The same table is refused for 0610 and read, unchanged, for 0625."""
+    rows = [["1", "process 1\nprocess 2\nprocess 3", "3"]]
+    pages = [_fake_page(), _fake_page(), _fake_page(tables=[_table(*rows)])]
+    _, kept, kept_refusals = parse_with_refusals(_scheme_pdf(monkeypatch, pages, "0625"))
+    assert kept_refusals == []
+    assert [(p.marks, p.point) for p in kept[0].answer_points] == [(3, rows[0][1])]
+    _, left, refusals = parse_with_refusals(_scheme_pdf(monkeypatch, pages, "0610"))
+    assert left == []
+    assert [(r.question_id, r.reason) for r in refusals] == [("1", "unmarked_rows")]
+
+
+# --- C7: one tariff over several printed rows -------------------------------
+
+
+def test_c7_three_marks_over_three_rows_is_refused_not_kept_as_one_point() -> None:
+    """5070_s19_ms_21 3d: process 1 / 2 / 3 beside a 3, scored all or nothing."""
+    _refused_with([["1", "process 1\nprocess 2\nprocess 3", "3"]], "unmarked_rows")
+
+
+def test_c7_two_parallel_lines_beside_a_two_are_refused() -> None:
+    """5070_w22_ms_22 9a_iii."""
+    cell = "particles more crowded / closer together\ngreater collision frequency"
+    _refused_with([["1", cell, "2"]], "unmarked_rows")
+
+
+def test_c7_a_tariff_over_unmarked_rows_is_a_refusal_not_a_parse_error() -> None:
+    """0610_s20_ms_41 2a, 0610_s24_ms_32 6a_i: these raised ParseError, which hid the cell."""
+    rows = [["1", "white precipitate", "3"], ["", "dissolves in excess", ""], ["", "no change", ""]]
+    _, refusals = _parse(rows, strict=True)
+    assert [(r.question_id, r.reason) for r in refusals] == [("1", "unmarked_rows")]
+    with pytest.raises(ParseError, match="covers several rows"):
+        _parse(rows, strict=False)
+
+
+def test_c7_one_line_beside_a_multi_mark_tariff_stays_parsed() -> None:
+    questions, refusals = _parse([["1", "an answer on a single line", "2"]], strict=True)
+    assert refusals == []
+    assert [(p.marks, p.point) for p in _leaf(questions, "1").answer_points] == [
+        (2, "an answer on a single line")
+    ]
+
+
+def test_c7_a_marker_on_each_idea_is_split_as_before() -> None:
+    cell = "first idea ;\nsecond idea ;"
+    questions, refusals = _parse([["1", cell, "2"]], strict=True)
+    assert refusals == []
+    assert [p.marks for p in _leaf(questions, "1").answer_points] == [1, 1]
+
+
+def test_c7_a_stray_subscript_line_is_not_a_row() -> None:
+    questions, refusals = _parse([["1", "formula is H O\n2", "2"]], strict=True)
+    assert refusals == []
+    assert len(_leaf(questions, "1").answer_points) == 1
+
+
+# --- C4: a cap the split cannot apply -----------------------------------------
+
+
+def test_c4_any_one_from_a_box_is_refused() -> None:
+    """0610_w19_ms_42 1a_ii: two Box-2 features must not score 2."""
+    cell = (
+        "Box 2: any one from:\nanimal has 3 pairs of legs ;\nwings ;\nBox 3: any one from:\n"
+        "claws of different sizes ;\neyes on stalks ;"
+    )
+    _refused_with([["1", cell, "2"]], "local_max")
+
+
+def test_c4_a_heading_that_carries_the_marks_is_refused() -> None:
+    """0610_w19_ms_42 6b: the bare header 'gaps 2 and 3, any two from: ;;' was a 2-mark idea."""
+    cell = (
+        "gap 1: heat OR long-wave / infra-red, radiation ;\ngaps 2 and 3, any two from: ;;\n"
+        "paddy fields / rice farming\ndecay / decomposition ;\n"
+        "gap 5: sulfur dioxide / nitrogen oxide(s) ;\ngap 6: non-biodegradable / single-use ;"
+    )
+    _refused_with([["1", cell, "6"]], "local_max")
+
+
+def test_c4_a_plain_pool_line_is_still_a_pool() -> None:
+    questions, refusals = _parse([["1", "any two from:\nA ;\nB ;\nC ;", "2"]], strict=True)
+    assert refusals == []
+    assert [(p.marks, p.is_optional) for p in _leaf(questions, "1").answer_points] == [
+        (1, True),
+        (1, True),
+        (1, True),
+    ]
+
+
+# --- C5: guidance --------------------------------------------------------------
+
+
+def test_c5_guidance_beside_a_continuation_row_reaches_the_leaf_notes() -> None:
+    """0610_s26_ms_41 3a_ii: 'I just to compare with plant A' was dropped."""
+    rows = [
+        ["1", "to compare with the effect of ringing ;", "1", "A control"],
+        ["", "idea two ;", "1", "I just 'to compare with plant A'"],
+    ]
+    questions, refusals = _parse(rows, strict=True, head=HEAD_G)
+    assert refusals == []
+    assert _leaf(questions, "1").notes == "A control\nI just 'to compare with plant A'"
+    plain, _ = _parse(rows, strict=False, head=HEAD_G)
+    assert _leaf(plain, "1").notes == "A control"
+
+
+def test_c5_the_same_guidance_reprinted_is_kept_once() -> None:
+    rows = [["1", "idea one ;", "1", "ignore X"], ["", "idea two ;", "1", "ignore X"]]
+    questions, _ = _parse(rows, strict=True, head=HEAD_G)
+    assert _leaf(questions, "1").notes == "ignore X"
+
+
+@pytest.mark.parametrize(
+    "guidance",
+    [
+        "R each additional tick",
+        "not awarded in combination with MP 2, 3 or 4",
+        "credit only once, i.e. MP2 OR MP3/4",
+        "each additional wrong answer cancels one correct",
+    ],
+)
+def test_c5_a_penalty_or_an_exclusion_in_guidance_is_refused(guidance: str) -> None:
+    """0610_m22_ms_32 6a_iii, 0610_m26_ms_32 5b_i, 0610_s22_ms_41 6c."""
+    rows = [["1", "idea one ;\nidea two ;", "2", guidance]]
+    _refused_with(rows, "guidance_rule", head=HEAD_G)
+
+
+def test_c5_a_penalty_on_a_continuation_row_is_refused_too() -> None:
+    rows = [["1", "idea one ;", "1", ""], ["", "idea two ;", "1", "R each additional tick"]]
+    _refused_with(rows, "guidance_rule", head=HEAD_G)
+
+
+def test_c5_ordinary_guidance_still_parses_into_notes() -> None:
+    rows = [["1", "idea one ;\nidea two ;", "2", "accept any order"]]
+    questions, refusals = _parse(rows, strict=True, head=HEAD_G)
+    assert refusals == []
+    assert _leaf(questions, "1").notes == "accept any order"
+
+
+# --- C8: a heading or label in the wrong idea ----------------------------------
+
+
+def test_c8_an_idea_that_starts_with_a_slash_or_comma_is_refused() -> None:
+    """0610_w25_ms_33 4b_i."""
+    _refused_with([["1", "acrosome ;\n/ propulsion ;", "2"]], "label_slide")
+
+
+def test_c8_a_note_that_became_its_own_mark_is_refused() -> None:
+    """0610_w25_ms_33 4b_i: '(needed to penetrate egg)' scored as a mark."""
+    _refused_with([["1", "contains enzymes ;\n(needed to penetrate egg) ;", "2"]], "label_slide")
+
+
+def test_c8_a_heading_that_slid_into_the_previous_idea_is_refused() -> None:
+    """5070_s22_ms_42 4b_ii: 'hydrogen' ended M2 instead of heading M3."""
+    cell = "oxygen\nM1 glowing splint (1)\nM2 relights (1)\nhydrogen\nM3 burning splint (1)\nM4 pop (1)"
+    _refused_with([["1", cell, "4"]], "label_slide")
+
+
+def test_c8_a_clean_numbered_cell_is_unchanged() -> None:
+    cell = "M1 glowing splint\nM2 relights\nM3 burning splint\nM4 pop"
+    questions, refusals = _parse([["1", cell, "4"]], strict=True)
+    assert refusals == []
+    assert [p.marks for p in _leaf(questions, "1").answer_points] == [1, 1, 1, 1]
+
+
+# --- C1 and C2: ticks and grids --------------------------------------------------
+
+
+@pytest.mark.parametrize("glyph", ["✓", "✗", "Π", "Ο", "�", ""])
+def test_c1_a_tick_or_an_unreadable_glyph_in_an_answer_is_refused(glyph: str) -> None:
+    """0610_w22_ms_32 2b and 8: ticks stored as a Greek capital Pi; a cross as a letter-like Omicron."""
+    _refused_with([["1", f"diffusion {glyph}\nosmosis {glyph} {glyph}\n;;", "2"]], "table_cells")
+
+
+def test_c2_an_answer_grid_read_as_extra_columns_is_refused() -> None:
+    """0610_s19_ms_32 4a: name | letter | function became 'cervix D'."""
+    rows = [
+        ["1", "amniotic sac", "E", "1"],
+        ["", "cervix", "D", "1"],
+        ["", "umbilical cord", "F", "1"],
+    ]
+    _refused_with(rows, "table_cells", head=WIDE_HEAD[:1] + ["Answer", "", "Marks"])
+
+
+def test_c2_a_single_answer_cell_in_a_wide_table_is_not_a_grid() -> None:
+    rows = [["1", "an ordinary answer ;", "", "1"], ["2", "another answer ;", "", "1"]]
+    questions, refusals = _parse(rows, strict=True, head=["Question", "Answer", "", "Marks"])
+    assert refusals == []
+    assert len(questions) == 2
+
+
+def test_c2_an_embedded_answer_table_refuses_the_leaf_it_sits_under() -> None:
+    """0610_w25_ms_51: a headerless table under an answer row is the answer's table."""
+    parser = DeterministicMarkSchemeParser()
+    refusals: list[StructureRefusal] = []
+    embedded = [["P", "meiosis"], ["Q", "mitosis"]]
+    questions = parser._parse_theory_tables(
+        [[HEAD, ["1", "complete the table", "2"]], embedded, [HEAD, ["2", "idea ;", "1"]]],
+        refusals=refusals,
+        strict_shapes=True,
+    )
+    assert [(r.question_id, r.reason) for r in refusals] == [("1", "table_cells")]
+    assert [q.id for q in questions] == ["2"]
+
+
+def test_the_grid_mark_never_reaches_a_refusal_or_a_point() -> None:
+    rows = [["1", "amniotic sac", "E", "1"], ["", "cervix", "D", "1"]]
+    _, refusals = _parse(rows, strict=True, head=["Question", "Answer", "", "Marks"])
+    assert refusals
+    assert all(GRID_MARK not in r.text and GRID_MARK not in (r.guidance or "") for r in refusals)
+
+
+# --- flag off: unchanged ------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        [["1", "process 1\nprocess 2\nprocess 3", "3"]],
+        [["1", "Box 2: any one from:\nA ;\nB ;\nBox 3: any one from:\nC ;\nD ;", "2"]],
+        [["1", "diffusion Π\nosmosis Π Π\n;;", "2"]],
+        [["1", "acrosome ;\n/ propulsion ;", "2"]],
+    ],
+)
+def test_without_the_flag_the_cells_parse_as_they_always_did(rows: list[list[str]]) -> None:
+    questions, refusals = _parse(rows, strict=False)
+    assert refusals == []
+    assert _leaf(questions, "1").answer_points
+
