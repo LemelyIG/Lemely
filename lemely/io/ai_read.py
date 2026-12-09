@@ -16,7 +16,8 @@ the first of these checks (the design's V1 to V7):
   the refusal's: ``identity``
 - V3 the rule and points build a valid ``Question`` of a point-based type: ``rule_invalid``
   or ``type``
-- V4 every point's text is in the printed cell: ``text_not_in_source``
+- V4 every point's text, and every accept, reject and ignore string, is in the printed cell:
+  ``text_not_in_source``
 - V5 no fewer points than printed mark markers: ``points_missing``
 - V6 the printed phrases (each section, max N, either/OR, "3, 4 and 5" slots) appear as the
   nodes they mean: ``trigger_1`` to ``trigger_4``
@@ -216,6 +217,10 @@ class AiReadReply(BaseModel):  # type: ignore[explicit-any]  # pydantic plugin
     marks: int = Field(ge=0, strict=True)
     points: list[_ReplyPoint] = Field(min_length=1)
     rule: dict[str, Any]  # type: ignore[explicit-any]
+    #: Text the guidance prints after R / "reject" (``rejected_answers``) and after I / "ignore"
+    #: (``ignored_answers``). Both are optional: a reply of the frozen ``ai-read-3`` has neither.
+    reject: list[str] = Field(default_factory=list)
+    ignore: list[str] = Field(default_factory=list)
 
 
 def require_claude_scheme_model(settings: Settings) -> str:
@@ -360,16 +365,17 @@ def _fold_point(text: str) -> str:
     return _LEADING_MARK.sub("", _fold(text)).strip()
 
 
-def _printed(text: str, source: str) -> bool:
+def _printed(text: str, source: str, *, after_negation: bool = False) -> bool:
     """V4: the folded text is in the cell, number and all.
 
     A number at the start of the text is part of the text ("35 °C" is not "25 °C"), so it is
     never dropped before the check. It is only read as a mark label ("1. idea A" for a cell that
     prints "1 idea A", "M2: idea" for "M2 idea") when the cell prints that same label directly
-    before the rest of the text.
+    before the rest of the text. ``after_negation`` is for a reject or ignore string, see
+    :func:`_occurs`.
     """
     folded = _fold(text)
-    if _in_source(folded, source):
+    if _in_source(folded, source, after_negation=after_negation):
         return True
     lead = _LEADING_MARK.match(folded)
     if lead is None or not (rest := folded[lead.end() :]):
@@ -425,8 +431,12 @@ def _right_ok(last: str, hay: str, end: int) -> bool:
     return not (last.isdigit() and following in ".," and hay[end + 1 : end + 2].isdigit())
 
 
-def _occurs(point: str, hay: str) -> bool:
-    """``point`` is in ``hay`` as whole words or numbers and not straight after a negation."""
+def _occurs(point: str, hay: str, *, after_negation: bool = False) -> bool:
+    """``point`` is in ``hay`` as whole words or numbers and not straight after a negation.
+
+    ``after_negation`` lifts the last condition, for text that is printed as what is NOT credited
+    (the strings of a reject or ignore list follow "R", "reject", "ignore" or "not" by design).
+    """
     if not point:
         return False
     at = hay.find(point)
@@ -435,15 +445,17 @@ def _occurs(point: str, hay: str) -> bool:
         if (
             _left_ok(point[0], hay, at)
             and _right_ok(point[-1], hay, end)
-            and _NEGATED.search(hay[max(0, at - 40) : at]) is None
+            and (after_negation or _NEGATED.search(hay[max(0, at - 40) : at]) is None)
         ):
             return True
         at = hay.find(point, at + 1)
     return False
 
 
-def _in_source(point: str, source: str) -> bool:
-    return _occurs(point, source) or _occurs(_squash(point), _squash(source))
+def _in_source(point: str, source: str, *, after_negation: bool = False) -> bool:
+    return _occurs(point, source, after_negation=after_negation) or _occurs(
+        _squash(point), _squash(source), after_negation=after_negation
+    )
 
 
 #: A hyphen that starts a token before a number is a minus sign, not a joining hyphen.
@@ -651,11 +663,13 @@ def _reason_shape_ok(reason: str, rule: ScoringRule, text: str, marks: int) -> b
 
 
 def _check_extras(reply: AiReadReply, source: str) -> None:
-    """V4 for what a point carries beside its text: every ``accept`` and ``underlined`` string.
+    """V4 for what a reply carries beside its point texts.
 
     An ``accept`` string is printed in the cell (or its guidance). An ``underlined`` string is
     printed there too and is part of its own point (a word stem such as "decomposi" counts, so it
     is matched as plain text). ``owtte`` is set only when the cell prints "owtte", "AW" or "ora".
+    A ``reject`` or ``ignore`` string is printed in the cell or its guidance as well, usually
+    straight after the R, I, "reject" or "ignore" that names it.
     """
     for point in reply.points:
         for item in point.accept:
@@ -672,6 +686,12 @@ def _check_extras(reply: AiReadReply, source: str) -> None:
             raise AiReadRejected(
                 TEXT_NOT_IN_SOURCE, f"point {point.id} owtte: the cell prints no owtte, AW or ora"
             )
+    # A reject or ignore string is printed after its R / I / "not" marker, so the negation that
+    # ``accept`` must not follow is exactly where it sits.
+    for label, listed in (("reject", reply.reject), ("ignore", reply.ignore)):
+        for item in listed:
+            if not _printed(item, source, after_negation=True):
+                raise AiReadRejected(TEXT_NOT_IN_SOURCE, f"{label}: {_short(item)}")
 
 
 def validate(cell: AiReadCell, reply: AiReadReply) -> Question:
@@ -704,6 +724,9 @@ def validate(cell: AiReadCell, reply: AiReadReply) -> Question:
                 for point in reply.points
             ],
             scoring_rule=rule,
+            rejected_answers=list(reply.reject),
+            ignored_answers=list(reply.ignore),
+            notes=refusal.guidance if refusal.guidance and refusal.guidance.strip() else None,
         )
     except ValidationError as exc:
         first = exc.errors()[0]
