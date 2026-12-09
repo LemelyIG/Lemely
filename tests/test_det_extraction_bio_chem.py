@@ -798,3 +798,70 @@ def test_real_pdf_an_unrenderable_grid_is_a_fallback_cell() -> None:
     assert (10, (7, 3)) in fallback
     assert fallback < grids
     assert any(page == 11 for page, _ in grids - fallback)
+
+
+# --- review fixes: punctuation is never a superscript ------------------------------------------
+
+
+@pytest.mark.parametrize("mark", [",", ".", ";", ":", "!", "?", "/", "*", "\u201d"])
+def test_small_raised_punctuation_stays_punctuation_and_never_gets_a_caret(mark: str) -> None:
+    out = _text([("v", "n"), ("o", "n"), ("l", "n"), (mark, "sup"), (" ", "n"), ("o", "n")])
+    assert "^" not in out
+    assert out == f"vol{mark} o"
+
+
+def test_a_raised_digit_letter_or_sign_after_punctuation_is_still_a_superscript() -> None:
+    assert _text([("F", "n"), ("e", "n"), ("3", "sup"), ("+", "sup")]) == "Fe³⁺"
+    assert _text([("H", "n"), ("b", "n"), ("S", "sup")]) == "Hb^S"
+
+
+def test_real_pdf_a_comma_after_a_word_is_not_a_caret() -> None:
+    # 0610_w20_ms_51 and _61 print "total volume, of (enzyme) solution".
+    for stem in ("0610_w20_ms_51", "0610_w20_ms_61"):
+        joined = "\n".join(text for _, text in _cells(stem))
+        assert "total volume, of" in joined, stem
+        assert "volume^" not in joined, stem
+
+
+# --- review fixes: a tick or word far from every row label is not given to the nearest one -----
+
+
+def test_a_tick_far_from_every_label_makes_the_grid_unreadable_not_misassigned() -> None:
+    labels = [("alpha", 100.0), ("beta", 130.0)]
+    assert _tick_grid(labels, [(1, 235.0)]) is None
+
+
+def test_a_word_far_from_every_label_makes_the_grid_unreadable() -> None:
+    labels = [("alpha", 100.0), ("beta", 130.0)]
+    stray = _word_chars("stray", 115.0, 235.0)
+    assert _tick_grid(labels, [(1, 100.0)], extra=stray) is None
+
+
+def test_a_tick_a_little_off_its_label_line_still_belongs_to_it() -> None:
+    labels = [("alpha", 100.0), ("beta", 130.0)]
+    assert _tick_grid(labels, [(1, 112.0)]) == "alpha: ✓\nbeta: (none)"
+
+
+def test_a_tick_beside_any_line_of_a_wrapped_label_belongs_to_that_label() -> None:
+    labels = [("line one", 100.0), ("line two", 112.0), ("line three", 124.0), ("beta", 190.0)]
+    assert (
+        _tick_grid(labels, [(1, 124.0), (2, 190.0)]) == "line one line two line three: ✓\nbeta: ✓"
+    )
+
+
+def test_punctuation_inside_a_run_of_subscripts_stays_on_the_line() -> None:
+    sub = "sub"
+    formula = [("H", "n"), ("2", sub), ("S", "n"), ("O", "n"), ("4", sub), ("/", sub)]
+    formula += [("H", "n"), ("3", sub), ("P", "n"), ("O", "n"), ("4", sub)]
+    assert _text(formula) == "H2SO4/H3PO4"
+    expression = [(ch, "n") for ch in "it is CH"]
+    expression += [("(", sub), ("1", sub), ("1", sub), ("\u00d7", sub), ("2", sub), (")", sub)]
+    assert _text(expression) == "it is CH(11\u00d72)"
+
+
+def test_real_pdf_subscripted_punctuation_stays_inline() -> None:
+    # 5070_s21_ms_22 "C11H(11 x 2) + 2" and 5070_s26_ms_21 "H2SO4/H3PO4/(concentrated)".
+    joined = "\n".join(text for _, text in _cells("5070_s21_ms_22"))
+    assert "it is C11H(11 \u00d7 2) + 2" in joined
+    joined = "\n".join(text for _, text in _cells("5070_s26_ms_21"))
+    assert "ALLOW H2SO4/H3PO4/(concentrated)" in joined
