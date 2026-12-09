@@ -1,16 +1,19 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
-import { useEffect, useMemo, useReducer, useRef, useState } from "react"
+import { useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react"
 import { useLocation, useNavigate } from "react-router-dom"
 import { DropVeil, useFileDragOver } from "@/components/scan/DropVeil"
 import { BatchSheet, ReleaseConfirmSheet } from "@/components/scan/BatchSheet"
 import { ClassPicker } from "@/components/scan/ClassPicker"
 import { DropZone } from "@/components/scan/DropZone"
 import { FixCrop } from "@/components/scan/FixCrop"
+import { PagesReady } from "@/components/scan/PagesReady"
 import { PagesReview } from "@/components/scan/PagesReview"
 import { ReceivedFiles, type ReceivedFile } from "@/components/scan/ReceivedFiles"
 import { RecentUploads, type RecentRow } from "@/components/scan/RecentUploads"
 import { ScannerCamera } from "@/components/scan/ScannerCamera"
+import { btnPrimary } from "@/components/scan/styles"
 import { PageHeading } from "@/components/ui/page-heading"
+import { MAIN_CONTENT_ID } from "@/components/ui/skip-link"
 import { useToast } from "@/components/ui/toast"
 import { setHasUnsubmittedScan } from "@/lib/activeScanGuard"
 import { getSession } from "@/lib/auth/storage"
@@ -23,21 +26,26 @@ import { sendBatchFiles, type FailedRow, type SendItem, type SentFile } from "@/
 import { holdRelease, linkLine, movedToast, recentRowFromUpload, releaseErrorCopy, resultsPath, type LinkActionKind, type LinkProblem } from "@/lib/marking/viewModel"
 import type { Batch, ClassResult, RecentUpload, StudentOption } from "@/lib/markingTypes"
 import { captureReducer, initialCapture, pageCrops } from "@/lib/scan/captureModel"
-import { skipReason } from "@/lib/scan/acceptFiles"
+import { skipReason, splitPicked } from "@/lib/scan/acceptFiles"
 import { firstPageThumb } from "@/lib/scan/pdfThumbs"
-import { entryMode } from "@/lib/scan/entryMode"
+import { useCameraAllowed } from "@/lib/scan/entryMode"
+import { photoToPage } from "@/lib/scan/photoPage"
+import { useReleaseDroppedPages } from "@/lib/scan/useReleaseDroppedPages"
+import { addPageTarget, teacherStep } from "@/lib/scan/stepRules"
 import { readSharedScan } from "@/lib/sharedScan"
-import { SCHEME_ACCEPT } from "@/lib/scanAccept"
+import { IMAGE_ACCEPT, SCAN_ACCEPT, SCHEME_ACCEPT } from "@/lib/scanAccept"
 import { teacherMutationFailureMessage } from "@/lib/teacherOutcome"
 import { randomUuid } from "@/lib/uuid"
 import { useQueryClient } from "@tanstack/react-query"
+import { Camera } from "@phosphor-icons/react"
 
 export function MarkPapers() {
   const navigate = useNavigate()
   const location = useLocation()
   const queryClient = useQueryClient()
   const { toast } = useToast()
-  const mode = entryMode(window.matchMedia?.bind(window))
+  const camera = useCameraAllowed()
+  const mode = camera ? "camera" : "upload"
   const [received, setReceived] = useState<SentFile[]>([])
   const [failedRows, setFailedRows] = useState<FailedRow[]>([])
   const [batchSheet, setBatchSheet] = useState<string | null>(null)
@@ -47,8 +55,14 @@ export function MarkPapers() {
   const [scheme, setScheme] = useState<File | null>(null)
   const [phoneStep, setPhoneStep] = useState<"start" | "camera" | "pages" | "crop">("start")
   const [cropId, setCropId] = useState<string | null>(null)
+  // Read when an upload ends, long after the tap that started it: the crop screen may have been opened since.
+  const cropIdRef = useRef(cropId)
+  cropIdRef.current = cropId
   const [capture, dispatch] = useReducer(captureReducer, initialCapture)
   const schemeInput = useRef<HTMLInputElement>(null)
+  // Pickers the screens open from a tap: files for the camera screen's "Choose a file or photos", photos for "Add page" without a camera.
+  const filesInput = useRef<HTMLInputElement>(null)
+  const photosInput = useRef<HTMLInputElement>(null)
   const recent = useRecentUploads()
   const regrade = useRegradePaper()
   const classes = useTeacherClasses()
@@ -140,6 +154,12 @@ export function MarkPapers() {
   const pagesRef = useRef(capture.pages)
   pagesRef.current = capture.pages
   useEffect(() => () => pagesRef.current.forEach((p) => { URL.revokeObjectURL(p.url); URL.revokeObjectURL(p.originalUrl) }), [])
+  // The screen going away drops a shot still encoding: it would land in a reducer nobody reads and leave its image
+  // URLs alive after the revoke above has run. A camera unmounting alone (the pointer flip) never reaches this.
+  const shotGen = useRef(0)
+  useEffect(() => () => { shotGen.current += 1 }, [])
+  // A page that leaves the stack (Remove, Delete, a retake, a re-crop, a send) frees its previews.
+  useReleaseDroppedPages(capture.pages)
 
   const uploads = recent.data?.uploads ?? []
   // Files still going up cannot be released into: the batch would refuse them. Release waits for them.
@@ -235,37 +255,89 @@ export function MarkPapers() {
     sendingPagesRef.current = true
     setSendingPages(true)
     try {
+      const sent = capture.pages
       let file: File
       try {
         const { assemblePagesToPdf } = await import("@/lib/pdf/assemblePages")
-        const blobs = await Promise.all(capture.pages.map((p) => fetch(p.url).then((r) => r.blob())))
+        const blobs = await Promise.all(sent.map((p) => fetch(p.url).then((r) => r.blob())))
         file = await assemblePagesToPdf(blobs, { filename: "scan.pdf" })
       } catch {
-        toast({ title: "Couldn’t put the pages into one PDF", description: "Your pages are still here. Try again, or retake the last page.", variant: "error" })
+        toast({ title: "Couldn’t put the pages into one PDF", description: "Your pages are still here. Try again, or remove the last page.", variant: "error" })
         return
       }
       const key = randomUuid()
       setReceived((r) => [...r, { key, name: file.name, size: file.size, skipped: null, state: "sending" }])
       await sendFiles([{ key, file, crops: pageCrops(capture) }])
-      capture.pages.forEach((p) => { URL.revokeObjectURL(p.url); URL.revokeObjectURL(p.originalUrl) })
-      dispatch({ type: "reset" })
-      setPhoneStep("start")
+      // Drop only the pages that were sent (their previews are freed as they leave the stack): the teacher may have taken more while the upload ran.
+      const sentIds = new Set(sent.map((p) => p.id))
+      for (const id of sentIds) dispatch({ type: "remove", id })
+      const keptMore = pagesRef.current.some((p) => !sentIds.has(p.id))
+      // The crop screen of a page that survived stays open; any other crop or pages screen goes to the pages that were kept, or to the start.
+      const cropKept = cropIdRef.current !== null && !sentIds.has(cropIdRef.current)
+      setPhoneStep((s) => (s === "pages" || (s === "crop" && !cropKept) ? (keptMore ? "pages" : "start") : s))
     } finally {
       sendingPagesRef.current = false
       setSendingPages(false)
     }
   }
 
-  // K44: teacher phone capture; desktop never gets a camera.
-  if (mode === "camera" && phoneStep === "camera") {
-    return <ScannerCamera capture={capture} dispatch={dispatch} autoStart onDone={() => setPhoneStep("pages")} onClose={() => setPhoneStep("start")} onOpenUploadSheet={() => setPhoneStep("start")} />
+  async function onPhotos(picked: File[]) {
+    const { usable, skipped } = splitPicked(picked)
+    const images = usable.filter((f) => f.type.startsWith("image/"))
+    const left = [...skipped, ...usable.filter((f) => !images.includes(f)).map((f) => ({ name: f.name, reason: "only photos can be added here" }))]
+    if (left.length > 0) toast({ title: left.length === 1 ? "A file was skipped" : `${left.length} files were skipped`, description: `${left[0].name}: ${left[0].reason}.`, variant: "error" })
+    if (images.length === 0) return
+    // The screen going away while a photo is read leaves its url with no owner: free it and read no more.
+    const readAt = shotGen.current
+    for (const file of images) {
+      const page = await photoToPage(file)
+      if (readAt !== shotGen.current) { URL.revokeObjectURL(page.url); URL.revokeObjectURL(page.originalUrl); return }
+      dispatch({ type: "captured", page })
+    }
+    setPhoneStep("pages")
   }
-  if (mode === "camera" && phoneStep === "pages") {
-    return <PagesReview capture={capture} pending={sendingPages} onBack={() => setPhoneStep("camera")} onEdit={(id) => { setCropId(id); setPhoneStep("crop") }} onAddPage={() => setPhoneStep("camera")} onNext={() => void sendCapture()} nextLabel="Send for marking" />
-  }
+
+  // The pickers are always mounted: the camera screen's "Choose a file or photos" clicks one in the same tap.
+  const pickers = (
+    <>
+      <input ref={filesInput} type="file" accept={SCAN_ACCEPT} multiple hidden onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ""; if (f.length) void onFiles(f) }} />
+      <input ref={photosInput} type="file" accept={IMAGE_ACCEPT} multiple hidden onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ""; if (f.length) void onPhotos(f) }} />
+    </>
+  )
+  const step = teacherStep(phoneStep, camera, capture.pages.length)
+  // The camera screen's picker button unmounts as the step changes, which drops focus to BODY. Put it on the new
+  // screen (its heading, or the page for the pages grid) once the old button is gone; the picker itself is untouched.
+  const heading = useRef<HTMLHeadingElement>(null)
+  const refocus = useRef(false)
+  useEffect(() => {
+    if (!refocus.current) return
+    if (step === "camera" || step === "crop") { refocus.current = false; return }
+    const active = document.activeElement
+    if (active && active !== document.body) return
+    ;(step === "start" ? heading.current : document.getElementById(MAIN_CONTENT_ID))?.focus()
+    if (step !== "start") refocus.current = false
+  }, [step])
   const cropPage = capture.pages.find((p) => p.id === cropId)
-  if (mode === "camera" && phoneStep === "crop" && cropPage) {
-    return (
+
+  // K44: teacher phone capture. Only the camera needs a camera; pages and crop show on any device.
+  let screen: ReactNode
+  if (step === "camera") {
+    screen = <ScannerCamera capture={capture} dispatch={dispatch} autoStart shotGen={shotGen} onDone={() => setPhoneStep("pages")} onClose={() => setPhoneStep("start")} onOpenUploadSheet={() => { refocus.current = true; filesInput.current?.click(); setPhoneStep("start") }} />
+  } else if (step === "pages") {
+    screen = (
+      <PagesReview
+        capture={capture}
+        pending={sendingPages}
+        onBack={() => setPhoneStep(camera ? "camera" : "start")}
+        onEdit={(id) => { setCropId(id); setPhoneStep("crop") }}
+        onRemove={(id) => dispatch({ type: "remove", id })}
+        onAddPage={() => (addPageTarget(camera) === "camera" ? setPhoneStep("camera") : photosInput.current?.click())}
+        onNext={() => void sendCapture()}
+        nextLabel="Send for marking"
+      />
+    )
+  } else if (step === "crop" && cropPage) {
+    screen = (
       <FixCrop
         page={cropPage}
         pageNo={capture.pages.indexOf(cropPage) + 1}
@@ -275,77 +347,81 @@ export function MarkPapers() {
         onDelete={() => { dispatch({ type: "remove", id: cropPage.id }); setPhoneStep("pages") }}
       />
     )
+  } else {
+    const rows = uploads.map((u) => {
+      const row = holdRelease(recentRowFromUpload(u), sending)
+      const problem = problems[u.paperId]?.problem
+      return problem && row.link ? { ...row, link: linkLine(u.link, problem) } : row
+    })
+    const problemOf = Object.fromEntries(Object.entries(problems).map(([id, p]) => [id, p.problem]))
+    const confirmUpload = confirmId ? uploads.find((u) => u.batchId === confirmId) : undefined
+    screen = (
+      <div className={`grid content-start gap-5 px-4 py-6 tablet:px-9 tablet:py-7 ${dragging ? "opacity-55 saturate-50" : ""}`}>
+        <PageHeading ref={heading} tabIndex={-1} repeatsTitle={false} className="text-display-md focus:outline-none">Mark papers</PageHeading>
+        {mode === "camera" ? (
+          <button type="button" className={`${btnPrimary} w-full`} onClick={() => setPhoneStep("camera")}><Camera size={20} weight="bold" aria-hidden="true" />Scan a paper</button>
+        ) : null}
+        <PagesReady count={capture.pages.length} onReview={() => setPhoneStep("pages")} />
+        <DropZone role="teacher" onFiles={(f) => void onFiles(f)} onPickScheme={() => schemeInput.current?.click()} schemeName={scheme?.name ?? null} error={null} noClasses={classes.isSuccess && classes.data.classes.length === 0} onGoToClasses={() => navigate("/teacher/classes")} />
+        {received.length > 0 ? <ReceivedFiles files={received} note="Marking runs on the server, so it keeps going if you close this page." onRetry={retryFile} /> : null}
+        <RecentUploads
+          rows={rows}
+          extraRows={failedRows.map((f) => f.row)}
+          loading={recent.isPending}
+          error={recent.isError}
+          onRetry={() => void recent.refetch()}
+          onAction={onAction}
+          onLinkAction={(row, kind) => row.paperId && linkAction(row.paperId, row.batchId ?? null, kind)}
+          onOpenBatch={openBatch}
+          onChip={(to) => navigate(to)}
+          chooserFor={(row) => {
+            const link = row.paperId ? uploadFor(row.paperId)?.link : null
+            return row.paperId ? { ...chooser(row.paperId, row.batchId ?? null), selectedId: link?.student?.studentId ?? null } : undefined
+          }}
+          pendingPaperId={regrade.isPending ? regrade.variables ?? null : null}
+        />
+        <BatchSheet
+          batchId={batchSheet}
+          open={batchSheet !== null}
+          onOpenChange={(open) => !open && setBatchSheet(null)}
+          thumbs={thumbs}
+          titles={titles}
+          problems={problemOf}
+          chooserFor={(paperId) => chooser(paperId, batchSheet)}
+          onLinkAction={(paperId, kind) => linkAction(paperId, batchSheet, kind)}
+          onTryAgain={tryShowAgain}
+          onRelease={() => setConfirmId(batchSheet)}
+          releaseHeld={isReleaseHeld(batchSheet, sending)}
+        />
+        <ReleaseConfirmSheet
+          open={confirmId !== null}
+          onOpenChange={(open) => {
+            if (open) return
+            setConfirmId(null)
+            release.reset()
+          }}
+          ready={confirmBatch.data?.readyToRelease ?? confirmUpload?.readyToRelease ?? 0}
+          missing={confirmBatch.data?.namesNeedYou ?? confirmUpload?.namesNeedYou ?? 0}
+          pending={release.isPending}
+          blocked={confirmBatch.isPending || isReleaseHeld(confirmId, sending)}
+          error={release.isError ? releaseErrorCopy(release.error) : null}
+          onConfirm={() => confirmId && release.mutate(confirmId, { onSuccess: () => { setConfirmId(null); toast({ title: BATCH_COPY.releasedNote, variant: "success" }) } })}
+        />
+        <ClassPicker
+          open={classPick !== null}
+          onOpenChange={(open) => !open && setClassPick(null)}
+          classes={classPick ?? []}
+          onPick={(c) => {
+            setClassPick(null)
+            navigate(resultsPath({ kind: "class_exam", classId: c.classId, examKey: c.examKey, studentId: null, attemptId: null }))
+          }}
+        />
+        <DropVeil show={dragging} onDropFiles={(f) => void onFiles(f)} inShell />
+        <input ref={schemeInput} id="scheme-file" type="file" accept={SCHEME_ACCEPT} hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) setScheme(f) }} />
+      </div>
+    )
   }
-
-  const rows = uploads.map((u) => {
-    const row = holdRelease(recentRowFromUpload(u), sending)
-    const problem = problems[u.paperId]?.problem
-    return problem && row.link ? { ...row, link: linkLine(u.link, problem) } : row
-  })
-  const problemOf = Object.fromEntries(Object.entries(problems).map(([id, p]) => [id, p.problem]))
-  const confirmUpload = confirmId ? uploads.find((u) => u.batchId === confirmId) : undefined
-  return (
-    <div className={`grid content-start gap-5 px-4 py-6 tablet:px-9 tablet:py-7 ${dragging ? "opacity-55 saturate-50" : ""}`}>
-      <PageHeading repeatsTitle={false} className="text-display-md">Mark papers</PageHeading>
-      {mode === "camera" ? (
-        <button type="button" className="min-h-11 rounded-sheet bg-inverse-surface p-8 text-center text-lg font-bold text-inverse-on-surface" onClick={() => setPhoneStep("camera")}>Scan a paper</button>
-      ) : null}
-      <DropZone role="teacher" onFiles={(f) => void onFiles(f)} onPickScheme={() => schemeInput.current?.click()} schemeName={scheme?.name ?? null} error={null} noClasses={classes.isSuccess && classes.data.classes.length === 0} onGoToClasses={() => navigate("/teacher/classes")} />
-      {received.length > 0 ? <ReceivedFiles files={received} note="Marking runs on the server, so it keeps going if you close this page." onRetry={retryFile} /> : null}
-      <RecentUploads
-        rows={rows}
-        extraRows={failedRows.map((f) => f.row)}
-        loading={recent.isPending}
-        error={recent.isError}
-        onRetry={() => void recent.refetch()}
-        onAction={onAction}
-        onLinkAction={(row, kind) => row.paperId && linkAction(row.paperId, row.batchId ?? null, kind)}
-        onOpenBatch={openBatch}
-        onChip={(to) => navigate(to)}
-        chooserFor={(row) => {
-          const link = row.paperId ? uploadFor(row.paperId)?.link : null
-          return row.paperId ? { ...chooser(row.paperId, row.batchId ?? null), selectedId: link?.student?.studentId ?? null } : undefined
-        }}
-        pendingPaperId={regrade.isPending ? regrade.variables ?? null : null}
-      />
-      <BatchSheet
-        batchId={batchSheet}
-        open={batchSheet !== null}
-        onOpenChange={(open) => !open && setBatchSheet(null)}
-        thumbs={thumbs}
-        titles={titles}
-        problems={problemOf}
-        chooserFor={(paperId) => chooser(paperId, batchSheet)}
-        onLinkAction={(paperId, kind) => linkAction(paperId, batchSheet, kind)}
-        onTryAgain={tryShowAgain}
-        onRelease={() => setConfirmId(batchSheet)}
-        releaseHeld={isReleaseHeld(batchSheet, sending)}
-      />
-      <ReleaseConfirmSheet
-        open={confirmId !== null}
-        onOpenChange={(open) => {
-          if (open) return
-          setConfirmId(null)
-          release.reset()
-        }}
-        ready={confirmBatch.data?.readyToRelease ?? confirmUpload?.readyToRelease ?? 0}
-        missing={confirmBatch.data?.namesNeedYou ?? confirmUpload?.namesNeedYou ?? 0}
-        pending={release.isPending}
-        blocked={confirmBatch.isPending || isReleaseHeld(confirmId, sending)}
-        error={release.isError ? releaseErrorCopy(release.error) : null}
-        onConfirm={() => confirmId && release.mutate(confirmId, { onSuccess: () => { setConfirmId(null); toast({ title: BATCH_COPY.releasedNote, variant: "success" }) } })}
-      />
-      <ClassPicker
-        open={classPick !== null}
-        onOpenChange={(open) => !open && setClassPick(null)}
-        classes={classPick ?? []}
-        onPick={(c) => {
-          setClassPick(null)
-          navigate(resultsPath({ kind: "class_exam", classId: c.classId, examKey: c.examKey, studentId: null, attemptId: null }))
-        }}
-      />
-      <DropVeil show={dragging} onDropFiles={(f) => void onFiles(f)} inShell />
-      <input ref={schemeInput} id="scheme-file" type="file" accept={SCHEME_ACCEPT} hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) setScheme(f) }} />
-    </div>
-  )
+  // One tree for every step, the pickers always second: a step change must never remount the input
+  // a picker is open on, or the file chosen lands on a detached node and is dropped.
+  return <>{screen}{pickers}</>
 }

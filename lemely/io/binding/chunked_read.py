@@ -24,7 +24,8 @@ from lemely.io.binding.label_binder import (
     box_contract,
     parse_stream_items,
 )
-from lemely.io.llm.image_fit import FittedImages, estimate_floor_tokens, fit, thumbnails
+from lemely.io.llm import token_budget
+from lemely.io.llm.image_fit import estimate_fit_tokens, estimate_floor_tokens, thumbnails
 from lemely.io.prompts.label_binding import (
     CHUNK_VERSION,
     LABEL_BINDING_SYSTEM_PROMPT,
@@ -120,8 +121,6 @@ class ChunkedLabelReader:
         self.tier_guard = tier_guard
         self._lock = threading.Lock()
         self._maps: dict[str, PageMap] = {}
-        self._fit_locks: dict[str, threading.Lock] = {}
-        self._fits: dict[str, FittedImages] = {}
         self._log = structlog.get_logger().bind(component="label_binder", chunked_read=True)
 
     @staticmethod
@@ -132,45 +131,34 @@ class ChunkedLabelReader:
             h.update(page.png_bytes)
         return h.hexdigest()
 
-    def _fit(self, pages: list[RasterisedPage]) -> FittedImages:
-        key = self._digest(pages)
-        with self._lock:
-            key_lock = self._fit_locks.setdefault(key, threading.Lock())
-        # Single-flight per script: the two reads start together and encode the pages once.
-        with key_lock:
-            with self._lock:
-                fitted = self._fits.get(key)
-            if fitted is None:
-                g = self._client._settings.gemini
-                fitted = fit(
-                    [p.png_bytes for p in pages],
-                    byte_limit=None,
-                    token_budget=g.claude_image_token_budget,
-                    floor_px=g.claude_image_floor_px,
-                    enhance=g.claude_image_enhance is True,
-                )
-                with self._lock:
-                    self._fits[key] = fitted
-        return fitted
-
     def applies(self, pages: list[RasterisedPage], model: str | None) -> bool:
-        """A claude- read whose pages are still over the token budget at the floor.
+        """A claude- read whose pages cannot go in one call under the ceiling at the floor size.
 
-        Decided from the page headers alone; the full fit runs only on the chunked path.
+        The pages are sized at no more than ``claude_image_max_px`` and held to the smaller of
+        ``claude_image_token_budget`` and what ``claude_request_token_ceiling`` leaves them once
+        the job's text allowance is counted. A script over that at the floor (1568 px) is read
+        in chunks; one that fits there is read whole, at the largest size that fits, however
+        many steps down that is. Decided from the page headers alone; no page is encoded.
         """
         if model is None or not is_anthropic_model(model):
             return False
         g = self._client._settings.gemini
+        budget = min(
+            g.claude_image_token_budget,
+            token_budget.job_image_budget(g.claude_request_token_ceiling, images=len(pages)),
+        )
         try:
             floor_tokens = estimate_floor_tokens(
-                [p.png_bytes for p in pages], floor_px=g.claude_image_floor_px
+                [p.png_bytes for p in pages],
+                floor_px=g.claude_image_floor_px,
+                max_edge=g.claude_image_max_px,
             )
         except ProviderError:
             if not self.tier_guard:
                 raise
             # The guard adds no failure of its own: the single call's own fit reports it.
             return False
-        return floor_tokens > g.claude_image_token_budget
+        return floor_tokens > budget
 
     def _page_map(
         self, pages: list[RasterisedPage], mark_scheme: MarkScheme, *, model: str
@@ -271,7 +259,13 @@ class ChunkedLabelReader:
         task_tag: str,
     ) -> StreamRead:
         """The overview (once per script), the chunks in parallel, then the merge."""
-        fitted = self._fit(pages)
+        g = self._client._settings.gemini
+        page_tokens = estimate_fit_tokens(
+            [p.png_bytes for p in pages],
+            token_budget=g.claude_image_token_budget,
+            floor_px=g.claude_image_floor_px,
+            max_edge=g.claude_image_max_px,
+        ).page_tokens
         page_map = self._page_map(pages, mark_scheme, model=model)
         mapped: PageMap | None = page_map
         if not page_map.covers(len(pages)):
@@ -281,8 +275,14 @@ class ChunkedLabelReader:
                 "binding_chunked_read", role="overview_invalid", pages=len(pages), task=task_tag
             )
             mapped = None
+        # A chunk's pages must leave room for its text under the ceiling: the system prompt and
+        # labels (the job's allowance) and the map every chunk is told.
+        text_chars = token_budget.JOB_TEXT_ALLOWANCE_CHARS + (
+            len(mapped.text()) if mapped is not None else 0
+        )
         chunks = plan_chunks(
-            fitted.page_tokens, self._client._settings.gemini.claude_image_token_budget
+            page_tokens,
+            token_budget.request_image_budget(g, images=len(pages), text_chars=text_chars),
         )
         self._log.info(
             "binding_chunked_read", role="plan", pages=len(pages), chunks=len(chunks), task=task_tag

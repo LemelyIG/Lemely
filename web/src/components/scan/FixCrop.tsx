@@ -4,6 +4,7 @@ import type { PageCrop } from "@/lib/markingTypes"
 import type { CapturedPage } from "@/lib/scan/captureModel"
 import { CORNER_LABELS, nextRotation, toPageCrop, type Corners } from "@/lib/scan/cropMath"
 import { containedRect, cornersToStage, imageBox, initialFractions, moveFraction, nudgeFraction, type Fractions } from "@/lib/scan/cropStage"
+import { useCameraAllowed } from "@/lib/scan/entryMode"
 import type { Quad } from "@/lib/scanner"
 import { InlineAlert } from "./InlineAlert"
 import { OverlayPortal } from "./OverlayPortal"
@@ -21,6 +22,7 @@ export function FixCrop({ page, pageNo, onSave, onRetake, onDelete, onBack }: {
   onDelete: () => void
   onBack: () => void
 }) {
+  const touch = useCameraAllowed()
   const rootRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
   const svgRef = useRef<SVGSVGElement>(null)
@@ -33,6 +35,10 @@ export function FixCrop({ page, pageNo, onSave, onRetake, onDelete, onBack }: {
 
   // Escape is handled on the overlay, so focus has to start inside it.
   useEffect(() => { rootRef.current?.focus() }, [])
+
+  // Back, Delete, or the owner going away while a crop is being cut drops it: a url made after that has no owner to free it.
+  const closeGen = useRef(0)
+  useEffect(() => () => { closeGen.current += 1 }, [])
 
   useEffect(() => {
     const el = stageRef.current
@@ -59,9 +65,12 @@ export function FixCrop({ page, pageNo, onSave, onRetake, onDelete, onBack }: {
   async function save() {
     setSaving(true)
     setFailed(false)
+    const savedAt = closeGen.current
     try {
       const crop = toPageCrop(pageNo, fractions as Corners, 1, 1, rotation)
-      onSave(crop, await warpCrop(page, crop))
+      const cut = await warpCrop(page, crop)
+      if (savedAt !== closeGen.current) return
+      onSave(crop, URL.createObjectURL(cut))
     } catch {
       setFailed(true)
     } finally {
@@ -125,10 +134,10 @@ export function FixCrop({ page, pageNo, onSave, onRetake, onDelete, onBack }: {
         </svg>
       </div>
       <div className={`absolute inset-x-0 bottom-0 grid gap-2 bg-inverse-surface px-4 pt-3.5 ${SAFE_BOTTOM_BAR}`}>
-        {failed ? <InlineAlert>Could not save this crop. Try again, or retake the page.</InlineAlert> : null}
+        {failed ? <InlineAlert>Could not save this crop. Try again.</InlineAlert> : null}
         <div className="grid grid-cols-[repeat(3,1fr)_auto] items-center gap-1.5">
           <button type="button" className={TOOL} onClick={() => setRotation(nextRotation)}><Icon.Rotate />Rotate</button>
-          <button type="button" className={TOOL} onClick={onRetake}><Icon.Camera />Retake</button>
+          {touch ? <button type="button" className={TOOL} onClick={onRetake}><Icon.Camera />Retake</button> : null}
           <button type="button" className={TOOL} onClick={onDelete}><Icon.Trash />Delete</button>
           <button type="button" disabled={saving} onClick={() => void save()} className="flex h-[52px] min-w-[52px] items-center justify-center rounded-2xl bg-inverse-primary px-5 text-md font-bold text-(--md-stage-on-tide) transition-transform duration-150 ease-out disabled:opacity-50 motion-safe:active:scale-[.97]">Save</button>
         </div>
@@ -139,7 +148,7 @@ export function FixCrop({ page, pageNo, onSave, onRetake, onDelete, onBack }: {
 }
 
 /** Re-warp the original photo to the saved corners, then rotate. Same homography as capture. */
-async function warpCrop(page: CapturedPage, crop: PageCrop): Promise<string> {
+async function warpCrop(page: CapturedPage, crop: PageCrop): Promise<Blob> {
   const scanner = await import("@/lib/scanner")
   const img = new Image()
   img.src = page.originalUrl
@@ -159,6 +168,5 @@ async function warpCrop(page: CapturedPage, crop: PageCrop): Promise<string> {
   octx.translate(out.width / 2, out.height / 2)
   octx.rotate((crop.rotation * Math.PI) / 180)
   octx.drawImage(canvas, -canvas.width / 2, -canvas.height / 2)
-  const blob = await new Promise<Blob>((resolve, reject) => out.toBlob((b) => (b ? resolve(b) : reject(new Error("toBlob"))), "image/jpeg", 0.92))
-  return URL.createObjectURL(blob)
+  return new Promise<Blob>((resolve, reject) => out.toBlob((b) => (b ? resolve(b) : reject(new Error("toBlob"))), "image/jpeg", 0.92))
 }

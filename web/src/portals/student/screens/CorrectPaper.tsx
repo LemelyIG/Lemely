@@ -1,7 +1,8 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
 import { useEffect, useReducer, useRef, useState, type ReactNode } from "react"
-import { useLocation, useNavigate } from "react-router-dom"
+import { useLocation, useNavigate, useNavigationType } from "react-router-dom"
 import { EstimateRange } from "@/components/billing/estimate-range"
+import { MAIN_CONTENT_ID } from "@/components/ui/skip-link"
 import { CameraStateScreen } from "@/components/scan/CameraStateScreen"
 import { ChangePaperSheet } from "@/components/scan/ChangePaperSheet"
 import { CheckPaper } from "@/components/scan/CheckPaper"
@@ -10,10 +11,12 @@ import { DropZone } from "@/components/scan/DropZone"
 import { FixCrop } from "@/components/scan/FixCrop"
 import { InlineAlert } from "@/components/scan/InlineAlert"
 import { MarkingStates } from "@/components/scan/MarkingStates"
-import { PagesReview } from "@/components/scan/PagesReview"
+import { PagesReady } from "@/components/scan/PagesReady"
+import { PAGES_GRID_ID, PagesReview } from "@/components/scan/PagesReview"
 import { ScannerCamera } from "@/components/scan/ScannerCamera"
 import { SharedFile } from "@/components/scan/SharedFile"
 import { UploadSheet } from "@/components/scan/UploadSheet"
+import { btnQuiet } from "@/components/scan/styles"
 import { downloadUrl } from "@/components/scan/downloadBlob"
 import { useToast } from "@/components/ui/toast"
 import { setHasUnsubmittedScan } from "@/lib/activeScanGuard"
@@ -37,12 +40,16 @@ import { shouldQueueUpload } from "@/lib/offline/queueDecision"
 import { useUploadQueue } from "@/lib/offline/useUploadQueue"
 import { captureReducer, initialCapture, pageCrops } from "@/lib/scan/captureModel"
 import { splitPicked } from "@/lib/scan/acceptFiles"
-import { entryMode } from "@/lib/scan/entryMode"
+import { useCameraAllowed } from "@/lib/scan/entryMode"
 import { flowReducer, initialFlow } from "@/lib/scan/flowMachine"
+import { photoToPage } from "@/lib/scan/photoPage"
+import { useReleaseDroppedPages } from "@/lib/scan/useReleaseDroppedPages"
+import { addPageTarget, cameraLostEvent, visibleStep } from "@/lib/scan/stepRules"
 import { SCHEME_ACCEPT } from "@/lib/scanAccept"
 import { readSharedScan } from "@/lib/sharedScan"
 import { randomUuid } from "@/lib/uuid"
 
+const SENDABLE: ReadonlySet<string> = new Set(["pages", "shared", "send_failed", "check"])
 const MIXED = "Pick one PDF or a set of photos, not both."
 
 function skippedMessage(skipped: { name: string; reason: string }[]): string | null {
@@ -59,8 +66,12 @@ function skippedMessage(skipped: { name: string; reason: string }[]): string | n
 export function CorrectPaper() {
   const navigate = useNavigate()
   const { toast } = useToast()
-  const fresh = Boolean((useLocation().state as { fresh?: boolean } | null)?.fresh)
-  const [flow, send] = useReducer(flowReducer, undefined, () => initialFlow(entryMode(window.matchMedia?.bind(window))))
+  const location = useLocation()
+  const fresh = Boolean((location.state as { fresh?: boolean } | null)?.fresh)
+  const camera = useCameraAllowed()
+  // "Upload a PDF instead" links here with ?source=file: open on the file route even on a phone.
+  const wantsFile = new URLSearchParams(location.search).get("source") === "file"
+  const [flow, send] = useReducer(flowReducer, undefined, () => initialFlow(camera && !wantsFile ? "camera" : "upload"))
   const [capture, dispatch] = useReducer(captureReducer, initialCapture)
   const [cameraTapped, setCameraTapped] = useState(false)
   const [sheetOpen, setSheetOpen] = useState(false)
@@ -83,10 +94,79 @@ export function CorrectPaper() {
   const markRequest: EstimateRequest | null =
     flow.step === "check" && flow.paperId ? { action: "mark_paper", paperId: flow.paperId } : null
   const markGate = useMeteredGate(markRequest)
-  const dragging = useFileDragOver(flow.entry === "upload")
+  const dragging = useFileDragOver(!camera)
   // The student's own pages, drawn here at pick time: photos are already local urls, a PDF is rendered in the browser.
   const pdf = usePdfThumbs(flow.file ?? null)
   const pageThumbs: (string | null)[] = flow.file ? pdf.thumbs : capture.pages.map((p) => p.url)
+
+  // The input changed to one with no camera: move the flow off the camera step, keeping the pages.
+  // With nothing captured there is nothing to move: visibleStep draws the file route and the camera returns with the pointer.
+  useEffect(() => {
+    const lost = cameraLostEvent(camera, capture.pages.length)
+    if (lost) send(lost)
+  }, [camera]) // eslint-disable-line react-hooks/exhaustive-deps
+  // A capture still being encoded when the pointer lost its camera lands after the effect above ran with no pages:
+  // settle the reducer on the pages grid, so what Review shows is a step the reducer will let leave.
+  useEffect(() => {
+    if (flow.step !== "camera") return
+    const lost = cameraLostEvent(camera, capture.pages.length)
+    if (lost) send(lost)
+  }, [camera, capture.pages.length, flow.step])
+  // The input gained a camera while the flow was still at the start of the file route: the camera is the entry again.
+  useEffect(() => {
+    if (camera && !wantsFile) send({ type: "camera_back" })
+  }, [camera]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Once work exists on the file route, ?source=file goes (a replace), so a tap on the active Scan tab is
+  // prevented again instead of navigating to a fresh flow that would drop the picked work.
+  // Not while the flow is still on its start step: the camera_back effect below would read the dropped flag as a way back to the camera.
+  const navType = useNavigationType()
+  const hasWork = flow.step !== "upload" && (capture.pages.length > 0 || Boolean(flow.file) || Boolean(flow.paperId))
+  useEffect(() => {
+    if (!wantsFile || !hasWork) return
+    // Close or Back landing on the file route from the camera is a POP: leave it to the wantedFile effect, or the Close is swallowed.
+    if (navType === "POP" && flow.step === "camera") return
+    const params = new URLSearchParams(location.search)
+    params.delete("source")
+    const search = params.toString()
+    navigate({ pathname: location.pathname, search: search ? `?${search}` : "" }, { replace: true, state: location.state })
+  }, [wantsFile, hasWork]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // After a pick from Photos or a PDF the sheet's opener is gone, so focus would fall to BODY: land on the pages
+  // grid. A picked PDF has no grid (it goes straight to sending), so only there does <main> take it.
+  const focusAfterPick = useRef(false)
+  useEffect(() => {
+    if (!focusAfterPick.current) return
+    // The sheet's own focus return and the screen swap land at different moments: retry until focus is somewhere real.
+    // A control inside the sheet is not real: while the sheet slides away it still holds focus, then drops it to BODY.
+    let tries = 0
+    const id = setInterval(() => {
+      const active = document.activeElement
+      tries += 1
+      if (!active || active === document.body || active.closest('[role="dialog"]')) (document.getElementById(PAGES_GRID_ID) ?? document.getElementById(MAIN_CONTENT_ID))?.focus({ preventScroll: true })
+      else focusAfterPick.current = false
+      if (!focusAfterPick.current || tries >= 12) {
+        focusAfterPick.current = false
+        clearInterval(id)
+      }
+    }, 100)
+    return () => clearInterval(id)
+  }, [flow.step])
+
+  // Scan in the tab bar after "Upload a PDF instead" (?source=file) opens the camera again.
+  const wantedFile = useRef(wantsFile)
+  const shotGen = useRef(0)
+  useEffect(() => {
+    if (wantedFile.current === wantsFile) return
+    wantedFile.current = wantsFile
+    if (camera && !wantsFile) send({ type: "camera_back" })
+    // Back or Close from the camera onto the file route: the camera stops and "Add your paper" returns, pages kept.
+    // A shot still encoding is dropped: this owner outlives the camera, and the pointer-flip path never comes through here.
+    if (wantsFile && flow.step === "camera") {
+      shotGen.current += 1
+      send({ type: "open_upload" })
+    }
+  }, [wantsFile, camera]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // K34: a run already going → follow it on the board, never re-POST. A lost run is not going: staying here lets the student scan again.
   useEffect(() => {
@@ -124,6 +204,12 @@ export function CorrectPaper() {
   const pagesRef = useRef(capture.pages)
   pagesRef.current = capture.pages
   useEffect(() => () => pagesRef.current.forEach((p) => { revokeUnlessStashed(p.url); revokeUnlessStashed(p.originalUrl) }), [])
+  // The screen going away (Back to another screen, a link, sign-out) drops a shot still encoding: it would land in a
+  // reducer nobody reads and leave its image URLs alive after the revoke above has run. A camera unmounting alone
+  // (the pointer flip) never reaches this, so that page is kept.
+  useEffect(() => () => { shotGen.current += 1 }, [])
+  // A page that leaves the stack (Remove, Delete, a retake, a re-crop) frees its previews.
+  useReleaseDroppedPages(capture.pages, revokeUnlessStashed)
 
   async function buildScan(): Promise<File> {
     if (flow.file) return flow.file
@@ -132,7 +218,20 @@ export function CorrectPaper() {
     return assemblePagesToPdf(blobs, { filename: "scan.pdf" })
   }
 
+  // One send at a time, and only from a step the reducer lets leave: a second Next, or one drawn from a
+  // derived screen, must not POST what the reducer would reject.
+  const sending = useRef(false)
   async function sendPaper(): Promise<void> {
+    if (sending.current || !(flow.step === "sending" || SENDABLE.has(flow.step))) return
+    sending.current = true
+    try {
+      await sendPaperOnce()
+    } finally {
+      sending.current = false
+    }
+  }
+
+  async function sendPaperOnce(): Promise<void> {
     const markScheme = scheme
     send({ type: "send" })
     const pages = flow.file ? null : capture.pages.length
@@ -142,7 +241,7 @@ export function CorrectPaper() {
       scan = await buildScan()
     } catch {
       setLocal(null)
-      send({ type: "send_failed", message: "Could not assemble the scanned pages into a PDF. Try retaking the last page." })
+      send({ type: "send_failed", message: "Could not put your pages into one PDF. Try again, or remove the last page." })
       return
     }
     const idempotencyKey = randomUuid()
@@ -168,7 +267,7 @@ export function CorrectPaper() {
           await enqueueUpload({ ownerId, id: randomUuid(), idempotencyKey, scan, scanName: scan.name, markScheme, createdAt: savedAt, pages: pages ?? undefined, title: scan.name })
         } catch {
           setLocal(null)
-          send({ type: "send_failed", message: "Couldn’t save your paper on this phone. Free some space and try again." })
+          send({ type: "send_failed", message: "Couldn’t save your paper on this device. Free some space and try again." })
           return
         }
         queue.retry()
@@ -186,14 +285,15 @@ export function CorrectPaper() {
     if (picked.some((f) => f.type === "application/pdf")) return setSheetError(MIXED)
     const { usable: files, skipped } = splitPicked(picked)
     if (files.length === 0) return setSheetError(skippedMessage(skipped))
+    // The screen going away while a photo is read leaves its url with no owner: free it and read no more.
+    const readAt = shotGen.current
     for (const file of files) {
-      const url = URL.createObjectURL(file)
-      const img = new Image()
-      img.src = url
-      await img.decode().catch(() => undefined)
-      dispatch({ type: "captured", page: { id: randomUuid(), url, originalUrl: url, sourceWidth: img.naturalWidth, sourceHeight: img.naturalHeight, quad: null, issue: null, edge: null, crop: null } })
+      const page = await photoToPage(file)
+      if (readAt !== shotGen.current) { URL.revokeObjectURL(page.url); URL.revokeObjectURL(page.originalUrl); return }
+      dispatch({ type: "captured", page })
     }
     setSheetOpen(false)
+    focusAfterPick.current = true
     send({ type: "photos_chosen" })
   }
 
@@ -207,6 +307,7 @@ export function CorrectPaper() {
     if (pdfs.length > 0 && flow.step === "pages") return setSheetError("Add photos here, or go back to start from a PDF.")
     if (pdfs.length > 0) {
       setSheetOpen(false)
+      focusAfterPick.current = true
       send({ type: "pdf_chosen", file: pdfs[0] })
       return
     }
@@ -248,7 +349,10 @@ export function CorrectPaper() {
   )
 
   let screen: ReactNode
-  switch (flow.step) {
+  // A device with no camera never reaches the camera step, whatever the flow asked for; pages
+  // already captured stay in view when the pointer changes mid-scan.
+  const step = visibleStep(flow.step, camera, capture.pages.length)
+  switch (step) {
     case "camera":
       screen = statusAlert && !cameraTapped ? (
         <div className="grid gap-4 px-4 pt-4">
@@ -261,8 +365,9 @@ export function CorrectPaper() {
           dispatch={dispatch}
           autoStart={cameraTapped}
           onDone={() => send({ type: "capture_done" })}
-          onClose={() => navigate(-1)}
+          onClose={() => (window.history.state?.idx > 0 ? navigate(-1) : navigate("/student", { replace: true }))}
           onOpenUploadSheet={() => setSheetOpen(true)}
+          shotGen={shotGen}
         />
       )
       break
@@ -270,6 +375,8 @@ export function CorrectPaper() {
       screen = (
         <div className="grid gap-5 px-4 py-6 tablet:px-9 tablet:py-7">
           {statusAlert}
+          {flow.paperId ? <button type="button" className={`${btnQuiet} justify-self-start`} onClick={() => send({ type: "back" })}>Back to my paper</button> : null}
+          <PagesReady count={capture.pages.length} onReview={() => send({ type: "photos_chosen" })} />
           <DropZone role="student" onFiles={onFiles} onPickScheme={() => schemeInput.current?.click()} schemeName={scheme?.name ?? null} error={sheetError} />
         </div>
       )
@@ -280,7 +387,8 @@ export function CorrectPaper() {
           capture={capture}
           onBack={() => send({ type: "back" })}
           onEdit={(pageId) => send({ type: "edit_crop", pageId })}
-          onAddPage={() => (flow.entry === "camera" ? send({ type: "add_page" }) : setSheetOpen(true))}
+          onAddPage={() => (addPageTarget(camera) === "camera" ? send({ type: "add_page" }) : setSheetOpen(true))}
+          onRemove={(id) => dispatch({ type: "remove", id })}
           onNext={() => void sendPaper()}
         />
       )
@@ -350,7 +458,7 @@ export function CorrectPaper() {
   return (
     <div className={dragging ? "relative" : undefined}>
       {screen}
-      {flow.step === "upload" || flow.step === "pages" ? <DropVeil show={dragging} onDropFiles={onFiles} /> : null}
+      {step === "upload" || step === "pages" ? <DropVeil show={dragging} onDropFiles={onFiles} /> : null}
       {sheet}
       <ChangePaperSheetHost open={changeOpen} onOpenChange={setChangeOpen} paperId={flow.paperId} detect={detect} onResult={setDetect} choose={choosePaper} />
             <input
