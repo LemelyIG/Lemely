@@ -32,7 +32,9 @@ const SUBJECT_GLYPHS: Record<string, Icon> = {
   physics: Atom,
   "0625": Atom,
   chemistry: Flask,
+  "5070": Flask,
   biology: Leaf,
+  "0610": Leaf,
   english: BookOpen,
 }
 

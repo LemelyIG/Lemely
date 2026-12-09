@@ -18,6 +18,8 @@ import type { NavShellItem } from "@/components/ui/nav-shells"
 import type { ScreenOverlay } from "@/components/ui/screen-outlet"
 import { useProfile, useStudentProfile } from "@/lib/hooks/useMeApi"
 import { useReference } from "@/lib/hooks/useReferenceApi"
+import { isRetiredSubject } from "@/lib/reference"
+import type { ReferenceData } from "@/lib/referenceTypes"
 import { useCameraAllowed } from "@/lib/scan/entryMode"
 import { useOverview } from "@/lib/hooks/useStudentApi"
 import { underlyingPathname } from "@/lib/nav/backgroundLocation"
@@ -94,14 +96,14 @@ const STUDENT_ACCOUNT_LINKS: readonly AccountLink[] = studentAccountLinks.map((l
   icon: <NavGlyph icon={link.icon} />,
 }))
 
-function subjectRows(subjects: readonly SubjectRow[]): ShellTreeRow[] {
+function subjectRows(subjects: readonly SubjectRow[], reference: ReferenceData | undefined): ShellTreeRow[] {
   return subjects.map((s) => ({
     id: s.code,
     label: s.name,
     title: `${s.name} · ${s.code}`,
     // No trailing code: design A hides `.as-code` in the sidebar (`.as-side .as-subj .as-code`).
     adornment: s.grade ? <GradeRing grade={s.grade} pct={s.pct} /> : null,
-    children: [
+    children: isRetiredSubject(s.code, reference) ? [{ id: `${s.code}-papers`, label: "Past papers", to: `/student/subject/${s.code}/papers`, icon: <ShellIcon name="review" /> }] : [
       { id: `${s.code}-practice`, label: "Practice", to: `/student/practice/${s.code}`, icon: <ShellIcon name="practice" /> },
       { id: `${s.code}-cards`, label: "Flashcards", to: `/student/flashcards/${s.code}`, icon: <ShellIcon name="cards" /> },
       { id: `${s.code}-plan`, label: "Study plan", to: `/student/plan/${s.code}`, icon: <ShellIcon name="plan" /> },
@@ -205,7 +207,7 @@ export function StudentShell({ pending, prefetchCorrectPaper, overlay }: Student
             render: (labelId) => (
               <ShellTree
                 labelledBy={labelId}
-                rows={subjectRows(subjects)}
+                rows={subjectRows(subjects, reference)}
                 currentId={currentSubjectCode(pagePath)}
                 empty={overview.isPending ? null : "Your subjects show up here after your first marked paper."}
               />

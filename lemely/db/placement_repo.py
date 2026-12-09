@@ -55,6 +55,7 @@ from lemely.core.placement import (
     Unavailable,
     assemble,
 )
+from lemely.db.catalogue_repo import require_active_subject
 from lemely.db.models.academic import Paper
 from lemely.db.models.attempts import Attempt, QuestionResult, WeaknessRecord
 from lemely.db.models.enums import (
@@ -219,6 +220,7 @@ class PlacementService:
         student_uuid = _as_uuid(student_id)
         title = _placement_title(subject_code)
         with self._sessionmaker() as session, session.begin():
+            require_active_subject(session, subject_code)
             candidates = self._load_candidates(session, subject_code)
             exclude_bank_ids = self._load_excluded_bank_ids(session, student_uuid, subject_code)
             timings = self._timings_for(session, student_uuid, subject_code)

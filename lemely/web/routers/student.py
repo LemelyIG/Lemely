@@ -56,6 +56,11 @@ from lemely.core.object_keys import SCHEME_OBJECT_NAME, holds_own_scheme_key, si
 from lemely.core.rounding import exact_percent, percent_of, round_half_up
 from lemely.core.schemas import ExamMetadata, WeaknessReport
 from lemely.db.attempt_repo import AttemptRepository, UploadDeletedError
+from lemely.db.catalogue_repo import (
+    PAPER_UNIDENTIFIED_MESSAGE,
+    CatalogueService,
+    PaperRefusedError,
+)
 from lemely.db.class_repo import ClassService, JoinCodeError
 from lemely.db.history_repo import DbHistoryStore
 from lemely.db.invite_repo import (
@@ -88,13 +93,18 @@ from lemely.io.rasterise import ScanRenderFailedError
 from lemely.io.scan_limits import ScanRejectedError
 from lemely.io.scan_metadata import ScanMetadataExtractor
 from lemely.io.scan_render import RenderRefused
-from lemely.io.scheme_parse import SchemeReadFailedError, WorkerSchemeParser
+from lemely.io.scheme_parse import (
+    SchemeReadFailedError,
+    WorkerSchemeIdentity,
+    WorkerSchemeParser,
+)
 from lemely.io.storage import StorageBackend, StorageObjectNotFoundError
 from lemely.runtime.config import Settings, llm_key_configured
 from lemely.runtime.errors import PaidCallGuardError, RunStopError
 from lemely.web.deps import (
     AuthContext,
     get_attempt_repo,
+    get_catalogue_service,
     get_class_service,
     get_gemini_client,
     get_history_store,
@@ -206,8 +216,8 @@ MARKING_FAILED_MESSAGE = "Something went wrong while marking this paper. Please 
 METADATA_DETECTION_FAILED_MESSAGE = "Could not detect scan metadata"
 #: Failures whose ``str()`` is written for the student (what was wrong with the scan and
 #: what to do about it), so the error frame carries it. Every other exception is shown
-#: :data:`MARKING_FAILED_MESSAGE`. ``UploadDeletedError`` and ``BindingHeldError`` have
-#: their own handlers in the run.
+#: :data:`MARKING_FAILED_MESSAGE`. ``UploadDeletedError``, ``BindingHeldError`` and
+#: ``PaperRefusedError`` have their own handlers in the run.
 _STUDENT_FACING_ERRORS: tuple[type[Exception], ...] = (
     ScanRejectedError,
     RenderRefused,
@@ -1107,6 +1117,35 @@ def _email_parents_of_marked_paper(
         log.exception("parent_instant_email_failed", seam="parent_instant_email")
 
 
+def _require_markable(catalogue: CatalogueService, subject_code: str, paper_number: int) -> None:
+    """Stop the run, with the refusal's own sentence, for a paper Lemely does not mark.
+
+    A switched-off subject or a practical test. Called before the scheme is looked up or
+    parsed, so a refused paper costs nothing.
+    """
+    refusal = catalogue.marking_refusal(subject_code, paper_number)
+    if refusal is not None:
+        raise PaperRefusedError(refusal)
+
+
+def require_scheme_paper_markable(catalogue: CatalogueService, sibling_scheme: Path) -> None:
+    """Settle which paper an attached scheme is for, and refuse it, before it is parsed.
+
+    For a run whose scan names no exam (detection is off, failed, or found nothing): the scheme
+    alongside it is then the only thing that places the paper. Its cover is read for the
+    subject and paper alone, free and bounded, and checked against the catalogue; a practical
+    test or a retired subject is refused. A scheme that names no paper stops the run with
+    :data:`PAPER_UNIDENTIFIED_MESSAGE`: it is never parsed blind, because the parse can fall
+    through to a paid model call for a paper Lemely would then refuse (owner decision 98).
+    Raises :class:`PaperRefusedError`; a worker failure is a
+    :class:`~lemely.io.scheme_parse.SchemeReadFailedError`.
+    """
+    identity = WorkerSchemeIdentity()(sibling_scheme)
+    if identity.subject_code is None or identity.paper_number is None:
+        raise PaperRefusedError(PAPER_UNIDENTIFIED_MESSAGE)
+    _require_markable(catalogue, identity.subject_code, identity.paper_number)
+
+
 @router.post("/student/correct")
 def student_correct(
     payload: CorrectRequest,
@@ -1131,6 +1170,7 @@ def student_correct(
     parent_service: Annotated[ParentLinkService, Depends(get_parent_link_service)],
     zones: Annotated[UserZoneReader, Depends(get_user_zone_reader)],
     progress_repo: Annotated[MarkingProgressRepository, Depends(get_marking_progress_repo)],
+    catalogue: Annotated[CatalogueService, Depends(get_catalogue_service)],
     # Declared after the role guard above, so a wrong role is a 403 before any ledger read.
     meter: Annotated[UsageMeter, Depends(get_usage_meter)],
 ) -> StreamingResponse:
@@ -1440,6 +1480,21 @@ def student_correct(
                                 message=METADATA_DETECTION_FAILED_MESSAGE,
                             )
                     owns_run()
+                    # Retired subjects are read-only and practical tests are not marked. Decided
+                    # from the scan's detected identity before anything is reserved or looked up,
+                    # so a refused paper costs nothing: no hold on the subject's chain, no scheme
+                    # read, no marking call.
+                    #
+                    # A scan whose exam could not be read is placed by the scheme beside it, read
+                    # for its paper code alone (free) and decided the same way, before that scheme
+                    # is parsed: its parse can reach a paid model call. A scheme that names no
+                    # paper is never parsed blind (owner decision 98). With no scheme either there
+                    # is nothing to parse, and the run ends as "no mark scheme" below.
+                    if metadata is not None:
+                        _require_markable(catalogue, metadata.subject_code, metadata.paper_number)
+                    elif sibling_scheme is not None:
+                        require_scheme_paper_markable(catalogue, sibling_scheme)
+                        owns_run()
                     # Spec §2.2: reserve on the chain for this paper's subject (None
                     # when detection is off or failed: the student's own balance).
                     job.bind_subject(metadata.subject_code if metadata is not None else None)
@@ -1452,6 +1507,17 @@ def student_correct(
                         sibling_scheme, corpus, settings, gemini_client, metadata=metadata
                     )
                     owns_run()
+                    # The resolved scheme names a paper too, and it can differ from the scan's (a
+                    # scheme attached for another paper): each identity is checked on its own,
+                    # before the extraction and marking calls that cost the most. This is a
+                    # second check, not the first: the scan's or the scheme's cover decided the
+                    # paper above, before any parse.
+                    if mark_scheme is not None:
+                        _require_markable(
+                            catalogue,
+                            mark_scheme.metadata.subject_code,
+                            mark_scheme.metadata.paper_number,
+                        )
                     if mark_scheme is None:
                         record_progress(
                             "stage_no_scheme",
@@ -1675,6 +1741,19 @@ def student_correct(
             job.release()
             bus.publish(EventType.ERROR, paper_id=payload.paperId, message=_ALREADY_MARKING_DETAIL)
         except _NoMarkSchemeError:
+            end_run(UploadStatus.failed)
+        except PaperRefusedError as exc:
+            # A practical test, or a subject Lemely no longer offers. Refused before the
+            # scheme was looked up, so no model call ran and nothing is charged: the hold is
+            # released. The sentence is the refusal's own, and the progress screen shows it
+            # as a refusal, not as a failure on our side.
+            log.info("student_run_refused", upload_id=str(owned.id))
+            record_progress(
+                "stage_refused",
+                lambda: progress_repo.set_stage(owned.id, "refused", attempt=attempt),
+            )
+            stop_progress(str(exc))
+            bus.publish(EventType.ERROR, paper_id=payload.paperId, message=str(exc))
             end_run(UploadStatus.failed)
         except UploadDeletedError as exc:
             # The student deleted this paper while it was being marked, and

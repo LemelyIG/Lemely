@@ -28,7 +28,7 @@ const read = (rel: string) => readFileSync(join(WEB_ROOT, rel), "utf8")
 
 const query = vi.hoisted(() => ({ current: {} as Record<string, unknown> }))
 vi.mock("@/lib/hooks/useStudentApi", () => ({ useSubject: () => query.current }))
-vi.mock("@/lib/hooks/useReferenceApi", () => ({ useSubjectName: () => "Mathematics" }))
+vi.mock("@/lib/hooks/useReferenceApi", () => ({ useSubjectName: () => "Mathematics", useReference: () => ({ data: undefined }) }))
 
 const html = <P extends object>(node: ComponentType<P>, props: P) =>
   renderToStaticMarkup(createElement(MemoryRouter, null, createElement(node, props)))

@@ -58,7 +58,9 @@ among them. The worker's limits are the bound.
 
 from __future__ import annotations
 
+import io
 import tempfile
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -72,12 +74,17 @@ if TYPE_CHECKING:
     from lemely.runtime.config import DetParserSettings
 
 __all__ = [
+    "SCHEME_IDENTITY_TARGET",
     "SCHEME_PARSE_TARGET",
     "SCHEME_READ_FAILED_MESSAGE",
+    "SchemeIdentity",
     "SchemeReadFailedError",
+    "WorkerSchemeIdentity",
     "WorkerSchemeParser",
     "parse_scheme_in_worker",
     "parse_scheme_pdf",
+    "read_scheme_identity",
+    "scheme_identity_in_worker",
 ]
 
 log = structlog.get_logger(__name__)
@@ -85,6 +92,9 @@ log = structlog.get_logger(__name__)
 #: The worker's name for :func:`parse_scheme_pdf`. Read at each call, so a
 #: test can point it at a stand-in target.
 SCHEME_PARSE_TARGET = "lemely.io.scheme_parse.parse_scheme_pdf"
+
+#: The worker's name for :func:`read_scheme_identity`.
+SCHEME_IDENTITY_TARGET = "lemely.io.scheme_parse.read_scheme_identity"
 
 #: What a user is told when their mark scheme could not be read, whatever the
 #: cause: the parser's refusal, an unreadable file, or a worker failure.
@@ -203,5 +213,88 @@ class WorkerSchemeParser:
         except sandbox.SandboxFailure as exc:
             log.warning(
                 "scheme_parse_failed", reason=exc.reason, error=str(exc), byte_size=len(data)
+            )
+            raise SchemeReadFailedError from exc
+
+
+@dataclass(frozen=True, slots=True)
+class SchemeIdentity:
+    """The paper a scheme's filename or cover names; both ``None`` when it names none."""
+
+    subject_code: str | None
+    paper_number: int | None
+
+    @property
+    def named(self) -> bool:
+        """Whether the scheme names a paper at all (both fields are set together)."""
+        return self.subject_code is not None and self.paper_number is not None
+
+
+def read_scheme_identity(data: bytes, filename: str) -> SchemeIdentity:
+    """Which paper the scheme ``data`` names, read from its filename and cover page only.
+
+    The worker's target for :data:`SCHEME_IDENTITY_TARGET`. No parse, no model call: it opens
+    the PDF, reads the first page's text and matches the paper code
+    (:func:`~lemely.io.det.metadata.read_paper_identity`). ``filename`` is reduced to its
+    basename, as for :func:`parse_scheme_pdf`. Whatever pdfplumber raises for bytes it cannot
+    open propagates.
+    """
+    import pdfplumber
+
+    from lemely.io.det.metadata import read_paper_identity
+
+    name = Path(filename).name
+    if name in {"", ".", ".."}:
+        name = _FALLBACK_NAME
+    with pdfplumber.open(io.BytesIO(data)) as pdf:
+        found = read_paper_identity(pdf, Path(name))
+    return SchemeIdentity(None, None) if found is None else SchemeIdentity(*found)
+
+
+def scheme_identity_in_worker(
+    data: bytes,
+    filename: str,
+    *,
+    timeout: float,
+    lock_timeout: float | None = None,
+) -> SchemeIdentity:
+    """:func:`read_scheme_identity` run in :data:`~lemely.runtime.sandbox.EXTRACTION_WORKER`.
+
+    Bounded as :func:`parse_scheme_in_worker` is, and for the same reason: pdfplumber inflates
+    whatever the user's PDF holds, so the read never runs in the web process.
+    """
+    return sandbox.EXTRACTION_WORKER.call(
+        SCHEME_IDENTITY_TARGET,
+        data,
+        filename,
+        timeout=timeout,
+        result_type=SchemeIdentity,
+        lock_timeout=lock_timeout,
+    )
+
+
+class WorkerSchemeIdentity:
+    """``Path -> SchemeIdentity``: which paper a scheme file names, read in the worker.
+
+    Run before a scheme is parsed when the scan's own subject could not be read, so a practical
+    or retired paper is refused, and a paper nothing names is stopped, before any parse (owner
+    decision 98). Free: no model call. A worker failure is logged (``scheme_identity_failed``)
+    and raised as :class:`SchemeReadFailedError`, the text a user already sees for a scheme
+    that could not be read; the waits are those of :class:`WorkerSchemeParser`.
+    """
+
+    def __call__(self, pdf_path: Path) -> SchemeIdentity:
+        data = pdf_path.read_bytes()
+        settings = sandbox.sandbox_settings()
+        try:
+            return scheme_identity_in_worker(
+                data,
+                pdf_path.name,
+                timeout=settings.scheme_parse_timeout_seconds,
+                lock_timeout=settings.extraction_timeout_seconds,
+            )
+        except sandbox.SandboxFailure as exc:
+            log.warning(
+                "scheme_identity_failed", reason=exc.reason, error=str(exc), byte_size=len(data)
             )
             raise SchemeReadFailedError from exc

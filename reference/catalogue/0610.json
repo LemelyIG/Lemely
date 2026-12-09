@@ -1,0 +1,1623 @@
+[
+  {
+    "kind": "subject",
+    "code": "0610",
+    "name": "Biology",
+    "board": "caie",
+    "active": false,
+    "qualificationLevel": "igcse",
+    "syllabusVersion": "2026-2028",
+    "sourceUrl": "https://www.cambridgeinternational.org/Images/697203-2026-2028-syllabus.pdf"
+  },
+  {
+    "kind": "paper",
+    "board": "caie",
+    "subjectCode": "0610",
+    "paperNumber": 1,
+    "name": "Paper 1 Multiple Choice (Core)",
+    "tier": "core",
+    "durationMinutes": 45,
+    "totalMarks": 40,
+    "practical": false,
+    "sourceDocument": "0610 syllabus 2026-2028 (version 3, August 2026)",
+    "sourceUrl": "https://www.cambridgeinternational.org/Images/697203-2026-2028-syllabus.pdf",
+    "syllabusVersion": "2026-2028"
+  },
+  {
+    "kind": "paper",
+    "board": "caie",
+    "subjectCode": "0610",
+    "paperNumber": 2,
+    "name": "Paper 2 Multiple Choice (Extended)",
+    "tier": "extended",
+    "durationMinutes": 45,
+    "totalMarks": 40,
+    "practical": false,
+    "sourceDocument": "0610 syllabus 2026-2028 (version 3, August 2026)",
+    "sourceUrl": "https://www.cambridgeinternational.org/Images/697203-2026-2028-syllabus.pdf",
+    "syllabusVersion": "2026-2028"
+  },
+  {
+    "kind": "paper",
+    "board": "caie",
+    "subjectCode": "0610",
+    "paperNumber": 3,
+    "name": "Paper 3 Theory (Core)",
+    "tier": "core",
+    "durationMinutes": 75,
+    "totalMarks": 80,
+    "practical": false,
+    "sourceDocument": "0610 syllabus 2026-2028 (version 3, August 2026)",
+    "sourceUrl": "https://www.cambridgeinternational.org/Images/697203-2026-2028-syllabus.pdf",
+    "syllabusVersion": "2026-2028"
+  },
+  {
+    "kind": "paper",
+    "board": "caie",
+    "subjectCode": "0610",
+    "paperNumber": 4,
+    "name": "Paper 4 Theory (Extended)",
+    "tier": "extended",
+    "durationMinutes": 75,
+    "totalMarks": 80,
+    "practical": false,
+    "sourceDocument": "0610 syllabus 2026-2028 (version 3, August 2026)",
+    "sourceUrl": "https://www.cambridgeinternational.org/Images/697203-2026-2028-syllabus.pdf",
+    "syllabusVersion": "2026-2028"
+  },
+  {
+    "kind": "paper",
+    "board": "caie",
+    "subjectCode": "0610",
+    "paperNumber": 5,
+    "name": "Paper 5 Practical Test",
+    "tier": null,
+    "durationMinutes": 75,
+    "totalMarks": 40,
+    "practical": true,
+    "sourceDocument": "0610 syllabus 2026-2028 (version 3, August 2026)",
+    "sourceUrl": "https://www.cambridgeinternational.org/Images/697203-2026-2028-syllabus.pdf",
+    "syllabusVersion": "2026-2028"
+  },
+  {
+    "kind": "paper",
+    "board": "caie",
+    "subjectCode": "0610",
+    "paperNumber": 6,
+    "name": "Paper 6 Alternative to Practical",
+    "tier": null,
+    "durationMinutes": 60,
+    "totalMarks": 40,
+    "practical": false,
+    "sourceDocument": "0610 syllabus 2026-2028 (version 3, August 2026)",
+    "sourceUrl": "https://www.cambridgeinternational.org/Images/697203-2026-2028-syllabus.pdf",
+    "syllabusVersion": "2026-2028"
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "1",
+    "name": "Characteristics and classification of living organisms",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "1.1",
+    "name": "Characteristics of living organisms",
+    "parentCode": "1",
+    "strong": [
+      "MRS GREN",
+      "characteristics of life"
+    ],
+    "keywords": [
+      "movement",
+      "respiration",
+      "sensitivity",
+      "growth",
+      "reproduction",
+      "excretion",
+      "nutrition"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "1.2",
+    "name": "Concept and uses of classification systems",
+    "parentCode": "1",
+    "strong": [
+      "binomial system",
+      "dichotomous key",
+      "species"
+    ],
+    "keywords": [
+      "classification",
+      "genus",
+      "taxonomy",
+      "DNA base sequence",
+      "organism",
+      "identify"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "1.3",
+    "name": "Features of organisms",
+    "parentCode": "1",
+    "strong": [
+      "vertebrates",
+      "arthropods",
+      "flowering plants",
+      "pathogens"
+    ],
+    "keywords": [
+      "kingdom",
+      "animals",
+      "plants",
+      "fungi",
+      "bacteria",
+      "viruses",
+      "mammals"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "2",
+    "name": "Organisation of the organism",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "2.1",
+    "name": "Cell structure",
+    "parentCode": "2",
+    "strong": [
+      "organelle",
+      "chloroplast",
+      "cell wall",
+      "specialised cell"
+    ],
+    "keywords": [
+      "cell",
+      "nucleus",
+      "cytoplasm",
+      "membrane",
+      "ribosome",
+      "mitochondria",
+      "tissue",
+      "organ"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "2.2",
+    "name": "Size of specimens",
+    "parentCode": "2",
+    "strong": [
+      "magnification",
+      "actual size"
+    ],
+    "keywords": [
+      "microscope",
+      "scale bar",
+      "calculate",
+      "millimetre",
+      "micrometre",
+      "drawing"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "3",
+    "name": "Movement into and out of cells",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "3.1",
+    "name": "Diffusion",
+    "parentCode": "3",
+    "strong": [
+      "diffusion",
+      "concentration gradient"
+    ],
+    "keywords": [
+      "net movement",
+      "particles",
+      "gas exchange",
+      "surface area",
+      "temperature",
+      "kinetic energy"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "3.2",
+    "name": "Osmosis",
+    "parentCode": "3",
+    "strong": [
+      "osmosis",
+      "water potential",
+      "partially permeable membrane"
+    ],
+    "keywords": [
+      "turgid",
+      "plasmolysed",
+      "flaccid",
+      "potato",
+      "solute",
+      "visking tubing"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "3.3",
+    "name": "Active transport",
+    "parentCode": "3",
+    "strong": [
+      "active transport",
+      "protein carrier"
+    ],
+    "keywords": [
+      "energy",
+      "against concentration gradient",
+      "root hair",
+      "glucose absorption",
+      "ions",
+      "respiration"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "4",
+    "name": "Biological molecules",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "4.1",
+    "name": "Biological molecules",
+    "parentCode": "4",
+    "strong": [
+      "carbohydrates",
+      "proteins",
+      "lipids",
+      "DNA structure"
+    ],
+    "keywords": [
+      "starch",
+      "glucose",
+      "amino acid",
+      "fatty acid",
+      "glycerol",
+      "iodine test",
+      "biuret",
+      "Benedict's"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "5",
+    "name": "Enzymes",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "5.1",
+    "name": "Enzymes",
+    "parentCode": "5",
+    "strong": [
+      "enzyme",
+      "active site",
+      "denatured"
+    ],
+    "keywords": [
+      "catalyst",
+      "substrate",
+      "temperature",
+      "pH",
+      "specific",
+      "optimum"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "6",
+    "name": "Plant nutrition",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "6.1",
+    "name": "Photosynthesis",
+    "parentCode": "6",
+    "strong": [
+      "photosynthesis",
+      "chlorophyll",
+      "limiting factor"
+    ],
+    "keywords": [
+      "light",
+      "carbon dioxide",
+      "glucose",
+      "starch test",
+      "mineral ions",
+      "nitrate",
+      "magnesium"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "6.2",
+    "name": "Leaf structure",
+    "parentCode": "6",
+    "strong": [
+      "palisade mesophyll",
+      "stomata",
+      "guard cells"
+    ],
+    "keywords": [
+      "leaf",
+      "cuticle",
+      "spongy mesophyll",
+      "xylem",
+      "phloem",
+      "epidermis"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "7",
+    "name": "Human nutrition",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "7.1",
+    "name": "Diet",
+    "parentCode": "7",
+    "strong": [
+      "balanced diet",
+      "scurvy",
+      "rickets"
+    ],
+    "keywords": [
+      "vitamin C",
+      "vitamin D",
+      "calcium",
+      "iron",
+      "fibre",
+      "nutrients",
+      "malnutrition"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "7.2",
+    "name": "Digestive system",
+    "parentCode": "7",
+    "strong": [
+      "alimentary canal",
+      "digestive system"
+    ],
+    "keywords": [
+      "mouth",
+      "oesophagus",
+      "stomach",
+      "small intestine",
+      "pancreas",
+      "liver",
+      "ileum"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "7.3",
+    "name": "Physical digestion",
+    "parentCode": "7",
+    "strong": [
+      "physical digestion",
+      "bile",
+      "emulsification"
+    ],
+    "keywords": [
+      "teeth",
+      "incisor",
+      "canine",
+      "molar",
+      "tooth decay",
+      "peristalsis",
+      "gall bladder"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "7.4",
+    "name": "Chemical digestion",
+    "parentCode": "7",
+    "strong": [
+      "chemical digestion",
+      "amylase",
+      "protease",
+      "lipase"
+    ],
+    "keywords": [
+      "enzyme",
+      "starch",
+      "maltose",
+      "fatty acids",
+      "hydrochloric acid",
+      "pH"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "7.5",
+    "name": "Absorption",
+    "parentCode": "7",
+    "strong": [
+      "absorption",
+      "villi"
+    ],
+    "keywords": [
+      "small intestine",
+      "ileum",
+      "colon",
+      "water absorption",
+      "capillaries",
+      "lacteal"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "8",
+    "name": "Transport in plants",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "8.1",
+    "name": "Xylem and phloem",
+    "parentCode": "8",
+    "strong": [
+      "xylem vessels",
+      "phloem",
+      "lignin"
+    ],
+    "keywords": [
+      "transport",
+      "water",
+      "sucrose",
+      "amino acids",
+      "vascular bundle",
+      "stem"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "8.2",
+    "name": "Water uptake",
+    "parentCode": "8",
+    "strong": [
+      "root hair cells",
+      "water uptake"
+    ],
+    "keywords": [
+      "root",
+      "surface area",
+      "osmosis",
+      "stain",
+      "celery",
+      "cortex"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "8.3",
+    "name": "Transpiration",
+    "parentCode": "8",
+    "strong": [
+      "transpiration",
+      "stomata"
+    ],
+    "keywords": [
+      "evaporation",
+      "water loss",
+      "humidity",
+      "wind speed",
+      "wilting",
+      "potometer",
+      "temperature"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "8.4",
+    "name": "Translocation",
+    "parentCode": "8",
+    "strong": [
+      "translocation",
+      "source and sink"
+    ],
+    "keywords": [
+      "phloem",
+      "sucrose",
+      "assimilates",
+      "amino acids",
+      "storage organs",
+      "growing regions"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "9",
+    "name": "Transport in animals",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "9.1",
+    "name": "Circulatory systems",
+    "parentCode": "9",
+    "strong": [
+      "circulatory system",
+      "double circulation"
+    ],
+    "keywords": [
+      "heart",
+      "blood vessels",
+      "single circulation",
+      "fish",
+      "mammals",
+      "lungs"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "9.2",
+    "name": "Heart",
+    "parentCode": "9",
+    "strong": [
+      "atria",
+      "ventricles",
+      "coronary heart disease"
+    ],
+    "keywords": [
+      "heart",
+      "septum",
+      "valves",
+      "pulse",
+      "heart rate",
+      "coronary arteries",
+      "exercise",
+      "diet"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "9.3",
+    "name": "Blood vessels",
+    "parentCode": "9",
+    "strong": [
+      "arteries",
+      "veins",
+      "capillaries"
+    ],
+    "keywords": [
+      "lumen",
+      "valves",
+      "pressure",
+      "vena cava",
+      "aorta",
+      "pulmonary artery",
+      "hepatic portal vein"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "9.4",
+    "name": "Blood",
+    "parentCode": "9",
+    "strong": [
+      "red blood cells",
+      "white blood cells",
+      "plasma",
+      "platelets"
+    ],
+    "keywords": [
+      "haemoglobin",
+      "phagocytes",
+      "lymphocytes",
+      "clotting",
+      "fibrinogen",
+      "fibrin",
+      "transport"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "10",
+    "name": "Diseases and immunity",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "10.1",
+    "name": "Diseases and immunity",
+    "parentCode": "10",
+    "strong": [
+      "pathogen",
+      "antibodies",
+      "vaccination"
+    ],
+    "keywords": [
+      "transmissible disease",
+      "immunity",
+      "antigen",
+      "memory cells",
+      "cholera",
+      "malaria",
+      "active immunity",
+      "passive immunity"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "11",
+    "name": "Gas exchange in humans",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "11.1",
+    "name": "Gas exchange in humans",
+    "parentCode": "11",
+    "strong": [
+      "alveoli",
+      "gas exchange surface",
+      "limewater"
+    ],
+    "keywords": [
+      "lungs",
+      "trachea",
+      "bronchi",
+      "ventilation",
+      "diaphragm",
+      "intercostal muscles",
+      "cilia",
+      "mucus"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "12",
+    "name": "Respiration",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "12.1",
+    "name": "Respiration",
+    "parentCode": "12",
+    "strong": [
+      "respiration",
+      "uses of energy"
+    ],
+    "keywords": [
+      "energy",
+      "muscle contraction",
+      "protein synthesis",
+      "active transport",
+      "heat",
+      "respirometer"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "12.2",
+    "name": "Aerobic respiration",
+    "parentCode": "12",
+    "strong": [
+      "aerobic respiration",
+      "word equation"
+    ],
+    "keywords": [
+      "glucose",
+      "oxygen",
+      "carbon dioxide",
+      "water",
+      "mitochondria",
+      "energy release"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "12.3",
+    "name": "Anaerobic respiration",
+    "parentCode": "12",
+    "strong": [
+      "anaerobic respiration",
+      "lactic acid",
+      "oxygen debt"
+    ],
+    "keywords": [
+      "fermentation",
+      "yeast",
+      "ethanol",
+      "muscles",
+      "exercise",
+      "energy"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "13",
+    "name": "Excretion in humans",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "13.1",
+    "name": "Excretion in humans",
+    "parentCode": "13",
+    "strong": [
+      "excretion",
+      "urea",
+      "kidney",
+      "nephron"
+    ],
+    "keywords": [
+      "kidneys",
+      "bladder",
+      "ureter",
+      "ultrafiltration",
+      "reabsorption",
+      "liver",
+      "deamination"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "14",
+    "name": "Coordination and response",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "14.1",
+    "name": "Coordination and response",
+    "parentCode": "14",
+    "strong": [
+      "reflex arc",
+      "synapse",
+      "neurone"
+    ],
+    "keywords": [
+      "nervous system",
+      "impulse",
+      "sensory",
+      "relay",
+      "motor",
+      "effector",
+      "receptor"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "14.2",
+    "name": "Sense organs",
+    "parentCode": "14",
+    "strong": [
+      "eye",
+      "pupil reflex",
+      "accommodation"
+    ],
+    "keywords": [
+      "retina",
+      "iris",
+      "lens",
+      "cornea",
+      "optic nerve",
+      "receptors",
+      "light intensity"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "14.3",
+    "name": "Hormones",
+    "parentCode": "14",
+    "strong": [
+      "hormone",
+      "adrenaline",
+      "glucagon"
+    ],
+    "keywords": [
+      "endocrine",
+      "pancreas",
+      "insulin",
+      "fight or flight",
+      "heart rate",
+      "nervous control"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "14.4",
+    "name": "Homeostasis",
+    "parentCode": "14",
+    "strong": [
+      "homeostasis",
+      "negative feedback",
+      "blood glucose"
+    ],
+    "keywords": [
+      "insulin",
+      "glucagon",
+      "diabetes",
+      "skin",
+      "temperature control",
+      "sweating",
+      "vasodilation",
+      "vasoconstriction"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "14.5",
+    "name": "Tropic responses",
+    "parentCode": "14",
+    "strong": [
+      "phototropism",
+      "gravitropism",
+      "auxin"
+    ],
+    "keywords": [
+      "shoot",
+      "root",
+      "tropism",
+      "light",
+      "gravity",
+      "growth response"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "15",
+    "name": "Drugs",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "15.1",
+    "name": "Drugs",
+    "parentCode": "15",
+    "strong": [
+      "antibiotics",
+      "antibiotic resistance",
+      "heroin"
+    ],
+    "keywords": [
+      "drug",
+      "alcohol",
+      "tobacco",
+      "nicotine",
+      "bacteria",
+      "addiction",
+      "painkiller",
+      "liver"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "16",
+    "name": "Reproduction",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "16.1",
+    "name": "Asexual reproduction",
+    "parentCode": "16",
+    "strong": [
+      "asexual reproduction",
+      "clone"
+    ],
+    "keywords": [
+      "one parent",
+      "genetically identical",
+      "mitosis",
+      "bacteria",
+      "runners",
+      "tubers"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "16.2",
+    "name": "Sexual reproduction",
+    "parentCode": "16",
+    "strong": [
+      "sexual reproduction",
+      "fertilisation",
+      "gametes"
+    ],
+    "keywords": [
+      "haploid",
+      "diploid",
+      "zygote",
+      "fusion of nuclei",
+      "variation",
+      "meiosis"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "16.3",
+    "name": "Sexual reproduction in plants",
+    "parentCode": "16",
+    "strong": [
+      "pollination",
+      "insect-pollinated",
+      "wind-pollinated",
+      "germination"
+    ],
+    "keywords": [
+      "flower",
+      "stamen",
+      "carpel",
+      "anther",
+      "stigma",
+      "ovary",
+      "pollen tube",
+      "seed"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "16.4",
+    "name": "Sexual reproduction in humans",
+    "parentCode": "16",
+    "strong": [
+      "placenta",
+      "sperm",
+      "egg cell",
+      "gestation"
+    ],
+    "keywords": [
+      "testes",
+      "ovary",
+      "uterus",
+      "oviduct",
+      "fertilisation",
+      "embryo",
+      "amniotic fluid",
+      "implantation"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "16.5",
+    "name": "Sex hormones in humans",
+    "parentCode": "16",
+    "strong": [
+      "menstrual cycle",
+      "oestrogen",
+      "testosterone",
+      "progesterone"
+    ],
+    "keywords": [
+      "puberty",
+      "secondary sexual characteristics",
+      "ovulation",
+      "uterus lining",
+      "FSH",
+      "LH"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "16.6",
+    "name": "Sexually transmitted infections",
+    "parentCode": "16",
+    "strong": [
+      "HIV",
+      "AIDS",
+      "STI"
+    ],
+    "keywords": [
+      "condom",
+      "transmission",
+      "immune system",
+      "sexually transmitted infection",
+      "spread control"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "17",
+    "name": "Inheritance",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "17.1",
+    "name": "Chromosomes, genes and proteins",
+    "parentCode": "17",
+    "strong": [
+      "chromosome",
+      "gene",
+      "allele"
+    ],
+    "keywords": [
+      "DNA",
+      "nucleus",
+      "protein",
+      "sex determination",
+      "XX",
+      "XY",
+      "haploid",
+      "diploid"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "17.2",
+    "name": "Mitosis",
+    "parentCode": "17",
+    "strong": [
+      "mitosis",
+      "stem cells"
+    ],
+    "keywords": [
+      "cell division",
+      "growth",
+      "repair",
+      "identical cells",
+      "chromosomes",
+      "asexual reproduction"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "17.3",
+    "name": "Meiosis",
+    "parentCode": "17",
+    "strong": [
+      "meiosis",
+      "gamete formation"
+    ],
+    "keywords": [
+      "haploid",
+      "diploid",
+      "reduction division",
+      "genetic variation",
+      "chromosome number",
+      "gametes"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "17.4",
+    "name": "Monohybrid inheritance",
+    "parentCode": "17",
+    "strong": [
+      "monohybrid cross",
+      "Punnett square",
+      "genotype",
+      "phenotype"
+    ],
+    "keywords": [
+      "dominant",
+      "recessive",
+      "homozygous",
+      "heterozygous",
+      "F1",
+      "F2",
+      "test cross",
+      "codominance"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "18",
+    "name": "Variation and selection",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "18.1",
+    "name": "Variation",
+    "parentCode": "18",
+    "strong": [
+      "continuous variation",
+      "discontinuous variation",
+      "mutation"
+    ],
+    "keywords": [
+      "genetic",
+      "environmental",
+      "ionising radiation",
+      "sickle cell anaemia",
+      "random mating",
+      "phenotype"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "18.2",
+    "name": "Adaptive features",
+    "parentCode": "18",
+    "strong": [
+      "adaptive feature",
+      "hydrophyte",
+      "xerophyte"
+    ],
+    "keywords": [
+      "adaptation",
+      "habitat",
+      "inherited",
+      "desert",
+      "camel",
+      "cactus",
+      "polar bear"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "18.3",
+    "name": "Selection",
+    "parentCode": "18",
+    "strong": [
+      "natural selection",
+      "selective breeding",
+      "antibiotic resistant bacteria"
+    ],
+    "keywords": [
+      "evolution",
+      "survival of the fittest",
+      "adaptation",
+      "artificial selection",
+      "variation",
+      "inherited"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "19",
+    "name": "Organisms and their environment",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "19.1",
+    "name": "Energy flow",
+    "parentCode": "19",
+    "strong": [
+      "energy flow",
+      "Sun"
+    ],
+    "keywords": [
+      "producers",
+      "consumers",
+      "light energy",
+      "chemical energy",
+      "heat loss",
+      "food chain"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "19.2",
+    "name": "Food chains and food webs",
+    "parentCode": "19",
+    "strong": [
+      "food chain",
+      "food web",
+      "trophic level"
+    ],
+    "keywords": [
+      "producer",
+      "consumer",
+      "herbivore",
+      "carnivore",
+      "decomposer",
+      "pyramid of biomass",
+      "pyramid of numbers"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "19.3",
+    "name": "Nutrient cycles",
+    "parentCode": "19",
+    "strong": [
+      "carbon cycle",
+      "nitrogen cycle"
+    ],
+    "keywords": [
+      "photosynthesis",
+      "respiration",
+      "decomposition",
+      "combustion",
+      "fossil fuels",
+      "nitrification",
+      "nitrogen fixation"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "19.4",
+    "name": "Populations",
+    "parentCode": "19",
+    "strong": [
+      "population growth",
+      "sigmoid curve",
+      "limiting factors"
+    ],
+    "keywords": [
+      "community",
+      "ecosystem",
+      "lag phase",
+      "exponential phase",
+      "stationary phase",
+      "death phase",
+      "carrying capacity",
+      "competition"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "20",
+    "name": "Human influences on ecosystems",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "20.1",
+    "name": "Food supply",
+    "parentCode": "20",
+    "strong": [
+      "food production",
+      "monoculture",
+      "battery farming"
+    ],
+    "keywords": [
+      "fertiliser",
+      "pesticide",
+      "selective breeding",
+      "crops",
+      "livestock",
+      "yield",
+      "food supply"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "20.2",
+    "name": "Habitat destruction",
+    "parentCode": "20",
+    "strong": [
+      "deforestation",
+      "biodiversity",
+      "habitat destruction"
+    ],
+    "keywords": [
+      "extinction",
+      "soil erosion",
+      "flooding",
+      "carbon dioxide",
+      "food webs",
+      "habitat loss"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "20.3",
+    "name": "Pollution",
+    "parentCode": "20",
+    "strong": [
+      "eutrophication",
+      "greenhouse gases",
+      "sewage"
+    ],
+    "keywords": [
+      "pollution",
+      "global warming",
+      "methane",
+      "carbon dioxide",
+      "fertiliser",
+      "algal bloom",
+      "plastics",
+      "climate change"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "20.4",
+    "name": "Conservation",
+    "parentCode": "20",
+    "strong": [
+      "conservation",
+      "sustainable resource",
+      "endangered species"
+    ],
+    "keywords": [
+      "recycling",
+      "captive breeding",
+      "seed banks",
+      "reforestation",
+      "quotas",
+      "protected areas",
+      "fishing"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "21",
+    "name": "Biotechnology and genetic modification",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "21.1",
+    "name": "Biotechnology and genetic modification",
+    "parentCode": "21",
+    "strong": [
+      "bacteria",
+      "plasmid"
+    ],
+    "keywords": [
+      "biotechnology",
+      "genetic modification",
+      "rapid reproduction",
+      "complex molecules",
+      "ethical concerns"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "21.2",
+    "name": "Biotechnology",
+    "parentCode": "21",
+    "strong": [
+      "fermenter",
+      "yeast",
+      "pectinase",
+      "lactase"
+    ],
+    "keywords": [
+      "biofuel",
+      "ethanol",
+      "bread-making",
+      "biological washing powder",
+      "mycoprotein",
+      "insulin",
+      "fruit juice"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0610",
+    "code": "21.3",
+    "name": "Genetic modification",
+    "parentCode": "21",
+    "strong": [
+      "genetic modification",
+      "restriction enzyme",
+      "GM crops"
+    ],
+    "keywords": [
+      "plasmid",
+      "insulin",
+      "Bt maize",
+      "golden rice",
+      "vector",
+      "ligase",
+      "transgenic"
+    ]
+  }
+]
