@@ -1,7 +1,7 @@
 """paper selection: keep which optional questions count towards a paper total.
 
 Revision ID: 0080_paper_selection
-Revises: 0075_paper_retry_state
+Revises: 0076_teacher_upload_idempotency
 Create Date: 2026-12-08 00:00:00.000000
 
 Two columns, for papers whose candidate may leave questions out (5070 Paper 2 until 2022:
@@ -40,7 +40,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 
 # Kept to <=32 chars: alembic_version.version_num is varchar(32).
 revision: str = "0080_paper_selection"
-down_revision: str | Sequence[str] | None = "0075_paper_retry_state"
+down_revision: str | Sequence[str] | None = "0076_teacher_upload_idempotency"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

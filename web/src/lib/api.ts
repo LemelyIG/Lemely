@@ -3,6 +3,7 @@ import { activeEnv, apiBase, resolveEnv, type AdminEnv } from "./adminEnv"
 import { reportAccessRestricted } from "./accessRestricted"
 import { endSession, getSession, markSessionExpired, sessionGeneration, setSession } from "./auth/storage"
 import { isTokenExpired } from "./auth/jwt"
+import { filenameFromDisposition } from "./contentDisposition"
 import { parseRetryAfter } from "./routeError"
 import {
   actingHeaders,
@@ -450,36 +451,21 @@ export async function request<T>(
   }
 }
 
-/**
- * GET a binary endpoint with the bearer token and return an object URL for it.
- *
- * Exists because `<img src>` / `<embed src>` cannot send an `Authorization`
- * header, so any image behind an authenticated route (e.g. a paper's scan
- * thumbnail, `GET /papers/{id}/preview`) has to be fetched by hand and handed to
- * the element as a blob. Putting the token in the query string instead would
- * write a credential into every proxy access log.
- *
- * The caller owns the returned URL and must `URL.revokeObjectURL` it — see
- * `useScanPreview` in `lib/hooks/useTeacherApi.ts` for the ownership pattern.
- *
- * Carries the same silent-refresh handling as `request()` — pre-emptive renewal
- * plus one replay on a 401. An image left out of that would be the one thing on
- * the screen still showing a stale-session failure after every other panel had
- * quietly recovered.
- */
-export async function fetchBlobUrl(path: string, init: ApiRequestInit = {}): Promise<string> {
-  return URL.createObjectURL(await fetchBlob(path, init))
+/** An object URL for a fetched file, and the name the server proposed for it, if it proposed one. */
+export interface BlobDownload {
+  url: string
+  filename: string | null
 }
 
 /**
- * The authenticated response body as a Blob, with `fetchBlobUrl`'s refresh and
- * refusal handling. For code that wants the bytes themselves: fetching a
- * `blob:` URL back is refused by the CSP (`connect-src` does not list `blob:`).
+ * The request, silent refresh and refusal handling shared by every binary GET below
+ * (`fetchBlobDownload`, `fetchBlobUrl`, `fetchBlob`): the successful Response, whose body the
+ * caller reads. One place, so no export can drift from the others on a refresh or a refusal.
  */
-export async function fetchBlob(
+async function fetchBlobResponse(
   path: string,
   { env: requestedEnv, asSelf, ...init }: ApiRequestInit = {},
-): Promise<Blob> {
+): Promise<Response> {
   const bound = bind(requestedEnv)
   const { env } = bound
   // A paper's scan and a review crop are adopted routes: for an assistant they must come from
@@ -501,7 +487,44 @@ export async function fetchBlob(
     reportRefusal(bound, res.status, parsed.detail, parsed.body)
     throw failure(res.status, parsed, undefined, lead)
   }
-  return res.blob()
+  return res
+}
+
+/**
+ * GET a binary endpoint with the bearer token and return an object URL for it.
+ *
+ * Exists because `<img src>` / `<embed src>` cannot send an `Authorization`
+ * header, so any image behind an authenticated route (e.g. a paper's scan
+ * thumbnail, `GET /papers/{id}/preview`) has to be fetched by hand and handed to
+ * the element as a blob. Putting the token in the query string instead would
+ * write a credential into every proxy access log.
+ *
+ * The caller owns the returned URL and must `URL.revokeObjectURL` it — see
+ * `useScanPreview` in `lib/hooks/useTeacherApi.ts` for the ownership pattern.
+ *
+ * Carries the same silent-refresh handling as `request()` — pre-emptive renewal
+ * plus one replay on a 401. An image left out of that would be the one thing on
+ * the screen still showing a stale-session failure after every other panel had
+ * quietly recovered.
+ */
+export async function fetchBlobDownload(path: string, init: ApiRequestInit = {}): Promise<BlobDownload> {
+  const res = await fetchBlobResponse(path, init)
+  const filename = filenameFromDisposition(res.headers.get("Content-Disposition"))
+  return { url: URL.createObjectURL(await res.blob()), filename }
+}
+
+/** `fetchBlobDownload` for a caller that needs only the URL. */
+export async function fetchBlobUrl(path: string, init: ApiRequestInit = {}): Promise<string> {
+  return (await fetchBlobDownload(path, init)).url
+}
+
+/**
+ * The authenticated response body as a Blob, with `fetchBlobUrl`'s refresh and
+ * refusal handling. For code that wants the bytes themselves: fetching a
+ * `blob:` URL back is refused by the CSP (`connect-src` does not list `blob:`).
+ */
+export async function fetchBlob(path: string, init: ApiRequestInit = {}): Promise<Blob> {
+  return (await fetchBlobResponse(path, init)).blob()
 }
 
 /**

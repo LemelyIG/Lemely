@@ -138,7 +138,7 @@ from lemely.db.models.ops import ReviewQueueItem
 from lemely.db.models.teacher_papers import TeacherPaper
 from lemely.db.released_attempt import released_copy_reason
 from lemely.db.teacher_paper_repo import teacher_paper_visible
-from lemely.io.grade_boundaries import GradeBoundaryStore
+from lemely.io.grade_boundaries import GradeBoundaryStore, stored_source
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -1230,7 +1230,7 @@ class ReviewService:
         """Delegates to :func:`recompute_weakness_records`."""
         recompute_weakness_records(session, attempt, results)
 
-    def _boundaries_for(self, attempt: Attempt) -> tuple[dict[str, float], BoundarySource]:
+    def _boundaries_for(self, attempt: Attempt) -> tuple[dict[str, float], BoundarySource | None]:
         """Delegates to :func:`boundaries_for`."""
         return boundaries_for(attempt, self._boundaries)
 
@@ -1420,7 +1420,9 @@ def recompute_attempt_totals(
     attempt.percentage = percentage
     if attempt.origin != AttemptOrigin.quiz:
         boundaries, boundary_source = boundaries_for(attempt, boundary_store)
-        grade = grade_for_percentage(percentage, boundaries)
+        # No boundary source means nothing was published to grade against: the total
+        # still moves, the grade stays absent, as it was when the paper was marked.
+        grade = grade_for_percentage(percentage, boundaries) if boundary_source else None
         attempt.grade = grade
         attempt.predicted_grade = grade
         attempt.boundary_source = boundary_source
@@ -1484,14 +1486,19 @@ def recompute_weakness_records(
 
 def boundaries_for(
     attempt: Attempt, boundary_store: GradeBoundaryStore
-) -> tuple[dict[str, float], BoundarySource]:
+) -> tuple[dict[str, float], BoundarySource | None]:
     """Re-derive the exact boundary map the original grade used.
 
     Pure function of the exam metadata already on ``attempt`` — deterministic,
     so this returns the identical boundaries the marking pipeline resolved at
-    persist time. Falls back to the global default (logged, never raised) if
-    the attempt's metadata cannot round-trip through
-    :class:`~lemely.core.schemas.ExamMetadata`.
+    persist time for a published series. A series nobody published is re-estimated
+    from the neighbours the store has now, so an attempt graded on an estimate can
+    move by more than its changed mark explains once the real boundaries land.
+
+    If the attempt's metadata cannot round-trip through
+    :class:`~lemely.core.schemas.ExamMetadata` the failure is logged, never raised:
+    an attempt stored without a grade (no ``boundary_source``) stays without one, and
+    any other falls back to the global default.
     """
     try:
         metadata = ExamMetadata(
@@ -1504,13 +1511,13 @@ def boundaries_for(
             session_year=attempt.session_year,
         )
         boundaries, source = boundary_store.resolve(metadata)
-        return boundaries, BoundarySource(source)
+        return boundaries, stored_source(source)
     except (ValidationError, ValueError) as exc:
         log.warning("review_boundary_resolution_failed", attempt_id=str(attempt.id), error=str(exc))
-        return (
-            DEFAULT_GRADE_BOUNDARIES,
-            attempt.boundary_source or BoundarySource.global_default,
-        )
+        if attempt.boundary_source is None:
+            # Stored without a grade (nothing was published): do not invent one now.
+            return {}, None
+        return DEFAULT_GRADE_BOUNDARIES, attempt.boundary_source
 
 
 #: The two kinds of row a student opens on their own attempt. On a released teacher copy their

@@ -33,7 +33,8 @@ DOWN_REVISION = "0070_merge_billing_kind_check"
 MERGE_REVISION = "0072_merge_practice_automation"
 HEAD_REVISION = "0073_merge_run_claim_practice"
 UPLOAD_JOIN_REVISION = "0074_merge_upload_develop"
-RETRY_STATE_REVISION = "0075_paper_retry_state"
+PAPER_RETRY_REVISION = "0075_paper_retry_state"
+TEACHER_UPLOAD_IDEMPOTENCY_REVISION = "0076_teacher_upload_idempotency"
 LATEST_HEAD = "0080_paper_selection"
 NEW_TABLES = {
     "automation_jobs",
@@ -133,12 +134,19 @@ def test_one_head() -> None:
     scripts = ScriptDirectory.from_config(Config("alembic.ini"))
     # 0072_merge_practice_automation joins this revision with 0071_merge_practice_states, and
     # 0073_merge_run_claim_practice joins that with 0071_upload_run_claim, and
-    # 0074_merge_upload_develop joins that with the upload lane, 0075_paper_retry_state sits on
-    # top of it, and the latest head sits on top of that. Only the head pin moves on a re-parent.
+    # 0074_merge_upload_develop joins that with the upload lane, 0075_paper_retry_state follows it,
+    # 0076_teacher_upload_idempotency follows that, and 0080_paper_selection sits on top as the
+    # single head.
     assert scripts.get_heads() == [LATEST_HEAD]
-    retry_state = scripts.get_revision(RETRY_STATE_REVISION)
-    assert retry_state is not None
-    assert retry_state.down_revision == UPLOAD_JOIN_REVISION
+    latest = scripts.get_revision(LATEST_HEAD)
+    assert latest is not None
+    assert latest.down_revision == TEACHER_UPLOAD_IDEMPOTENCY_REVISION
+    teacher_idempotency = scripts.get_revision(TEACHER_UPLOAD_IDEMPOTENCY_REVISION)
+    assert teacher_idempotency is not None
+    assert teacher_idempotency.down_revision == PAPER_RETRY_REVISION
+    paper_retry = scripts.get_revision(PAPER_RETRY_REVISION)
+    assert paper_retry is not None
+    assert paper_retry.down_revision == UPLOAD_JOIN_REVISION
     upload_join = scripts.get_revision(UPLOAD_JOIN_REVISION)
     assert upload_join is not None
     assert HEAD_REVISION in (upload_join.down_revision or ())

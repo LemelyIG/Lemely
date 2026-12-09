@@ -22,7 +22,6 @@ converter docstring calls out which fields are data-backed vs structurally empty
 
 from __future__ import annotations
 
-import re
 import tempfile
 import threading
 import time
@@ -194,7 +193,12 @@ from lemely.web.subject_paths import (
 from lemely.web.team_http import team_error_to_http
 from lemely.web.tutoring_http import NO_STORE
 from lemely.web.tutoring_notify import send_after_commit
-from lemely.web.upload_utils import check_scan_geometry, check_upload_cap, scan_object_name
+from lemely.web.upload_utils import (
+    IDEMPOTENCY_KEY_RE,
+    check_scan_geometry,
+    check_upload_cap,
+    scan_object_name,
+)
 from lemely.web.usage import (
     USAGE_BLOCKED_MESSAGE,
     UsageBlocked,
@@ -691,10 +695,6 @@ def _attempt_id(value: str) -> str | None:
 
 # ── Upload a scan (self-mark ingest) ──────────────────────────────────────────
 
-#: Client-generated, per-attempt dedupe token (D-style: this is the shape a
-#: UUID or similar opaque token already takes; wide enough to admit either).
-_IDEMPOTENCY_KEY_RE = re.compile(r"^[A-Za-z0-9._-]{8,128}$")
-
 
 @router.post("/student/uploads", response_model=StudentUploadResponse)
 async def student_upload(
@@ -723,7 +723,7 @@ async def student_upload(
     never re-reads or re-uploads the scan. See migration 0036 for the race
     this closes.
     """
-    if idempotency_key is not None and not _IDEMPOTENCY_KEY_RE.fullmatch(idempotency_key):
+    if idempotency_key is not None and not IDEMPOTENCY_KEY_RE.fullmatch(idempotency_key):
         raise HTTPException(status_code=422, detail="Malformed Idempotency-Key header")
     try:
         page_crops = parse_page_crops(crops)
@@ -831,10 +831,16 @@ async def student_upload(
 #:
 #: Thirty minutes, from the longest stretch a healthy run can say nothing: one model
 #: request at its whole client timeout (the Anthropic SDK default the adapter uses, 5 s
-#: connect plus 600 s read, 605 s), the longest backoff before its retry (8 s with the
-#: defaults), and the extraction worker's 180 s that can follow before the next paid
-#: call checks again: 793 s. Thirty minutes is 2.3 times that; the old twenty was 1.5.
-#: ``tests/test_marking_run_window.py`` recomputes the 793 s from those settings and fails
+#: connect plus 600 s read, 605 s), the longest backoff before its retry (60 s, plus 2 s of
+#: jitter with the defaults), and the extraction worker's 180 s that can follow before the next
+#: paid call checks again: 847 s. A provider's ``Retry-After`` is not in that sum: every thread
+#: waits it out together in slices of 10 s, each starting with the claim check above, so a wait
+#: never leaves the row silent for more than a slice. This run is a web run: its clock is the
+#: request's 300 s (``gemini.WEB_RUN_BUDGET_SECONDS``, ``--timeout=300``), too short to hold a
+#: request after a long wait, so it waits no longer than the old 60 s cap; only a run on the
+#: worker, with its 1800 s, waits longer.
+#: Thirty minutes is 2.1 times that; the old twenty was 1.4.
+#: ``tests/test_marking_run_window.py`` recomputes the 847 s from those settings and fails
 #: if the window stops being at least twice it. A call that stays silent longer than
 #: this is a stalled run, and claiming it over is safe: its claim token fences it, so it
 #: can no longer store an attempt, settle or release a hold, or write a status.
@@ -1196,13 +1202,30 @@ def _email_parents_of_marked_paper(
         log.exception("parent_instant_email_failed", seam="parent_instant_email")
 
 
-def _require_markable(catalogue: CatalogueService, subject_code: str, paper_number: int) -> None:
+def _require_markable(
+    catalogue: CatalogueService,
+    subject_code: str,
+    paper_number: int,
+    session_month: str | None = None,
+    session_year: int | None = None,
+    paper_variant: int | None = None,
+    *,
+    own_scheme: bool = False,
+) -> None:
     """Stop the run, with the refusal's own sentence, for a paper Lemely does not mark.
 
-    A switched-off subject or a practical test. Called before the scheme is looked up or
-    parsed, so a refused paper costs nothing.
+    A switched-off subject, a practical test, or (when the session is named) a paper outside
+    the subject's window; the student's own attached scheme lifts the "too old" refusal only.
+    Called before the scheme is looked up or parsed, so a refused paper costs nothing.
     """
-    refusal = catalogue.marking_refusal(subject_code, paper_number)
+    refusal = catalogue.marking_refusal(
+        subject_code,
+        paper_number,
+        session_month,
+        session_year,
+        paper_variant,
+        own_scheme=own_scheme,
+    )
     if refusal is not None:
         raise PaperRefusedError(refusal)
 
@@ -1475,14 +1498,18 @@ def student_correct(
             # spare) has still subscribed, and the ``finally`` below can only unsubscribe a
             # recorder it can see.
             try:
-                attempt = progress_repo.reset(owned.id, owner_kind="student")
-                recorder = ProgressRecorder(
-                    progress_repo,
-                    owned.id,
-                    scope=current_run_id.get() or run_scope,
-                    attempt=attempt,
-                )
-                recorder.start()
+                # Begun only while this run still holds the claim, in the transaction that
+                # checks it: a worker woken after a newer claim must not wipe the newer run's
+                # board. None means the claim is gone, so this run owns no board.
+                attempt = upload_repo.begin_progress_attempt(owned.id, token, owner_kind="student")
+                if attempt is not None:
+                    recorder = ProgressRecorder(
+                        progress_repo,
+                        owned.id,
+                        scope=current_run_id.get() or run_scope,
+                        attempt=attempt,
+                    )
+                    recorder.start()
             except Exception:
                 log.exception(
                     "marking_progress_write_failed", upload_id=str(owned.id), write="start"
@@ -1561,7 +1588,9 @@ def student_correct(
                                 message=METADATA_DETECTION_FAILED_MESSAGE,
                             )
                     owns_run()
-                    # Retired subjects are read-only and practical tests are not marked. Decided
+                    # Retired subjects are read-only, practical tests are not marked, and a paper
+                    # outside the subject's window (too old, or no public scheme yet) is refused
+                    # with its own sentence. Decided
                     # from the scan's detected identity before anything is reserved or looked up,
                     # so a refused paper costs nothing: no hold on the subject's chain, no scheme
                     # read, no marking call.
@@ -1572,7 +1601,15 @@ def student_correct(
                     # paper is never parsed blind (owner decision 98). With no scheme either there
                     # is nothing to parse, and the run ends as "no mark scheme" below.
                     if metadata is not None:
-                        _require_markable(catalogue, metadata.subject_code, metadata.paper_number)
+                        _require_markable(
+                            catalogue,
+                            metadata.subject_code,
+                            metadata.paper_number,
+                            metadata.session_month,
+                            metadata.session_year,
+                            metadata.paper_variant,
+                            own_scheme=sibling_scheme is not None,
+                        )
                     elif sibling_scheme is not None:
                         require_scheme_paper_markable(catalogue, sibling_scheme)
                         owns_run()
