@@ -769,6 +769,207 @@ def test_a_confirmed_run_still_needs_a_positive_cap(capsys: pytest.CaptureFixtur
     assert "--lane-cap" in capsys.readouterr().err
 
 
+# --- review S2: a mistyped lane does not start with the whole cap --------------------------------
+
+
+def test_a_lane_with_no_ledger_rows_is_refused_unless_it_is_new(tmp_path: Any) -> None:
+    from lemely.io.ai_read import AiReadStopped
+
+    ledger = tmp_path / "ledger.jsonl"
+    write_ledger(
+        ledger,
+        [
+            {"lane": "l8", "kind": "reserve", "usd": 0.05, "id": "a"},
+            {"lane": "l8", "kind": "settle", "usd": 0.04, "reserved": 0.05, "id": "a"},
+        ],
+    )
+    for typo in ("l8r", "L8"):
+        with pytest.raises(AiReadStopped, match="--new-lane"):
+            script().lane_budget(ledger, typo, cap=5.0, asked=1.0)
+    assert script().lane_budget(ledger, "l8r", cap=5.0, asked=1.0, new_lane=True) == 1.0
+    with pytest.raises(AiReadStopped, match="--new-lane"):
+        script().lane_budget(tmp_path / "none.jsonl", "l8", cap=5.0, asked=1.0)
+
+
+def test_the_runner_refuses_an_unknown_lane_before_any_client_is_built(
+    tmp_path: Any, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ledger = tmp_path / "ledger.jsonl"
+    write_ledger(ledger, [{"lane": "l8", "kind": "settle", "usd": 0.5, "id": "a"}])
+    args = [
+        "--stem",
+        "0610_s21_ms_41",
+        "--max-usd",
+        "1",
+        "--lane-cap",
+        "5",
+        "--ledger",
+        str(ledger),
+    ]
+    rc = script().main([*args, "--lane", "l8r", "--confirm-live-spend"])
+    assert rc == 3
+    assert "--new-lane" in capsys.readouterr().err
+
+
+def test_the_lane_line_states_settled_open_and_cap(tmp_path: Any) -> None:
+    ledger = tmp_path / "ledger.jsonl"
+    write_ledger(
+        ledger,
+        [
+            {"lane": "l8", "kind": "reserve", "usd": 0.05, "id": "a"},
+            {"lane": "l8", "kind": "settle", "usd": 0.04, "reserved": 0.05, "id": "a"},
+            {"lane": "l8", "kind": "reserve", "usd": 0.07, "id": "b"},
+        ],
+    )
+    line = script().lane_line(ledger, "l8", cap=5.0, limit=0.3, asked=0.25)
+    assert "settled $0.0400" in line
+    assert "open $0.0700 (1)" in line
+    assert "cap $5.00" in line
+    assert "limit $0.3000" in line
+
+
+def test_a_ledger_row_with_no_id_is_counted_not_a_crash(tmp_path: Any) -> None:
+    ledger = tmp_path / "ledger.jsonl"
+    write_ledger(
+        ledger,
+        [
+            {"lane": "l1", "kind": "reserve", "usd": 2.4},
+            {"lane": "l1", "kind": "settle", "usd": 2.21, "reserved": 2.4},
+        ],
+    )
+    assert script().lane_committed(ledger, "l1") == (pytest.approx(2.21), 0)
+
+
+# --- review S1: one run per lane at a time --------------------------------------------------------
+
+
+def test_a_lane_lock_is_held_by_one_run_at_a_time(tmp_path: Any) -> None:
+    from lemely.io.ai_read import AiReadStopped
+
+    ledger = tmp_path / "ledger.jsonl"
+    with script().lane_lock(ledger, "l8"):
+        assert (tmp_path / "ledger.jsonl.l8.lock").exists()
+        with pytest.raises(AiReadStopped, match="another run"), script().lane_lock(ledger, "l8"):
+            raise AssertionError("the second run must not start")
+        with script().lane_lock(ledger, "l6"):  # another lane is free
+            pass
+    with script().lane_lock(ledger, "l8"):  # released at the end of the first run
+        pass
+
+
+def test_a_paid_run_does_not_start_while_the_lane_is_locked(
+    tmp_path: Any, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ledger = tmp_path / "ledger.jsonl"
+    write_ledger(ledger, [{"lane": "l8", "kind": "settle", "usd": 0.5, "id": "a"}])
+    before = ledger.read_text()
+    with script().lane_lock(ledger, "l8"):
+        rc = script().main(
+            [
+                "--stem",
+                "0610_s21_ms_41",
+                "--max-usd",
+                "1",
+                "--lane",
+                "l8",
+                "--lane-cap",
+                "5",
+                "--confirm-live-spend",
+                "--ledger",
+                str(ledger),
+            ]
+        )
+    assert rc == 3
+    assert "another run" in capsys.readouterr().err
+    assert ledger.read_text() == before
+
+
+def test_settle_open_takes_the_same_lock_so_it_cannot_close_a_live_runs_calls(
+    tmp_path: Any, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ledger = tmp_path / "ledger.jsonl"
+    write_ledger(ledger, [{"lane": "l8", "kind": "reserve", "usd": 0.07, "id": "b"}])
+    before = ledger.read_text()
+    with script().lane_lock(ledger, "l8"):
+        rc = script().main(["--settle-open", "--lane", "l8", "--ledger", str(ledger)])
+    assert rc == 3
+    assert "another run" in capsys.readouterr().err
+    assert ledger.read_text() == before
+    assert script().main(["--settle-open", "--lane", "l8", "--ledger", str(ledger)]) == 0
+    assert script().lane_committed(ledger, "l8")[1] == 0
+
+
+# --- review S4: a failed call is not booked at the whole bound ---------------------------------
+
+
+class _HttpStatus(Exception):
+    """What the Anthropic SDK raises for an error status: it carries ``status_code``."""
+
+    def __init__(self, status_code: int) -> None:
+        super().__init__(f"HTTP {status_code}")
+        self.status_code = status_code
+
+
+def _provider_failure(kind: type[Exception], cause: BaseException) -> Exception:
+    exc = kind("the provider failed")
+    exc.__cause__ = cause
+    return exc
+
+
+def _ledgered(tmp_path: Any, failure: BaseException) -> tuple[Any, Any, Any]:
+    from tests.test_ai_read import FakeClient
+
+    path = tmp_path / "ledger.jsonl"
+    ledger = script().SpendLedger(path, lane="l8", max_usd=1.0)
+    return path, ledger, script().LedgeredClient(FakeClient([failure], bound=0.068), ledger)
+
+
+def test_a_call_the_provider_answered_with_an_error_status_is_settled_at_a_small_constant(
+    tmp_path: Any,
+) -> None:
+    from lemely.io.ai_read import read_cell
+    from lemely.io.providers import ProviderError, ProviderTransientError
+
+    for kind, status in ((ProviderError, 400), (ProviderTransientError, 529)):
+        sub = tmp_path / f"{status}"
+        sub.mkdir()
+        path, ledger, client = _ledgered(sub, _provider_failure(kind, _HttpStatus(status)))
+        outcome = read_cell(client, plain_cell())
+        assert outcome.reason == "call_failed"
+        reserve, settle = (json.loads(line) for line in path.read_text().splitlines())
+        assert (reserve["kind"], reserve["usd"]) == ("reserve", 0.068)
+        assert settle["kind"] == "settle"
+        assert settle["usd"] == script().FAILED_CALL_USD < 0.01
+        assert settle["id"] == reserve["id"]
+        assert "failed" in settle["note"]
+        assert ledger.spent_usd == pytest.approx(script().FAILED_CALL_USD)
+        assert script().lane_committed(path, "l8")[1] == 0  # nothing left open to block a run
+
+
+def test_a_call_stopped_before_it_was_sent_costs_nothing(tmp_path: Any) -> None:
+    from lemely.io.ai_read import read_cell
+    from lemely.runtime.errors import RunStopError
+
+    path, ledger, client = _ledgered(tmp_path, RunStopError("the cost ceiling was reached"))
+    with pytest.raises(RunStopError):
+        read_cell(client, plain_cell())
+    _, settle = (json.loads(line) for line in path.read_text().splitlines())
+    assert settle["usd"] == 0.0
+    assert ledger.spent_usd == 0.0
+
+
+def test_a_timeout_or_dropped_connection_keeps_the_reservation(tmp_path: Any) -> None:
+    from lemely.io.ai_read import read_cell
+    from lemely.io.providers import ProviderError
+
+    path, ledger, client = _ledgered(
+        tmp_path, _provider_failure(ProviderError, TimeoutError("timed out"))
+    )
+    assert read_cell(client, plain_cell()).reason == "call_failed"
+    assert [json.loads(line)["kind"] for line in path.read_text().splitlines()] == ["reserve"]
+    assert ledger.spent_usd == pytest.approx(0.068)  # unknown outcome: charged at the bound
+
+
 # --- run_ai_read.py: results are kept as they come, and a run can resume -------------------------
 
 

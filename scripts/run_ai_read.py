@@ -31,11 +31,14 @@ must be a Claude model and the gateway must be loopback: the run stops before an
 from __future__ import annotations
 
 import argparse
+import contextlib
 import contextvars
+import fcntl
 import hashlib
 import json
 import math
 import os
+import re
 import sys
 import threading
 import time
@@ -80,15 +83,17 @@ from lemely.io.ai_read import (
     splice,
     structure_signature,
 )
+from lemely.io.llm.errors import SchemeDeadlineExceeded
 from lemely.io.prompts.ai_read import (
     AI_READ_PROMPT_VERSION,
     example_stems_in_split,
     prompt_sha256,
 )
+from lemely.io.providers import ProviderError, ProviderTransientError
 from lemely.runtime.errors import RunStopError
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping, Sequence
+    from collections.abc import Callable, Iterator, Mapping, Sequence
 
     from lemely.io.ai_read import SchemeClient, Shape
     from lemely.io.det.refusals import StructureRefusal
@@ -116,46 +121,123 @@ CALL_DEADLINE_SECONDS = 120.0
 # ---------------------------------------------------------------------------
 
 
-def lane_committed(ledger_path: Path, lane: str) -> tuple[float, int]:
-    """What the ledger holds for a lane: settled spend plus open reservations, and how many open.
+@dataclass(frozen=True)
+class LaneState:
+    """What the ledger holds for one lane."""
 
-    A reservation with no settle line is a call that was sent and not settled (or failed), so it
-    still counts against the lane's cap.
-    """
+    settled: float
+    open_calls: Mapping[str, float]  # reservation id -> reserved USD, no settle line yet
+    rows: int  # reserve and settle rows of the lane: 0 means the lane is not in the ledger
+
+    @property
+    def open_usd(self) -> float:
+        return sum(self.open_calls.values())
+
+
+def _ledger_rows(ledger_path: Path) -> Iterator[dict[str, Any]]:
     if not ledger_path.exists():
-        return 0.0, 0
-    settled = 0.0
-    open_: dict[str, float] = {}
+        return
     for line in ledger_path.read_text(encoding="utf-8").splitlines():
         try:
             row = json.loads(line)
         except ValueError:
             continue  # a line cut off by a killed process holds nothing that can be counted
-        if not isinstance(row, dict) or row.get("lane") != lane:
+        if isinstance(row, dict):
+            yield row
+
+
+def _row_usd(row: Mapping[str, Any]) -> float:
+    try:
+        return float(row.get("usd") or 0.0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def lane_state(ledger_path: Path, lane: str) -> LaneState:
+    """The lane's settled spend, its open reservations and how many rows it has.
+
+    A reservation with no settle line is a call that was sent and not settled, so it still counts
+    against the lane's cap. A hand-booked row has no ``id``: a settle without one counts as spent,
+    a reserve without one cannot be closed and is not tracked.
+    """
+    settled = 0.0
+    open_calls: dict[str, float] = {}
+    rows = 0
+    for row in _ledger_rows(ledger_path):
+        if row.get("lane") != lane or row.get("kind") not in ("reserve", "settle"):
             continue
-        if row.get("kind") == "reserve":
-            open_[str(row["id"])] = float(row["usd"])
-        elif row.get("kind") == "settle":
-            open_.pop(str(row["id"]), None)
-            settled += float(row["usd"])
-    return settled + sum(open_.values()), len(open_)
+        rows += 1
+        call_id = row.get("id")
+        if row["kind"] == "reserve":
+            if call_id is not None:
+                open_calls[str(call_id)] = _row_usd(row)
+        else:
+            if call_id is not None:
+                open_calls.pop(str(call_id), None)
+            settled += _row_usd(row)
+    return LaneState(settled, open_calls, rows)
 
 
-def lane_budget(ledger_path: Path, lane: str, *, cap: float, asked: float) -> float:
+def lane_committed(ledger_path: Path, lane: str) -> tuple[float, int]:
+    """What the ledger holds for a lane: settled spend plus open reservations, and how many open."""
+    state = lane_state(ledger_path, lane)
+    return state.settled + state.open_usd, len(state.open_calls)
+
+
+def lane_budget(
+    ledger_path: Path, lane: str, *, cap: float, asked: float, new_lane: bool = False
+) -> float:
     """The run's spend limit: ``asked``, lowered to what is left of the lane's ``cap``.
 
-    Stops when the lane has an open reservation (settle or book it first) or nothing is left.
+    Stops when the lane is not in the ledger (a mistyped name would start with the whole cap;
+    ``new_lane`` says it is meant), when it has an open reservation (settle or book it first) or
+    when nothing is left.
     """
-    used, still_open = lane_committed(ledger_path, lane)
-    if still_open:
+    state = lane_state(ledger_path, lane)
+    if not state.rows and not new_lane:
         raise AiReadStopped(
-            f"lane {lane} has {still_open} open reservation(s) in the ledger: close them with "
-            "--settle-open (charged at the reservation) before a run starts"
+            f"lane {lane} has no rows in the ledger, so it would start with the whole "
+            f"${cap:.2f} cap: check the name, or pass --new-lane if it is a new lane"
         )
-    left = cap - used
+    if state.open_calls:
+        raise AiReadStopped(
+            f"lane {lane} has {len(state.open_calls)} open reservation(s) in the ledger: close "
+            "them with --settle-open (charged at the reservation) before a run starts"
+        )
+    left = cap - state.settled
     if left <= 0.005:
-        raise AiReadStopped(f"lane {lane} has committed ${used:.4f} of its ${cap:.2f} cap")
+        raise AiReadStopped(f"lane {lane} has committed ${state.settled:.4f} of its ${cap:.2f} cap")
     return min(asked, left)
+
+
+def lane_line(ledger_path: Path, lane: str, *, cap: float, limit: float, asked: float) -> str:
+    """The line a paid run prints before its first call: the lane's books against its cap."""
+    state = lane_state(ledger_path, lane)
+    return (
+        f"lane {lane}: settled ${state.settled:.4f}, open ${state.open_usd:.4f} "
+        f"({len(state.open_calls)}), cap ${cap:.2f}; spend limit ${limit:.4f} (asked ${asked:.4f})"
+    )
+
+
+@contextlib.contextmanager
+def lane_lock(ledger_path: Path, lane: str) -> Iterator[None]:
+    """Hold ``<ledger>.<lane>.lock`` exclusively, or stop: one run books a lane at a time.
+
+    Two runs that each read the ledger at their start could each be given what is left of the cap,
+    and ``--settle-open`` run beside a live run would close that run's reservations. The lock is
+    held for the whole run and released when the process ends, however it ends.
+    """
+    safe = re.sub(r"[^A-Za-z0-9_.-]", "_", lane)
+    path = ledger_path.with_name(f"{ledger_path.name}.{safe}.lock")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a") as handle:
+        try:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            raise AiReadStopped(
+                f"lane {lane} is in use by another run (lock {path.name}): wait for it to end"
+            ) from None
+        yield
 
 
 def settle_open(ledger_path: Path, lane: str) -> int:
@@ -164,20 +246,9 @@ def settle_open(ledger_path: Path, lane: str) -> int:
     A reservation with no settle line is a call a killed process was making: what it cost is
     not known, so the lane is charged the most it could have (the reservation), never less.
     """
-    if not ledger_path.exists():
+    reserved = dict(lane_state(ledger_path, lane).open_calls)
+    if not reserved:
         return 0
-    reserved: dict[str, float] = {}
-    for line in ledger_path.read_text(encoding="utf-8").splitlines():
-        try:
-            row = json.loads(line)
-        except ValueError:
-            continue
-        if not isinstance(row, dict) or row.get("lane") != lane:
-            continue
-        if row.get("kind") == "reserve":
-            reserved[str(row["id"])] = float(row["usd"])
-        elif row.get("kind") == "settle":
-            reserved.pop(str(row["id"]), None)
     stamp = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S")
     with ledger_path.open("a", encoding="utf-8") as handle:
         for call_id, usd in reserved.items():
@@ -236,11 +307,43 @@ class SpendLedger:
             self._write({"kind": "reserve", "usd": usd, "id": call_id, **tag})
             return call_id
 
-    def settle(self, call_id: str, usd: float) -> None:
+    def settle(self, call_id: str, usd: float, *, note: str | None = None) -> None:
         with self._lock:
             reserved = self._open.pop(call_id)
             self._settled += usd
-            self._write({"kind": "settle", "usd": usd, "reserved": reserved, "id": call_id})
+            row: dict[str, object] = {
+                "kind": "settle",
+                "usd": usd,
+                "reserved": reserved,
+                "id": call_id,
+            }
+            if note:
+                row["note"] = note
+            self._write(row)
+
+
+#: What a call is booked at when the provider answered it with an error status and reported no
+#: cost (the error carries none). Anthropic bills nothing for a request it rejects, so this is an
+#: allowance (the expected cost of one call), never the reservation's bound of about $0.07.
+FAILED_CALL_USD = 0.0015
+
+
+def failed_call_usd(exc: BaseException) -> float | None:
+    """What a call that raised cost, or ``None`` when that is not known.
+
+    ``0`` when the client refused it before sending anything (the cost ceiling, the paid-call
+    guard, a passed deadline). :data:`FAILED_CALL_USD` when the provider answered with an error
+    status (the SDK's status error is the exception's cause). ``None`` for a timeout, a dropped
+    connection, a kill or anything else: the request may have been answered and billed, so the
+    reservation stays and ``--settle-open`` charges it at the bound.
+    """
+    if isinstance(exc, (RunStopError, SchemeDeadlineExceeded)):
+        return 0.0
+    if isinstance(exc, (ProviderError, ProviderTransientError)):
+        cause = exc.__cause__
+        if cause is None or isinstance(getattr(cause, "status_code", None), int):
+            return FAILED_CALL_USD
+    return None
 
 
 class LedgeredClient:
@@ -253,7 +356,14 @@ class LedgeredClient:
     def complete_mark_scheme(self, request: MarkSchemeRequest, *, deadline: float) -> ProviderReply:
         bound = self._inner.mark_scheme_call_bound_usd(request)
         call_id = self._ledger.reserve(bound, **(ai_read.call_tag.get() or {}))
-        reply = self._inner.complete_mark_scheme(request, deadline=deadline)
+        try:
+            reply = self._inner.complete_mark_scheme(request, deadline=deadline)
+        except BaseException as exc:
+            if (usd := failed_call_usd(exc)) is not None:
+                self._ledger.settle(
+                    call_id, usd, note=f"failed call, not the bound: {type(exc).__name__}"
+                )
+            raise
         self._ledger.settle(call_id, self._inner.mark_scheme_reply_usd(reply))
         return reply
 
@@ -1069,6 +1179,12 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
         "the lane, and a lane with an open reservation does not start",
     )
     parser.add_argument(
+        "--new-lane",
+        action="store_true",
+        help="--lane is not in the ledger yet and is meant to be new (else the run stops, so a\n"
+        "mistyped lane cannot start with the whole cap)",
+    )
+    parser.add_argument(
         "--confirm-live-spend",
         action="store_true",
         help="say that this run sends paid calls (a paid run does not start without it)",
@@ -1153,7 +1269,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.settle_open:
             if not args.lane:
                 raise AiReadStopped("--settle-open needs --lane")
-            print(f"closed {settle_open(args.ledger, args.lane)} open reservation(s)")
+            with lane_lock(args.ledger, args.lane):
+                print(f"closed {settle_open(args.ledger, args.lane)} open reservation(s)")
             return 0
         if args.replay:
             return _replay(args)
@@ -1209,11 +1326,21 @@ def _run(args: argparse.Namespace) -> int:
         raise AiReadStopped("name a --split, --stem, --stems or --resume")
     if args.resume and args.dry_run:
         raise AiReadStopped("--resume sends paid calls; a dry run does not")
-    max_usd = 0.0
-    if not args.dry_run:
-        require_paid_run_flags(args)
-        max_usd = lane_budget(args.ledger, args.lane, cap=args.lane_cap, asked=args.max_usd)
-        print(f"lane {args.lane}: spend limit ${max_usd:.4f} (asked ${args.max_usd:.4f})")
+    if args.dry_run:
+        return _read(args, 0.0)
+    require_paid_run_flags(args)
+    with lane_lock(args.ledger, args.lane):  # held until the run ends
+        max_usd = lane_budget(
+            args.ledger, args.lane, cap=args.lane_cap, asked=args.max_usd, new_lane=args.new_lane
+        )
+        print(
+            lane_line(args.ledger, args.lane, cap=args.lane_cap, limit=max_usd, asked=args.max_usd)
+        )
+        return _read(args, max_usd)
+
+
+def _read(args: argparse.Namespace, max_usd: float) -> int:
+    """The run itself, once its spend limit is fixed (``0`` for a dry run)."""
     if args.resume:
         run_dir: Path = args.resume
         if not run_dir.is_dir():
