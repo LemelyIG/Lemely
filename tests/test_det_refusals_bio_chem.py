@@ -531,12 +531,12 @@ def test_the_codes_this_flag_adds_are_listed_in_one_place() -> None:
     """
     from lemely.io.det.refusals import STRICT_SCIENCE_REASONS
 
-    assert STRICT_SCIENCE_REASONS == {
+    assert {
         "table_cells",
         "guidance_rule",
         "unmarked_rows",
         "label_slide",
-    }
+    } == STRICT_SCIENCE_REASONS
     assert STRICT_SCIENCE_REASONS <= REFUSAL_REASONS
     for rows, head in [
         ([["1", "x ✓", "1"]], HEAD),
