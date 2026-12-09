@@ -198,7 +198,7 @@ def test_ai_read_3_is_the_frozen_text_that_was_measured() -> None:
 
 #: The sha256 of the system text of ``ai-read-4``. Until the first paid run reads with it this pin
 #: moves with the text; from then on the text never changes (a change is ``ai-read-5``).
-AI_READ_4_SHA256 = "8fe9e68f95f4c8cc2c9754aaaa66a34073d1086929c4e588ee17808cf83dc6bb"
+AI_READ_4_SHA256 = "5b6fd8a14324a51142453b2986ece1cda4f1f7929a82d6968d837e320b89ea23"
 
 
 def test_ai_read_4_text_is_pinned() -> None:
