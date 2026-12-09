@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import re
 import threading
+import time
 from argparse import Namespace
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -97,6 +98,23 @@ def test_reserve_and_settle_append_lines_in_the_existing_shape(ledger_path: Path
     assert added[0]["usd"] == 0.25 and "reserved" not in added[0]
     assert added[1]["usd"] == 0.08 and added[1]["reserved"] == 0.25
     assert "0610_w21_11" in added[0]["note"]
+
+
+def test_timestamps_are_utc_like_the_other_lanes(
+    ledger_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("TZ", "Pacific/Auckland")  # far from UTC, so local time would show
+    time.tzset()
+    try:
+        ledger = _lane(ledger_path)
+        before = time.strftime("%Y-%m-%dT%H:%M", time.gmtime())
+        ledger.settle(ledger.reserve(ALLOWED_MODEL, 0.1), 0.05)
+        after = time.strftime("%Y-%m-%dT%H:%M", time.gmtime())
+    finally:
+        monkeypatch.undo()
+        time.tzset()
+    stamps = {e["ts"] for e in _lines(ledger_path)[len(OTHER_LANES) + 1 :]}
+    assert stamps <= {before, after}
 
 
 def test_init_never_creates_or_changes_the_ledger(tmp_path: Path, ledger_path: Path) -> None:

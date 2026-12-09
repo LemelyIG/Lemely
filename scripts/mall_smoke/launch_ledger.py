@@ -245,7 +245,8 @@ class LaunchLedger:
                 fcntl.flock(fh, fcntl.LOCK_UN)
 
     def _append(self, fh: IO[str], entry: dict[str, Any]) -> None:
-        entry = {**entry, "ts": time.strftime("%Y-%m-%dT%H:%M")}
+        # UTC, like every other lane's lines (the file's own timestamps are UTC, minute precision).
+        entry = {**entry, "ts": time.strftime("%Y-%m-%dT%H:%M", time.gmtime())}
         fh.write(json.dumps(entry, ensure_ascii=False) + "\n")
         fh.flush()
         os.fsync(fh.fileno())
