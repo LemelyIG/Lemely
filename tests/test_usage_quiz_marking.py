@@ -31,6 +31,7 @@ from lemely.db.quiz_marking_repo import QuizMarkingError, QuizMarkingService
 from lemely.db.usage_context_repo import quiz_assignment_target
 from lemely.db.usage_ledger_repo import UsageLedger
 from lemely.io.llm.cost_meter import record_llm_cost
+from lemely.runtime.config import TasksSettings
 from lemely.web import tasks
 from lemely.web.deps import get_quiz_marking_service, get_task_enqueuer
 from lemely.web.routers import internal_tasks
@@ -416,6 +417,7 @@ def test_a_sweep_requeue_reattaches_to_the_submit_hold(
         {"submissionId": str(submission_id)},
         marking,  # type: ignore[arg-type]
         enforcing_meter(sm),
+        SimpleNamespace(tasks=TasksSettings()),  # type: ignore[arg-type]
     )
     assert outcome == {"outcome": "ran"}
     assert [(j.job_id, j.status, j.charged) for j in jobs_for(sm, student)] == [
