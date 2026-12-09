@@ -83,7 +83,12 @@ import structlog
 from sqlalchemy import func, select
 
 from lemely.core.binding_review import has_binding_doubt, is_unbound_question
-from lemely.core.point_groups import RULE_GROUP_KEY, group_capped_points_total
+from lemely.core.point_groups import (
+    BEST_GROUP_PREFIX,
+    RULE_GROUP_KEY,
+    group_capped_points_total,
+    group_credit,
+)
 from lemely.core.self_review import (
     JudgeRequest,
     JudgeVerdict,
@@ -814,14 +819,17 @@ def _settle_groups(passes: list[_PointPass]) -> int:
         by_group.setdefault(item.point.group_key or ("point", index), []).append(item)
 
     delta = 0
-    for members in by_group.values():
+    for key, members in by_group.items():
         cap = members[0].point.group_max_marks
         if cap is None:
             cap = sum(m.point.tariff for m in members)
-        before = min(cap, sum(m.point.tariff for m in members if m.point.awarded))
-        after = min(
+        name = key if isinstance(key, str) else ""
+        best = name.startswith(BEST_GROUP_PREFIX)
+        before = group_credit(name, cap, (m.point.tariff for m in members if m.point.awarded))
+        after = group_credit(
+            name,
             cap,
-            sum(m.point.tariff for m in members if (m.earned if m.granted else m.point.awarded)),
+            (m.point.tariff for m in members if (m.earned if m.granted else m.point.awarded)),
         )
         group_delta = after - before
         delta += group_delta
@@ -843,11 +851,13 @@ def _settle_groups(passes: list[_PointPass]) -> int:
             # total; the rest are `absorbed_by_group`.
             running_before = running_after = 0
             capped_before_prev = capped_after_prev = 0
+            # A ``best`` group's running credit is its highest member so far, not a sum.
+            fold = max if best else int.__add__
             for m in members:
-                running_before += m.point.tariff if m.point.awarded else 0
+                running_before = fold(running_before, m.point.tariff if m.point.awarded else 0)
                 capped_before = min(cap, running_before)
                 after_flag = m.earned if m.granted else m.point.awarded
-                running_after += m.point.tariff if after_flag else 0
+                running_after = fold(running_after, m.point.tariff if after_flag else 0)
                 capped_after = min(cap, running_after)
                 if m.granted:
                     m.mark_changed = (capped_after - capped_after_prev) != (

@@ -715,6 +715,14 @@ def build_marker_user_prompt(
                 "REASON BEFORE MARK: leave point_verdicts empty; write feedback, giving your "
                 "reasons, before awarded_marks, and decide the marks from those reasons.\n"
             )
+    if not explicit_rule and any(p.exclusive for p in question.answer_points):
+        parts.append(
+            "EXCLUSIVE ALTERNATIVES: a point marked `exclusive: true` belongs to an either/or "
+            "group (it and the points it is an alternative to) whose rows are never added "
+            "together: that group scores only its single highest awarded point, as the printed "
+            "'B2 for ... or B1 for ...' and 'M2 or M1' rows mean. Still give every point its "
+            "own verdict on its own evidence.\n"
+        )
     if explicit_rule:
         parts.append(
             "SCORING RULE: this question's `scoring_rule` in the subtree above is its "
