@@ -105,7 +105,7 @@ function drawn(bitmap: ImageBitmap, size: Size): HTMLCanvasElement | null {
   const ctx = canvas.getContext("2d")
   if (!ctx) return null
   // A JPEG has no transparency: a transparent PNG would come out black without a white ground.
-  ctx.fillStyle = "#fff"
+  ctx.fillStyle = "white"
   ctx.fillRect(0, 0, size.width, size.height)
   ctx.drawImage(bitmap, 0, 0, size.width, size.height)
   return canvas
