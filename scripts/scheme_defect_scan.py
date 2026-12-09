@@ -1,0 +1,628 @@
+#!/usr/bin/env python3
+"""Mechanical defect scan over mark-scheme JSON files (L8 repair gate, plan section 3.1).
+
+Usage::
+
+    python scripts/scheme_defect_scan.py PATH [PATH ...]            # every *.json under a directory
+    python scripts/scheme_defect_scan.py PATH --pdf-dir DIR         # also the PDF-side rules
+    python scripts/scheme_defect_scan.py PATH --json out.json       # machine-readable hits
+    python scripts/scheme_defect_scan.py PATH --rules S2,S3,S6      # only these rules
+    python scripts/scheme_defect_scan.py --list-rules
+
+Prints one line per hit (``stem  question id  rule  detail``), then a summary, and exits 1 when any
+hit is left (0 clean, 2 usage error). A hit is a leaf a reader must look at, not proof of a wrong
+scheme: a hit that is judged fine needs a recorded disposition (``--baseline`` takes those).
+
+JSON-side rules (no PDF needed):
+
+* ``S2 glyph``: a Greek capital that looks like a Latin letter or a misread tick (Pi, Omicron,
+  Rho, ...), a private-use or replacement character, and, for 0610/5070, any
+  Greek letter outside the whitelist.
+* ``S3 empty_point``: a point with no content (``;`` or glyph noise only), or a table answer
+  reduced to labels and a ``;`` run (``P Q R S T ;;;``).
+* ``S4 residue``: a subscript or fraction denominator that spilled onto its own line (a point that
+  starts with ``2 2`` or ``2``, an interior digits-only line after a formula) or ``x 1021`` (the
+  superscript of a power of ten printed inline).
+* ``S5 label_cluster``: two or more one- or two-character points in one leaf (a table that lost
+  its row labels), or repeated point texts in one leaf.
+* ``S6 stray_start``: a point that starts with ``,`` ``/`` or ``)``, or a point that is only a
+  heading (``gaps 2 and 3, any two from:``).
+* ``S7 cap_unconsumed``: ``any N from`` / ``max N`` / ``total of N`` in a point's text that neither
+  the point's own marks (a non-optional point worth N), a ``scoring_rule`` cap, ``select_count``
+  nor a single flat pool of N carries.
+* ``S8 guidance_no_rule``: ``R each additional`` / ``not in combination`` / ``only once`` /
+  ``no more than`` in text or notes with no penalty, best or cover node in the leaf's rule.
+* ``S11 unmarked_rows``: a multi-mark single point whose cell prints at least as many rows as
+  marks but fewer per-row markers.
+* ``S12 structure``: duplicate question ids, a zero-mark leaf, leaf marks that do not add up to
+  ``maximum_mark`` (``paper_selection`` honoured), a rule that cannot reach the leaf marks.
+* ``S12b empty_leaf``: a leaf with no answer points, level descriptors or other criteria.
+* ``C11 inline_mark``: an inline ``(n)`` mark count left in point text.
+
+PDF-side rules (``--pdf-dir``, needs ``pdfplumber``):
+
+* ``S1 pua_glyph``: a private-use glyph from a non-Symbol font (Wingdings / Wingdings 2 ticks and
+  crosses) on a PDF page, with fewer tick or cross characters in the JSON than the PDF holds.
+* ``S12 cover_max``: the cover page ``Maximum Mark`` differs from the JSON ``maximum_mark``.
+* ``S10 general_box``: the PDF prints ``general points`` / ``general guidance`` and no question
+  in the JSON carries any ``marking_guidance``.
+
+Rules that only make sense for the 0610/5070 profiles (``S4``, ``S5``, ``S11``, ``C11``) are skipped
+for other subjects unless ``--all-subjects`` is given: 0580/0625 schemes legitimately hold
+single multi-mark points and detached subscripts the marker already copes with.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from collections import Counter
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterable, Iterator
+
+#: Subject codes whose parser profile is the launch (0610 / 5070) one.
+LAUNCH_SUBJECTS = frozenset({"0610", "5070"})
+#: Greek letters 0610 / 5070 schemes may use: delta, mu, lambda, alpha, beta, gamma, theta.
+GREEK_WHITELIST = frozenset("\u0394\u03bc\u03bb\u03b1\u03b2\u03b3\u03b8")
+#: Greek capitals that read as a Latin letter or are the misread of a tick (Wingdings 0xF050 = Pi).
+_CONFUSABLE_GREEK = frozenset(
+    "\u0391\u0392\u0395\u0396\u0397\u0399\u039a\u039c\u039d\u039f\u03a0\u03a1\u03a4\u03a5\u03a7\u03bf"
+)
+
+_NUMBER_WORDS = {
+    "one": 1,
+    "two": 2,
+    "three": 3,
+    "four": 4,
+    "five": 5,
+    "six": 6,
+    "seven": 7,
+    "eight": 8,
+    "nine": 9,
+    "ten": 10,
+}
+_NUM = r"(\d+|" + "|".join(_NUMBER_WORDS) + r")"
+_ANY_FROM_RE = re.compile(
+    r"\bany\s+" + _NUM + r"\b(?:\s+\w+){0,2}?\s*(?:from|of)\b|\bany\s+" + _NUM + r"\s*:",
+    re.IGNORECASE,
+)
+_MAX_RE = re.compile(r"\bmax(?:imum)?\.?\s*(?:of\s+)?" + _NUM + r"\b", re.IGNORECASE)
+_TOTAL_OF_RE = re.compile(r"\btotal\s+of\s+" + _NUM + r"\b", re.IGNORECASE)
+_GUIDANCE_RE = re.compile(
+    r"\b(?:R\s+each\s+additional|each\s+additional|not\s+(?:awarded\s+)?in\s+combination|only\s+once|no\s+more\s+than\s+(?:\w+\s+){0,2}(?:marks?|ticks?|lines?|boxes|responses))\b",
+    re.IGNORECASE,
+)
+# "(1)" after an idea; glued to a number it is a significant figure ("0.122(4)") unless it ends
+# the line.
+_BRACKET_MARK_RE = re.compile(r"(?<![\d.])\((\d)\)|(?<=\d)\((\d)\)(?=[^\S\n]*$)", re.MULTILINE)
+_EXPONENT_FLAT_RE = re.compile(r"\u00d7\s*10(?:[1-3]\d)\b")
+_DIGITS_LINE_RE = re.compile(r"[\d ]+")
+_SUBSCRIPT_LINE_RE = re.compile(r"\d(?:\s+\d{1,2})+")
+_NOISE_RE = re.compile("[\\s;.,:\u03a0\u2713\u2717\u00d7\u2013_-]+")
+_LABELLED_RE = re.compile(r"^\s*[\w ./()+-]{1,40}:\s*\S")
+_RULE_KINDS_FOR_GUIDANCE = frozenset({"penalty", "best", "cover"})
+_TICK_CROSS = "\u2713\u2717\u2714\u2718"
+
+#: Wingdings and friends: the fonts CAIE prints ticks and crosses in.
+_NON_SYMBOL_PUA_FONTS = ("wingdings", "zapf", "dingbat", "webdings")
+
+
+@dataclass(frozen=True, order=True)
+class Hit:
+    """One thing a reader has to look at."""
+
+    stem: str
+    qid: str
+    rule: str
+    detail: str
+
+    @property
+    def key(self) -> str:
+        return f"{self.stem}:{self.qid}:{self.rule}"
+
+
+@dataclass(frozen=True)
+class Scheme:
+    stem: str
+    data: dict[str, Any]
+
+    @property
+    def subject(self) -> str:
+        return str(self.data.get("metadata", {}).get("subject_code", ""))
+
+    def questions(self) -> Iterator[dict[str, Any]]:
+        yield from _walk(self.data.get("questions") or [])
+
+    def leaves(self) -> Iterator[dict[str, Any]]:
+        for question in self.questions():
+            if not question.get("parts"):
+                yield question
+
+
+def _walk(questions: Iterable[dict[str, Any]]) -> Iterator[dict[str, Any]]:
+    for question in questions:
+        yield question
+        yield from _walk(question.get("parts") or [])
+
+
+def _points(question: dict[str, Any]) -> list[dict[str, Any]]:
+    return [p for p in (question.get("answer_points") or []) if isinstance(p, dict)]
+
+
+def _text(point: dict[str, Any]) -> str:
+    return str(point.get("point") or "")
+
+
+def _rule_nodes(question: dict[str, Any]) -> Iterator[dict[str, Any]]:
+    rule = question.get("scoring_rule")
+    stack = [rule["root"]] if isinstance(rule, dict) and isinstance(rule.get("root"), dict) else []
+    while stack:
+        node = stack.pop()
+        yield node
+        stack.extend(c for c in node.get("children") or [] if isinstance(c, dict))
+        if isinstance(node.get("base"), dict):
+            stack.append(node["base"])
+
+
+def _number(token: str) -> int:
+    return int(token) if token.isdigit() else _NUMBER_WORDS[token.lower()]
+
+
+# ---------------------------------------------------------------- JSON-side rules
+
+
+def _bad_glyphs(text: str, whitelist: frozenset[str] | None) -> list[str]:
+    found: list[str] = []
+    for char in text:
+        code = ord(char)
+        private = 0xE000 <= code <= 0xF8FF or code == 0xFFFD
+        greek = 0x370 <= code <= 0x3FF or 0x1F00 <= code <= 0x1FFF
+        if (
+            private
+            or char in _CONFUSABLE_GREEK
+            or (greek and whitelist is not None and char not in whitelist)
+        ) and char not in found:
+            found.append(char)
+    return found
+
+
+def rule_glyph(scheme: Scheme) -> Iterator[tuple[str, str]]:
+    whitelist = GREEK_WHITELIST if scheme.subject in LAUNCH_SUBJECTS else None
+    for leaf in scheme.leaves():
+        for point in _points(leaf):
+            strings = [_text(point), *map(str, point.get("accept") or [])]
+            glyphs = [g for s in strings for g in _bad_glyphs(s, whitelist)]
+            if glyphs:
+                shown = " ".join(f"U+{ord(g):04X}" for g in dict.fromkeys(glyphs))
+                yield leaf["id"], f"{point.get('id')}: glyph {shown} in {_text(point)[:60]!r}"
+
+
+def rule_empty_point(scheme: Scheme) -> Iterator[tuple[str, str]]:
+    for leaf in scheme.leaves():
+        for point in _points(leaf):
+            text = _text(point)
+            if not _NOISE_RE.sub("", text):
+                yield leaf["id"], f"{point.get('id')}: no content, only {text.strip()[:20]!r}"
+                continue
+            lines = [line.strip(" ;") for line in text.split("\n")]
+            lines = [line for line in lines if line]
+            tiny = [line for line in lines if len(line) <= 2]
+            if re.search(r";\s*;", text) and len(tiny) >= 3 and 2 * len(tiny) >= len(lines):
+                yield (
+                    leaf["id"],
+                    f"{point.get('id')}: table reduced to labels {tiny[:6]} and a ';' run",
+                )
+
+
+def rule_residue(scheme: Scheme) -> Iterator[tuple[str, str]]:
+    for leaf in scheme.leaves():
+        points = _points(leaf)
+        for index, point in enumerate(points):
+            text = _text(point)
+            lines = [line for line in text.split("\n") if line.strip()]
+            if index > 0 and len(lines) >= 2 and _DIGITS_LINE_RE.fullmatch(lines[0]):
+                yield leaf["id"], f"{point.get('id')}: starts with detached digits {lines[0]!r}"
+                continue
+            interior = [
+                line
+                for i, line in enumerate(lines)
+                if i > 0 and _SUBSCRIPT_LINE_RE.fullmatch(line.strip())
+            ]
+            if interior:
+                yield leaf["id"], f"{point.get('id')}: detached subscript line {interior[0]!r}"
+                continue
+            if _EXPONENT_FLAT_RE.search(text):
+                yield (
+                    leaf["id"],
+                    f"{point.get('id')}: power of ten without superscript in {text[:50]!r}",
+                )
+
+
+def rule_label_cluster(scheme: Scheme) -> Iterator[tuple[str, str]]:
+    for leaf in scheme.leaves():
+        points = [p for p in _points(leaf) if not p.get("avp")]
+        texts = [_text(p) for p in points]
+        short = [t for t in texts if 0 < len(re.sub(r"[\s;]", "", t)) <= 2]
+        if len(short) >= 2 and not any(_LABELLED_RE.match(t) for t in texts):
+            yield (
+                leaf["id"],
+                f"{len(short)} one/two-character points {short[:5]}: table labels lost?",
+            )
+        normal = [re.sub(r"[\s;().]+", " ", t.lower()).strip() for t in texts]
+        repeated = [t for t, n in Counter(normal).items() if n > 1 and t and t != "avp"]
+        if repeated:
+            yield leaf["id"], f"repeated point text {repeated[0][:50]!r}"
+
+
+def rule_stray_start(scheme: Scheme) -> Iterator[tuple[str, str]]:
+    for leaf in scheme.leaves():
+        for point in _points(leaf):
+            text = _text(point).strip()
+            if re.match(r"[,/)]", text):
+                yield leaf["id"], f"{point.get('id')}: starts with {text[0]!r}: {text[:50]!r}"
+            elif re.fullmatch(r"[^\n]*\bfrom\s*:?\s*;*", text) and len(text) <= 80:
+                yield leaf["id"], f"{point.get('id')}: heading only {text[:60]!r}"
+
+
+def _cap_phrases(texts: Iterable[str]) -> list[int]:
+    caps: list[int] = []
+    for text in texts:
+        for match in _ANY_FROM_RE.finditer(text):
+            caps.append(_number(match.group(1) or match.group(2)))
+        caps.extend(_number(m.group(1)) for m in _MAX_RE.finditer(text))
+        caps.extend(_number(m.group(1)) for m in _TOTAL_OF_RE.finditer(text))
+    return caps
+
+
+def _guidance_sources(leaf: dict[str, Any]) -> list[str]:
+    return [
+        *(_text(p) for p in _points(leaf)),
+        str(leaf.get("notes") or ""),
+        str(leaf.get("marking_guidance") or ""),
+    ]
+
+
+def rule_cap_unconsumed(scheme: Scheme) -> Iterator[tuple[str, str]]:
+    for leaf in scheme.leaves():
+        marks = int(leaf.get("marks") or 0)
+        points = _points(leaf)
+        phrased = [(p, _cap_phrases([_text(p)])) for p in points]
+        phrased = [(p, ns) for p, ns in phrased if ns]
+        if not phrased:
+            continue
+        carried = {n.get("cap") for n in _rule_nodes(leaf) if n.get("cap")} | {
+            leaf.get("select_count")
+        }
+        pool_cap = marks - sum(int(p.get("marks") or 0) for p in points if not p.get("is_optional"))
+        pool_phrases = [(p, n) for p, ns in phrased if p.get("is_optional") for n in ns]
+        loose: list[int] = []
+        for point, ns in phrased:
+            for n in ns:
+                if n in carried:
+                    continue
+                if not point.get("is_optional") and int(point.get("marks") or 0) == n:
+                    continue
+                if point.get("is_optional") and len(pool_phrases) == 1 and n == pool_cap:
+                    continue
+                loose.append(n)
+        if loose:
+            how = "scoring_rule" if leaf.get("scoring_rule") else "flat pool, no scoring_rule"
+            yield (
+                leaf["id"],
+                f"cap phrase {loose} is carried by neither a point's marks nor a cap ({how})",
+            )
+
+
+def rule_guidance_no_rule(scheme: Scheme) -> Iterator[tuple[str, str]]:
+    for leaf in scheme.leaves():
+        found = [m.group(0) for s in _guidance_sources(leaf) for m in _GUIDANCE_RE.finditer(s)]
+        if not found:
+            continue
+        kinds = {n.get("kind") for n in _rule_nodes(leaf)}
+        if not (kinds & _RULE_KINDS_FOR_GUIDANCE) and not leaf.get("penalty_rules"):
+            yield leaf["id"], f"{found[0]!r} in text or notes, no penalty/best/cover node"
+
+
+def rule_unmarked_rows(scheme: Scheme) -> Iterator[tuple[str, str]]:
+    for leaf in scheme.leaves():
+        points = _points(leaf)
+        marks = int(leaf.get("marks") or 0)
+        if marks < 2 or len(points) != 1 or leaf.get("level_descriptors"):
+            continue
+        text = _text(points[0])
+        lines = [line for line in (ln.strip() for ln in text.split("\n")) if line.strip(" ;")]
+        marked = [line for line in lines if line.endswith(";") or _BRACKET_MARK_RE.search(line)]
+        if len(lines) >= marks and len(marked) < marks - 1:
+            yield (
+                leaf["id"],
+                f"one {marks}-mark point, {len(lines)} printed lines, {len(marked)} row markers",
+            )
+
+
+def rule_inline_mark(scheme: Scheme) -> Iterator[tuple[str, str]]:
+    for leaf in scheme.leaves():
+        for point in _points(leaf):
+            text = _text(point)
+            if match := _BRACKET_MARK_RE.search(text):
+                yield leaf["id"], f"{point.get('id')}: inline {match.group(0)} in {text[:50]!r}"
+
+
+def _rule_attainable(node: dict[str, Any], marks: dict[str, int]) -> int:
+    kind = node.get("kind")
+    if kind == "point":
+        return marks.get(str(node.get("point_id")), 0)
+    if kind == "penalty":
+        return _rule_attainable(node["base"], marks)
+    scores = [_rule_attainable(c, marks) for c in node.get("children") or []]
+    if kind == "best":
+        return max(scores, default=0)
+    if kind == "cover":
+        each = int(node.get("each") or 1)
+        spare = sum(max(0, s - each) for s in scores)
+        return sum(min(s, each) for s in scores) + min(int(node.get("extra") or 0), spare)
+    total = sum(scores)
+    cap = node.get("cap")
+    return min(cap, total) if cap else total
+
+
+def _available_marks(scheme: Scheme, tops: dict[str, int]) -> int:
+    selection = scheme.data.get("paper_selection")
+    total = sum(tops.values())
+    for section in (selection or {}).get("optional_sections") or []:
+        ids = [i for i in section.get("question_ids") or [] if i in tops]
+        best = sorted((tops[i] for i in ids), reverse=True)[: int(section.get("answer_count") or 0)]
+        total += sum(best) - sum(tops[i] for i in ids)
+    return total
+
+
+def rule_structure(scheme: Scheme) -> Iterator[tuple[str, str]]:
+    ids = Counter(str(q.get("id")) for q in scheme.questions())
+    for qid, count in ids.items():
+        if count > 1:
+            yield qid, f"question id used {count} times"
+    leaves = list(scheme.leaves())
+    for leaf in leaves:
+        marks = int(leaf.get("marks") or 0)
+        if marks <= 0:
+            yield leaf["id"], f"leaf carries {marks} marks"
+        rule = leaf.get("scoring_rule")
+        if isinstance(rule, dict) and isinstance(rule.get("root"), dict):
+            point_marks = {str(p.get("id")): int(p.get("marks") or 0) for p in _points(leaf)}
+            reach = _rule_attainable(rule["root"], point_marks)
+            if reach < marks:
+                yield leaf["id"], f"rule reaches {reach} of the leaf's {marks} marks"
+    tops = {
+        str(q.get("id")): sum(
+            int(leaf.get("marks") or 0) for leaf in _walk([q]) if not leaf.get("parts")
+        )
+        for q in scheme.data.get("questions") or []
+    }
+    declared = scheme.data.get("metadata", {}).get("maximum_mark")
+    if tops and isinstance(declared, int):
+        available = _available_marks(scheme, tops)
+        if available != declared:
+            yield "", f"leaf marks give {available}, metadata maximum_mark is {declared}"
+
+
+_CONTENT_KEYS = (
+    "answer_points",
+    "mcq_answer",
+    "level_descriptors",
+    "indicative_content",
+    "drawing_criteria",
+    "plot_requirements",
+    "reading_criteria",
+    "writing_criteria",
+)
+
+
+def rule_empty_leaf(scheme: Scheme) -> Iterator[tuple[str, str]]:
+    for leaf in scheme.leaves():
+        if not any(leaf.get(key) for key in _CONTENT_KEYS):
+            yield leaf["id"], "leaf has nothing to mark against"
+
+
+@dataclass(frozen=True)
+class Rule:
+    code: str
+    name: str
+    check: Callable[[Scheme], Iterator[tuple[str, str]]]
+    launch_only: bool = False
+
+    @property
+    def label(self) -> str:
+        return f"{self.code} {self.name}"
+
+
+RULES: tuple[Rule, ...] = (
+    Rule("S2", "glyph", rule_glyph),
+    Rule("S3", "empty_point", rule_empty_point),
+    Rule("S4", "residue", rule_residue, launch_only=True),
+    Rule("S5", "label_cluster", rule_label_cluster, launch_only=True),
+    Rule("S6", "stray_start", rule_stray_start),
+    Rule("S7", "cap_unconsumed", rule_cap_unconsumed, launch_only=True),
+    Rule("S8", "guidance_no_rule", rule_guidance_no_rule),
+    Rule("S11", "unmarked_rows", rule_unmarked_rows, launch_only=True),
+    Rule("S12", "structure", rule_structure),
+    Rule("S12b", "empty_leaf", rule_empty_leaf, launch_only=True),
+    Rule("C11", "inline_mark", rule_inline_mark, launch_only=True),
+)
+
+
+def scan_scheme(
+    stem: str,
+    data: dict[str, Any],
+    *,
+    rules: frozenset[str] | None = None,
+    all_subjects: bool = False,
+) -> list[Hit]:
+    """Every JSON-side hit for one scheme, sorted."""
+    scheme = Scheme(stem, data)
+    hits: list[Hit] = []
+    for rule in RULES:
+        if rules is not None and rule.code not in rules:
+            continue
+        if rule.launch_only and not all_subjects and scheme.subject not in LAUNCH_SUBJECTS:
+            continue
+        hits.extend(Hit(stem, qid, rule.label, detail) for qid, detail in rule.check(scheme))
+    return sorted(hits)
+
+
+# ---------------------------------------------------------------- PDF-side rules
+
+
+def pua_glyph_pages(pages: Iterable[list[dict[str, Any]]]) -> dict[int, Counter[str]]:
+    """Private-use glyphs from a non-Symbol font, per 1-based page: ``{page: {"Font U+F050": n}}``.
+
+    ``pages`` is each page's pdfplumber ``chars``. The Symbol font also prints private-use
+    code points, but the parser maps those; Wingdings, Wingdings 2 and ZapfDingbats are the
+    ones it used to misread as Greek letters or drop.
+    """
+    found: dict[int, Counter[str]] = {}
+    for number, chars in enumerate(pages, start=1):
+        for char in chars:
+            code = ord(str(char.get("text") or " ")[0])
+            font = str(char.get("fontname") or "")
+            blank = code == 0xF020  # the space of a symbol font
+            if blank or not 0xE000 <= code <= 0xF8FF:
+                continue
+            if any(f in font.lower() for f in _NON_SYMBOL_PUA_FONTS):
+                found.setdefault(number, Counter())[f"{font.split('+')[-1]} U+{code:04X}"] += 1
+    return found
+
+
+def _json_marks(data: dict[str, Any]) -> int:
+    return sum(
+        sum(_text(p).count(c) for c in _TICK_CROSS)
+        for q in _walk(data.get("questions") or [])
+        for p in _points(q)
+    )
+
+
+def scan_pdf(stem: str, data: dict[str, Any], pdf: Path) -> list[Hit]:
+    """The PDF-side hits for one scheme (needs ``pdfplumber``)."""
+    import pdfplumber  # only the PDF-side rules need it
+
+    hits: list[Hit] = []
+    with pdfplumber.open(pdf) as document:
+        page_chars = [page.chars for page in document.pages]
+        text = "\n".join(page.extract_text() or "" for page in document.pages)
+    glyphs = pua_glyph_pages(page_chars)
+    total = sum(sum(c.values()) for c in glyphs.values())
+    if total and _json_marks(data) < total:
+        where = "; ".join(f"p{n}: {dict(c)}" for n, c in sorted(glyphs.items()))
+        hits.append(
+            Hit(
+                stem,
+                "",
+                "S1 pua_glyph",
+                f"{total} Wingdings-type glyphs in the PDF, {_json_marks(data)} tick/cross "
+                f"marks in the JSON ({where})",
+            )
+        )
+    cover = re.search(
+        r"Maximum\s+Mark\s*:?\s*(\d+)", "\n".join(text.split("\n")[:60]), re.IGNORECASE
+    )
+    declared = data.get("metadata", {}).get("maximum_mark")
+    if cover and isinstance(declared, int) and int(cover.group(1)) != declared:
+        hits.append(
+            Hit(
+                stem,
+                "",
+                "S12 cover_max",
+                f"PDF cover prints {cover.group(1)}, metadata maximum_mark is {declared}",
+            )
+        )
+    box = re.search(r"general\s+(?:points|guidance)", text, re.IGNORECASE)
+    if box and not any(q.get("marking_guidance") for q in _walk(data.get("questions") or [])):
+        hits.append(
+            Hit(
+                stem,
+                "",
+                "S10 general_box",
+                "PDF prints a general-guidance box, no leaf carries marking_guidance",
+            )
+        )
+    return hits
+
+
+# ---------------------------------------------------------------- driver
+
+
+def _scheme_files(paths: Iterable[Path]) -> list[Path]:
+    files: list[Path] = []
+    for path in paths:
+        files.extend(sorted(path.rglob("*.json")) if path.is_dir() else [path])
+    return files
+
+
+def _load_baseline(path: Path | None) -> set[str]:
+    if path is None:
+        return set()
+    return {str(k) for k in json.loads(path.read_text(encoding="utf-8"))}
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n")[0])
+    parser.add_argument("paths", nargs="*", type=Path, help="scheme JSON files or directories")
+    parser.add_argument(
+        "--pdf-dir", type=Path, help="directory of <stem>.pdf for the PDF-side rules"
+    )
+    parser.add_argument("--rules", help="comma-separated rule codes (default: every rule)")
+    parser.add_argument(
+        "--all-subjects", action="store_true", help="run 0610/5070-only rules on every subject"
+    )
+    parser.add_argument(
+        "--baseline", type=Path, help="JSON list of 'stem:qid:rule' keys already dispositioned"
+    )
+    parser.add_argument("--json", dest="json_out", type=Path, help="write every hit as JSON here")
+    parser.add_argument("--list-rules", action="store_true")
+    args = parser.parse_args(argv)
+    if args.list_rules:
+        for rule in RULES:
+            note = "  (0610/5070 only unless --all-subjects)" if rule.launch_only else ""
+            print(f"{rule.label}{note}")
+        print("S1 pua_glyph / S12 cover_max / S10 general_box  (--pdf-dir)")
+        return 0
+    if not args.paths:
+        parser.error("give at least one scheme file or directory")
+    wanted = frozenset(args.rules.split(",")) if args.rules else None
+    baseline = _load_baseline(args.baseline)
+    files = _scheme_files(args.paths)
+    hits: list[Hit] = []
+    leaves = 0
+    for file in files:
+        data = json.loads(file.read_text(encoding="utf-8"))
+        leaves += sum(1 for _ in Scheme(file.stem, data).leaves())
+        found = scan_scheme(file.stem, data, rules=wanted, all_subjects=args.all_subjects)
+        pdf = args.pdf_dir / f"{file.stem}.pdf" if args.pdf_dir else None
+        if pdf is not None and pdf.exists():
+            found.extend(
+                h
+                for h in scan_pdf(file.stem, data, pdf)
+                if wanted is None or h.rule.split()[0] in wanted
+            )
+        hits.extend(found)
+    open_hits = [h for h in hits if h.key not in baseline]
+    for hit in open_hits:
+        print(f"{hit.stem}\t{hit.qid or '-'}\t{hit.rule}\t{hit.detail}")
+    by_rule = Counter(h.rule for h in open_hits)
+    print(
+        f"scanned {len(files)} schemes, {leaves} leaves: {len(open_hits)} hits "
+        f"({len(hits) - len(open_hits)} baselined) in {len({h.stem for h in open_hits})} schemes; "
+        + ", ".join(f"{rule} {n}" for rule, n in sorted(by_rule.items())),
+        file=sys.stderr,
+    )
+    if args.json_out:
+        args.json_out.write_text(json.dumps([asdict(h) for h in hits], indent=1), encoding="utf-8")
+    return 1 if open_hits else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
