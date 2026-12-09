@@ -380,6 +380,17 @@ def _read_glyphs(chars: list[_Char]) -> list[_Char]:
     return out
 
 
+def _can_be_superscript(text: str) -> bool:
+    """True for a glyph that can be a superscript.
+
+    A letter, a digit, a sign or bracket with a Unicode superscript form, or the degree sign.
+    Punctuation never is: a small raised comma after "volume" is a comma, not "^,". (A lowered
+    small glyph of any kind stays a subscript: it is only moved onto its line, its text is not
+    changed, and it keeps the "/" and "×" inside a subscripted formula such as "H2SO4/H3PO4".)
+    """
+    return text.isalnum() or text in _SUPERSCRIPT_FROM or text in _DEGREE_SIGNS
+
+
 def _seat_scripts(chars: list[_Char]) -> list[_Char]:
     """Sub- and superscripts moved onto their base line, superscripts as Unicode.
 
@@ -416,7 +427,7 @@ def _seat_scripts(chars: list[_Char]) -> list[_Char]:
         if offset > _SCRIPT_OFFSET * body:
             attached[id(script)] = (base, "sub")
             placed.append(script)
-        elif offset < -_SCRIPT_OFFSET * body:
+        elif offset < -_SCRIPT_OFFSET * body and _can_be_superscript(script["text"]):
             attached[id(script)] = (base, "sup")
             placed.append(script)
     if not attached:
@@ -546,7 +557,8 @@ def strip_trailing_mark_marker(text: str) -> str:
     """Drop the "(n)" Cambridge 5070 prints at the end of a point's line ("... shell (1)").
 
     Only a final bracketed number that follows other text on its line goes; a "(n)" inside a
-    line, or a line that is nothing but "(n)", stays.
+    line, or a line that is nothing but "(n)", stays. CAUTION: a real trailing "(2)" in answer
+    text goes too, so call it only on 5070 cells, where the marker is printed.
     """
     return _MARK_MARKER_RE.sub("", text)
 
@@ -783,6 +795,10 @@ def _inside(char: _Char, bbox: Any) -> bool:
 
 # --- answer grids -----------------------------------------------------------------------------
 
+#: A tick or word farther than this many body sizes from the lines of the nearest row label does
+#: not belong to that row (see ``_render_tick_grid``).
+_ROW_REACH = 1.5
+
 
 def _column_bounds(page: Any, bbox: Any) -> list[float]:
     """The x of each ruled column edge of a grid: the vertical rules that run most of its height."""
@@ -878,17 +894,27 @@ def _render_tick_grid(page: Any, bbox: Any, chars: list[_Char], glyphs: list[_Ch
         heads[col] = _header_text(headers[col], bounds)
     grid: list[list[str | None]] = [[block["text"], *([""] * (columns - 1))] for block in blocks]
 
-    def nearest(centre: float) -> int:
-        return min(range(len(blocks)), key=lambda k: abs(blocks[k]["centre"] - centre))
+    def nearest(centre: float) -> int | None:
+        """The row whose label is nearest ``centre``, or None when no label is close enough.
+
+        Close enough is within ``_ROW_REACH`` x the body size of the label's printed lines (a
+        wrapped label reaches from its first line to its last): a tick or word farther off than
+        that has no row, and giving it to the nearest label would put it in the wrong one.
+        """
+        k = min(range(len(blocks)), key=lambda k: abs(blocks[k]["centre"] - centre))
+        away = max(blocks[k]["first"] - centre, centre - blocks[k]["last"], 0.0)
+        return k if away <= _ROW_REACH * body else None
 
     for tick in ticks:
         col = _column_of(bounds, (float(tick["x0"]) + float(tick["x1"])) / 2)
-        if col is None or col == 0:
+        row = nearest(_centre(tick))
+        if col is None or col == 0 or row is None:
             return None
-        cell = grid[nearest(_centre(tick))][col] or ""
-        grid[nearest(_centre(tick))][col] = f"{cell}{tick['text']}"
+        grid[row][col] = f"{grid[row][col] or ''}{tick['text']}"
     for word in data_words:
         row = nearest((float(word["top"]) + float(word["bottom"])) / 2)
+        if row is None:
+            return None
         cell = grid[row][word["col"]] or ""
         grid[row][word["col"]] = f"{cell} {word['text']}".strip()
     return render_answer_grid(grid, heads)
@@ -909,16 +935,20 @@ def _label_blocks(words: list[dict[str, Any]], body: float) -> list[dict[str, An
             blocks[-1].append(line)
         else:
             blocks.append([line])
-    return [
-        {
-            "text": " ".join(
-                w["text"] for line in block for w in sorted(line, key=itemgetter("x0"))
-            ),
-            "centre": sum((float(line[0]["top"]) + float(line[0]["bottom"])) / 2 for line in block)
-            / len(block),
-        }
-        for block in blocks
-    ]
+    out: list[dict[str, Any]] = []
+    for block in blocks:
+        centres = [(float(line[0]["top"]) + float(line[0]["bottom"])) / 2 for line in block]
+        out.append(
+            {
+                "text": " ".join(
+                    w["text"] for line in block for w in sorted(line, key=itemgetter("x0"))
+                ),
+                "centre": sum(centres) / len(centres),
+                "first": min(centres),
+                "last": max(centres),
+            }
+        )
+    return out
 
 
 def _header_text(words: list[dict[str, Any]], bounds: list[float]) -> str:
