@@ -256,10 +256,13 @@ def _reason(error: ValidationError) -> str:
 
 
 def _parsed_block(leaf: schemes.ParsedLeaf) -> dict[str, Any]:
-    return {
+    block: dict[str, Any] = {
         "marks": leaf.marks,
         "answer_points": [award.AnswerPoint.model_validate(p) for p in leaf.points],
     }
+    if leaf.scoring_rule is not None:
+        block["scoring_rule"] = leaf.scoring_rule
+    return block
 
 
 def _read(stem: str, data_dir: Path) -> tuple[dict[str, Any] | None, list[str]]:

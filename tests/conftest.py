@@ -39,7 +39,7 @@ from lemely.core.loose_schemas import SessionMonth as LooseSessionMonth
 from lemely.runtime.config import Settings
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+    from collections.abc import Callable, Generator, Iterator
 
     from fastapi.testclient import TestClient
     from sqlalchemy.orm import Session, sessionmaker
@@ -89,6 +89,50 @@ def pytest_configure(config: pytest.Config) -> None:
             "with -O that forces a sympy recompile per subprocess and has "
             "already broken a timeout-bounded test on this branch."
         )
+
+
+# The synthetic written-answer set draws its handwriting from licensed fonts that are
+# never committed and never fetched by tests (see ``scripts/synth_written/hw/fonts.py``),
+# so a checkout without the font cache -- CI -- cannot render any handwriting. A test that
+# needs the fonts skips with that reason instead of failing. Only a ``FontError`` raised
+# while the cache is incomplete is turned into a skip: with the cache present, or for any
+# other error, the failure stands.
+_HAND_FONTS_MISSING = (
+    "handwriting fonts are not installed in the font cache; "
+    "run: python -I scripts/synth_written/hw/fonts.py fetch"
+)
+
+
+def _skip_if_hand_fonts_are_missing(exc: BaseException) -> None:
+    chain: list[BaseException] = []
+    seen: BaseException | None = exc
+    while seen is not None and seen not in chain:
+        chain.append(seen)
+        seen = seen.__cause__ or seen.__context__
+    if not any(type(e).__name__ == "FontError" for e in chain):
+        return
+    from scripts.synth_written.hw import fonts
+
+    if not fonts.cache_ready():
+        pytest.skip(_HAND_FONTS_MISSING)
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_setup(item: pytest.Item) -> Generator[None, object, object]:
+    try:
+        return (yield)
+    except Exception as exc:
+        _skip_if_hand_fonts_are_missing(exc)
+        raise
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_call(item: pytest.Item) -> Generator[None, object, object]:
+    try:
+        return (yield)
+    except Exception as exc:
+        _skip_if_hand_fonts_are_missing(exc)
+        raise
 
 
 def _scheme() -> MarkScheme:

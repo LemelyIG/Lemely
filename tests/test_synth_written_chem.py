@@ -255,7 +255,7 @@ def test_chem_placeholders_are_filled_from_the_inputs():
     assert award.award(rubric, _spec_of("Mg + O₂ → MgO")) == {"p1": False}
 
 
-NO_OTHER_SOURCE = "a chem point takes no slot, cell, target or criteria"
+NO_OTHER_SOURCE = "a chem point takes no slot, target or criteria"
 
 
 @pytest.mark.parametrize(
@@ -280,10 +280,6 @@ NO_OTHER_SOURCE = "a chem point takes no slot, cell, target or criteria"
         ),
         (
             _point("p1", "B", evidence_any=["H2O"], slot=0, chem={"form": "formula"}),
-            NO_OTHER_SOURCE,
-        ),
-        (
-            _point("p1", "B", evidence_any=["H2O"], cell=[0, 0], chem={"form": "formula"}),
             NO_OTHER_SOURCE,
         ),
         (
@@ -315,14 +311,110 @@ def test_the_validator_refuses_a_chem_point_that_cannot_work(point, message):
         award.Rubric.model_validate(_rubric(point, tariff=1))
 
 
-def test_a_chem_point_cannot_be_a_first_n_member():
+def _first_n_gases(*, count: int = 2, **group: Any) -> dict[str, Any]:
+    """ "State two gases": a first_n list of chemical formulae, one mark each (decision 131)."""
+    formula = {"form": "formula"}
+    points = [
+        _point("g1", evidence_any=["CO2"], contradicts_any=["CO"], chem=formula),
+        _point("g2", evidence_any=["SO2"], chem=formula),
+        _point("g3", evidence_any=["NO2"], chem=formula),
+    ]
+    listed = {"id": "gas", "kind": "first_n", "members": ["g1", "g2", "g3"], "select_count": count}
+    return _rubric(*points, tariff=count, groups=[listed | group])
+
+
+@pytest.mark.parametrize(
+    ("lines", "awards", "marks"),
+    [
+        (("CO₂", "SO₂"), {"g1": True, "g2": True, "g3": False}, 2),  # respelled, both within n
+        (("CO₂", "SO₂", "NO₂"), {"g1": True, "g2": True, "g3": False}, 2),  # a third is beyond n
+        (("CH4", "CO₂", "SO₂"), {"g1": True, "g2": False, "g3": False}, 1),  # wrong is response 1
+        (("SO 2", "NO₂"), {"g1": False, "g2": True, "g3": True}, 2),  # spaces inside are dropped
+        (("CO₂", "CO", "SO₂"), {"g1": False, "g2": True, "g3": False}, 1),  # CO2 + CO: one pair
+        (("co2", "so2"), {"g1": False, "g2": False, "g3": False}, 0),  # case is kept
+    ],
+)
+def test_a_first_n_list_of_chem_answers_compares_them_as_formulae(lines, awards, marks):
+    result = award.evaluate(_first_n_gases(), _spec_of("\n".join(lines)))
+    assert result.awards == awards
+    assert result.official_marks == marks
+
+
+def test_a_first_n_list_of_equations_compares_each_as_an_equation():
+    equation = {"form": "equation", "coefficients": "multiples"}
+    points = [
+        _point("e1", evidence_any=["2Mg + O2 → 2MgO"], chem=equation),
+        _point("e2", evidence_any=["N2 + 3H2 → 2NH3"], chem=equation),
+    ]
+    group = {"id": "g", "kind": "first_n", "members": ["e1", "e2"], "select_count": 2}
+    rubric = _rubric(*points, tariff=2, groups=[group])
+    both = _spec_of("4Mg + 2O₂ -> 4MgO\nN₂ + 3H₂ → 2NH₃")
+    assert award.evaluate(rubric, both).awards == {"e1": True, "e2": True}
+    wrong = _spec_of("Mg + O₂ → MgO\nN₂ + 3H₂ → 2NH₃")
+    assert award.evaluate(rubric, wrong).awards == {"e1": False, "e2": True}
+
+
+def test_plain_and_chem_members_of_one_first_n_group_each_keep_their_own_comparison():
     members = [
         _point("p1", evidence_any=["NaCl"], chem={"form": "formula"}),
-        _point("p2", evidence_any=["KCl"]),
+        _point("p2", evidence_any=["H₂O"]),
     ]
-    group = {"id": "g", "kind": "first_n", "members": ["p1", "p2"], "select_count": 1}
-    with pytest.raises(ValueError, match=r"chem point cannot join a first_n"):
-        award.Rubric.model_validate(_rubric(*members, tariff=1, groups=[group]))
+    group = {"id": "g", "kind": "first_n", "members": ["p1", "p2"], "select_count": 2}
+    rubric = _rubric(*members, tariff=2, groups=[group])
+    assert award.award(rubric, _spec_of("NaCl\nH₂O")) == {"p1": True, "p2": True}
+    assert award.award(rubric, _spec_of("N a C l\nH2O")) == {"p1": True, "p2": False}
+
+
+def test_an_ignore_form_that_is_a_chem_members_formula_is_refused():
+    rubric = _first_n_gases(ignore_any=["C O₂"])
+    with pytest.raises(ValueError, match="ignore_any form 'C O₂' is also evidence"):
+        award.Rubric.model_validate(rubric)
+
+
+def test_a_chem_point_may_be_a_table_cell():
+    point = _point(
+        "p1",
+        evidence_any=["2Mg + O2 → 2MgO"],
+        contradicts_any=["Mg + O2 → MgO"],
+        cell=[1, 2],
+        chem={"form": "equation"},
+    )
+    formula = _point("p2", evidence_any=["H2O"], cell=[2, 1], chem={"form": "formula"})
+    rubric = {**_rubric(point, formula), "answer_type": "table"}
+
+    def table(*cells: tuple[int, int, str]) -> dict[str, Any]:
+        block = {"region": "table", "cells": [{"row": r, "col": c, "text": t} for r, c, t in cells]}
+        return {"leaf_id": "1a", "class": "test", "blocks": [block]}
+
+    right = table((1, 2, "2Mg + O₂ -> 2MgO"), (2, 1, "H₂O"))
+    assert award.evaluate(rubric, right).awards == {"p1": True, "p2": True}
+    elsewhere = table((1, 1, "2Mg + O₂ -> 2MgO"), (1, 2, "H₂O"))
+    assert award.evaluate(rubric, elsewhere).awards == {"p1": False, "p2": False}
+    unbalanced = table((1, 2, "Mg + O₂ → MgO"), (2, 1, "H₂O₂"))
+    assert award.evaluate(rubric, unbalanced).awards == {"p1": False, "p2": False}
+    twice = table((1, 2, "2Mg + O₂ -> 2MgO"))
+    twice["blocks"].append(
+        {"region": "table", "cells": [{"row": 1, "col": 2, "text": "Mg + O₂ → MgO"}]}
+    )
+    both = award.evaluate(
+        rubric, twice
+    )  # the same cell written twice: right, then the contradiction
+    assert both.awards["p1"] is False
+    assert "contradicted by" in both.reasons["p1"]
+
+
+def test_mutation_equality_in_a_first_n_list_or_a_cell_turns_the_chem_tests_red(monkeypatch):
+    """Falling back to string equality loses the respelled formula in both places."""
+    cell = _point("p1", evidence_any=["H2O"], cell=[0, 0], chem={"form": "formula"})
+    block = {"region": "table", "cells": [{"row": 0, "col": 0, "text": "H₂O"}]}
+    table = {"leaf_id": "1a", "class": "test", "blocks": [block]}
+    rubric = {**_rubric(cell), "answer_type": "table"}
+    lines = _spec_of("CO₂\nSO₂")
+    assert award.evaluate(_first_n_gases(), lines).official_marks == 2
+    assert award.award(rubric, table) == {"p1": True}
+    monkeypatch.setattr(chem, "matches", lambda written, authored, spec: written == authored)
+    assert award.evaluate(_first_n_gases(), lines).official_marks == 0
+    assert award.award(rubric, table) == {"p1": False}
 
 
 def test_chem_may_sit_in_an_any_n_group():

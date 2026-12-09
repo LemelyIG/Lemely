@@ -47,9 +47,11 @@ Matching rules (plan §3.2):
   last decimal place of the authored string, mirrored below zero), and the answer must be written to
   at least that many decimal places (``0.52`` is not ``awrt 0.520``). ``cso`` ("correct solution
   only") keeps an A only when every other positive, non-SC mark is awarded and no ``wrong_work_any``
-  line is written, whatever ``isw`` says. ``chem`` compares a point's evidence lines as chemical
-  formulae or equations (:mod:`chem`): subscripts, charges, species order, coefficients and state
-  symbols, as that point's spec says.
+  line is written; under ``isw`` a wrong line written after the A's correct answer is ignored (as
+  for ``nfww``), one written before it still costs the A. ``chem`` compares a point's evidence
+  lines as chemical formulae or equations (:mod:`chem`): subscripts, charges, species order,
+  coefficients and state symbols, as that point's spec says, also for a ``first_n`` member and in
+  the point's table ``cell``.
 * Kinds: ``B`` (evidence or an independent value), ``M`` and ``C`` (evidence),
   ``A`` (value, gated by ``depends_on`` unless ``standalone``, ``cao`` or it
   only ``implies`` compensatory points), ``dep`` (gated by ``depends_on``,
@@ -74,16 +76,15 @@ Matching rules (plan §3.2):
   wherever they fall, merge into one incorrect response at the earlier position. Only the first
   n responses are read: each distinct member among them earns its mark, later responses neither
   earn nor cost. Working-band lines are not responses.
-* Official marks: independent points add, each authored group adds its
-  ``select_count`` best earned members (a ``list_rule`` group, which no rubric sets, then loses
-  one mark for each answer line that equals a member's ``contradicts_any`` entry, down to zero;
-  a member's own point is not voided by those entries, and a line matching no entry costs
-  nothing),
-  special-case points replace the main
-  scheme when they earn more (never add to it), and the total is clamped at
-  ``cap`` (default ``tariff``). ``scheme_marks`` projects the same awarded point set
-  through production's parsed-scheme group cap
-  (:func:`lemely.core.point_groups.group_points`).
+* Official marks: one cap path. The rubric's groups are authoring shorthand that
+  :func:`compile_rule` turns into a production ``ScoringRule`` (independent points add, an
+  ``either_or`` group is a ``best``, an ``any_n`` or ``first_n`` group a sum capped at
+  ``select_count`` marks), or the rubric authors a ``scoring_rule`` of its own (nested caps,
+  routes, section ``cover``). :func:`lemely.core.scoring_rules.evaluate_scoring_rule` scores it.
+  Special-case points replace the main scheme when they earn more (never add to it), and the
+  total is clamped at ``cap`` (default ``tariff``). ``scheme_marks`` projects the same awarded
+  point set through production's parsed-scheme arithmetic: the parsed leaf's ``scoring_rule``
+  when it has one, else its group cap (:func:`lemely.core.point_groups.group_points`).
 * Follow-through: with ``ft_from``, a second branch re-evaluates the leaf on
   the earlier leaf's written value, only when that value is wrong, single and
   passes ``ft_guard``. The branch is used only when it earns strictly more.
@@ -113,6 +114,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    PrivateAttr,
     StrictBool,
     StrictFloat,
     StrictInt,
@@ -122,6 +124,17 @@ from pydantic import (
 
 from lemely.core.loose_schemas import AnswerPoint  # noqa: TC001
 from lemely.core.point_groups import group_capped_points_total, group_points
+from lemely.core.scoring_rules import (
+    ScoringBest,
+    ScoringCover,
+    ScoringNode,
+    ScoringPenalty,
+    ScoringPoint,
+    ScoringRule,
+    ScoringSum,
+    evaluate_scoring_rule,
+    validate_scoring_rule,
+)
 from scripts.synth_written import chem, units
 from scripts.synth_written.chem import ChemSpec  # noqa: TC001
 
@@ -550,13 +563,8 @@ class Point(_Model):
         if self.chem is not None:
             if self.kind not in ("B", "M", "C", "dep"):
                 raise ValueError(f"{name}: only B, M, C and dep points take chem")
-            if (
-                self.slot is not None
-                or self.cell is not None
-                or self.target is not None
-                or self.criteria
-            ):
-                raise ValueError(f"{name}: a chem point takes no slot, cell, target or criteria")
+            if self.slot is not None or self.target is not None or self.criteria:
+                raise ValueError(f"{name}: a chem point takes no slot, target or criteria")
             if not self.evidence_any:
                 raise ValueError(f"{name}: a chem point needs evidence_any")
         if self.after_zero and self.kind in ("A", "SC"):
@@ -617,21 +625,11 @@ class Group(_Model):
     select_count: StrictInt | None = Field(default=None, ge=1)
     ignore_any: list[str] = Field(default_factory=list)
     """``first_n`` only: whole answer lines the scheme says to ignore, which are no response."""
-    list_rule: StrictBool = False
-    """UNUSED and to stay off: no rubric sets it, and ``first_n`` replaces it (owner decision 60).
-
-    The older convention: each wrong extra answer written cancels one earned mark. A wrong extra
-    is an answer line equal to a ``contradicts_any`` entry of any member, so only authored wrong
-    answers count. Members' ``contradicts_any`` then no longer void their own point. It under-
-    credits against the Cambridge list rule, so do not enable or extend it.
-    """
 
     @model_validator(mode="after")
     def _shape(self) -> Group:
         if len(set(self.members)) != len(self.members):
             raise ValueError(f"group {self.id!r}: duplicate member")
-        if self.list_rule and self.kind != "any_n":
-            raise ValueError(f"group {self.id!r}: list_rule needs an any_n group")
         if self.ignore_any and self.kind != "first_n":
             raise ValueError(f"group {self.id!r}: ignore_any needs a first_n group")
         if any(not _normalise(text) for text in self.ignore_any):
@@ -674,6 +672,8 @@ class ParsedScheme(_Model):
     marks: StrictInt = Field(ge=0)
     select_count: StrictInt | None = None
     answer_points: list[AnswerPoint]
+    scoring_rule: ScoringRule | None = None
+    """The corpus question's rule: production scores the leaf by it alone, flags ignored."""
 
 
 class Rubric(_Model):
@@ -697,11 +697,19 @@ class Rubric(_Model):
     parsed_scheme: ParsedScheme | None = None
     scheme_fidelity: Literal["clean", "mismatch", "unverified"] = "unverified"
     fidelity_note: str | None = None
+    scoring_rule: ScoringRule | None = None
+    """The main scheme's arithmetic when groups cannot say it (caps inside caps, routes, sections).
+
+    Point ids are this rubric's point ids. It replaces ``either_or`` and ``any_n`` groups, covers
+    every positive non-SC point once and names no SC point (those stay beside it).
+    """
+    _compiled: _Compiled | None = PrivateAttr(default=None)
 
     @model_validator(mode="after")
     def _consistent(self) -> Rubric:
         _check_references(self)
         _check_graph(self)
+        _check_rule(self)
         _check_tariff(self)
         _check_expressions(self)
         _check_chem(self)
@@ -773,13 +781,18 @@ def _check_first_n(group: Group, by_id: Mapping[str, Point]) -> None:
                 f"first_n group member {member!r} must be a B point with evidence_any "
                 "and no slot or cell"
             )
-    owned = {
-        _normalise(text)
+    owned = [
+        (by_id[member], text)
         for member in group.members
         for text in (*by_id[member].evidence_any, *by_id[member].contradicts_any)
-    }
+    ]
     for text in group.ignore_any:
-        if _normalise(text) in owned:
+        # a chem member owns every respelling of its forms: compare an ignore form as chemistry
+        if any(
+            _normalise(text) == _normalise(form)
+            or (point.chem is not None and chem.matches(text, form, point.chem))
+            for point, form in owned
+        ):
             raise ValueError(
                 f"group {group.id!r}: ignore_any form {text!r} is also evidence or a "
                 "contradiction of a member"
@@ -813,60 +826,183 @@ def _check_graph(rubric: Rubric) -> None:
             )
 
 
-def _lists_wrong_answers(rubric: Rubric) -> bool:
-    """Some list_rule group has a member that authors a wrong answer."""
-    by_id = {point.id: point for point in rubric.points}
-    return any(
-        by_id[member].contradicts_any
-        for group in rubric.groups
-        if group.list_rule
-        for member in group.members
-    )
+@dataclass(frozen=True)
+class _Compiled:
+    """A rubric's arithmetic as production ``ScoringRule`` trees, built once per rubric."""
+
+    rule: ScoringRule
+    main: ScoringRule | None
+    special: ScoringRule | None
+    values: dict[str, int]
+    maximum: int
+    """``cap`` or ``tariff``: what :func:`_official` clamps to."""
 
 
-def _subtotal(rubric: Rubric, earned: set[str], extras: Mapping[str, int] | None = None) -> int:
-    """Independent points add; each group adds its ``count`` best earned members.
+def _group_node(group: Group, values: Mapping[str, int]) -> ScoringNode | None:
+    """One group as a tree node over its positive-mark members, or ``None`` if none remain."""
+    members = [m for m in group.members if values[m] > 0]
+    if not members:
+        return None
+    nodes: list[ScoringNode] = [ScoringPoint(kind="point", point_id=m) for m in members]
+    if group.kind == "either_or":
+        return nodes[0] if len(nodes) == 1 else ScoringBest(kind="best", children=nodes)
+    # any_n and first_n: validated to carry one mark each, so "n members" is "n marks"
+    return ScoringSum(kind="sum", children=nodes, cap=group.count * values[members[0]])
 
-    A ``list_rule`` group then loses one mark for each of its wrong extras (``extras`` maps a
-    group id to how many), never going below zero.
-    """
+
+def _compile(rubric: Rubric) -> _Compiled:
     values = {point.id: point.value for point in rubric.points}
+    special = _special(rubric)
     grouped = {member for group in rubric.groups for member in group.members}
-    independent = sum(
-        value for pid, value in values.items() if pid in earned and pid not in grouped
+    main_root: ScoringNode | None
+    if rubric.scoring_rule is not None:
+        main_root = rubric.scoring_rule.root
+    else:
+        nodes: list[ScoringNode] = [
+            ScoringPoint(kind="point", point_id=point.id)
+            for point in rubric.points
+            if values[point.id] > 0 and point.id not in special and point.id not in grouped
+        ]
+        nodes += [node for group in rubric.groups if (node := _group_node(group, values))]
+        main_root = ScoringSum(kind="sum", children=nodes) if nodes else None
+    cases: list[ScoringNode] = [
+        ScoringPoint(kind="point", point_id=point.id)
+        for point in rubric.points
+        if values[point.id] > 0 and point.id in special
+    ]
+    case_root = ScoringSum(kind="sum", children=cases) if cases else None
+    maximum = rubric.cap or rubric.tariff
+    inner: ScoringNode
+    if main_root is not None and case_root is not None:
+        inner = ScoringBest(kind="best", children=[main_root, case_root])
+    elif main_root is not None:
+        inner = main_root
+    elif case_root is not None:
+        inner = case_root
+    else:
+        raise ValueError(f"leaf {rubric.leaf_id!r} has no point worth a mark")
+    rule = ScoringRule(version=1, root=ScoringSum(kind="sum", children=[inner], cap=maximum))
+    return _Compiled(
+        rule=rule,
+        main=None if main_root is None else ScoringRule(version=1, root=main_root),
+        special=None if case_root is None else ScoringRule(version=1, root=case_root),
+        values=values,
+        maximum=maximum,
     )
-    from_groups = 0
+
+
+def _compiled(rubric: Rubric) -> _Compiled:
+    if rubric._compiled is None:
+        rubric._compiled = _compile(rubric)
+    return rubric._compiled
+
+
+def compile_rule(rubric: Rubric) -> ScoringRule:
+    """The rubric's official arithmetic as one production ``ScoringRule``.
+
+    Ungrouped points add; an ``either_or`` group is a ``best``; an ``any_n`` or ``first_n`` group
+    is a sum capped at ``select_count`` marks; special-case points sit beside the main scheme in
+    a ``best``; the root caps at ``cap`` (default ``tariff``). An authored ``scoring_rule`` stands
+    in for the main scheme.
+    """
+    return _compiled(rubric).rule
+
+
+def _rule_points(node: ScoringNode) -> Iterable[str]:
+    if isinstance(node, ScoringPoint):
+        yield node.point_id
+    elif isinstance(node, ScoringPenalty):
+        yield from _rule_points(node.base)
+        for extra in node.extras:
+            yield extra.point_id
+    else:
+        for child in node.children:
+            yield from _rule_points(child)
+
+
+def _sum_nodes(node: ScoringNode) -> Iterable[ScoringSum]:
+    if isinstance(node, ScoringSum):
+        yield node
+    if isinstance(node, ScoringPenalty):
+        yield from _sum_nodes(node.base)
+    elif not isinstance(node, ScoringPoint):
+        for child in node.children:
+            yield from _sum_nodes(child)
+
+
+def _check_rule(rubric: Rubric) -> None:
+    """Counted groups carry one mark each; an authored rule stands for the groups it replaces."""
+    values = {point.id: point.value for point in rubric.points}
+    authored = rubric.scoring_rule
     for group in rubric.groups:
-        best = sum(
-            sorted((values[m] for m in group.members if m in earned), reverse=True)[: group.count]
+        if group.kind != "either_or" and len({values[m] for m in group.members}) != 1:
+            raise ValueError(
+                f"group {group.id!r} ({group.kind}): every member must carry the same mark; "
+                "'best n by value' over mixed marks is not supported"
+            )
+        if authored is not None and group.kind != "first_n":
+            raise ValueError(
+                f"group {group.id!r}: an authored scoring_rule replaces either_or and any_n groups"
+            )
+    if authored is not None:
+        special = _special(rubric)
+        for pid in _rule_points(authored.root):
+            if pid in special:
+                raise ValueError(
+                    f"scoring_rule names special case point {pid!r}: SC points stay beside the rule"
+                )
+        validate_scoring_rule(
+            authored,
+            {
+                point.id: point.value
+                for point in rubric.points
+                if point.id not in special and point.value > 0
+            },
+            maximum_marks=0,
         )
-        if group.list_rule:
-            best = max(0, best - (extras or {}).get(group.id, 0))
-        from_groups += best
-    return independent + from_groups
+        for group in rubric.groups:
+            members, mark = set(group.members), values[group.members[0]]
+            if not any(
+                {c.point_id for c in node.children if isinstance(c, ScoringPoint)} == members
+                and node.cap == group.count * mark
+                for node in _sum_nodes(authored.root)
+            ):
+                raise ValueError(
+                    f"first_n group {group.id!r} needs a sum node in scoring_rule over exactly "
+                    f"its members, capped at {group.count * mark}"
+                )
+    rubric._compiled = _compile(rubric)
 
 
 def _special(rubric: Rubric) -> set[str]:
     return {point.id for point in rubric.points if point.kind == "SC"}
 
 
-def _sides(
-    rubric: Rubric, awarded: Iterable[str], extras: Mapping[str, int] | None = None
-) -> tuple[int, int]:
+def _sides(rubric: Rubric, awarded: Iterable[str]) -> tuple[int, int]:
     """``(main scheme, special case)`` subtotals; an SC replaces the main scheme.
 
     Cambridge mark schemes write special cases as an alternative route to the main
     scheme ("B2 for 3.5, or SC1 for 7"; "If 0 scored, SC1 for ..."), so SC marks never
-    add to marks the main scheme earned: the leaf takes the better of the two.
+    add to marks the main scheme earned: the leaf takes the better of the two. Each side is
+    scored unclamped, by the same production evaluator as the whole.
     """
+    built = _compiled(rubric)
     earned, special = set(awarded), _special(rubric)
-    return _subtotal(rubric, earned - special, extras), _subtotal(rubric, earned & special, extras)
+    everything = sum(value for value in built.values.values() if value > 0)
+
+    def side(rule: ScoringRule | None, ids: set[str]) -> int:
+        if rule is None:
+            return 0
+        return evaluate_scoring_rule(rule, built.values, ids, maximum_marks=everything)
+
+    return side(built.main, earned - special), side(built.special, earned & special)
 
 
-def _official(
-    rubric: Rubric, awarded: Iterable[str], extras: Mapping[str, int] | None = None
-) -> int:
-    return min(rubric.cap or rubric.tariff, max(_sides(rubric, awarded, extras)))
+def _official(rubric: Rubric, awarded: Iterable[str]) -> int:
+    built = _compiled(rubric)
+    return evaluate_scoring_rule(
+        built.rule, built.values, set(awarded), maximum_marks=built.maximum
+    )
 
 
 def _check_tariff(rubric: Rubric) -> None:
@@ -875,6 +1011,8 @@ def _check_tariff(rubric: Rubric) -> None:
     reachable = _official(rubric, (point.id for point in rubric.points))
     if reachable < rubric.tariff:
         raise ValueError(f"tariff {rubric.tariff} is unreachable: the points reach {reachable}")
+    built = _compiled(rubric)
+    validate_scoring_rule(built.rule, built.values, maximum_marks=rubric.tariff)
 
 
 def _binding(rubric: Rubric, point: Point) -> str | None:
@@ -934,19 +1072,9 @@ def _check_expressions(rubric: Rubric) -> None:
 def _check_chem(rubric: Rubric) -> None:
     """A chem point's evidence must be forms the chemistry matcher can read, so each can match."""
     display = {name: _display(value) for name, value in rubric.inputs.items()}
-    listed = {
-        member
-        for group in rubric.groups
-        if group.kind == "first_n" or group.list_rule
-        for member in group.members
-    }
     for point in rubric.points:
         if point.chem is None:
             continue
-        if point.id in listed:
-            raise ValueError(
-                f"point {point.id!r}: a chem point cannot join a first_n or list_rule group"
-            )
         for text in (*point.evidence_any, *point.contradicts_any):
             if (why := chem.evidence_problem(_fill(text, display), point.chem)) is not None:
                 raise ValueError(f"point {point.id!r}: chem evidence {text!r}: {why}")
@@ -962,11 +1090,6 @@ def _check_fidelity(rubric: Rubric) -> None:
         raise ValueError("scheme_fidelity 'mismatch' needs a fidelity_note")
     if rubric.scheme_fidelity != "unverified" and rubric.parsed_scheme is None:
         raise ValueError(f"scheme_fidelity {rubric.scheme_fidelity!r} needs a parsed scheme")
-    if rubric.scheme_fidelity == "clean" and _lists_wrong_answers(rubric):
-        raise ValueError(
-            "a list_rule group with wrong answers cannot be scheme_fidelity 'clean': "
-            "the parsed scheme has no list rule"
-        )
     if rubric.scheme_fidelity == "clean" and rubric.parsed_scheme is not None:
         parsed = {point.id for point in rubric.parsed_scheme.answer_points}
         missing = sorted(point.id for point in rubric.points if point.id not in parsed)
@@ -1001,7 +1124,36 @@ def _reachable_award_sets(rubric: Rubric) -> Iterable[set[str]]:
             yield chosen
 
 
+def _unclamped(root: ScoringNode, maximum: int) -> ScoringNode:
+    """A root sum whose cap is the leaf's maximum, which the evaluator's own clamp already is."""
+    if isinstance(root, ScoringSum) and root.cap == maximum:
+        return ScoringSum(kind="sum", children=root.children)
+    return root
+
+
+def _same_rule(rubric: Rubric, parsed: ParsedScheme) -> bool:
+    """The parsed leaf's rule and the rubric's main scheme are one tree: same ids, marks, caps.
+
+    Equal trees score every point set alike, so ``clean`` holds without enumerating them. Only
+    a leaf with no special case qualifies: the parsed rule would have to name SC points too.
+    """
+    built = _compiled(rubric)
+    if parsed.scoring_rule is None or built.main is None or _special(rubric):
+        return False
+    if built.maximum != parsed.marks:
+        return False
+    theirs = {point.id: point.marks for point in parsed.answer_points if point.marks > 0}
+    ours = rule_signature(
+        _unclamped(built.main.root, built.maximum), with_ids=True, marks=built.values
+    )
+    return ours == rule_signature(
+        _unclamped(parsed.scoring_rule.root, parsed.marks), with_ids=True, marks=theirs
+    )
+
+
 def _check_clean_everywhere(rubric: Rubric, parsed: ParsedScheme) -> None:
+    if _same_rule(rubric, parsed):
+        return
     for chosen in _reachable_award_sets(rubric):
         awards = {point.id: point.id in chosen for point in rubric.points}
         settled, _ = _settle_special(rubric, awards, dict.fromkeys(awards, ""))
@@ -1579,16 +1731,19 @@ def _cell_status(
     cells: Mapping[tuple[int, int], list[_Line]],
     display: Mapping[str, str],
 ) -> tuple[bool, str]:
-    """The point's evidence must be what is written in its own table cell, and nowhere else."""
+    """The point's evidence must be what is written in its own table cell, and nowhere else.
+
+    A chem point reads the cell's lines as chemistry (a respelled formula or equation counts).
+    """
     where = f"cell ({cell[0]}, {cell[1]})"
     lines = cells.get(cell, [])
     if not lines:
         return False, f"nothing written in {where}"
     texts = {line.text for line in lines}
-    found = next((e for e in point.evidence_any if _fill(e, display) in texts), None)
+    found = next((e for e in point.evidence_any if _seen(point, e, display, texts)), None)
     if found is None:
         return False, f"evidence not written in {where}"
-    against = next((c for c in point.contradicts_any if _fill(c, display) in texts), None)
+    against = next((c for c in point.contradicts_any if _seen(point, c, display, texts)), None)
     if against is not None:
         return False, f"contradicted by {_fill(against, display)!r} in {where}"
     return True, f"evidence {_fill(found, display)!r} in {where}"
@@ -1624,14 +1779,49 @@ def _seen(point: Point, form: str, display: Mapping[str, str], written: set[str]
     return any(chem.matches(line, filled, point.chem) for line in written)
 
 
+def _first_right_order(
+    point: Point, goal: _Goal, answers: Sequence[_Line], working: Sequence[_Line]
+) -> int | None:
+    """Where a line first states a value the point's goal accepts, in answers or working.
+
+    The same cut-off ``_nfww`` uses for ``isw``, widened to the answer lines the point read.
+    """
+    target = point.target
+    if target is None:
+        return None
+    orders = [
+        line.order
+        for line in answers
+        if (parsed := _answer_value(line.text, target)) and goal.accepts(parsed.value)
+    ]
+    orders += [
+        line.order
+        for line in working
+        if (value := _line_value(line.text)) is not None and goal.accepts(value)
+    ]
+    return min(orders, default=None)
+
+
+def _point_answers(point: Point, content: _Content) -> list[_Line]:
+    if point.slot is None:
+        return content.answers
+    return content.slots[point.slot] if point.slot < len(content.slots) else []
+
+
 def _deny_cso(
-    rubric: Rubric, awarded: dict[str, bool], why: dict[str, str], working: Sequence[_Line]
+    rubric: Rubric,
+    awarded: dict[str, bool],
+    why: dict[str, str],
+    content: _Content,
+    goals: Mapping[str, _Goal],
 ) -> None:
     """Take back every cso A that the leaf's working or its other marks do not support.
 
     A cso point stays only when every other positive, non-SC mark is awarded (an ``after_zero``
-    point is a fallback, not part of the solution) and no ``wrong_work_any`` line is written,
-    whatever ``isw`` says. It is decided on the fixpoint's result, so no cso point can deny another.
+    point is a fallback, not part of the solution) and no ``wrong_work_any`` line is written.
+    Under ``isw`` a wrong line written after the point's correct answer no longer counts; wrong
+    working before it, or any wrong working without ``isw``, still does. It is decided on the
+    fixpoint's result, so no cso point can deny another.
     """
     held = [point for point in rubric.points if point.cso and awarded[point.id]]
     if not held:
@@ -1642,14 +1832,21 @@ def _deny_cso(
         if point.value > 0 and point.kind != "SC" and not point.after_zero
     }
     wrong = {_normalise(text) for text in rubric.wrong_work_any}
-    spoilt = next((line for line in working if line.text in wrong), None)
+    wrong_lines = [line for line in content.working if line.text in wrong]
     settled = dict(awarded)
     for point in held:
         missing = sorted(pid for pid in solution - {point.id} if not settled[pid])
+        counted = wrong_lines
+        if rubric.flags.isw and counted:
+            cutoff = _first_right_order(
+                point, goals[point.id], _point_answers(point, content), content.working
+            )
+            if cutoff is not None:
+                counted = [line for line in counted if line.order < cutoff]
         if missing:
             reason = f"cso: {', '.join(missing)} not awarded"
-        elif spoilt is not None:
-            reason = f"cso: wrong working {spoilt.raw.strip()!r}"
+        elif counted:
+            reason = f"cso: wrong working {counted[0].raw.strip()!r}"
         else:
             continue
         awarded[point.id] = False
@@ -1664,7 +1861,6 @@ def _branch(
 ) -> tuple[dict[str, bool], dict[str, str]]:
     answers, working = content.answers, content.working
     written = {line.text for line in (*working, *answers, *content.tables)}
-    listed = {m for group in rubric.groups if group.list_rule for m in group.members}
     base: dict[str, bool] = {}
     why: dict[str, str] = {}
     for point in rubric.points:
@@ -1691,11 +1887,9 @@ def _branch(
             found, slot_why = _slot_evidence(point, content, display)
         else:
             found = next((e for e in point.evidence_any if _seen(point, e, display, written)), None)
-        against = None  # a list_rule member's wrong answers are counted, not a veto on its point
-        if point.id not in listed:
-            against = next(
-                (c for c in point.contradicts_any if _seen(point, c, display, written)), None
-            )
+        against = next(
+            (c for c in point.contradicts_any if _seen(point, c, display, written)), None
+        )
         if not point.evidence_any:
             base[point.id], why[point.id] = True, "no own evidence required"
         elif found is None:
@@ -1727,7 +1921,7 @@ def _branch(
         missing = [need for need in point.depends_on if not awarded[need]]
         if base[point.id] and missing and not awarded[point.id]:
             why[point.id] = f"{why[point.id]}; needs {', '.join(missing)} (not awarded)"
-    _deny_cso(rubric, awarded, why, working)
+    _deny_cso(rubric, awarded, why, content, goals)
     return awarded, why
 
 
@@ -1750,11 +1944,20 @@ def _responses(count: int, joins: Sequence[Sequence[int]]) -> list[list[int]]:
     return [found[root] for root in sorted(found)]
 
 
+def _is_form(point: Point, line: str, forms: Iterable[str]) -> bool:
+    """The line is one of the point's filled forms; a chem point reads it as chemistry."""
+    if point.chem is None:
+        return line in forms
+    return any(chem.matches(line, form, point.chem) for form in forms)
+
+
 def _first_n_denied(
     rubric: Rubric, answers: Sequence[_Line], display: Mapping[str, str]
 ) -> dict[str, str]:
     """Per ``first_n`` group, the members with no evidence among its first n responses, and why.
 
+    A chem member's evidence and contradiction lines are matched as formulae or equations, a plain
+    member's as whole lines; ``ignore_any`` lines are always whole lines.
     The responses are the answer lines in order, minus the group's ``ignore_any`` lines. A
     member's evidence line and its ``contradicts_any`` lines merge into one incorrect response at
     the earliest of them (Cambridge: two contradicting responses are a single incorrect one,
@@ -1775,11 +1978,16 @@ def _first_n_denied(
 
         forms = {m: written(by_id[m].evidence_any) for m in group.members}
         against = {m: written(by_id[m].contradicts_any) for m in group.members}
-        owner = [next((m for m in group.members if text in forms[m]), None) for text in lines]
+        owner = [
+            next((m for m in group.members if _is_form(by_id[m], text, forms[m])), None)
+            for text in lines
+        ]
         joins = []
         for member in group.members:
             right = [i for i, who in enumerate(owner) if who == member]
-            wrong = [i for i, text in enumerate(lines) if text in against[member]]
+            wrong = [
+                i for i, text in enumerate(lines) if _is_form(by_id[member], text, against[member])
+            ]
             if right and wrong:
                 joins.append([*right, *wrong])
         responses = _responses(len(lines), joins)
@@ -1799,24 +2007,6 @@ def _first_n_denied(
                 f"{group.count} responses"
             )
     return denied
-
-
-def _wrong_extras(
-    rubric: Rubric, answers: Sequence[_Line], display: Mapping[str, str]
-) -> dict[str, int]:
-    """Per ``list_rule`` group, how many answer lines equal one of its members' wrong answers.
-
-    Each line counts once, however many entries it matches, and a line matching none (an
-    answer nobody authored as wrong) counts for nothing.
-    """
-    by_id = {point.id: point for point in rubric.points}
-    extras: dict[str, int] = {}
-    for group in rubric.groups:
-        if not group.list_rule:
-            continue
-        wrong = {_fill(c, display) for m in group.members for c in by_id[m].contradicts_any}
-        extras[group.id] = sum(line.text in wrong for line in answers)
-    return extras
 
 
 def _follow_through(
@@ -1872,8 +2062,68 @@ def _final_value(answers: list[_Line]) -> tuple[Fraction | None, str | None]:
     return numeric[0].value, numeric[0].text
 
 
+type Signature = tuple[Any, ...]
+
+
+def _sum_parts(node: ScoringSum, with_ids: bool, marks: Mapping[str, int]) -> list[Signature]:
+    parts: list[Signature] = []
+    for child in node.children:
+        if isinstance(child, ScoringSum) and child.cap is None:
+            parts += _sum_parts(child, with_ids, marks)
+        else:
+            parts.append(_signature(child, with_ids, marks))
+    return parts
+
+
+def _signature(node: ScoringNode, with_ids: bool, marks: Mapping[str, int]) -> Signature:
+    def each(children: Iterable[ScoringNode]) -> tuple[Signature, ...]:
+        return tuple(sorted((_signature(c, with_ids, marks) for c in children), key=repr))
+
+    if isinstance(node, ScoringPoint):
+        return ("point", node.point_id, marks.get(node.point_id)) if with_ids else ("point",)
+    if isinstance(node, ScoringSum):
+        parts = _sum_parts(node, with_ids, marks)
+        if node.cap is None and len(parts) == 1:
+            return parts[0]
+        return ("sum", node.cap, tuple(sorted(parts, key=repr)))
+    if isinstance(node, ScoringBest):
+        return ("best", each(node.children))
+    if isinstance(node, ScoringCover):
+        return ("cover", node.each, node.extra, each(node.children))
+    return (
+        "penalty",
+        node.allowed,
+        node.per,
+        _signature(node.base, with_ids, marks),
+        each(node.extras),
+    )
+
+
+def rule_signature(
+    rule: ScoringRule | ScoringNode, *, with_ids: bool, marks: Mapping[str, int] | None = None
+) -> Signature:
+    """A canonical form of a rule: two rules with one signature score every point set alike.
+
+    A capless sum inside a sum is flattened, a capless sum of one child is its child, and the
+    children of every node are sorted. With ``with_ids`` a point keeps its id and its mark from
+    ``marks``; without, only the structure (shape and caps) remains.
+    """
+    node = rule.root if isinstance(rule, ScoringRule) else rule
+    return _signature(node, with_ids, marks or {})
+
+
 def _scheme_marks(parsed: ParsedScheme, awards: Mapping[str, bool]) -> int:
-    """Production's group cap over the parsed scheme, for the truly earned point ids."""
+    """Production's arithmetic over the parsed scheme, for the truly earned point ids.
+
+    A parsed leaf with a ``scoring_rule`` is scored by the rule alone, as production does; any
+    other leaf by its flag-derived group cap.
+    """
+    if parsed.scoring_rule is not None:
+        point_marks = {point.id: point.marks for point in parsed.answer_points if point.marks > 0}
+        earned_ids = {pid for pid, ok in awards.items() if ok}
+        return evaluate_scoring_rule(
+            parsed.scoring_rule, point_marks, earned_ids, maximum_marks=parsed.marks
+        )
     points: list[AnswerPoint] = []
     seen: set[str] = set()
     for point in parsed.answer_points:  # first occurrence wins, as production dedupes
@@ -1917,7 +2167,6 @@ def evaluate(
     answers, working = content.answers, content.working
     blank = not (answers or working or content.tables or content.drawn)
     ft_prior: AwardResult | None = None
-    extras: dict[str, int] = {}
     if blank:
         awards = {point.id: False for point in model.points}
         reasons = {point.id: "blank response" for point in model.points}
@@ -1929,17 +2178,11 @@ def evaluate(
             if point.target is not None
         }
         awards, reasons = _branch(model, content, display, goals)
-        extras = _wrong_extras(model, answers, display)
         ft = _follow_through(model, prior_awards, display, content)
-        if ft is not None:
-            ft_extras = _wrong_extras(model, answers, ft[3])
-            if _official(model, _earned(ft[0]), ft_extras) > _official(
-                model, _earned(awards), extras
-            ):
-                awards, reasons, ft_prior, _ = ft
-                extras = ft_extras
-        awards, reasons = _settle_special(model, awards, reasons, extras)
-    official = _official(model, _earned(awards), extras)
+        if ft is not None and _official(model, _earned(ft[0])) > _official(model, _earned(awards)):
+            awards, reasons, ft_prior, _ = ft
+        awards, reasons = _settle_special(model, awards, reasons)
+    official = _official(model, _earned(awards))
     scheme = None if model.parsed_scheme is None else _scheme_marks(model.parsed_scheme, awards)
     if model.scheme_fidelity == "clean" and scheme != official:
         raise ValueError(
@@ -1967,17 +2210,14 @@ def evaluate(
 
 
 def _guard_after_zero(
-    rubric: Rubric,
-    awards: dict[str, bool],
-    reasons: dict[str, str],
-    extras: Mapping[str, int] | None = None,
+    rubric: Rubric, awards: dict[str, bool], reasons: dict[str, str]
 ) -> tuple[dict[str, bool], dict[str, str]]:
     """Withhold every ``after_zero`` point unless the rest of the leaf earned no mark at all."""
     guarded = {point.id for point in rubric.points if point.after_zero}
     if not any(awards[pid] for pid in guarded):
         return awards, reasons
     others = [pid for pid in _earned(awards) if pid not in guarded]
-    marks = _official(rubric, others, extras)
+    marks = _official(rubric, others)
     if marks == 0:
         return awards, reasons
     awards, reasons = dict(awards), dict(reasons)
@@ -1989,17 +2229,14 @@ def _guard_after_zero(
 
 
 def _settle_special(
-    rubric: Rubric,
-    awards: dict[str, bool],
-    reasons: dict[str, str],
-    extras: Mapping[str, int] | None = None,
+    rubric: Rubric, awards: dict[str, bool], reasons: dict[str, str]
 ) -> tuple[dict[str, bool], dict[str, str]]:
     """Keep only the side that counts: the main scheme, or the special case if it earns more."""
-    awards, reasons = _guard_after_zero(rubric, awards, reasons, extras)
+    awards, reasons = _guard_after_zero(rubric, awards, reasons)
     special = _special(rubric)
     if not any(awards[pid] for pid in special):
         return awards, reasons
-    main, case = _sides(rubric, _earned(awards), extras)
+    main, case = _sides(rubric, _earned(awards))
     if case > main:
         drop, why = (
             (pid for pid in awards if pid not in special),

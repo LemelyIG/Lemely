@@ -112,6 +112,23 @@ def test_a_well_formed_paper_has_no_problems(tmp_path):
     assert _check(tmp_path, _paper()) == []
 
 
+@pytest.mark.parametrize("kind", ["any_n", "first_n"])
+def test_a_mixed_mark_counted_group_is_refused_with_a_clear_problem(tmp_path, kind):
+    # Unsupported by design: "best n by value" needs a production node the rule grammar lacks.
+    data = _paper()
+    leaf = _leaf_of(data, "1a")
+    leaf["groups"] = [{"id": "g", "kind": kind, "members": ["p1", "p2"], "select_count": 2}]
+    assert _check(tmp_path, data) == []  # equal marks: fine
+    leaf["points"][1]["value"] = 2
+    problems = _check(tmp_path, data)
+    assert any(
+        p.startswith("1a:")
+        and f"group 'g' ({kind}): every member must carry the same mark" in p
+        and "not supported" in p
+        for p in problems
+    )
+
+
 def test_load_rubrics_injects_the_parsed_scheme_into_each_leaf(tmp_path):
     (tmp_path / f"{STEM}.yaml").write_text(yaml.safe_dump(_paper(), allow_unicode=True))
     loaded = rubrics.load_rubrics(STEM, data_dir=tmp_path, scheme=_parsed())
@@ -805,7 +822,6 @@ def test_only_the_four_true_list_groups_are_first_n_and_the_explain_caps_stay_be
             for group in rubric.groups:
                 if group.kind in found:
                     found[group.kind].add((stem, leaf_id))
-                assert not group.list_rule  # the old list rule is enabled nowhere
     assert found == {"first_n": _LIST_GROUPS, "any_n": _ANY_N_GROUPS}
 
 

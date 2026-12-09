@@ -326,26 +326,30 @@ def test_blank_even_if_metadata_claims_a_full_award(answer):
 
 
 @pytest.mark.parametrize(
-    ("kind", "select_count", "awarded", "expected"),
+    ("kind", "values", "select_count", "awarded", "expected"),
     [
-        ("either_or", 1, ("one", "two"), 2),
-        ("any_n", 2, ("one", "two", "four"), 6),
-        ("any_n", 2, ("one", "two"), 3),
-        ("any_n", 2, ("two",), 2),
+        ("either_or", (1, 2, 4), 1, ("one", "two"), 2),  # the better alternative, not the sum
+        ("any_n", (2, 2, 2), 2, ("one", "two", "three"), 4),  # three earned, the group pays two
+        ("any_n", (2, 2, 2), 2, ("one", "two"), 4),  # as many as n earned: all of them count
+        ("any_n", (2, 2, 2), 2, ("two",), 2),  # fewer than n earned: just those
     ],
 )
-def test_official_groups_take_the_best_earned_members(kind, select_count, awarded, expected):
+def test_official_groups_take_the_best_earned_members(
+    kind, values, select_count, awarded, expected
+):
+    # A counted (any_n / first_n) group needs one mark value for every member; only either_or
+    # groups may mix marks, so "best n by value" needs no group arithmetic of its own.
     points = [
         _point(id, "B", marks, evidence_any=[id])
-        for id, marks in [("one", 1), ("two", 2), ("four", 4)]
+        for id, marks in zip(("one", "two", "three"), values, strict=True)
     ]
     group = {
         "id": "g",
         "kind": kind,
-        "members": ["one", "two", "four"],
+        "members": ["one", "two", "three"],
         "select_count": select_count,
     }
-    tariff = 4 if kind == "either_or" else 6
+    tariff = 4
     assert (
         _engine()
         .evaluate(_rubric(*points, tariff=tariff, groups=[group]), _spec(work=awarded))
@@ -686,8 +690,10 @@ def test_official_group_cap_matches_group_capped_total_on_200_seeded_rubrics():
     [
         # either/or worth its best member: two low alternatives do not add up to the high one
         ((), (2, 1, 1), "either_or", None, 2, ("p1", "p2"), 1, 2),
-        # any 2 from unequal tariffs: the 2 best earned, not min(2 largest tariffs, earned sum)
-        ((), (3, 2, 2, 2), "any_n", 2, 5, ("p1", "p2", "p3"), 4, 5),
+        # "any 2 from unequal tariffs" cannot be authored (a counted group has one mark value), so
+        # this is the equal-mark case where the pool's room matters: one fixed B2 leaves the
+        # pool 2 marks of 4, though the unearned fixed mark does not take them away
+        ((2,), (2, 2, 2), "any_n", 2, 4, ("p0", "p1"), 4, 2),
         # "B1 B1 + any 2 from three, max 3": two pool points earn 2, though the fixed B marks
         # leave the pool 1 mark of "room" in production
         ((1, 1), (1, 1, 1), "any_n", 2, 3, ("p0", "p1"), 2, 1),
@@ -1363,7 +1369,7 @@ def test_a_currency_written_only_in_the_working_is_the_unit():
     assert _engine().award(_rubric(p1), pounds) == {"p1": False}
 
 
-def _list_rubric(*extra: dict[str, Any], list_rule: bool = True, **fields: Any) -> dict[str, Any]:
+def _best_n_rubric(*extra: dict[str, Any], **fields: Any) -> dict[str, Any]:
     """``0625_s25_43/4a`` in small: name any three of a, b, c, d; x, y and z are authored wrong."""
     points = [
         _point("p1", "B", evidence_any=["a"], contradicts_any=["x"]),
@@ -1371,87 +1377,79 @@ def _list_rubric(*extra: dict[str, Any], list_rule: bool = True, **fields: Any) 
         _point("p3", "B", evidence_any=["c"]),
         _point("p4", "B", evidence_any=["d"], contradicts_any=["y", "z"]),
     ]
-    group = {
-        "id": "g",
-        "kind": "any_n",
-        "members": ["p1", "p2", "p3", "p4"],
-        "select_count": 3,
-        "list_rule": list_rule,
-    }
+    group = {"id": "g", "kind": "any_n", "members": ["p1", "p2", "p3", "p4"], "select_count": 3}
     fields.setdefault("tariff", 3)
     return _rubric(*points, *extra, groups=[group], **fields)
 
 
 @pytest.mark.parametrize(
-    ("lines", "list_rule", "expected"),
+    ("lines", "expected"),
     [
-        ("a\nb\nc", True, 3),
-        ("a\nb\nc\ny", True, 2),  # 4a: three right and one listed wrong extra
-        ("a\nb\nc\ny", False, 3),  # without the rule the extra is ignored
-        ("a\nb\nc\nd\ny", False, 3),
-        ("a\nb\nc\nq", True, 3),  # a line no member lists as wrong is not a wrong extra
-        ("a\nb\nc\ny z", True, 3),  # a whole line is matched, never a substring
-        ("a\nb\nc\nY", True, 3),
-        ("a\nb\nc\nd\ny", True, 2),  # four right: capped at three, then one wrong extra
-        ("a\nb\nc\ny\nz", True, 1),
-        ("a\nb\nc\ny\ny", True, 1),  # counted per line, so a repeated wrong line costs twice
-        ("a\nb\ny\nz\nx", True, 0),  # two right, three wrong: never below zero
-        ("a\nb\nc\nx", True, 2),  # a wrong answer p1 lists does not void p1's own right answer
-        ("b\nc\nd\nx", True, 2),
-        ("a\nb\nc\nx", False, 2),  # without the rule p1 is contradicted, as any B point is
+        ("a\nb\nc", 3),
+        ("a\nb\nc\ny", 3),  # a wrong extra costs nothing: the old list rule is retired
+        ("a\nb\nc\nd\ny", 3),  # four right: capped at three
+        ("a\nb\nc\nq", 3),
+        ("a\nb\nc\ny z", 3),
+        ("a\nb\nc\nY", 3),
+        ("a\nb\nc\ny\nz", 3),
+        ("a\nb\ny\nz\nx", 1),  # p1 is contradicted by x, as any B point is
+        ("a\nb\nc\nx", 2),
+        ("b\nc\nd\nx", 3),
+        ("a\nb", 2),
     ],
 )
-def test_a_list_rule_group_cancels_a_mark_for_each_listed_wrong_extra(lines, list_rule, expected):
-    result = _engine().evaluate(_list_rubric(list_rule=list_rule), _spec(answers=(lines,)))
+def test_an_any_n_group_pays_its_best_n_members_and_wrong_extras_cost_nothing(lines, expected):
+    result = _engine().evaluate(_best_n_rubric(), _spec(answers=(lines,)))
     assert result.official_marks == expected
 
 
-def test_a_list_rule_counts_only_answer_lines_that_still_stand():
-    rubric = _list_rubric()
+def test_any_n_reads_the_lines_that_still_stand():
+    rubric = _best_n_rubric()
     engine = _engine()
     wrong_in_working = _spec(work=("y",), answers=("a\nb\nc",))
     assert engine.evaluate(rubric, wrong_in_working).official_marks == 3
     right_in_working = _spec(work=("a", "b", "c"), answers=("y",))
-    assert engine.evaluate(rubric, right_in_working).official_marks == 2
+    assert engine.evaluate(rubric, right_in_working).official_marks == 3
     struck = _spec(answers=("a\nb\nc\ny",), strikes=[{"block": 0, "line": 3}])
     assert engine.evaluate(rubric, struck).official_marks == 3
 
 
-def test_a_list_rule_only_touches_its_own_group():
+def test_an_any_n_group_only_touches_its_own_group():
     q = _point("q", "B", evidence_any=["q"])
-    rubric = _list_rubric(q, tariff=4)
+    rubric = _best_n_rubric(q, tariff=4)
     result = _engine().evaluate(rubric, _spec(answers=("a\nb\nc\ny\nq",)))
-    assert result.official_marks == 3
+    assert result.official_marks == 4
     assert result.awards["q"]
 
 
-def test_a_list_rule_deduction_decides_whether_a_special_case_beats_the_main_scheme():
+def test_an_any_n_special_case_replaces_the_main_scheme_when_it_earns_more():
     sc = _point("sc", "SC", 3, evidence_any=["sc"])
-    result = _engine().evaluate(_list_rubric(sc), _spec(answers=("a\nb\nc\ny\nsc",)))
+    result = _engine().evaluate(_best_n_rubric(sc), _spec(answers=("a\nb\nsc",)))
     assert result.official_marks == 3
     assert result.awards == {"p1": False, "p2": False, "p3": False, "p4": False, "sc": True}
+    main = _engine().evaluate(_best_n_rubric(sc), _spec(answers=("a\nb\nc\nsc",)))
+    assert main.official_marks == 3
+    assert main.awards["p1"]
+    assert not main.awards["sc"]
 
 
-def test_a_list_rule_is_off_by_default_and_for_any_n_groups_only():
+def test_the_retired_list_rule_is_refused_not_ignored():
     group = {"id": "g", "kind": "any_n", "members": ["p1", "p2"], "select_count": 1}
     points = [_point(pid, "B", evidence_any=[pid]) for pid in ("p1", "p2")]
-    assert (
-        _engine().Rubric.model_validate(_rubric(*points, groups=[group])).groups[0].list_rule
-        is False
-    )
-    either = {"id": "g", "kind": "either_or", "members": ["p1", "p2"], "list_rule": True}
-    with pytest.raises(ValueError, match="list_rule needs an any_n group"):
-        _engine().award(_rubric(*points, groups=[either]), _spec(work=("p1",)))
+    rubric = _rubric(*points, groups=[{**group, "list_rule": True}])
+    with pytest.raises(ValueError, match="list_rule"):
+        _engine().award(rubric, _spec(work=("p1",)))
+    assert "list_rule" not in _engine().Group.model_fields
 
 
-def test_a_list_rule_with_wrong_answers_cannot_claim_a_clean_scheme():
+def test_an_any_n_group_can_claim_a_clean_scheme_against_a_select_count():
     parsed = [AnswerPoint(id=f"p{i}", point=f"p{i}", marks=1) for i in range(1, 5)]
-    rubric = _list_rubric(
+    rubric = _best_n_rubric(
         parsed_scheme={"marks": 3, "select_count": 3, "answer_points": parsed},
         scheme_fidelity="clean",
     )
-    with pytest.raises(ValueError, match=r"list_rule .* cannot be scheme_fidelity .clean"):
-        _engine().award(rubric, _spec(answers=("a\nb\nc",)))
+    result = _engine().evaluate(rubric, _spec(answers=("a\nb\nc\nd",)))
+    assert (result.official_marks, result.scheme_marks) == (3, 3)
 
 
 def _first_n_rubric(*extra: dict[str, Any], kind: str = "first_n", **group: Any) -> dict[str, Any]:
@@ -1568,7 +1566,6 @@ def test_first_n_follows_a_special_case_that_beats_the_main_scheme():
     [
         ({"select_count": None}, "needs select_count"),
         ({"select_count": 5}, "needs select_count"),
-        ({"list_rule": True}, "list_rule needs an any_n group"),
         ({"kind": "any_n", "ignore_any": ["x"]}, "ignore_any needs a first_n group"),
         ({"ignore_any": [" "]}, "empty ignore text"),
         ({"ignore_any": [_X2]}, "ignore_any form"),
@@ -1799,6 +1796,59 @@ def test_cso_loses_the_a_when_listed_wrong_work_appears(isw):
     # The wrong work costs the cso point only, never a method mark.
     assert dirty.awards["m1"] is True
     assert dirty.awards["m2"] is True
+
+
+def _wrong_work_after_answer(
+    *, before: tuple[str, ...] = FULL_WORKING, answer: str = "24", after: tuple[str, ...]
+) -> dict[str, Any]:
+    """Working, then the final answer, then more working (the later lines are "subsequent")."""
+    blocks: list[dict[str, Any]] = [
+        {"region": "working", "lines": list(before)},
+        {"region": "answer", "text": answer},
+        {"region": "working", "lines": list(after)},
+    ]
+    return {"leaf_id": "1a", "class": "test", "blocks": blocks}
+
+
+def test_cso_with_isw_keeps_the_a_when_wrong_work_comes_after_the_correct_answer():
+    rubric = _cso_rubric(wrong_work_any=["F = m + a"], flags={"isw": True})
+    result = _engine().evaluate(rubric, _wrong_work_after_answer(after=("F = m + a",)))
+    assert result.awards == {"m1": True, "m2": True, "a1": True}
+    assert result.official_marks == 3
+
+
+def test_cso_without_isw_still_loses_the_a_to_wrong_work_after_the_answer():
+    rubric = _cso_rubric(wrong_work_any=["F = m + a"], flags={"isw": False})
+    result = _engine().evaluate(rubric, _wrong_work_after_answer(after=("F = m + a",)))
+    assert result.awards["a1"] is False
+    assert "cso: wrong working" in result.reasons["a1"]
+
+
+def test_cso_with_isw_still_loses_the_a_to_wrong_work_before_the_correct_answer():
+    rubric = _cso_rubric(wrong_work_any=["F = m + a"], flags={"isw": True})
+    before = ("F = ma", "F = m + a", "m = 4")
+    result = _engine().evaluate(rubric, _wrong_work_after_answer(before=before, after=()))
+    assert result.awards["a1"] is False
+    assert "cso: wrong working" in result.reasons["a1"]
+
+
+def test_cso_with_isw_still_loses_the_a_when_an_earlier_mark_is_missing():
+    rubric = _cso_rubric(wrong_work_any=["F = m + a"], flags={"isw": True})
+    spec = _wrong_work_after_answer(before=("F = ma",), after=("F = m + a",))
+    result = _engine().evaluate(rubric, spec)
+    assert result.awards == {"m1": True, "m2": False, "a1": False}
+    assert "cso: m2 not awarded" in result.reasons["a1"]
+
+
+@pytest.mark.parametrize(("isw", "expected"), [(True, True), (False, False)])
+def test_cso_isw_reads_a_correct_value_stated_in_the_working_as_the_answer(isw, expected):
+    """As nfww does: ``= 24`` in the working is already the correct answer for what follows it."""
+    rubric = _cso_rubric(wrong_work_any=["F = m + a"], flags={"isw": isw})
+    before = ("F = ma", "m = 4", "= 24", "F = m + a")
+    result = _engine().evaluate(rubric, _wrong_work_after_answer(before=before, after=()))
+    assert result.awards["a1"] is expected
+    assert result.awards["m1"] is True
+    assert result.awards["m2"] is True
 
 
 def test_cso_and_cao_behave_as_both():

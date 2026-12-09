@@ -32,6 +32,8 @@ class ParsedLeaf:
     id: str
     marks: int
     points: tuple[dict[str, Any], ...]
+    scoring_rule: dict[str, Any] | None = None
+    """The corpus question's explicit rule, kept as written for production's validator."""
 
 
 @dataclass(frozen=True)
@@ -48,7 +50,7 @@ def _leaves(questions: list[dict[str, Any]]) -> Iterator[ParsedLeaf]:
         marks = question["marks"]
         points = question.get("answer_points") or []
         if points or (marks and not parts):
-            yield ParsedLeaf(question["id"], marks, tuple(points))
+            yield ParsedLeaf(question["id"], marks, tuple(points), question.get("scoring_rule"))
         yield from _leaves(parts)
 
 
