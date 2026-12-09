@@ -294,6 +294,19 @@ def test_c2_a_single_answer_cell_in_a_wide_table_is_not_a_grid() -> None:
     assert len(questions) == 2
 
 
+def test_c2_a_label_printed_one_slot_right_is_not_an_answer_cell() -> None:
+    """0610_s21_ms_41 1a_i: a sparse table shifts a row's label right; that is not a grid."""
+    rows = [
+        ["1(a)(i)", "an ordinary answer ;", "", "", "2", ""],
+        ["", "1(a)(ii)", "another answer ;", "", "", "1"],
+    ]
+    questions, refusals = _parse(
+        rows, strict=True, head=["Question", "Answer", "", "", "Marks", ""]
+    )
+    assert refusals == []
+    assert [p.point for p in _leaf(questions, "1a_ii").answer_points] == ["another answer ;"]
+
+
 def test_c2_an_embedded_answer_table_refuses_the_leaf_it_sits_under() -> None:
     """0610_w25_ms_51: a headerless table under an answer row is the answer's table."""
     parser = DeterministicMarkSchemeParser()

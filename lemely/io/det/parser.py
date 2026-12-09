@@ -282,7 +282,9 @@ class DeterministicMarkSchemeParser:
                 normalised = [normalise_row(row, layout) for row in body]
                 if strict_shapes and layout is not EMBEDDED_LAYOUT:
                     for source_row, row in zip(body, normalised, strict=True):
-                        if id(source_row) in grid_rows or _spans_answer_columns(source_row, layout):
+                        if id(source_row) in grid_rows or _spans_answer_columns(
+                            source_row, row, layout
+                        ):
                             row[1] = f"{row[1]}{GRID_MARK}" if row[1] else row[1]
                 if layout is EMBEDDED_LAYOUT:
                     _append_embedded_table(rows, normalised, mark=strict_shapes)
@@ -391,21 +393,33 @@ def _rebuilt_cell_facts(
     return grid_rows, emphasis
 
 
-def _spans_answer_columns(source: list[str | None], layout: ColumnLayout) -> bool:
+def _spans_answer_columns(
+    source: list[str | None], normalised: list[str | None], layout: ColumnLayout
+) -> bool:
     """True when a row's answer region holds the text of two or more printed cells.
 
     The cells of an inner answer grid (a tick table, a two-column comparison) are extra columns
     of the scheme table; ``normalise_row`` joins them with a space, so which cell was in which
-    column is lost.
+    column is lost. A question label that a sparse table prints one slot right of the Question
+    column is the question, not an answer cell (``normalised[0]`` is that label).
     """
     if layout.q_col < 0:
         return False
-    filled = sum(
-        1
+    filled = [
+        index
         for index in range(layout.q_col + 1, min(layout.answer_col_end, len(source)))
         if (source[index] or "").strip()
-    )
-    return filled >= 2
+    ]
+    label = (normalised[0] or "").strip()
+    if (
+        filled
+        and label
+        and filled[0] == layout.q_col + 1
+        and not (source[layout.q_col] or "").strip()
+        and (source[filled[0]] or "").strip() == label
+    ):
+        filled = filled[1:]
+    return len(filled) >= 2
 
 
 def _append_embedded_table(
