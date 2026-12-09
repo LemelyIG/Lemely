@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest"
 import type { StudentDetail } from "@/lib/teacherTypes"
 import {
+  SESSION_SHORT,
   activeSubjectCode,
   engagement,
   headerSub,
@@ -218,5 +219,12 @@ describe("activeSubjectCode", () => {
   it("falls back to the first when a refresh dropped the picked one, and to nothing with no subjects", () => {
     expect(activeSubjectCode(subjects, "0455")).toBe("0580")
     expect(activeSubjectCode([], "0580")).toBe("")
+  })
+})
+
+describe("SESSION_SHORT", () => {
+  it("has a short label for every session the server can send, January included", () => {
+    expect(Object.keys(SESSION_SHORT).sort()).toEqual(["Feb/Mar", "January", "May/June", "Oct/Nov", "Specimen"])
+    expect(SESSION_SHORT.January).toBe("Jan")
   })
 })

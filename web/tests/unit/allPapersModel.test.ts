@@ -194,6 +194,9 @@ describe("session options follow exam order, not attempt order", () => {
       "May/Jun 2023",
     ])
   })
+  it("puts a Pearson January before the same year's Feb/Mar", () => {
+    expect(sortSessions(["Jan 2023", "Feb/Mar 2023", "Oct/Nov 2022"])).toEqual(["Feb/Mar 2023", "Jan 2023", "Oct/Nov 2022"])
+  })
   it("puts a label it cannot read last, in the order given", () => {
     expect(sortSessions(["Specimen", "Feb/Mar 2024", "Other"])).toEqual(["Feb/Mar 2024", "Specimen", "Other"])
   })

@@ -15,17 +15,19 @@ from lemely.core.history import is_grade_bearing
 from lemely.web.schemas_student import GoalLineDTO, PaperAttemptDTO
 
 if TYPE_CHECKING:
+    from lemely.core.exam_codes import SessionMonthLabel
     from lemely.core.history import PaperRecord
     from lemely.core.schemas import ExamMetadata
     from lemely.io.grade_boundaries import BoundarySource
 
 GOAL_GRADE = "A*"
 
-_SESSION_SHORT: dict[str, str] = {
+_SESSION_SHORT: dict[SessionMonthLabel, str] = {
     "May/June": "May/Jun",
     "Oct/Nov": "Oct/Nov",
     "Feb/Mar": "Feb/Mar",
     "Specimen": "Specimen",
+    "January": "Jan",
 }
 
 _FALLBACK_SOURCE_LABEL: dict[str, str] = {

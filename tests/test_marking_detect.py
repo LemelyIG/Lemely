@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import uuid
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from typing import TYPE_CHECKING
 from unittest.mock import MagicMock
 
@@ -43,7 +44,7 @@ from tests.marking_fixtures import pg_sessionmaker, seed_upload, seed_user  # no
 from tests.storage_fakes import FakeStorageBackend
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Callable, Mapping, Sequence
     from pathlib import Path
 
     from sqlalchemy.orm import Session, sessionmaker
@@ -62,6 +63,19 @@ class _Catalogue:
         subject = MagicMock()
         subject.code, subject.name = "0580", "Mathematics"
         return [subject]
+
+
+class _BoardCatalogue:
+    """A catalogue of ``(code, board)`` subjects that carry a real board, as production's do."""
+
+    def __init__(self, *subjects: tuple[str, str]) -> None:
+        self._subjects = [
+            SimpleNamespace(code=code, name=f"Subject {code}", board=board)
+            for code, board in subjects
+        ]
+
+    def subjects(self) -> list[object]:
+        return list(self._subjects)
 
 
 class _Corpus:
@@ -101,6 +115,7 @@ def _client(
     *,
     found: bool,
     verified: bool = True,
+    catalogue: Callable[[], object] = _Catalogue,
 ) -> TestClient:
     app = create_app()
     app.dependency_overrides[get_user_mirror] = lambda: _Mirror(verified)
@@ -111,7 +126,7 @@ def _client(
     app.dependency_overrides[get_settings] = lambda: settings
     app.dependency_overrides[get_storage_backend] = lambda: storage
     app.dependency_overrides[get_scheme_corpus_repo] = lambda: _Corpus(found)
-    app.dependency_overrides[get_catalogue_service] = _Catalogue
+    app.dependency_overrides[get_catalogue_service] = catalogue
     app.dependency_overrides[get_gemini_client] = lambda: MagicMock(spec=GeminiClient)
     return TestClient(app)
 
@@ -217,6 +232,99 @@ def test_choose_paper_sets_metadata_and_reports_missing_scheme(
     assert body["paper"]["code"] == "0580/42"
     assert body["schemeSource"] == "none"
     assert StudentUploadRepository(sm).get_metadata(pid).session_month == "Oct/Nov"  # type: ignore[union-attr]
+
+
+def _january_choice(code: str) -> dict[str, object]:
+    return {
+        "subjectCode": code,
+        "paperNumber": 1,
+        "variant": 2,
+        "sessionMonth": "January",
+        "sessionYear": 2023,
+    }
+
+
+def test_choose_paper_refuses_a_session_the_board_never_sits(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    """January for a Cambridge subject is a 422 and nothing is stored (PR #458 review B1)."""
+    sm, storage, settings = pg_sessionmaker, FakeStorageBackend(), _settings(tmp_path, key=False)
+    student = seed_user(sm)
+    pid = seed_upload(sm, student)
+    _store_scan(sm, storage, settings, pid)
+    api = _client(
+        sm,
+        student,
+        settings,
+        storage,
+        found=False,
+        catalogue=lambda: _BoardCatalogue(("0580", "caie")),
+    )
+    resp = api.put(f"/api/student/uploads/{pid}/paper", json=_january_choice("0580"))
+    assert resp.status_code == 422
+    assert resp.json()["detail"] == marking.SESSION_NOT_OFFERED_MESSAGE
+    assert StudentUploadRepository(sm).get_metadata(pid) is None
+
+
+def test_choose_paper_refuses_january_for_a_subject_the_catalogue_does_not_know(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    sm, storage, settings = pg_sessionmaker, FakeStorageBackend(), _settings(tmp_path, key=False)
+    student = seed_user(sm)
+    pid = seed_upload(sm, student)
+    _store_scan(sm, storage, settings, pid)
+    api = _client(sm, student, settings, storage, found=False, catalogue=_BoardCatalogue)
+    resp = api.put(f"/api/student/uploads/{pid}/paper", json=_january_choice("0580"))
+    assert resp.status_code == 422
+    assert StudentUploadRepository(sm).get_metadata(pid) is None
+
+
+def test_choose_paper_accepts_january_for_an_edexcel_subject(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    """The board decides, not the code shape: an Edexcel catalogue subject may sit January."""
+    sm, storage, settings = pg_sessionmaker, FakeStorageBackend(), _settings(tmp_path, key=False)
+    student = seed_user(sm)
+    pid = seed_upload(sm, student)
+    _store_scan(sm, storage, settings, pid)
+    api = _client(
+        sm,
+        student,
+        settings,
+        storage,
+        found=False,
+        catalogue=lambda: _BoardCatalogue(("1234", "edexcel")),
+    )
+    resp = api.put(f"/api/student/uploads/{pid}/paper", json=_january_choice("1234"))
+    assert resp.status_code == 200
+    stored = StudentUploadRepository(sm).get_metadata(pid)
+    assert stored is not None
+    assert stored.session_month == "January"
+
+
+@pytest.mark.parametrize("month", ["May/June", "Oct/Nov", "Feb/Mar", "Specimen"])
+def test_choose_paper_keeps_every_cambridge_session_for_a_cambridge_subject(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    tmp_path: Path,
+    month: str,
+) -> None:
+    sm, storage, settings = pg_sessionmaker, FakeStorageBackend(), _settings(tmp_path, key=False)
+    student = seed_user(sm)
+    pid = seed_upload(sm, student)
+    _store_scan(sm, storage, settings, pid)
+    api = _client(
+        sm,
+        student,
+        settings,
+        storage,
+        found=False,
+        catalogue=lambda: _BoardCatalogue(("0580", "caie")),
+    )
+    body = {**_january_choice("0580"), "sessionMonth": month}
+    assert api.put(f"/api/student/uploads/{pid}/paper", json=body).status_code == 200
 
 
 def test_detect_foreign_upload_404(

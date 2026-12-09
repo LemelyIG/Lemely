@@ -28,7 +28,14 @@ from lemely.core.schemas import ExamMetadata
 from lemely.db.catalogue_repo import CatalogueService
 from lemely.db.history_repo import parse_user_id
 from lemely.db.marking_progress_repo import MarkingProgressRepository
-from lemely.db.models.enums import Role, UploadStatus
+from lemely.db.models.enums import (
+    SESSION_MONTH_CHOICES,
+    SESSION_MONTH_LABELS,
+    ExamBoard,
+    Role,
+    UploadStatus,
+    session_month_choices,
+)
 from lemely.db.scheme_corpus_repo import SchemeCorpusRepository
 from lemely.db.teacher_paper_repo import TeacherPaperRepository, TeacherPaperRow
 from lemely.db.upload_repo import StudentUploadRepository, UploadDetail
@@ -94,6 +101,10 @@ log = structlog.get_logger(__name__)
 
 #: The one sentence a refused mark scheme gets: the file is not a PDF.
 SCHEME_NOT_PDF_MESSAGE = "A mark scheme must be a PDF."
+
+#: The one sentence a paper choice gets when its session is not one the subject's exam board
+#: sits (January for a Cambridge subject). New copy: owner to approve.
+SESSION_NOT_OFFERED_MESSAGE = "That session is not offered for this subject."
 
 #: The one sentence an upload made before scan and scheme names were kept apart gets when a
 #: scheme is attached: its scan sits where the scheme would, so attaching would replace the scan.
@@ -214,6 +225,21 @@ def _batch_link(
         else {}
     )
     return effective_link(row, roster)
+
+
+def _session_offered(choice: PaperChoiceDTO, catalogue: CatalogueService) -> bool:
+    """Whether the subject's exam board sits ``choice``'s session.
+
+    The picker hides a session the board never sits, but the API must refuse it too: a stored
+    January for a Cambridge paper is a record no screen can label. A subject the catalogue does
+    not know gets Cambridge's four, the same answer ``GET /api/reference`` gives.
+    """
+    board = next((s.board for s in catalogue.subjects() if s.code == choice.subjectCode), None)
+    try:
+        months = session_month_choices(ExamBoard(board))
+    except ValueError:
+        months = SESSION_MONTH_CHOICES
+    return choice.sessionMonth in {SESSION_MONTH_LABELS[m] for m in months}
 
 
 def paper_found(metadata: ExamMetadata, catalogue: CatalogueService) -> PaperFoundDTO:
@@ -462,7 +488,8 @@ def choose_paper(
     """The student names the paper ("No, change it"); marking uses this, not detection.
 
     Always written, over a detection or an earlier choice. 409 while the paper is being
-    marked, as for detect (a lost run is not refused).
+    marked, as for detect (a lost run is not refused). 422 when the session is not one the
+    subject's exam board sits (January for a Cambridge subject).
 
     The first check gives the student a fast, specific refusal; the write itself is conditional
     on the same state and serialised with the run claim
@@ -470,6 +497,8 @@ def choose_paper(
     claims the paper in between is a 409 and the exam it reads is never one the student was then
     told they had changed.
     """
+    if not _session_offered(choice, catalogue):
+        raise HTTPException(status_code=422, detail=SESSION_NOT_OFFERED_MESSAGE)
     detail = upload_repo.get_detail(user_id=auth.user_id, upload_id=paper_id, log_invalid=True)
     if detail is None:
         raise _not_found(paper_id)

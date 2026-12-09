@@ -75,9 +75,10 @@ class PracticeRun:
 
 
 _MONTH_RANK: dict[SessionMonth, int] = {
-    SessionMonth.oct_nov: 3,
-    SessionMonth.may_june: 2,
-    SessionMonth.feb_mar: 1,
+    SessionMonth.oct_nov: 4,
+    SessionMonth.may_june: 3,
+    SessionMonth.feb_mar: 2,
+    SessionMonth.january: 1,
     SessionMonth.specimen: 0,
 }
 _QUESTION_NUMBER = re.compile(r"#(\d+)\s*$")
