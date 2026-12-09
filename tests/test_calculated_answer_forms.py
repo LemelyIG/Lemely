@@ -246,3 +246,37 @@ def test_one_prose_side_drops_the_whole_accept_entry() -> None:
     # an entry whose every side is a value with its unit still counts
     assert _verify("7.3 kW", 7_100.0, accept=["7300 (W) OR 7.3 k(W)"]) == []
     assert _verify("4.5 m/s", 9.0, accept=["4.4 (m / s) to 4.6 (m / s) inclusive"]) != []
+
+
+# --- coordinates and lists are not comma decimals (review of PR 472, B2) -------
+
+
+@pytest.mark.parametrize(
+    ("answer", "working", "value"),
+    [
+        ("x = 7", "midpoint (4,5)", 4.5),
+        ("m = 3", "through (1,25)", 1.25),
+        ("x = 9", "costs 2,50 and 3", 2.5),  # a comma decimal is read from the answer only
+        ("point (4,5)", None, 4.5),  # a coordinate pair in the answer itself
+        ("x = [1,25]", None, 1.25),
+        ("x = 9", "point (3,300)", 3300.0),  # grouped thousands in brackets are a pair too
+        ("4,5, 6", None, 4.5),  # a list
+    ],
+)
+def test_coordinates_and_lists_are_not_comma_decimals(
+    answer: str, working: str | None, value: float
+) -> None:
+    assert _verify(answer, value, working) != []
+
+
+@pytest.mark.parametrize(
+    ("answer", "value"),
+    [
+        ("4,4 m", 4.4),
+        ("x = 4,4 m", 4.4),
+        ("3,300 J", 3_300.0),
+        ("(a) 4,4 m", 4.4),  # brackets that close before the number are not a pair
+    ],
+)
+def test_comma_forms_in_the_answer_field_are_still_read(answer: str, value: float) -> None:
+    assert _verify(answer, value) == []

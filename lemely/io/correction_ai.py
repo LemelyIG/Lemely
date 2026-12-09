@@ -1335,12 +1335,30 @@ def _fold_superscripts(text: str) -> str:
     return _SUPERSCRIPT_RUN_RE.sub(lambda m: "^" + m.group().translate(_SUPERSCRIPT_TABLE), text)
 
 
-def _numeric_form_value(m: re.Match[str]) -> tuple[float, bool] | None:
+_LIST_OPENERS = ("(", "[", "{", ",", ";")
+_LIST_CLOSERS = (")", "]", "}", ",", ";")
+
+
+def _in_bracket_or_list(m: re.Match[str]) -> bool:
+    """True if the match sits inside ``(a,b)`` / ``[a,b]`` or in a comma-separated list."""
+    before = m.string[: m.start()].rstrip()[-1:]
+    after = m.string[m.end() :].lstrip()[:1]
+    return before in _LIST_OPENERS or after in _LIST_CLOSERS
+
+
+def _numeric_form_value(
+    m: re.Match[str], *, comma_decimal: bool = True
+) -> tuple[float, bool] | None:
     """The value of one ``_NUMERIC_FORM_RE`` match, and whether its form needed reading.
 
     The flag is False for a plain ASCII-signed decimal: ``_extract_decimals``
-    already yields exactly that number. ``None`` when the literal overflows.
+    already yields exactly that number. ``None`` when the literal overflows, or
+    when a comma is read as a mark: a comma decimal only with ``comma_decimal``,
+    and never inside brackets or a list (``(4,5)`` is a coordinate pair, not 4.5).
     """
+    comma_form = m["comma"] is not None or (m["grouped"] is not None and "," in m["grouped"])
+    if comma_form and ((m["comma"] is not None and not comma_decimal) or _in_bracket_or_list(m)):
+        return None
     try:
         if m["grouped"] is not None:
             value, normalised = float(_GROUP_SEPARATORS_RE.sub("", m["grouped"])), True
@@ -1362,7 +1380,7 @@ def _numeric_form_value(m: re.Match[str]) -> tuple[float, bool] | None:
     return value, normalised
 
 
-def _extract_normalised_numbers(text: str) -> list[float]:
+def _extract_normalised_numbers(text: str, *, comma_decimal: bool = True) -> list[float]:
     """Numbers written in a printed-correct form ``_extract_decimals`` cannot read.
 
     Extra *candidates* for ``_verify_calculated_answers`` only; the plain
@@ -1374,10 +1392,14 @@ def _extract_normalised_numbers(text: str) -> list[float]:
     only), a percentage (``12.5 %`` -> ``0.125``), a comma decimal mark
     (``4,4``), and a Unicode minus sign. The sign is kept: ``-3.3 x 10^6`` is
     not ``3.3 x 10^6``. The unit itself is never checked, as for plain decimals.
+
+    A comma decimal is read only with ``comma_decimal`` (the student's final
+    answer, not their working), and never inside brackets or a list: ``(4,5)``
+    and ``costs 2,50 and 3`` are not 4.5 and 2.5.
     """
     out: list[float] = []
     for m in _NUMERIC_FORM_RE.finditer(_fold_superscripts(text)):
-        parsed = _numeric_form_value(m)
+        parsed = _numeric_form_value(m, comma_decimal=comma_decimal)
         if parsed is not None and parsed[1]:
             out.append(parsed[0])
     return out
@@ -1431,7 +1453,7 @@ def _accept_side_values(side: str) -> list[float] | None:
         tail = folded[m.end() :] if m else ""
         if m is None or len(tail) > 40 or not _ACCEPT_UNIT_TAIL_RE.fullmatch(tail):
             continue
-        parsed = _numeric_form_value(m)
+        parsed = _numeric_form_value(m, comma_decimal=False)
         if parsed is not None and parsed[0] not in values:
             values.append(parsed[0])
     return values or None
@@ -1610,7 +1632,7 @@ def _verify_calculated_answers(
     candidates += _extract_normalised_numbers(student_answer)
     if student_working:
         candidates += _extract_decimals(student_working)
-        candidates += _extract_normalised_numbers(student_working)
+        candidates += _extract_normalised_numbers(student_working, comma_decimal=False)
 
     awarded = starting_awarded
     matched: list[str] = []
