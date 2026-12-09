@@ -8,7 +8,7 @@ from lemely.core.loose_schemas import Question
 from lemely.core.schemas import AIMarkResponse, PointVerdict
 from lemely.io.correction_ai import AICorrector, _build_ai_corrected
 from lemely.io.prompts.correction_ai import build_marker_user_prompt
-from tests.scoring_rule_data import best, cover, point, question_data, subtotal
+from tests.scoring_rule_data import best, cover, penalty, point, question_data, subtotal
 
 
 @pytest.fixture
@@ -204,3 +204,35 @@ def test_marker_prompt_explains_the_cover_node(each_section):
     prompt = build_marker_user_prompt(each_section, "evidence")
     assert '"cover"' in prompt
     assert "from every child" in prompt
+
+
+@pytest.fixture
+def ticks():
+    """4MA1_1f_202111 Q1a: two correct ticks and three wrong ones, -1 per tick beyond 2."""
+    rule = penalty(subtotal(point("p1"), point("p2")), ["x1", "x2", "x3"], allowed=2)
+    return Question.model_validate(question_data(["p1", "p2"], 2, rule, zero=["x1", "x2", "x3"]))
+
+
+def _marked(question, earned):
+    reply = AIMarkResponse(
+        awarded_marks=2,
+        matched_point_ids=sorted(earned),
+        confidence=0.99,
+        feedback="Two marks claimed.",
+        point_verdicts=verdicts(question, earned),
+    )
+    return _build_ai_corrected(question, "evidence", reply, None, None)
+
+
+def test_marker_takes_a_mark_off_for_a_tick_beyond_the_two_asked_for(ticks):
+    corrected = _marked(ticks, {"p1", "p2", "x1"})
+    assert corrected.awarded_marks == 1
+    assert set(corrected.matched_point_ids) == {"p1", "p2", "x1"}
+    assert _marked(ticks, {"p1", "p2"}).awarded_marks == 2
+    assert _marked(ticks, {"p1", "x1"}).awarded_marks == 1
+
+
+def test_marker_prompt_explains_the_penalty_node(ticks):
+    prompt = build_marker_user_prompt(ticks, "evidence")
+    assert '"penalty"' in prompt
+    assert "beyond `allowed`" in prompt

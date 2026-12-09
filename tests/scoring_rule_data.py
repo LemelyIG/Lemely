@@ -21,12 +21,26 @@ def cover(*children, each=1, extra):
     return {"kind": "cover", "children": children, "each": each, "extra": extra}
 
 
-def question_data(ids, marks, root):
+def penalty(base, extras, *, allowed, per=1):
+    return {
+        "kind": "penalty",
+        "base": base,
+        "extras": [point(pid) for pid in extras],
+        "allowed": allowed,
+        "per": per,
+    }
+
+
+def question_data(ids, marks, root, zero=()):
+    """A recall leaf: one 1-mark point per id, and a 0-mark point per id in ``zero``."""
     return {
         "id": "1e",
         "type": "recall",
         "marks": marks,
-        "answer_points": [{"id": pid, "point": pid, "marks": 1} for pid in ids],
+        "answer_points": [
+            *({"id": pid, "point": pid, "marks": 1} for pid in ids),
+            *({"id": pid, "point": pid, "marks": 0} for pid in zero),
+        ],
         "scoring_rule": {"version": 1, "root": root},
     }
 

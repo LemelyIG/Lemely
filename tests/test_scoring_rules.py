@@ -37,6 +37,16 @@ def cover(*children, each=1, extra):
     return {"kind": "cover", "children": list(children), "each": each, "extra": extra}
 
 
+def penalty(base, extras, *, allowed, per=1):
+    return {
+        "kind": "penalty",
+        "base": base,
+        "extras": [point(pid) for pid in extras],
+        "allowed": allowed,
+        "per": per,
+    }
+
+
 def rule(root):
     return ScoringRule.model_validate({"version": 1, "root": root})
 
@@ -57,7 +67,13 @@ def test_the_json_shape_is_frozen():
     assert schema["properties"]["version"] == {"const": 1, "title": "Version", "type": "integer"}
     assert schema["additionalProperties"] is False
     defs = schema["$defs"]
-    assert set(defs) == {"ScoringPoint", "ScoringSum", "ScoringBest", "ScoringCover"}
+    assert set(defs) == {
+        "ScoringPoint",
+        "ScoringSum",
+        "ScoringBest",
+        "ScoringCover",
+        "ScoringPenalty",
+    }
     assert defs["ScoringPoint"]["properties"]["kind"]["const"] == "point"
     assert defs["ScoringSum"]["properties"]["kind"]["const"] == "sum"
     assert defs["ScoringBest"]["properties"]["kind"]["const"] == "best"
@@ -66,6 +82,9 @@ def test_the_json_shape_is_frozen():
     assert defs["ScoringCover"]["properties"]["kind"]["const"] == "cover"
     assert set(defs["ScoringCover"]["properties"]) == {"kind", "children", "each", "extra"}
     assert defs["ScoringCover"]["required"] == ["kind", "children", "extra"]
+    assert defs["ScoringPenalty"]["properties"]["kind"]["const"] == "penalty"
+    assert set(defs["ScoringPenalty"]["properties"]) == {"kind", "base", "extras", "allowed", "per"}
+    assert defs["ScoringPenalty"]["required"] == ["kind", "base", "extras", "allowed"]
     assert set(defs["ScoringPoint"]["properties"]) == {"kind", "point_id"}
 
 
@@ -96,6 +115,23 @@ def test_a_rule_round_trips_through_json():
         {"version": 1, "root": cover(point("a"), point("b"), extra=-1)},
         {"version": 1, "root": cover(point("a"), point("b"), extra=1.5)},
         {"version": 1, "root": {"kind": "cover", "children": [point("a"), point("b")]}},
+        {"version": 1, "root": penalty(point("a"), [], allowed=1)},
+        {"version": 1, "root": penalty(point("a"), ["x"], allowed=0)},
+        {"version": 1, "root": penalty(point("a"), ["x"], allowed=1, per=0)},
+        {"version": 1, "root": penalty(point("a"), ["x"], allowed="1")},
+        {"version": 1, "root": penalty(point("a"), ["x"], allowed=1, per=1.5)},
+        {"version": 1, "root": {"kind": "penalty", "extras": [point("x")], "allowed": 1}},
+        {"version": 1, "root": {"kind": "penalty", "base": point("a"), "allowed": 1}},
+        {"version": 1, "root": {"kind": "penalty", "base": point("a"), "extras": [point("x")]}},
+        {
+            "version": 1,
+            "root": {
+                "kind": "penalty",
+                "base": point("a"),
+                "extras": [subtotal(point("x"))],
+                "allowed": 1,
+            },
+        },
     ],
 )
 def test_malformed_rules_are_refused(bad):
@@ -261,3 +297,121 @@ def test_the_depth_bound_walks_a_cover_level():
         deep = cover(deep, point("b"), extra=0)
     with pytest.raises(ValidationError, match="nested deeper"):
         ScoringRule.model_validate({"version": 1, "root": deep})
+
+
+# 4MA1_1f_202111 Q1a: "B1 B1 (B2 for 2 correct, B1 for 1; -1 per extra tick beyond 2)".
+# Two correct ticks (p1, p2) and three wrong ones (x1, x2, x3, worth no marks).
+TICKS = penalty(subtotal(point("p1"), point("p2")), ["x1", "x2", "x3"], allowed=2)
+TICK_MARKS = {"p1": 1, "p2": 1, "x1": 0, "x2": 0, "x3": 0}
+
+
+def _ticks(*earned):
+    return score(TICKS, TICK_MARKS, earned, 2)
+
+
+def test_penalty_takes_a_mark_off_for_each_tick_beyond_the_two_asked_for():
+    assert _ticks("p1", "p2") == 2
+    assert _ticks("p1", "p2", "x1") == 1
+    assert _ticks("p1", "p2", "x1", "x2") == 0
+
+
+def test_penalty_counts_every_answer_given_not_only_the_wrong_ones():
+    # One right and one wrong tick are two ticks: nothing beyond the two asked for.
+    assert _ticks("p1", "x1") == 1
+    # One right and two wrong are three ticks, one beyond: 1 mark less one.
+    assert _ticks("p1", "x1", "x2") == 0
+    assert _ticks("p2") == 1
+
+
+def test_penalty_never_scores_below_zero():
+    assert _ticks("p1", "p2", "x1", "x2", "x3") == 0
+    assert _ticks("x1", "x2", "x3") == 0
+    assert _ticks("x1") == 0
+    assert _ticks() == 0
+
+
+def test_penalty_per_extra_may_be_more_than_one_mark():
+    root = penalty(subtotal(point("p1"), point("p2")), ["x1"], allowed=2, per=2)
+    assert score(root, {"p1": 1, "p2": 1, "x1": 0}, {"p1", "p2", "x1"}, 2) == 0
+    assert score(root, {"p1": 1, "p2": 1, "x1": 0}, {"p1", "p2"}, 2) == 2
+
+
+def test_penalty_sits_inside_other_nodes_and_leaves_its_siblings_alone():
+    root = subtotal(TICKS, point("t"))
+    point_marks = {**TICK_MARKS, "t": 1}
+    assert score(root, point_marks, {"p1", "p2", "x1", "t"}, 3) == 2
+    assert score(root, point_marks, {"p1", "p2", "t"}, 3) == 3
+
+
+def test_penalty_counts_the_answers_of_the_route_that_scored():
+    # Two routes of two points each. A candidate on one route is not charged for the other.
+    routes = best(subtotal(point("a1"), point("a2")), subtotal(point("b1"), point("b2")))
+    root = penalty(routes, ["x"], allowed=2)
+    point_marks = {"a1": 1, "a2": 1, "b1": 1, "b2": 1, "x": 0}
+    assert score(root, point_marks, {"a1", "a2"}, 2) == 2
+    assert score(root, point_marks, {"a1", "a2", "b1"}, 2) == 2
+    assert score(root, point_marks, {"a1", "a2", "x"}, 2) == 1
+
+
+def test_a_penalty_extra_must_be_a_known_zero_mark_point_used_once():
+    with pytest.raises(ValueError, match="unknown"):
+        validate_scoring_rule(
+            rule(penalty(point("a"), ["ghost"], allowed=1)), {"a": 1}, maximum_marks=1
+        )
+    with pytest.raises(ValueError, match="zero-mark"):
+        validate_scoring_rule(
+            rule(penalty(point("a"), ["b"], allowed=1)), marks("a", "b"), maximum_marks=1
+        )
+    with pytest.raises(ValueError, match="repeats"):
+        validate_scoring_rule(
+            rule(penalty(point("a"), ["x", "x"], allowed=1)), {"a": 1, "x": 0}, maximum_marks=1
+        )
+    with pytest.raises(ValueError, match="repeats"):
+        validate_scoring_rule(
+            rule(penalty(subtotal(point("a"), point("x")), ["x"], allowed=2)),
+            {"a": 1, "x": 1},
+            maximum_marks=2,
+        )
+
+
+def test_a_penalty_does_not_replace_a_missing_base_point():
+    with pytest.raises(ValueError, match="missing"):
+        validate_scoring_rule(
+            rule(penalty(point("a"), ["x"], allowed=1)),
+            {"a": 1, "b": 1, "x": 0},
+            maximum_marks=1,
+        )
+
+
+def test_a_penalty_that_cuts_full_marks_is_refused():
+    # Two correct ticks needed but only one allowed: a perfect answer would lose a mark.
+    with pytest.raises(ValueError, match="below question marks"):
+        validate_scoring_rule(
+            rule(penalty(subtotal(point("p1"), point("p2")), ["x"], allowed=1)),
+            {"p1": 1, "p2": 1, "x": 0},
+            maximum_marks=2,
+        )
+
+
+def test_a_penalty_round_trips_through_json():
+    original = rule(TICKS)
+    restored = ScoringRule.model_validate_json(original.model_dump_json())
+    assert restored == original
+    assert json.loads(restored.model_dump_json())["root"]["per"] == 1
+
+
+def test_the_depth_bound_walks_a_penalty_base():
+    deep = point("a")
+    for _ in range(MAX_RULE_DEPTH):
+        deep = penalty(deep, ["x"], allowed=1)
+    with pytest.raises(ValidationError, match="nested deeper"):
+        ScoringRule.model_validate({"version": 1, "root": deep})
+    with pytest.raises(ValidationError, match="nested deeper"):
+        ScoringRule.model_validate({"version": 1, "root": _penalty_depth(5000)})
+
+
+def _penalty_depth(levels):
+    node = point("a")
+    for _ in range(levels):
+        node = penalty(node, ["x"], allowed=1)
+    return node
