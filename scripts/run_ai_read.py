@@ -644,7 +644,8 @@ def list_refusals(rows: Sequence[Mapping[str, Any]]) -> dict[str, dict[str, int]
     ``not_after_marker``: the string is not printed on a line with an R / I / not before it (this
     includes an A line smuggled in as a reject). ``credited_answer``: it equals or lies inside a
     credited point, including a genuine Cambridge "R volume" beside a credited "volume of gas
-    produced", which is refused by design. Read it with the cell counts to size what the check costs.
+    produced", which is refused by design. Read it beside the cell counts to size what the check
+    costs.
     """
     tally: dict[str, dict[str, int]] = {}
     for row in rows:

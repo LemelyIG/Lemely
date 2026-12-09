@@ -1179,9 +1179,12 @@ def test_a_symlinked_ledger_shares_the_lane_lock_of_the_real_one(tmp_path: Any) 
     link = tmp_path / "b" / "ledger.jsonl"
     link.parent.mkdir()
     link.symlink_to(real)
-    with script().lane_lock(real, "l8"), pytest.raises(AiReadStopped, match="in use"):
-        with script().lane_lock(link, "l8"):
-            pass
+    with (
+        script().lane_lock(real, "l8"),
+        pytest.raises(AiReadStopped, match="in use"),
+        script().lane_lock(link, "l8"),
+    ):
+        pass
 
 
 def test_a_paid_run_does_not_start_while_the_lane_is_locked(

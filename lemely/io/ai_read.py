@@ -852,7 +852,9 @@ def _check_unmarked_table(
     worth = {point.id: point.marks for point in reply.points if point.marks > 0}
     one_point = len(worth) == 1 and next(iter(worth.values())) == tariff
     rows = sum(1 for line in refusal.text.splitlines() if _fold(line))
-    per_row = len(worth) == tariff and all(marks == 1 for marks in worth.values()) and rows == tariff
+    per_row = (
+        len(worth) == tariff and all(marks == 1 for marks in worth.values()) and rows == tariff
+    )
     if len(worth) > tariff:
         raise AiReadRejected(
             REASON_SHAPE,
