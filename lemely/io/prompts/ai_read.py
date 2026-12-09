@@ -1,15 +1,17 @@
 """The prompt of the offline AI read: one refused mark-scheme question in, points and a rule out.
 
 Only :mod:`lemely.io.ai_read` and its runner import this module. Nothing on a live path does.
-The system text is frozen: its sha256 and :data:`AI_READ_PROMPT_VERSION` are written into every
-result row, so a changed prompt can never be mistaken for the measured one.
+The system text of a version is frozen: its sha256 and the version name are written into every
+result row, so a changed prompt can never be mistaken for the measured one. ``ai-read-3`` is what
+L6 and L8 measured and is kept byte for byte (:data:`AI_READ_SYSTEM_V3`); ``ai-read-4`` is the text
+the L8 repair program reads with (:data:`AI_READ_SYSTEM_V4`, the default).
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Final
 
 if TYPE_CHECKING:
@@ -19,8 +21,13 @@ if TYPE_CHECKING:
 
 __all__ = [
     "AI_READ_EXAMPLES",
+    "AI_READ_EXAMPLES_V4",
     "AI_READ_PROMPT_VERSION",
     "AI_READ_SYSTEM",
+    "AI_READ_SYSTEMS",
+    "AI_READ_SYSTEM_V3",
+    "AI_READ_SYSTEM_V4",
+    "FROZEN_PROMPT_VERSION",
     "REASON_PLAIN",
     "AiReadExample",
     "ai_read_user_text",
@@ -29,8 +36,11 @@ __all__ = [
     "prompt_sha256",
 ]
 
-#: Bump with any change to :data:`AI_READ_SYSTEM`; a measured run records it beside the sha.
-AI_READ_PROMPT_VERSION: Final = "ai-read-3"
+#: The version a run reads with. A changed prompt text is a new version, never an edit: a measured
+#: run records the version beside the sha.
+AI_READ_PROMPT_VERSION: Final = "ai-read-4"
+#: The version L6 and L8 measured. Its text and sha256 never change.
+FROZEN_PROMPT_VERSION: Final = "ai-read-3"
 
 #: Why the parser could not score a leaf, in words a reader of the page can check.
 REASON_PLAIN: Final = {
@@ -40,6 +50,17 @@ REASON_PLAIN: Final = {
     "bare_or": "an OR joins lines and it is not clear which lines are alternatives",
     "multi_mark_pool": "one idea is worth several marks inside a list of ideas",
     "other": "the marks and points do not line up in a way it can prove",
+    "table_cells": (
+        "the answer is a table or grid: its rows and cells are marked one by one, and a tick "
+        "sits under a column header"
+    ),
+    "guidance_rule": (
+        "the guidance column says how marks combine or are withheld "
+        "(not in combination, only once, each additional answer)"
+    ),
+    "unmarked_rows": (
+        "marks are printed once for several rows or lines, and no line carries a marker of its own"
+    ),
 }
 
 
@@ -57,6 +78,7 @@ class AiReadExample:
     reason: str
     text: str
     reply: dict[str, object]
+    guidance: str | None = None
 
 
 def _p(
@@ -220,20 +242,36 @@ AI_READ_EXAMPLES: Final[tuple[AiReadExample, ...]] = (
 )
 
 
-def _examples_block() -> str:
+def _rows_as_extracted(text: str, guidance: str | None, *, labelled: bool) -> str:
+    """The rows part of a request, and of an example: how the extracted cell is shown.
+
+    ``ai-read-3`` appends the guidance column to the rows with nothing to tell them apart;
+    ``ai-read-4`` names it, so a reply's reject and ignore lists can be read from it.
+    """
+    if not guidance:
+        return f"Its rows as extracted: <<<{text}>>>"
+    if labelled:
+        return (
+            f"Its rows as extracted: <<<{text}>>>.\n"
+            f"Its guidance column as extracted: <<<{guidance}>>>"
+        )
+    return f"Its rows as extracted: <<<{text}\n{guidance}>>>"
+
+
+def _examples_block(examples: tuple[AiReadExample, ...], *, labelled: bool = False) -> str:
     parts: list[str] = []
-    for number, example in enumerate(AI_READ_EXAMPLES, start=1):
+    for number, example in enumerate(examples, start=1):
         parts.append(
             f"Example {number}\n"
             f"Question {example.question_id} ({example.marks} marks). "
             f"The parser could not score its structure: {REASON_PLAIN[example.reason]}.\n"
-            f"Its rows as extracted: <<<{example.text}>>>\n"
+            f"{_rows_as_extracted(example.text, example.guidance, labelled=labelled)}\n"
             f"Reply:\n{json.dumps(example.reply, ensure_ascii=False, separators=(',', ':'))}"
         )
     return "\n\n".join(parts)
 
 
-_SYSTEM_HEAD: Final = """\
+_SYSTEM_HEAD_V3: Final = """\
 You convert ONE question of a Cambridge mark scheme into marking points and a scoring rule.
 Read the printed question named in the request on the pages given. The extracted text is a hint; \
 the page image is the truth (underlines, bullets and section headings show only there).
@@ -287,22 +325,282 @@ No other keys anywhere.
 WORKED EXAMPLES (invented text)
 """
 
-AI_READ_SYSTEM: Final = _SYSTEM_HEAD + _examples_block() + "\n"
+AI_READ_SYSTEM_V3: Final = _SYSTEM_HEAD_V3 + _examples_block(AI_READ_EXAMPLES) + "\n"
 
 
-def prompt_sha256() -> str:
-    """The sha256 of :data:`AI_READ_SYSTEM`, hex."""
-    return hashlib.sha256(AI_READ_SYSTEM.encode()).hexdigest()
+# ---------------------------------------------------------------------------
+# ai-read-4
+# ---------------------------------------------------------------------------
+
+_TABLE_TEXT = """\
+liver: produces bile ;
+pancreas: produces amylase ;
+stomach: produces (hydrochloric) acid ;
+small intestine: absorbs digested food ;"""
+
+_TICK_TEXT = """\
+sweating ✓ ;
+shivering
+vasodilation ✓ ;
+hairs lie flat ✓ ;
+vasoconstriction"""
+
+_COMBINATION_TEXT = """\
+any three from:
+1 stores energy ;
+2 insulates (the body) ;
+3 reduces heat loss ;
+4 protects the organs ;"""
+
+_HEADING_TEXT = """\
+1 independent variable ;
+two different light intensities
+2 dependent variable ;;
+• number of bubbles released per minute
+• volume of gas collected
+• mass of the plant before and after
+3 leave for a fixed period of time ;
+detail of method ;;
+4 method for keeping the temperature constant
+5 description of how the light intensity is changed"""
 
 
-def ai_read_user_text(refusal: StructureRefusal) -> str:
+def _with_lists(
+    reply: dict[str, object], *, reject: tuple[str, ...] = (), ignore: tuple[str, ...] = ()
+) -> dict[str, object]:
+    """The reply with the ``ai-read-4`` keys ``reject`` and ``ignore`` last."""
+    return {**reply, "reject": list(reject), "ignore": list(ignore)}
+
+
+def _penalty(base: dict[str, object], extras: tuple[str, ...], allowed: int) -> dict[str, object]:
+    return {
+        "kind": "penalty",
+        "base": base,
+        "extras": [_pt(pid) for pid in extras],
+        "allowed": allowed,
+        "per": 1,
+    }
+
+
+AI_READ_EXAMPLES_V4: Final[tuple[AiReadExample, ...]] = (
+    *(replace(e, reply=_with_lists(e.reply)) for e in AI_READ_EXAMPLES),
+    AiReadExample(
+        stem=None,
+        question_id="5",
+        marks=4,
+        reason="table_cells",
+        text=_TABLE_TEXT,
+        reply=_with_lists(
+            {
+                "question_id": "5",
+                "marks": 4,
+                "points": [
+                    _p("p1", "liver: produces bile"),
+                    _p("p2", "pancreas: produces amylase"),
+                    _p("p3", "stomach: produces (hydrochloric) acid"),
+                    _p("p4", "small intestine: absorbs digested food"),
+                ],
+                "rule": {
+                    "version": 1,
+                    "root": _sum(_pt("p1"), _pt("p2"), _pt("p3"), _pt("p4")),
+                },
+            }
+        ),
+    ),
+    AiReadExample(
+        stem=None,
+        question_id="2c",
+        marks=3,
+        reason="guidance_rule",
+        text=_TICK_TEXT,
+        guidance="R each additional tick",
+        reply=_with_lists(
+            {
+                "question_id": "2c",
+                "marks": 3,
+                "points": [
+                    _p("p1", "sweating ✓"),
+                    _p("p2", "vasodilation ✓"),
+                    _p("p3", "hairs lie flat ✓"),
+                    _p("p4", "shivering", 0),
+                    _p("p5", "vasoconstriction", 0),
+                ],
+                "rule": {
+                    "version": 1,
+                    "root": _penalty(_sum(_pt("p1"), _pt("p2"), _pt("p3")), ("p4", "p5"), 3),
+                },
+            }
+        ),
+    ),
+    AiReadExample(
+        stem=None,
+        question_id="4a",
+        marks=3,
+        reason="guidance_rule",
+        text=_COMBINATION_TEXT,
+        guidance="MP2 not awarded in combination with MP3",
+        reply=_with_lists(
+            {
+                "question_id": "4a",
+                "marks": 3,
+                "points": [
+                    _p("p1", "stores energy"),
+                    _p("p2", "insulates (the body)"),
+                    _p("p3", "reduces heat loss"),
+                    _p("p4", "protects the organs"),
+                ],
+                "rule": {
+                    "version": 1,
+                    "root": _sum(
+                        _pt("p1"),
+                        {"kind": "best", "children": [_pt("p2"), _pt("p3")]},
+                        _pt("p4"),
+                        cap=3,
+                    ),
+                },
+            }
+        ),
+    ),
+    AiReadExample(
+        stem=None,
+        question_id="3",
+        marks=6,
+        reason="other",
+        text=_HEADING_TEXT,
+        guidance="I just 'bubbles'",
+        reply=_with_lists(
+            {
+                "question_id": "3",
+                "marks": 6,
+                "points": [
+                    _p("p1", "two different light intensities"),
+                    _p("p2", "number of bubbles released per minute"),
+                    _p("p3", "volume of gas collected"),
+                    _p("p4", "mass of the plant before and after"),
+                    _p("p5", "leave for a fixed period of time"),
+                    _p("p6", "method for keeping the temperature constant"),
+                    _p("p7", "description of how the light intensity is changed"),
+                ],
+                "rule": {
+                    "version": 1,
+                    "root": _sum(
+                        _pt("p1"),
+                        _sum(_pt("p2"), _pt("p3"), _pt("p4"), cap=2),
+                        _pt("p5"),
+                        _sum(_pt("p6"), _pt("p7"), cap=2),
+                    ),
+                },
+            },
+            ignore=("just 'bubbles'",),
+        ),
+    ),
+)
+
+_SYSTEM_HEAD_V4: Final = """\
+You convert ONE question of a Cambridge mark scheme into marking points and a scoring rule.
+Read the printed question named in the request on the pages given. The extracted text is a hint; \
+the page image is the truth (underlines, bullets and section headings show only there).
+
+POINTS
+- One point per creditable marking point, in printed order, ids p1, p2, ... pn.
+- "text" is copied verbatim from the extracted text. Keep "/" alternatives and "ora" / "owtte" \
+inside the point.
+- "marks" is as printed: each ";" in Biology is 1; "M1" / "B1" codes give their number.
+- Section or route headings ("apparatus", "independent variable", "either - reducing sugar method") \
+are never points.
+- "accept" and "underlined" hold text printed as accepted or underlined, nothing else.
+- "AVP" (any valid point) followed by N ";" is N separate 1-mark points, each with the text "AVP". \
+Never drop it.
+- A table is one point per creditable row or cell. Where the extracted rows print a row label or a \
+column header on the same line as a value, the point text keeps it ("<row label>: <value>", as \
+printed), so the value is never read without its label; a tick (✓) stays on its row. Where the \
+rows print the values only, copy the printed values. Never describe or summarise a table.
+- A heading that carries marks (for example "method ;;;" or "constant variables ;;") is never a \
+point; its marks cap the lines under it (see below).
+- Never invent, merge or drop a point.
+
+GUIDANCE
+The request names the guidance column when there is one. It is kept on the question as printed; \
+do not turn its lines into points.
+- Text printed after R, "reject" or "not accepted" is one string in "reject"; text printed after \
+I or "ignore" is one string in "ignore". Copy each string as printed, without its R / I / "reject" \
+/ "ignore" marker, and never a string the guidance does not print. Both lists are [] when the \
+guidance prints none.
+- Text printed after A, "allow" or "accept" is an "accept" string of the point it allows.
+- A rule about marks is a node, not a string: see the phrases below. Do not put "R each \
+additional tick" in "reject".
+
+RULE GRAMMAR (exact JSON)
+{"kind":"point","point_id":"p3"}
+{"kind":"sum","children":[...],"cap":N}   (cap optional)
+{"kind":"best","children":[...]}          (at least 2 children)
+{"kind":"cover","children":[...],"each":1,"extra":N}   (at least 2 children, one per section)
+{"kind":"penalty","base":{...},"extras":[{"kind":"point","point_id":"p4"}],"allowed":N,"per":1}
+Every point with positive marks appears exactly once. The root reaches the question maximum.
+
+PRINTED PHRASE -> NODE
+- "any N from", "max N", "maximum of N" over listed points -> a sum with "cap": N over them.
+- "one mark from each section and any other N" -> cover (each 1, extra N), one child per section, \
+each child a sum of that section's points.
+- "either ... OR ..." whole methods -> best of sums, one sum per method; a point printed in both \
+methods is repeated with a new id in each.
+- numbered slots such as "3, 4 and 5 variables kept constant ;;;" or "7,8 type of juice / volume" \
+-> each listed option is its own 1-mark point, grouped in a sum with "cap" = the number of slots.
+- a heading ending in ";;" or ";;;" over a list of lines -> a sum with "cap" = the number of ";" \
+over the lines under that heading, bulleted or numbered, up to the next heading line or the end of \
+the cell. A numbered line printed above the heading, with its own ";", stays outside that sum.
+- two separately marked lines joined by OR where only one may score -> best. "A / B" or "A OR B" \
+inside one marked line -> one point holding both wordings.
+- "-1 for each extra / incorrect answer beyond N" -> penalty: "base" scores the right answers, \
+"extras" are the printed wrong answers as zero-mark points (each appears only there), "allowed" is N.
+- "R each additional tick / answer" (a tick table, or N answers asked for) -> the same penalty: \
+"base" is the sum of the creditable rows, "extras" are the printed rows that are not creditable \
+(no tick) as zero-mark points, "allowed" is the question's marks. When the cell prints no such \
+rows, leave the penalty out: the guidance stays on the question as printed.
+- "not in combination with", "not awarded in combination with", "only once", "MP2 OR MP3/4" over \
+points that may not both score -> a best over exactly those points, inside the sum that holds the \
+other points; only the best of them counts.
+- points that together exceed the question's marks -> wrap the root in a sum with "cap" = the \
+question's marks.
+
+REPLY
+Only a JSON object, no prose, no code fence:
+{"question_id":"<id>","marks":<n>,"points":[{"id":"p1","text":"...","marks":1,"accept":[],\
+"underlined":[],"owtte":false}],"rule":{"version":1,"root":{...}},"reject":[],"ignore":[]}
+No other keys anywhere.
+
+WORKED EXAMPLES (invented text)
+"""
+
+AI_READ_SYSTEM_V4: Final = (
+    _SYSTEM_HEAD_V4 + _examples_block(AI_READ_EXAMPLES_V4, labelled=True) + "\n"
+)
+
+#: The system text of each prompt version.
+AI_READ_SYSTEMS: Final = {
+    FROZEN_PROMPT_VERSION: AI_READ_SYSTEM_V3,
+    "ai-read-4": AI_READ_SYSTEM_V4,
+}
+
+#: The text a run reads with: the version named by :data:`AI_READ_PROMPT_VERSION`.
+AI_READ_SYSTEM: Final = AI_READ_SYSTEMS[AI_READ_PROMPT_VERSION]
+
+
+def prompt_sha256(version: str = AI_READ_PROMPT_VERSION) -> str:
+    """The sha256 of a version's system text, hex (``KeyError`` for a version that is not here)."""
+    return hashlib.sha256(AI_READ_SYSTEMS[version].encode()).hexdigest()
+
+
+def ai_read_user_text(refusal: StructureRefusal, version: str = AI_READ_PROMPT_VERSION) -> str:
     """The request's user text for one refused leaf."""
     reason = REASON_PLAIN.get(refusal.reason, REASON_PLAIN["other"])
-    rows = refusal.text if not refusal.guidance else f"{refusal.text}\n{refusal.guidance}"
+    rows = _rows_as_extracted(
+        refusal.text, refusal.guidance, labelled=version != FROZEN_PROMPT_VERSION
+    )
     return (
         f"Question {refusal.question_id} ({refusal.marks} marks). "
         f"The parser could not score its structure: {reason}.\n"
-        f"Its rows as extracted: <<<{rows}>>>.\n"
+        f"{rows}.\n"
         f"Read the printed question {refusal.question_id} on the pages above and reply with the "
         "JSON object."
     )
@@ -314,7 +612,11 @@ def correction_line(first_error: str) -> str:
 
 
 def example_stems_in_split(split_stems: Collection[str]) -> list[str]:
-    """The example stems that are inside the measured split (must be empty)."""
+    """The example stems (of any prompt version) that are inside the measured split (must be empty)."""
     return sorted(
-        {e.stem for e in AI_READ_EXAMPLES if e.stem is not None and e.stem in set(split_stems)}
+        {
+            e.stem
+            for e in (*AI_READ_EXAMPLES, *AI_READ_EXAMPLES_V4)
+            if e.stem is not None and e.stem in set(split_stems)
+        }
     )

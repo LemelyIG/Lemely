@@ -61,7 +61,7 @@ from lemely.io.det import reconcile as _reconcile
 from lemely.io.llm.request import SCHEME_TASK_TAG, MarkSchemeRequest
 from lemely.io.prompts.ai_read import (
     AI_READ_PROMPT_VERSION,
-    AI_READ_SYSTEM,
+    AI_READ_SYSTEMS,
     ai_read_user_text,
     correction_line,
     prompt_sha256,
@@ -248,14 +248,26 @@ def require_loopback_gateway(settings: Settings) -> str:
 
 
 def build_request(
-    cell: AiReadCell, *, correction: str | None = None, phase: str = "full"
+    cell: AiReadCell,
+    *,
+    correction: str | None = None,
+    phase: str = "full",
+    prompt_version: str = AI_READ_PROMPT_VERSION,
 ) -> MarkSchemeRequest:
-    """The request for one cell; ``correction`` is the V1 retry's added line."""
-    user = ai_read_user_text(cell.refusal)
+    """The request for one cell; ``correction`` is the V1 retry's added line.
+
+    ``prompt_version`` names the system text (``ai-read-4`` by default; the frozen ``ai-read-3``
+    stays available to reproduce a measured request).
+    """
+    user = ai_read_user_text(cell.refusal, prompt_version)
     if correction:
         user = f"{user}\n{correction}"
     return MarkSchemeRequest(
-        system=AI_READ_SYSTEM, user=user, pages=cell.pages, with_images=True, phase=phase
+        system=AI_READ_SYSTEMS[prompt_version],
+        user=user,
+        pages=cell.pages,
+        with_images=True,
+        phase=phase,
     )
 
 

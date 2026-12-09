@@ -170,3 +170,174 @@ def test_the_tick_table_with_a_penalty_passes_the_checker() -> None:
     question = check_reply(cell, json.dumps(payload))
     assert question.notes == "R each additional tick"
     assert question.rejected_answers == ["each additional tick"]
+
+
+# --- the prompt: ai-read-3 stays frozen, ai-read-4 is its own version ----------------------------
+
+#: The sha256 of the system text of ``ai-read-3`` as measured (L6, L8). It must never change.
+AI_READ_3_SHA256 = "3a6096f8497f2cef817edb5ac6949acd774435b1fc84300fa205676c63e48711"
+
+
+def prompts() -> Any:
+    from lemely.io.prompts import ai_read as prompt
+
+    return prompt
+
+
+def v4_system() -> str:
+    return str(prompts().AI_READ_SYSTEM_V4)
+
+
+def test_ai_read_3_is_the_frozen_text_that_was_measured() -> None:
+    import hashlib
+
+    prompt = prompts()
+    assert hashlib.sha256(prompt.AI_READ_SYSTEM_V3.encode()).hexdigest() == AI_READ_3_SHA256
+    assert prompt.prompt_sha256("ai-read-3") == AI_READ_3_SHA256
+
+
+#: The sha256 of the system text of ``ai-read-4``. Until the first paid run reads with it this pin
+#: moves with the text; from then on the text never changes (a change is ``ai-read-5``).
+AI_READ_4_SHA256 = "8fe9e68f95f4c8cc2c9754aaaa66a34073d1086929c4e588ee17808cf83dc6bb"
+
+
+def test_ai_read_4_text_is_pinned() -> None:
+    import hashlib
+
+    assert hashlib.sha256(v4_system().encode()).hexdigest() == AI_READ_4_SHA256
+    assert prompts().prompt_sha256("ai-read-4") == AI_READ_4_SHA256
+
+
+def test_the_default_prompt_is_ai_read_4_with_its_own_sha() -> None:
+    prompt = prompts()
+    assert prompt.AI_READ_PROMPT_VERSION == "ai-read-4"
+    assert prompt.AI_READ_SYSTEM == prompt.AI_READ_SYSTEM_V4
+    assert prompt.prompt_sha256() == prompt.prompt_sha256("ai-read-4") != AI_READ_3_SHA256
+
+
+def test_an_unknown_prompt_version_has_no_sha() -> None:
+    with pytest.raises(KeyError):
+        prompts().prompt_sha256("ai-read-9")
+
+
+def test_a_request_is_built_from_the_default_prompt_and_can_name_the_frozen_one() -> None:
+    from lemely.io.ai_read import build_request
+
+    prompt = prompts()
+    assert build_request(plain_cell()).system == prompt.AI_READ_SYSTEM_V4
+    frozen = build_request(plain_cell(), prompt_version="ai-read-3")
+    assert frozen.system == prompt.AI_READ_SYSTEM_V3
+
+
+def test_ai_read_4_asks_for_the_reject_and_ignore_fields() -> None:
+    system = v4_system()
+    assert '"reject":[],"ignore":[]' in system
+    assert "reject" in system.split("GUIDANCE", 1)[1].split("RULE GRAMMAR", 1)[0]
+    assert '"ignore"' in system
+
+
+def test_ai_read_4_keeps_table_labels_instead_of_bare_values() -> None:
+    system = v4_system()
+    assert "Never describe, label or summarise them" not in system
+    assert "<row label>: <value>" in system
+    assert "Never describe, label or summarise them" in prompts().AI_READ_SYSTEM_V3
+
+
+def test_ai_read_4_maps_each_additional_to_a_penalty_and_combination_to_best() -> None:
+    mapping = v4_system().split("PRINTED PHRASE -> NODE", 1)[1].split("REPLY", 1)[0]
+    flat = " ".join(mapping.split())
+    assert '"R each additional' in flat
+    assert "penalty" in flat.split('"R each additional', 1)[1].split(" - ")[0]
+    for phrase in ("not in combination", "only once"):
+        assert phrase in flat
+        assert "best" in flat.split(phrase, 1)[1][:400]
+
+
+def test_ai_read_4_says_a_heading_cap_covers_the_lines_under_it() -> None:
+    flat = " ".join(v4_system().split())
+    assert "up to the next heading" in flat
+
+
+def test_every_v4_example_passes_the_checker_it_teaches() -> None:
+    prompt = prompts()
+    assert len(prompt.AI_READ_EXAMPLES_V4) > len(prompt.AI_READ_EXAMPLES)
+    for example in prompt.AI_READ_EXAMPLES_V4:
+        cell = cell_of(
+            refusal(
+                example.text,
+                qid=example.question_id,
+                marks=example.marks,
+                reason=example.reason,
+                guidance=example.guidance,
+            )
+        )
+        question = check_reply(cell, json.dumps(example.reply))
+        assert question.marks == example.marks
+        assert question.notes == example.guidance
+
+
+def test_every_v4_example_reply_names_reject_and_ignore() -> None:
+    for example in prompts().AI_READ_EXAMPLES_V4:
+        assert isinstance(example.reply["reject"], list)
+        assert isinstance(example.reply["ignore"], list)
+
+
+def test_the_v4_examples_cover_a_labelled_table_a_penalty_a_combination_and_a_heading_cap() -> None:
+    reasons = {e.reason for e in prompts().AI_READ_EXAMPLES_V4}
+    assert {"table_cells", "guidance_rule"} <= reasons
+    kinds = {
+        node["kind"]
+        for e in prompts().AI_READ_EXAMPLES_V4
+        for node in _nodes(e.reply["rule"]["root"])
+    }
+    assert {"penalty", "best", "sum", "cover"} <= kinds
+
+
+def _nodes(node: dict[str, Any]) -> list[dict[str, Any]]:
+    found = [node]
+    for child in node.get("children", []):
+        found.extend(_nodes(child))
+    if "base" in node:
+        found.extend(_nodes(node["base"]))
+    return found
+
+
+def test_no_v4_example_comes_from_the_measured_split() -> None:
+    leaked = prompts().AiReadExample(
+        stem="5070_s24_ms_41", question_id="4", marks=1, reason="other", text="x", reply={}
+    )
+    prompt = prompts()
+    original = prompt.AI_READ_EXAMPLES_V4
+    try:
+        prompt.AI_READ_EXAMPLES_V4 = (*original, leaked)
+        assert prompt.example_stems_in_split({"5070_s24_ms_41"}) == ["5070_s24_ms_41"]
+    finally:
+        prompt.AI_READ_EXAMPLES_V4 = original
+    assert all(e.stem is None for e in original)
+
+
+def test_every_refusal_reason_has_plain_words_and_the_new_codes_are_named() -> None:
+    from lemely.io.det.refusals import REFUSAL_REASONS
+
+    plain = prompts().REASON_PLAIN
+    assert set(REFUSAL_REASONS) <= set(plain)
+    assert {"table_cells", "guidance_rule", "unmarked_rows"} <= set(plain)
+    for code in ("table_cells", "guidance_rule", "unmarked_rows"):
+        assert plain[code] != plain["other"]
+
+
+def test_the_v4_request_names_the_guidance_column_apart_from_the_rows() -> None:
+    from lemely.io.ai_read import build_request
+
+    user = build_request(plain_cell("R each additional tick")).user
+    assert "Its rows as extracted: <<<" + PLAIN_TEXT + ">>>" in user
+    assert "Its guidance column as extracted: <<<R each additional tick>>>" in user
+    assert "guidance column" not in build_request(plain_cell(None)).user
+
+
+def test_the_frozen_request_keeps_the_guidance_inside_the_rows() -> None:
+    from lemely.io.ai_read import build_request
+
+    user = build_request(plain_cell("R each additional tick"), prompt_version="ai-read-3").user
+    assert "<<<" + PLAIN_TEXT + "\nR each additional tick>>>" in user
+    assert "guidance column" not in user
