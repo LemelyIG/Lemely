@@ -1066,3 +1066,81 @@ def test_cli_exits_two_on_a_pdf_only_rule_without_a_pdf_dir(
     _write(tmp_path, "0610_s24_ms_31", _scheme(REAL["0610_s24_ms_31:7b"]))
     assert mod.main([str(tmp_path), "--rules", "S1"]) == 2
     assert "--pdf-dir" in capsys.readouterr().err
+
+
+# ---------------------------------------------------------------- baseline keys (should-fix 2)
+
+
+def _two_inline_marks() -> dict[str, Any]:
+    leaf = {
+        "id": "4a",
+        "marks": 2,
+        "answer_points": [
+            {"id": "p1", "point": "M1 Liebig condenser (1)", "marks": 1},
+            {"id": "p2", "point": "M2 water in at the bottom", "marks": 1},
+            {"id": "p3", "point": "M3 reflux (1)", "marks": 0},
+        ],
+    }
+    other = {
+        "id": "4b",
+        "marks": 1,
+        "answer_points": [{"id": "p1", "point": "M1 heat (1)", "marks": 1}],
+    }
+    return _scheme(leaf, other)
+
+
+def test_baseline_entry_hides_only_the_hit_it_was_written_for(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    data = _two_inline_marks()
+    hits = mod.scan_scheme("0610_s21_ms_42", data)
+    assert len({h.key for h in hits}) == len(hits) == 3  # p1 and p3 of 4a, p1 of 4b
+    src = tmp_path / "in"
+    src.mkdir()
+    _write(src, "0610_s21_ms_42", data)
+    first = next(h for h in hits if h.qid == "4a" and h.detail.startswith("p1:"))
+    baseline = tmp_path / "baseline.json"
+    baseline.write_text(json.dumps([first.key]), encoding="utf-8")
+    assert mod.main([str(src), "--baseline", str(baseline)]) == 1
+    rows = [line.split("\t") for line in capsys.readouterr().out.splitlines()]
+    assert [(r[1], r[3][:3]) for r in rows] == [("4a", "p3:"), ("4b", "p1:")]
+
+
+def test_a_scheme_level_hit_is_baselined_by_what_it_says() -> None:
+    first = mod.scan_scheme("s", _scheme(REAL["0610_s24_ms_31:7b"], maximum_mark=9))
+    later = mod.scan_scheme("s", _scheme(REAL["0610_s24_ms_31:7b"], maximum_mark=10))
+    keys = {h.key for h in first if h.qid == ""}
+    assert keys and not keys & {h.key for h in later if h.qid == ""}
+
+
+def test_stale_baseline_entries_are_printed(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    src = tmp_path / "in"
+    src.mkdir()
+    _write(src, "0610_s24_ms_42", _scheme(REAL["0610_s24_ms_42:2b_iii"]))
+    baseline = tmp_path / "baseline.json"
+    stale = "0610_s24_ms_42:2b_iii:S3 empty_point:deadbeef"
+    other = "0610_s99_ms_99:1:S3 empty_point:deadbeef"  # a scheme this run did not scan
+    baseline.write_text(json.dumps([stale, other]), encoding="utf-8")
+    assert mod.main([str(src), "--baseline", str(baseline)]) == 0
+    err = capsys.readouterr().err
+    assert "1 stale baseline entries" in err
+    assert stale in err
+    assert other not in err
+
+
+def test_json_output_marks_baselined_hits_and_carries_the_key(tmp_path: Path) -> None:
+    src = tmp_path / "in"
+    src.mkdir()
+    data = _two_inline_marks()
+    _write(src, "0610_s21_ms_42", data)
+    hits = mod.scan_scheme("0610_s21_ms_42", data)
+    baseline = tmp_path / "baseline.json"
+    baseline.write_text(json.dumps([hits[0].key]), encoding="utf-8")
+    out = tmp_path / "hits.json"
+    mod.main([str(src), "--baseline", str(baseline), "--json", str(out)])
+    rows = json.loads(out.read_text(encoding="utf-8"))
+    assert [(r["key"], r["baselined"]) for r in rows] == [
+        (h.key, h.key == hits[0].key) for h in hits
+    ]

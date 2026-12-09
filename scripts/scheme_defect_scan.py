@@ -59,6 +59,7 @@ single multi-mark points and detached subscripts the marker already copes with.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import sys
@@ -135,7 +136,14 @@ class Hit:
 
     @property
     def key(self) -> str:
-        return f"{self.stem}:{self.qid}:{self.rule}"
+        """The baseline key, ``stem:qid:rule:digest``.
+
+        The digest of the detail (point id and text, or the numbers a scheme-level hit quotes)
+        ties a disposition to the hit it was written for, so a later hit in the same leaf or
+        scheme is not hidden by it.
+        """
+        digest = hashlib.sha1(self.detail.encode("utf-8"), usedforsecurity=False).hexdigest()
+        return f"{self.stem}:{self.qid}:{self.rule}:{digest[:8]}"
 
 
 @dataclass(frozen=True)
@@ -413,9 +421,11 @@ def _rule_attainable(node: dict[str, Any], marks: dict[str, int]) -> int:
 
 
 def _available_marks(scheme: Scheme, tops: list[tuple[str, int]]) -> int:
-    """Marks a candidate can earn: every top-level question, the best ``answer_count`` of each
-    optional section. ``tops`` is a list, not a dict: a repeated id must not drop a question's
-    marks from the total (the repeated id is its own hit); only ``paper_selection`` maps by id.
+    """Marks a candidate can earn.
+
+    Every top-level question counts, and the best ``answer_count`` of each optional section.
+    ``tops`` is a list, not a dict: a repeated id must not drop a question's marks from the
+    total (the repeated id is its own hit); only ``paper_selection`` maps by id.
     """
     selection = scheme.data.get("paper_selection")
     by_id = dict(tops)
@@ -617,6 +627,29 @@ def _load_baseline(path: Path | None) -> set[str]:
     return {str(k) for k in json.loads(path.read_text(encoding="utf-8"))}
 
 
+_PDF_LABELS = ("S1 pua_glyph", "S12 cover_max", "S10 general_box")
+
+
+def _stale_baseline(
+    baseline: set[str],
+    hits: list[Hit],
+    scanned: set[str],
+    wanted: frozenset[str] | None,
+    *,
+    with_pdf: bool,
+) -> list[str]:
+    """Baseline entries for a scheme and a rule this run covered that no hit matches any more."""
+    ran = {r.label for r in RULES} | (set(_PDF_LABELS) if with_pdf else set())
+    ran = {label for label in ran if wanted is None or label.split()[0] in wanted}
+    live = {h.key for h in hits}
+    stale = []
+    for key in sorted(baseline - live):
+        stem, _, rest = key.partition(":")
+        if stem in scanned and rest.split(":")[1:2] and rest.split(":")[1] in ran:
+            stale.append(key)
+    return stale
+
+
 #: Rule codes only the PDF-side rules carry (``S12`` is both: a JSON check and ``cover_max``).
 PDF_ONLY_CODES = ("S1", "S10")
 
@@ -647,7 +680,9 @@ def main(argv: list[str] | None = None) -> int:
         "--all-subjects", action="store_true", help="run 0610/5070-only rules on every subject"
     )
     parser.add_argument(
-        "--baseline", type=Path, help="JSON list of 'stem:qid:rule' keys already dispositioned"
+        "--baseline",
+        type=Path,
+        help="JSON list of 'stem:qid:rule:digest' keys already dispositioned (--json has them)",
     )
     parser.add_argument("--json", dest="json_out", type=Path, help="write every hit as JSON here")
     parser.add_argument("--list-rules", action="store_true")
@@ -678,11 +713,13 @@ def main(argv: list[str] | None = None) -> int:
     leaves = 0
     skipped: list[str] = []
     no_pdf: list[str] = []
+    scanned: set[str] = set()
     for file in files:
         data = json.loads(file.read_text(encoding="utf-8"))
         if not isinstance(data, dict) or not isinstance(data.get("questions"), list):
             skipped.append(file.name)  # a manifest or another side file, not a scheme
             continue
+        scanned.add(file.stem)
         leaves += sum(1 for _ in Scheme(file.stem, data).leaves())
         found = scan_scheme(file.stem, data, rules=wanted, all_subjects=args.all_subjects)
         pdf = args.pdf_dir / f"{file.stem}.pdf" if args.pdf_dir else None
@@ -703,12 +740,18 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 2
     open_hits = [h for h in hits if h.key not in baseline]
+    stale = _stale_baseline(baseline, hits, scanned, wanted, with_pdf=args.pdf_dir is not None)
     for hit in open_hits:
         print(f"{hit.stem}\t{hit.qid or '-'}\t{hit.rule}\t{hit.detail}")
     by_rule = Counter(h.rule for h in open_hits)
     if skipped:
         print(
             f"skipped {len(skipped)} JSON files that are not schemes: {skipped[:5]}",
+            file=sys.stderr,
+        )
+    if stale:
+        print(
+            f"{len(stale)} stale baseline entries (nothing hits them any more): {stale[:10]}",
             file=sys.stderr,
         )
     if no_pdf:
@@ -722,7 +765,8 @@ def main(argv: list[str] | None = None) -> int:
         file=sys.stderr,
     )
     if args.json_out:
-        args.json_out.write_text(json.dumps([asdict(h) for h in hits], indent=1), encoding="utf-8")
+        rows = [{**asdict(h), "key": h.key, "baselined": h.key in baseline} for h in hits]
+        args.json_out.write_text(json.dumps(rows, indent=1), encoding="utf-8")
     return 1 if open_hits else 0
 
 
