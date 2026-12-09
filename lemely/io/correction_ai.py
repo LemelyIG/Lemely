@@ -1342,6 +1342,301 @@ def _extract_fraction_values(text: str) -> list[float]:
     return out
 
 
+_SUPERSCRIPT_RUN_RE = re.compile(r"[⁻⁺]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+")
+_SUPERSCRIPT_TABLE = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺", "0123456789-+")
+_GROUP_SEPARATORS_RE = re.compile(r"[ ,\u00a0\u202f\u2009]")
+_SI_PREFIX_FACTOR = {"k": 1e3, "M": 1e6, "G": 1e9}
+#: The unit symbols a ``k`` / ``M`` / ``G`` prefix may sit on in ``_NUMERIC_FORM_RE``.
+_SI_UNIT_PATTERN = r"W|J|N|Pa|Hz|V|A|\u03a9|eV|Bq|g|m|s|C"
+#: The prefixed units read when the point names no unit of its own. ``g`` and ``s`` are left
+#: out: ``5 kg`` in working is a given mass, not 5000, and ``4 Ms`` is not a quantity.
+_DEFAULT_PREFIX_UNITS = frozenset(
+    {"W", "J", "N", "Pa", "Hz", "V", "A", "\u03a9", "eV", "Bq", "m", "C"}
+)
+#: One numeric literal as a student or a mark scheme prints it. The branches of
+#: ``num`` are ordered most specific first: ``3,300,000`` must read as grouped
+#: thousands before ``3,3`` can read as a comma decimal mark.
+_NUMERIC_FORM_RE = re.compile(
+    r"""
+    (?<![\w.,^])                                  # not glued to a word, number or exponent
+    (?P<sign>[-+\u2212\u2013]?)
+    (?:
+        (?P<grouped>\d{1,3}(?:[ ,\u00a0\u202f\u2009]\d{3})+(?:\.\d+)?)(?!\d)
+      | (?P<comma>\d+,\d{1,2})(?![\d,])           # 4,4 (comma as the decimal mark)
+      | (?P<plain>\d+(?:\.\d+)?)
+    )
+    (?:
+        \s*(?:[\u00d7xX*\u00b7]|\\times)\s*10\s*(?:\^|\*\*)\s*\(?(?P<exp>[-+]?\d{1,3})\)?
+      | \s*(?P<pct>%)
+      | \s*(?P<prefix>[kMG])(?=\((?P<punit>@UNIT@)\)|(?P<unit>@UNIT@))   # kW, k(W): not k(x+2)
+    )?
+    """.replace("@UNIT@", _SI_UNIT_PATTERN),
+    re.VERBOSE,
+)
+
+
+def _fold_superscripts(text: str) -> str:
+    """Rewrite Unicode superscript runs as ``^<digits>`` so ``10⁶`` reads like ``10^6``."""
+    return _SUPERSCRIPT_RUN_RE.sub(lambda m: "^" + m.group().translate(_SUPERSCRIPT_TABLE), text)
+
+
+_LIST_OPENERS = ("(", "[", "{", ",", ";")
+_LIST_CLOSERS = (")", "]", "}", ",", ";")
+
+
+def _in_bracket_or_list(m: re.Match[str]) -> bool:
+    """True if the match sits inside ``(a,b)`` / ``[a,b]`` or in a comma-separated list."""
+    before = m.string[: m.start()].rstrip()[-1:]
+    after = m.string[m.end() :].lstrip()[:1]
+    return before in _LIST_OPENERS or after in _LIST_CLOSERS
+
+
+#: What follows the left side of an equation: an optional unit (the ``m`` of ``5 km``, ``(W)`` of
+#: ``k(W)``), ``=``, and a number within a few characters. Every part is bounded, so a long run
+#: of spaces or letters costs a fixed amount per literal.
+_EQUATION_LHS_RE = re.compile(
+    r"(?:[ \t]{0,3}[A-Za-z\u03a9\u00b5\u00b0/\u00b2\u00b3\u00b7^()-]{1,12})?"
+    r"[ \t]{0,8}=[^\d]{0,16}\d"
+)
+
+
+def _is_equation_lhs(m: re.Match[str]) -> bool:
+    """True if the literal is the left side of ``<literal> <unit> = <number>``.
+
+    ``5 km = 500 m`` restates a given and then converts it: the answer is the right side.
+    """
+    return _EQUATION_LHS_RE.match(m.string, m.end()) is not None
+
+
+def _prefix_units(unit: str | None) -> frozenset[str] | None:
+    """The unit symbols in a scheme unit string (``kg m / s`` -> kg, m, s), or ``None`` if blank."""
+    return frozenset(re.findall(r"[A-Za-z\u03a9\u00b5\u03bc]+", unit or "")) or None
+
+
+def _numeric_form_value(
+    m: re.Match[str],
+    *,
+    comma_decimal: bool = True,
+    units: frozenset[str] | None = None,
+) -> tuple[float, bool] | None:
+    """The value of one ``_NUMERIC_FORM_RE`` match, and whether its form needed reading.
+
+    The flag is False for a plain ASCII-signed decimal: ``_extract_decimals``
+    already yields exactly that number. ``None`` when the literal is not finite
+    (``9 x 10^308``), or when a comma is read as a mark: a comma decimal only
+    with ``comma_decimal``, and never inside brackets or a list (``(4,5)`` is
+    a coordinate pair, not 4.5). An SI prefix scales the value only when the
+    unit it sits on is one the point names (``units``: the symbols of the
+    scheme unit), or, when the point names none, one of ``_DEFAULT_PREFIX_UNITS``;
+    otherwise the number is read as printed (``m = 5 kg`` is not 5000).
+    """
+    comma_form = m["comma"] is not None or (m["grouped"] is not None and "," in m["grouped"])
+    if comma_form and ((m["comma"] is not None and not comma_decimal) or _in_bracket_or_list(m)):
+        return None
+    try:
+        if m["grouped"] is not None:
+            value, normalised = float(_GROUP_SEPARATORS_RE.sub("", m["grouped"])), True
+        elif m["comma"] is not None:
+            value, normalised = float(m["comma"].replace(",", ".")), True
+        else:
+            value, normalised = float(m["plain"]), False
+        if m["exp"] is not None:
+            value, normalised = value * 10.0 ** int(m["exp"]), True
+        elif m["pct"] is not None:
+            value, normalised = value / 100, True
+        elif m["prefix"] is not None and (m["unit"] or m["punit"]) in (
+            units or _DEFAULT_PREFIX_UNITS
+        ):
+            value, normalised = value * _SI_PREFIX_FACTOR[m["prefix"]], True
+    except (ValueError, OverflowError):
+        return None
+    if m["sign"] in ("-", "\u2212", "\u2013"):
+        value = -value
+        normalised = normalised or m["sign"] != "-"
+    if not math.isfinite(value):  # 9 x 10^308 or a 400-digit run: float multiplication gives inf
+        return None
+    return value, normalised
+
+
+def _extract_normalised_numbers(
+    text: str,
+    *,
+    comma_decimal: bool = True,
+    units: frozenset[str] | None = None,
+    standard_form_only: bool = False,
+) -> list[float]:
+    """Numbers written in a printed-correct form ``_extract_decimals`` cannot read.
+
+    Extra *candidates* for ``_verify_calculated_answers`` only; the plain
+    decimals are still extracted separately, so this can only add. Pure string
+    matching, never evaluates the student's arithmetic. Forms read: standard
+    form (``3.3 x 10^6``, the Unicode times sign and superscripts, ``2.2 x 10^-18``),
+    grouped thousands (``11 000``, ``3,300,000``) alone or before an SI prefix (``14 000 kJ``), an
+    SI prefix on the unit (``1.7 MJ``, ``7.1 kW``, ``2.2 k(J)``; k, M and G
+    only), a percentage (``12.5 %`` -> ``0.125``), a comma decimal mark
+    (``4,4``), and a Unicode minus sign. The sign is kept: ``-3.3 x 10^6`` is
+    not ``3.3 x 10^6``. The unit itself is never checked, as for plain decimals.
+
+    A comma decimal is read only with ``comma_decimal`` (the student's final
+    answer, not their working), and never inside brackets or a list: ``(4,5)``
+    and ``costs 2,50 and 3`` are not 4.5 and 2.5. ``units`` is the point's own
+    unit symbols (see ``_numeric_form_value``).
+
+    ``standard_form_only`` is for the student's working: only a plain coefficient
+    times a power of ten counts. A prefix or a percentage there is usually the
+    restated given of a conversion (``5 km x 100`` for 5000 m), and a spaced
+    group of digits (``2 100 times``) is two numbers; neither is the answer.
+
+    In the answer, a standard form, a percentage or a prefixed literal that is the left side of
+    an equation with a number on its right (``5 km = 500 m``) is not read: the student restates
+    a given and converts it, and the right side is the answer.
+    """
+    out: list[float] = []
+    for m in _NUMERIC_FORM_RE.finditer(_fold_superscripts(text)):
+        if standard_form_only and (
+            m["exp"] is None or m["grouped"] is not None or m["comma"] is not None
+        ):
+            continue
+        if (
+            not standard_form_only
+            and (m["exp"] is not None or m["pct"] is not None or m["prefix"] is not None)
+            and _is_equation_lhs(m)
+        ):
+            continue
+        parsed = _numeric_form_value(m, comma_decimal=comma_decimal, units=units)
+        if parsed is not None and parsed[1]:
+            out.append(parsed[0])
+    return out
+
+
+#: A scheme's ``accept`` entry may list several values (``7300 (W) OR 7.3 k(W)``,
+#: ``4.4 (m / s) to 4.6 (m / s) inclusive``): each side is read on its own.
+_ACCEPT_ALT_SPLIT_RE = re.compile(r"\s+(?:or|to)\s+", re.IGNORECASE)
+#: Conditions a printed accept value may carry; the marker already weighed them.
+_ACCEPT_CONDITION_RE = re.compile(r"\s+(?:for\s+\d+\s+marks?|if\b.*|inclusive)\s*$", re.IGNORECASE)
+#: A condition that says when *nothing* is credited (``0 if no working``): marking
+#: guidance, not a printed answer.
+_ACCEPT_NEGATED_CONDITION_RE = re.compile(
+    r"\b(?:no|not|without|missing|absent|unsupported)\b", re.IGNORECASE
+)
+#: Precision and mark counts (``3sf``, ``2 s.f.``, ``2 s f``, ``1 dp``, ``2 decimal
+#: places``, ``2 marks``): the number beside them is a count, never an answer.
+_ACCEPT_PRECISION_WORD_RE = re.compile(
+    r"(?<![A-Za-z])(?:s\.?\s?f\b\.?|d\.?\s?p\b\.?|sig\w*|figures?|decimals?|places?|marks?)(?![A-Za-z])",
+    re.IGNORECASE,
+)
+#: A run of three or more whitespace characters is read as two: ``\s+`` in the
+#: split and condition patterns backtracks quadratically over a long run.
+_ACCEPT_WHITESPACE_RUN_RE = re.compile(r"\s{3,}")
+#: The longest accept entry read. Printed values and their conditions are far
+#: shorter; a longer entry is prose or a corrupt parse and prints no answer.
+_ACCEPT_MAX_ENTRY_CHARS = 200
+#: ``3.8(4)`` and ``-273.1(5)``: the bracketed digits are optional.
+_ACCEPT_OPTIONAL_DIGITS_RE = re.compile(r"(?<=\d)\((\.?\d+)\)")
+#: One unit symbol, at most three letters, with its power written straight after it
+#: (``s``, ``m2``, ``s^-1``, ``m^2``). A digit is allowed nowhere else in the tail, and
+#: ``^`` only inside a power: ``1/12``, ``5²``, ``2^3`` and ``3 by 4`` are not a number
+#: with a unit. The look-aheads make a letter run and a power match one way only.
+_ACCEPT_UNIT_WORD = r"[A-Za-zµμΩ°]{1,3}(?![A-Za-zµμΩ°])(?:\^?[-+]?\d{1,2}(?!\d))?"
+#: What may follow the number: a unit expression (``m / s^2``, ``J / (kg °C)``, ``N·m``).
+_ACCEPT_UNIT_TAIL_RE = re.compile(rf"(?:[\s()·./*]|{_ACCEPT_UNIT_WORD})*")
+#: Short words that follow a number in prose but are no unit: ``4 pi`` is not 4.
+_ACCEPT_NON_UNIT_WORDS = frozenset(
+    {"pi", "of", "by", "out", "per", "and", "or", "to", "if", "for", "the", "is", "not", "no"}
+)
+#: A simple fraction as a scheme prints it (``1/12``, ``-5/8``): the value is the quotient.
+_ACCEPT_FRACTION_RE = re.compile(
+    r"(?P<sign>[-+\u2212\u2013]?)(?P<num>\d{1,15})\s*/\s*(?P<den>\d{1,15})(?![\d.])"
+)
+
+
+def _accept_leading_number(text: str, units: frozenset[str] | None) -> tuple[float | None, str]:
+    """The number an accept side starts with, and what follows it.
+
+    A simple fraction is its quotient (``1/12`` is 0.0833, never 1); otherwise the number is
+    one ``_NUMERIC_FORM_RE`` literal. ``(None, "")`` when the side starts with neither.
+    """
+    fraction = _ACCEPT_FRACTION_RE.match(text)
+    if fraction is not None:
+        denominator = int(fraction["den"])
+        if denominator == 0:
+            return None, ""
+        value = int(fraction["num"]) / denominator
+        if fraction["sign"] in ("-", "\u2212", "\u2013"):
+            value = -value
+        return value, text[fraction.end() :]
+    m = _NUMERIC_FORM_RE.match(text)
+    if m is None:
+        return None, ""
+    parsed = _numeric_form_value(m, comma_decimal=False, units=units)
+    return (parsed[0] if parsed else None), text[m.end() :]
+
+
+def _accept_unit_tail_is_clean(tail: str) -> bool:
+    """True if what follows an accept number is blank or a plain unit expression."""
+    if _ACCEPT_UNIT_TAIL_RE.fullmatch(tail) is None:
+        return False
+    return not any(w.lower() in _ACCEPT_NON_UNIT_WORDS for w in re.findall(r"[A-Za-zµμΩ°]+", tail))
+
+
+def _accept_side_values(side: str, units: frozenset[str] | None = None) -> list[float] | None:
+    """The values one side of an accept entry prints, or ``None`` if it is not a clean value.
+
+    A clean side is *a number with its unit*, optionally followed by
+    ``for N marks`` / ``if <condition>`` / ``inclusive``. Anything else
+    (prose, a precision rule, a count of marks) is ``None``.
+    """
+    side = side.strip()
+    condition = _ACCEPT_CONDITION_RE.search(side)
+    if condition is not None:
+        if _ACCEPT_NEGATED_CONDITION_RE.search(condition.group()):
+            return None
+        side = side[: condition.start()]
+    if _ACCEPT_PRECISION_WORD_RE.search(side):
+        return None
+    values: list[float] = []
+    for variant in (
+        _ACCEPT_OPTIONAL_DIGITS_RE.sub("", side),
+        _ACCEPT_OPTIONAL_DIGITS_RE.sub(r"\1", side),
+    ):
+        folded = _fold_superscripts(variant)
+        value, tail = _accept_leading_number(folded, units)
+        if value is None or len(tail) > 40 or not _accept_unit_tail_is_clean(tail):
+            continue
+        if value not in values:
+            values.append(value)
+    return values or None
+
+
+def _extract_accepted_values(
+    accept: Sequence[str], units: frozenset[str] | None = None
+) -> list[float]:
+    """Values a point's own ``accept`` list prints as acceptable answers.
+
+    An entry counts only if *every* side of it (split on ``OR`` / ``to``) is a
+    number with its unit (see ``_accept_side_values``). One side that is prose
+    drops the whole entry: ``allow 2 or 3 s.f.`` and ``5.37 correct to 2 dp``
+    are rounding rules, and the ``3`` or ``2`` left over is a count, not an
+    answer. A printed range contributes its two printed ends, not the values
+    between them (the schema carries no range data for those;
+    ``CalculatedAnswer.tolerance`` is free text only the note-only
+    equivalence module reads).
+    """
+    out: list[float] = []
+    for raw in accept:
+        # Scheme text is the input here, but a corrupt parse must not stall a paper:
+        # bound the whitespace runs the alternation regexes backtrack over, and the length.
+        entry = _ACCEPT_WHITESPACE_RUN_RE.sub("  ", raw)
+        if len(entry) > _ACCEPT_MAX_ENTRY_CHARS:
+            continue
+        sides = [_accept_side_values(side, units) for side in _ACCEPT_ALT_SPLIT_RE.split(entry)]
+        if any(values is None for values in sides):
+            continue
+        for values in sides:
+            out.extend(v for v in values or [] if v not in out)
+    return out
+
+
 def _sig_round(value: float, sig_figs: int) -> float:
     if value == 0:
         return 0.0
@@ -1354,9 +1649,11 @@ def _calculated_value_present(calc: CalculatedAnswer, candidates: list[float]) -
     Matches within the mark scheme's stated precision (dp/sig_figs), or else a
     default 1% relative tolerance.
     """
-    if calc.value is None or not candidates:
+    if calc.value is None or not math.isfinite(calc.value) or not candidates:
         return False
     for c in candidates:
+        if not math.isfinite(c):  # "1e400" reads as inf: no match, and _sig_round(inf) raises
+            continue
         if calc.dp is not None and round(c, calc.dp) == round(calc.value, calc.dp):
             return True
         if calc.sig_figs is not None and _sig_round(c, calc.sig_figs) == _sig_round(
@@ -1366,6 +1663,21 @@ def _calculated_value_present(calc: CalculatedAnswer, candidates: list[float]) -
         if abs(c - calc.value) <= max(abs(calc.value) * 0.01, 1e-6):
             return True
     return False
+
+
+def _accepted_value_present(point: AnswerPoint, candidates: list[float]) -> bool:
+    """True if a value the point's own ``accept`` list prints is among the candidates.
+
+    Each printed value is compared with the same precision rule as the point's
+    ``calculated_answer.value`` (its dp / sig_figs, else 1% relative).
+    """
+    calc = point.calculated_answer
+    if calc is None or not point.accept:
+        return False
+    return any(
+        _calculated_value_present(calc.model_copy(update={"value": value}), candidates)
+        for value in _extract_accepted_values(point.accept, _prefix_units(calc.unit))
+    )
 
 
 def _equivalence_fallback_verdict(
@@ -1444,6 +1756,14 @@ def _verify_calculated_answers(
     answer or working text. Points without a ``calculated_answer`` (method
     steps, prose, levels-based criteria) are untouched.
 
+    The value is also found when the student prints it in a form
+    ``_extract_decimals`` cannot read (standard form, spaced or comma thousands,
+    an SI prefix on the unit, a percentage, a comma decimal mark: see
+    ``_extract_normalised_numbers``), and a value the point's own ``accept``
+    list prints counts as well (``_accepted_value_present``). A bare
+    ``0.125`` against a scheme value of ``12.5``, with no ``%`` sign, is a
+    different number and is still rejected.
+
     Literal decimals are matched across both ``student_answer`` and
     ``student_working`` — extraction commonly splits a question's final
     requested value into ``answer`` while an intermediate value that still
@@ -1465,10 +1785,23 @@ def _verify_calculated_answers(
     Returns (adjusted_awarded_marks, adjusted_matched_point_ids, rejection_reasons).
     """
     points_by_id = {p.id: p for p in question.answer_points}
-    candidates = _extract_fraction_values(student_answer)
-    candidates += _extract_decimals(student_answer)
+    plain = _extract_fraction_values(student_answer) + _extract_decimals(student_answer)
     if student_working:
-        candidates += _extract_decimals(student_working)
+        plain += _extract_decimals(student_working)
+    # The normalised forms depend on the unit a point names (an SI prefix), so they are
+    # read once per distinct unit, not once per paper.
+    candidates_by_units: dict[frozenset[str] | None, list[float]] = {}
+
+    def candidates_for(point: AnswerPoint) -> list[float]:
+        units = _prefix_units(point.calculated_answer.unit if point.calculated_answer else None)
+        if units not in candidates_by_units:
+            read = _extract_normalised_numbers(student_answer, units=units)
+            if student_working:
+                read += _extract_normalised_numbers(
+                    student_working, comma_decimal=False, units=units, standard_form_only=True
+                )
+            candidates_by_units[units] = plain + read
+        return candidates_by_units[units]
 
     awarded = starting_awarded
     matched: list[str] = []
@@ -1479,7 +1812,8 @@ def _verify_calculated_answers(
             point is not None
             and point.calculated_answer is not None
             and point.calculated_answer.value is not None
-            and not _calculated_value_present(point.calculated_answer, candidates)
+            and not _calculated_value_present(point.calculated_answer, candidates_for(point))
+            and not _accepted_value_present(point, candidates_for(point))
         ):
             reason = (
                 f"{point_id}: expected value {point.calculated_answer.value!r} not found "
