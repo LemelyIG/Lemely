@@ -111,6 +111,36 @@ def test_no_term_hides_inside_a_common_word() -> None:
             assert term not in banned, (t["code"], term)
 
 
+# Strong terms that read as generic once the subject is whole. A strong hit is worth three, so each
+# of these either sits inside a longer strong phrase of another parent or turns up in questions of
+# every topic, and either way the question straddles two parents and goes untagged.
+GENERIC_STRONG_TERMS = {
+    "density",  # inside 6.1's "frequency density"
+    "give a reason",  # Pearson adds it to statistics, probability and algebra questions
+    "give reasons",
+    "ratio of",  # inside 4.11's "ratio of the areas" and "ratio of the volumes"
+    "factor of",  # inside "scale factor of 2" and "highest common factor of"
+}
+
+
+def test_no_strong_term_is_a_generic_fragment() -> None:
+    for t in _of("topic"):
+        for term in t["strong"]:
+            assert term not in GENERIC_STRONG_TERMS, (t["code"], term)
+
+
+def test_no_strong_term_sits_inside_another_parents_strong_term() -> None:
+    """Both hit on the longer phrase, tie at three each and the question abstains."""
+    leaves = [t for t in _of("topic") if t["parentCode"] is not None]
+    for a in leaves:
+        for b in leaves:
+            if a["parentCode"] == b["parentCode"]:
+                continue
+            for term in a["strong"]:
+                for other in b["strong"]:
+                    assert term not in other, (a["code"], term, b["code"], other)
+
+
 def test_preview_import_has_no_blocking_issues(sm: sessionmaker[Session]) -> None:  # noqa: F811
     with sm() as session:
         preview = preview_import(

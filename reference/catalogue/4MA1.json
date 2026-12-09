@@ -58,7 +58,7 @@
       "prime number",
       "directed number",
       "multiple of",
-      "factor of"
+      "factors of"
     ],
     "keywords": [
       "integer",
@@ -67,7 +67,8 @@
       "odd number",
       "even number",
       "temperature",
-      "brackets"
+      "brackets",
+      "is a factor of"
     ]
   },
   {
@@ -192,9 +193,8 @@
     "parentCode": "1",
     "strong": [
       "in the ratio",
-      "ratio of",
       "average speed",
-      "density"
+      "the density"
     ],
     "keywords": [
       "proportion",
@@ -203,7 +203,8 @@
       "compound measure",
       "per hour",
       "best value",
-      "direct proportion"
+      "direct proportion",
+      "density"
     ]
   },
   {
@@ -727,8 +728,8 @@
     "name": "Geometrical reasoning",
     "parentCode": "4",
     "strong": [
-      "give a reason",
-      "give reasons",
+      "give a reason for each stage",
+      "reasons for each stage",
       "reasons for your answer"
     ],
     "keywords": [
