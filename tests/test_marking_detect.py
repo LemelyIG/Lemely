@@ -63,7 +63,14 @@ class _Catalogue:
         subject.code, subject.name = "0580", "Mathematics"
         return [subject]
 
-    def window_refusal(self, code: str, month: str, year: int | None) -> str | None:
+    def window_refusal(
+        self,
+        code: str,
+        month: str,
+        year: int | None,
+        number: int | None,
+        variant: int | None,
+    ) -> str | None:
         return None
 
 
