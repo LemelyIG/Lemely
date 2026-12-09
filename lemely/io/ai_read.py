@@ -574,26 +574,40 @@ def _number(token: str) -> int:
 # the marks it prints (``m1``, ``m2``, ...), so :func:`_band_marks` can say how many.
 _BAND_COUNT = r"(?:all|both|[2-9]|\d\d+|two|three|four|five|six|seven|eight|nine|ten)"
 _BAND_NUMBER = r"(?:two|three|four|five|six|seven|eight|nine|ten|\d+)"
+#: What the count may count ("all 3 rows correct", "both answers needed").
+_BAND_NOUN = r"(?:\s+(?:rows?|answers?|parts?|items?|boxes|box|responses?|lines?))?"
 _BAND_PHRASE = (
     rf"(?<!\bany )\b{_BAND_COUNT}(?:\s+(?:or|to)\s+\w+|\s*-\s*\d+)?(?:\s+{_BAND_COUNT})?"
-    r"(?:\s+(?:are|is))?\s+(?:correct|right)\b"
+    rf"{_BAND_NOUN}(?:\s+(?:are|is))?\s+(?:correct|right(?!\s+(?:and|or)\s+left\b))\b"
 )
 _BAND_MARK = r"(?:\d+|one|two|three|four|five|six)"
+#: A mark printed as a number or as "the mark".
+_BAND_MARKED = rf"(?:{_BAND_MARK}|the|a)"
 _BAND_AWARD = r"(?:scores?|earns?|gets?|gains?|receives?|gives?|awards?|is worth|worth)"
+_BAND_ALL = rf"\b(?:all|both)(?:\s+{_BAND_NUMBER})?{_BAND_NOUN}"
 _BAND = re.compile(
     # "<count> correct [word] = 1 mark" / "<count> correct 2 marks" / "<count> correct (1)" /
-    # "<count> correct scores 2"
-    rf"{_BAND_PHRASE}(?:(?:\s+\w+){{0,2}}?\s*(?:=|:|-)\s*(?P<m1>\d+)"
-    rf"|(?:\s+\w+){{0,2}}?\s*\(?\s*(?P<m2>{_BAND_MARK})\s*marks?\b"
+    # "<count> correct scores 2" / "<count> correct -> 1 mark" / "<count> correct for the mark"
+    rf"{_BAND_PHRASE}(?:(?:\s+\w+){{0,2}}?\s*(?:->|\u2192|=|:|-)\s*(?P<m1>\d+)"
+    rf"|(?:\s+\w+){{0,2}}?\s*\(?\s*\b(?P<m2>{_BAND_MARKED})\s*marks?\b"
     rf"|\s*\(\s*(?P<m3>\d+)\s*\)|\s+{_BAND_AWARD}\s+(?P<m4>{_BAND_MARK})\b)"
     # "1 mark for <count> correct" / "award 1 mark if all are correct"
     rf"|(?:(?P<m5>{_BAND_MARK})\s+)?\bmarks?\s+(?:for|if)\s+{_BAND_PHRASE}"
-    # "all three needed for the mark"
-    rf"|\b(?:all|both)(?:\s+{_BAND_NUMBER})?\s+(?:are\s+)?(?:needed|required)"
-    r"\s+for\s+(?P<m6>the|a|an|\d+|one)\s+marks?\b"
-    # "all three for 2 marks", "two for 1 mark"
-    rf"|(?<!\bany )\b{_BAND_COUNT}(?:\s+{_BAND_NUMBER})?\s+for\s+(?P<m7>{_BAND_MARK})\s+marks?\b"
-    r"(?!\s+each\b)"
+    # "all three needed for the mark" / "both needed (2)"
+    rf"|{_BAND_ALL}\s+(?:are\s+)?(?:needed|required)"
+    r"\s+(?:for\s+(?P<m6>the|a|an|\d+|one)\s+marks?\b|\(\s*(?P<m7>\d+)\s*\))"
+    # "all three for 2 marks", "two for 1 mark", "all four for the mark"
+    rf"|(?<!\bany )\b{_BAND_COUNT}(?:\s+{_BAND_NUMBER})?{_BAND_NOUN}\s+for\s+"
+    rf"(?P<m8>{_BAND_MARKED})\s+marks?\b(?!\s+each\b)"
+    # "both = 2 marks", "all three -> 1"
+    rf"|{_BAND_ALL}\s*(?:->|\u2192|=)\s*(?P<m9>\d+)\b"
+    # "2 marks only if both correct"
+    rf"|\b(?P<m10>{_BAND_MARK})\s+marks?\s+only\s+if\s+(?:all|both)(?:\s+{_BAND_NUMBER})?"
+    rf"{_BAND_NOUN}(?:\s+(?:are|is))?\s+(?:correct|right)\b"
+    # "all must be correct for 1 mark" (a mark must follow: "both must be correct" alone is a note)
+    rf"|{_BAND_ALL}\s+(?:must|need to|needs to|have to|has to)\s+be\s+(?:correct|right)\b"
+    rf"(?:\s+for\s+(?P<m11>{_BAND_MARKED})\s+marks?\b|\s*(?:->|\u2192|=)\s*(?P<m12>\d+)\b"
+    r"|\s*\(\s*(?P<m13>\d+)\s*\))"
 )
 
 

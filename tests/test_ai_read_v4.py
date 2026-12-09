@@ -593,6 +593,83 @@ def test_per_row_phrasings_are_not_bands(printed: str) -> None:
     assert ai_read._BAND.search(ai_read._fold(printed)) is None
 
 
+# --- fix round 3 (S-g): more ways to print a band -------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "printed",
+    [
+        "both = 2 marks",
+        "all = 3 marks",
+        "all three = 2",
+        "2 marks only if both correct",
+        "both answers needed for 2 marks",
+        "both needed (2)",
+        "all 3 rows correct = 1 mark",
+        "all three answers correct for 2 marks",
+        "all four for the mark",
+        "2 correct \u2192 1 mark",
+        "2 correct -> 1 mark",
+        "all must be correct for 1 mark",
+        "both must be correct = 2 marks",
+        "both for the mark",
+        "all correct for the mark",
+        "all 4 boxes correct = 2 marks",
+        "both responses correct (1)",
+        "all three lines correct for 1 mark",
+        "both parts correct = 1",
+        "all items right = 1 mark",
+    ],
+)
+def test_band_phrasings_the_third_review_found_are_recognised(printed: str) -> None:
+    from lemely.io import ai_read
+
+    assert ai_read._BAND.search(ai_read._fold(printed)) is not None
+
+
+@pytest.mark.parametrize(
+    "printed",
+    [
+        "one mark per row",
+        "one mark for each correct row",
+        "1 mark each",
+        "any two correct answers",
+        "any 2 answers correct = 1 mark",
+        "answer correct to 3 s.f. = 1",
+        "allow 2 correct significant figures",
+        "NOTE each correct answer = 1 mark",
+        "NOTE if both formula and name given both must be correct",
+        "1 mark only if both formula and name are given",
+        "both right and left (1 mark)",
+        "all recorded in the correct column",
+        "the correct data marks",
+    ],
+)
+def test_ordinary_marking_notes_are_still_not_bands(printed: str) -> None:
+    from lemely.io import ai_read
+
+    assert ai_read._BAND.search(ai_read._fold(printed)) is None
+
+
+def test_a_missed_band_wording_is_caught_whatever_the_reason() -> None:
+    # Probe S4: "all 3 rows correct = 1 mark", reason other, read as three 1-mark points under a
+    # sum capped at 1: one right row would score where the band gives nothing.
+    cell = band_cell(ELEMENTS, 1, guidance="all 3 rows correct = 1 mark", reason="other")
+    payload = reply("2", 1, ELEMENT_TEXTS, sm(pt(1), pt(2), pt(3), cap=1))
+    caught = rejects_with(cell, payload)
+    assert caught.code == "reason_shape"
+    assert "band" in caught.detail
+
+
+def test_a_band_with_an_arrow_is_held_to_one_point_worth_the_tariff() -> None:
+    cell = band_cell(ELEMENTS, 2, guidance="all three correct \u2192 2 marks", reason="other")
+    assert rejects_with(cell, reply("2", 2, ELEMENT_TEXTS[:2], sm(pt(1), pt(2)))).code == (
+        "reason_shape"
+    )
+    question = check_reply(cell, json.dumps(whole_table(" ".join(ELEMENT_TEXTS), 2)))
+    assert [p.marks for p in question.answer_points] == [2]
+
+
 # --- recheck round 2 (S-a, S-b, S-c, S-d): the reject and ignore lists ---------------------------
 
 SPILL_ROWS = (
