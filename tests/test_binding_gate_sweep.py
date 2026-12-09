@@ -136,9 +136,20 @@ def test_gate_catches_whole_paper_shifts_where_it_can_see() -> None:
         for _by, _n, scheme, answers in whole_paper_shifts(schemes)
         if valued_leaf_count(scheme) >= minimum
     ]
-    # Exact pin that tracks the corpus: 2 directions x the schemes with at least
+    # Exact pins that track the corpus: 2 directions x the schemes with at least
     # shift_min_matches valued non-MCQ leaves. It was 320 over the first 289 schemes. Adding or
-    # dropping a scheme moves it, so update it with the corpus; a silent shrink still fails.
-    assert len(papers) == 578
-    caught = sum(paper_fails(extracted_from(answers), scheme) for scheme, answers in papers)
-    assert caught / len(papers) >= 0.961
+    # dropping a scheme moves them, so update them with the corpus; a silent shrink still fails.
+    # The floor above was measured on the numeric subjects (Mathematics, Additional Mathematics,
+    # Physics). Biology (0610) and Chemistry (5070) mark schemes are mostly prose, so few leaves
+    # carry a value the check can compare: it sees 44 shifted 5070 papers and catches 16 (36%).
+    # They are pinned apart, so their weaker catch rate neither lowers the numeric floor nor
+    # hides behind it.
+    prose = {"0610", "5070"}
+    numeric = [(s, a) for s, a in papers if s.metadata.subject_code not in prose]
+    other = [(s, a) for s, a in papers if s.metadata.subject_code in prose]
+    assert len(numeric) == 578
+    caught = sum(paper_fails(extracted_from(answers), scheme) for scheme, answers in numeric)
+    assert caught / len(numeric) >= 0.961
+    assert len(other) == 46
+    caught_other = sum(paper_fails(extracted_from(answers), scheme) for scheme, answers in other)
+    assert caught_other / len(other) >= 0.37
