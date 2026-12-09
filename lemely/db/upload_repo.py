@@ -885,6 +885,10 @@ def claim_run_in(session: Session, upload_id: uuid.UUID, *, stale_after: timedel
         .where(MarkingProgress.paper_id == upload_id)
         .with_for_update()
     )
+    # The moment of admission, not the start of the transaction: the progress row above may have
+    # made this wait, and ``now()`` would stamp a run that old and judge a run that went stale
+    # during the wait as live. The same clock as :meth:`StudentUploadRepository.claim_run`.
+    at = func.clock_timestamp()
     admitted = session.execute(
         update(Upload)
         .where(
@@ -892,13 +896,13 @@ def claim_run_in(session: Session, upload_id: uuid.UUID, *, stale_after: timedel
             Upload.deleted_at.is_(None),
             or_(
                 Upload.status != UploadStatus.processing,
-                Upload.updated_at < func.now() - stale_after,
+                Upload.updated_at < at - stale_after,
             ),
         )
         .values(
             status=UploadStatus.processing,
-            run_started_at=func.now(),
-            updated_at=func.now(),
+            run_started_at=at,
+            updated_at=at,
         )
         .returning(Upload.id)
         .execution_options(synchronize_session=False)

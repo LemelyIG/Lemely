@@ -166,14 +166,14 @@ def test_upload_claim_run_in_and_the_ordinary_claim_exclude_each_other(
     assert repo.confirm_run(first, stamp) is True
 
 
-def test_the_ordinary_claim_is_one_update_and_claim_run_in_adds_the_progress_attempt(
+def test_claim_run_in_sends_the_ordinary_claims_update_and_adds_the_progress_attempt(
     pg_sessionmaker: sessionmaker[Session],  # noqa: F811
 ) -> None:
-    """An ordinary caller is unchanged: ``claim_run`` is develop's one token ``UPDATE``.
+    """An ordinary caller is unchanged: ``claim_run`` is develop's row lock and one token ``UPDATE``.
 
-    ``claim_run_in`` sends that same ``UPDATE`` (the same ``SET`` and ``WHERE``; it returns the
-    row id, where the ordinary claim returns the token) and adds the progress row's lock before it
-    and the progress attempt after it.
+    ``claim_run_in`` sends that same ``UPDATE`` (the same ``SET`` and ``WHERE``, stamped with the
+    moment of admission; it returns the row id, where the ordinary claim returns the token) and
+    adds the progress row's lock before it and the progress attempt after it.
     """
     sm = pg_sessionmaker
     owner = seed_user(sm)
@@ -182,11 +182,14 @@ def test_the_ordinary_claim_is_one_update_and_claim_run_in_adds_the_progress_att
         assert StudentUploadRepository(sm).claim_run(first, stale_after=STALE) is not None
     with recorded_sql(sm) as split, sm.begin() as session:
         assert upload_repo.claim_run_in(session, second, stale_after=STALE) == 1
-    assert len(ordinary) == 1
-    assert ordinary[0].startswith("update uploads set")
-    assert "marking_progress" not in ordinary[0]
+    # develop's claim reads the clock after the row lock (see ``StudentUploadRepository.claim_run``):
+    # a lock, then one UPDATE, and neither touches the progress row.
+    assert len(ordinary) == 2
+    assert ordinary[0].startswith("select uploads.id") and " for no key update" in ordinary[0]
+    assert ordinary[1].startswith("update uploads set")
+    assert not any("marking_progress" in s for s in ordinary)
     claim = split[index_of(split, "update uploads set")]
-    assert claim.split(" returning ")[0] == ordinary[0].split(" returning ")[0]
+    assert claim.split(" returning ")[0] == ordinary[1].split(" returning ")[0]
 
 
 def test_claim_run_in_locks_the_progress_row_then_the_upload_then_takes_the_attempt(
