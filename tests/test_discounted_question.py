@@ -13,6 +13,7 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
+from lemely.core.binding import BindingCheck, BindingReport
 from lemely.core.binding_gate import all_multiple_choice
 from lemely.core.correction import DISCOUNTED_QUESTION_NOTE, correct_mcq_answers
 from lemely.core.loose_schemas import MarkScheme, Question
@@ -27,7 +28,7 @@ from lemely.core.schemas import (
     ExtractedAnswer,
     ExtractedAnswers,
 )
-from lemely.io.correction_ai import correct_paper
+from lemely.io.correction_ai import _without_review_on_discounted, correct_paper
 from lemely.io.det.mcq import parse_mcq_tables
 from lemely.io.det.reconcile import check as reconcile_check
 from lemely.io.question_papers import _pair_paper
@@ -257,6 +258,83 @@ class TestCorrectPaperCreditsEveryone:
 
     def test_the_paper_still_counts_as_all_multiple_choice(self) -> None:
         assert all_multiple_choice(MarkScheme.model_validate(discounted_scheme())) is True
+
+
+def _doubted_result(*, also_doubt_row_one: bool = False) -> CorrectionResult:
+    """A marked paper whose discounted question 2 is sent to review, with a binding report."""
+    marked = _mark(_answers(q1="A", q2="B", q3="D"))
+    doubted = {"2"} | ({"1"} if also_doubt_row_one else set())
+    questions = [
+        q.model_copy(update={"needs_teacher_review": True, "review_reason": "reread disagreed"})
+        if q.question_id in doubted
+        else q
+        for q in marked.questions
+    ]
+    binding = BindingReport(
+        binder="label",
+        checks=[
+            BindingCheck(id="G8", passed=False, scope="question", question_ids=["2"], detail="x")
+        ],
+        verdict="pass",
+        retried=True,
+        model="a-model",
+    )
+    return CorrectionResult(metadata=marked.metadata, questions=questions, binding=binding)
+
+
+class TestClearingTheDoubtKeepsTheRestOfTheResult:
+    """The helper must change the discounted rows and nothing else on the result."""
+
+    def test_only_the_discounted_row_is_cleared(self) -> None:
+        before = _doubted_result()
+        after = _without_review_on_discounted(before, frozenset({"2"}))
+        assert _row(after, "2").needs_teacher_review is False
+        assert _row(after, "2").review_reason is None
+        assert [q for q in after.questions if q.question_id != "2"] == [
+            q for q in before.questions if q.question_id != "2"
+        ]
+
+    def test_every_other_field_is_untouched(self) -> None:
+        before = _doubted_result()
+        after = _without_review_on_discounted(before, frozenset({"2"}))
+        # The paper-level flag is derived from the rows, so it follows the cleared row.
+        assert before.needs_teacher_review is True
+        assert after.needs_teacher_review is False
+        assert after.model_dump(exclude={"questions", "needs_teacher_review"}) == before.model_dump(
+            exclude={"questions", "needs_teacher_review"}
+        )
+        assert after.binding == before.binding
+        assert (after.awarded_marks, after.maximum_marks) == (
+            before.awarded_marks,
+            before.maximum_marks,
+        )
+
+    def test_the_paper_stays_flagged_when_another_row_is_still_in_doubt(self) -> None:
+        before = _doubted_result(also_doubt_row_one=True)
+        after = _without_review_on_discounted(before, frozenset({"2"}))
+        assert _row(after, "1").needs_teacher_review is True
+        assert after.needs_teacher_review is True
+
+    def test_a_field_the_helper_has_never_heard_of_survives(self) -> None:
+        class WithSnapshot(CorrectionResult):
+            selection_snapshot: str | None = None
+
+        plain = _doubted_result()
+        before = WithSnapshot(
+            metadata=plain.metadata,
+            questions=plain.questions,
+            binding=plain.binding,
+            selection_snapshot="snapshot",
+        )
+        after = _without_review_on_discounted(before, frozenset({"2"}))
+        assert isinstance(after, WithSnapshot)
+        assert after.selection_snapshot == "snapshot"
+        assert after.binding == before.binding
+        assert _row(after, "2").needs_teacher_review is False
+
+    def test_nothing_to_clear_returns_the_same_result(self) -> None:
+        before = _doubted_result()
+        assert _without_review_on_discounted(before, frozenset()) is before
 
 
 class TestCorrectMcqAnswersCreditsEveryone:

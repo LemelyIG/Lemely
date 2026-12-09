@@ -3317,15 +3317,19 @@ def _without_review_on_discounted(
     }
     if not flagged:
         return result
-    return CorrectionResult(
-        metadata=result.metadata,
-        questions=[
-            cq.model_copy(update={"needs_teacher_review": False, "review_reason": None})
-            if cq.question_id in flagged
-            else cq
-            for cq in result.questions
-        ],
-        binding=result.binding,
+    questions = [
+        cq.model_copy(update={"needs_teacher_review": False, "review_reason": None})
+        if cq.question_id in flagged
+        else cq
+        for cq in result.questions
+    ]
+    # A copy, not a rebuild, so every other field (and any added later) survives. A copy skips
+    # the validator that derives the paper-level flag from the rows, so refresh that one here.
+    return result.model_copy(
+        update={
+            "questions": questions,
+            "needs_teacher_review": any(cq.needs_teacher_review for cq in questions),
+        }
     )
 
 
