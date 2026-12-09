@@ -499,8 +499,8 @@ _ALLOW_TOKEN = re.compile(
 #: What a cell prints AFTER an answer it does credit: "warmth acceptable", "warmth is allowed",
 #: "warmth can be credited", "warmth gains credit", "warmth scores", "warmth is fine", "warmth ora",
 #: "warmth (A)", "warmth = A", "warmth \u2713". The credited stretch is cut from the clause back to
-#: the last "," or "." or bracket before it and the clause is split there (the stretch is dropped, the
-#: text after it is a part of its own), so a marker earlier on the line never reaches either. A
+#: the last "," or "." or bracket before it and the clause is split there (the stretch is dropped,
+#: the text after it is a part of its own), so a marker earlier on the line never reaches either. A
 #: negated word ("heat not acceptable") says the answer is NOT credited and cuts nothing.
 _POSTFIX_CREDIT = re.compile(
     r"[^,.;(\[{]*?(?:"
