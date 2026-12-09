@@ -327,12 +327,16 @@ class CatalogueDataset(TableDataset):
         parsed: Sequence[tuple[int, Kind, Change, Payload | None]],
         live: Mapping[str, RowState],
         pending: Sequence[Change],
+        *,
+        drafts: bool,
     ) -> list[Issue]:
         """A subject cannot be switched on while its window has red cells.
 
         Switching on is an upsert that makes ``active`` true for a subject that was not on. Red
         is a session of its window (2019 to the latest published series) whose rows are missing
-        and that no draft, or change in the same publish (``pending``), would fill.
+        and that no draft (``drafts``), or change in the same publish (``pending``), would fill.
+        A draft save counts drafts, as a hint; a publish does not, because a draft it does not
+        carry stays unpublished.
         """
         issues: list[Issue] = []
         for index, _kind, change, payload in parsed:
@@ -349,7 +353,9 @@ class CatalogueDataset(TableDataset):
             if not coverage.window_expects(session, payload.code, today=today, pending=pending):
                 issues.append(Issue(index, "active", _NO_CATALOGUE))
                 continue
-            gaps = coverage.window_gaps(session, payload.code, today=today, pending=pending)
+            gaps = coverage.window_gaps(
+                session, payload.code, today=today, pending=pending, drafts=drafts
+            )
             if gaps:
                 parts = []
                 for dataset, red in gaps.items():
@@ -369,7 +375,7 @@ class CatalogueDataset(TableDataset):
         parsed: Sequence[tuple[int, Kind, Change, Payload | None]],
         live: Mapping[str, RowState],
     ) -> list[Issue]:
-        return self._switch_on_issues(session, parsed, live, ())
+        return self._switch_on_issues(session, parsed, live, (), drafts=True)
 
     def cross_rules(
         self,
@@ -383,7 +389,7 @@ class CatalogueDataset(TableDataset):
         # A rollback puts back a subject that was live, whatever its window now lacks: it must
         # always work, or students stay locked out of a subject an admin switched off by mistake.
         issues: list[Issue] = (
-            [] if restoring else self._switch_on_issues(session, parsed, live, context)
+            [] if restoring else self._switch_on_issues(session, parsed, live, context, drafts=False)
         )
         upserts = [(i, c) for i, _, c, _model in parsed if c.op == "upsert"]
         deletes = [(i, c) for i, _, c, _model in parsed if c.op == "delete"]

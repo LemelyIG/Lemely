@@ -192,6 +192,28 @@ def test_rows_drafted_for_the_gap_count_as_ready(sm: sessionmaker[Session]) -> N
     assert _errors(sm, staging=True) == []
 
 
+def test_a_publish_does_not_count_drafts_it_does_not_carry(sm: sessionmaker[Session]) -> None:
+    _load_every_session(sm)
+    _exec(
+        sm,
+        "DELETE FROM component_thresholds WHERE session_year = 2024 AND session_month = 'may_june'",
+    )
+    _switched_off(sm)
+    _draft(sm, "grade_boundaries", _component(1, 1))
+    # A draft save counts the pending draft as a hint...
+    assert _errors(sm, staging=True) == []
+    # ...but publishing only the switch-on would put the subject live without that row.
+    [issue] = _errors(sm, staging=False)
+    assert "Grade boundaries: s24" in issue.message
+    carried = Change(
+        dataset="grade_boundaries",
+        key=REGISTRY["grade_boundaries"].key(_component(1, 1)),
+        op="upsert",
+        payload=_component(1, 1),
+    )
+    assert _errors(sm, staging=False, context=[carried]) == []
+
+
 def test_changes_in_the_same_publish_count_as_ready(sm: sessionmaker[Session]) -> None:
     _load_every_session(sm)
     _exec(

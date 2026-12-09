@@ -140,21 +140,32 @@ _DRAFT_FIELDS: Final = (
 )
 
 
-def _drafted(session: Session, dataset: DatasetId, pending: Sequence[Change] = ()) -> _Components:
+def _drafted(
+    session: Session,
+    dataset: DatasetId,
+    pending: Sequence[Change] = (),
+    *,
+    drafts: bool = True,
+) -> _Components:
     """Components a pending upsert would add, and those the changes in ``pending`` carry.
 
     ``pending`` is the rest of one publish (or release): its changes are not drafts here yet,
-    but a subject switched on with them is whole once they are live.
+    but a subject switched on with them is whole once they are live. A publish judges only
+    those and the live rows: drafts it does not carry stay unpublished, so pass ``drafts=False``.
     """
     found: _Components = defaultdict(set)
-    payloads: list[dict[str, JsonValue]] = list(
-        session.scalars(
-            sa.text(
-                f"SELECT jsonb_build_object({_DRAFT_FIELDS}) FROM reference_drafts "  # noqa: S608 -- constant
-                "WHERE dataset = :d AND status = 'pending' AND op = 'upsert'"
-            ),
-            {"d": dataset},
+    payloads: list[dict[str, JsonValue]] = (
+        list(
+            session.scalars(
+                sa.text(
+                    f"SELECT jsonb_build_object({_DRAFT_FIELDS}) FROM reference_drafts "  # noqa: S608 -- constant
+                    "WHERE dataset = :d AND status = 'pending' AND op = 'upsert'"
+                ),
+                {"d": dataset},
+            )
         )
+        if drafts
+        else []
     )
     payloads += [
         change.payload
@@ -188,18 +199,19 @@ def compute_coverage(
     only: str | None = None,
     assume_active: bool = False,
     pending: Sequence[Change] = (),
+    drafts: bool = True,
 ) -> Coverage:
     """Every subject against its window of sessions (exam dates: the last five years).
 
     ``only`` limits the answer to one subject. ``assume_active`` judges a switched-off subject as
     it would be once on, which is how a switch-on is checked. ``pending`` is the rest of a
-    publish: see :func:`_drafted`.
+    publish and ``drafts`` whether the saved drafts count too: see :func:`_drafted`.
     """
     if dataset not in _DATASETS:
         raise AdminError("dataset_unavailable", 404)
     papers = _components(session, _PAPERS)
     live = _components(session, _LIVE[dataset])
-    drafted = _drafted(session, dataset, pending)
+    drafted = _drafted(session, dataset, pending, drafts=drafts)
     any_row = {tuple(r) for r in session.execute(sa.text(_ANY_ROW))}
     syllabus: defaultdict[tuple[str, str], set[int]] = defaultdict(set)
     practical: defaultdict[tuple[str, str], set[int]] = defaultdict(set)
@@ -297,17 +309,29 @@ def compute_coverage(
 
 
 def window_gaps(
-    session: Session, code: str, *, today: date, pending: Sequence[Change] = ()
+    session: Session,
+    code: str,
+    *,
+    today: date,
+    pending: Sequence[Change] = (),
+    drafts: bool = True,
 ) -> dict[DatasetId, list[str]]:
     """The red cells of one subject's window, per dataset, judged as if it were switched on.
 
-    A cell is red when rows are missing and no draft (or change in ``pending``) would fill it.
+    A cell is red when rows are missing and no draft (or change in ``pending``) would fill it;
+    with ``drafts=False`` only live rows and ``pending`` count (a publish).
     Only the datasets a student's marking needs are judged: see :data:`WINDOWED`.
     """
     gaps: dict[DatasetId, list[str]] = {}
     for dataset in WINDOWED:
         found = compute_coverage(
-            session, dataset, today=today, only=code, assume_active=True, pending=pending
+            session,
+            dataset,
+            today=today,
+            only=code,
+            assume_active=True,
+            pending=pending,
+            drafts=drafts,
         )
         red = [c.session for s in found.subjects for c in s.cells if c.state == "missing"]
         if red:
