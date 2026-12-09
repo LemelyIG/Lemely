@@ -553,3 +553,41 @@ def test_forms_read_from_the_answer_and_standard_form_in_working_still_count(
     answer: str, working: str | None, value: float, unit: str | None
 ) -> None:
     assert _verify(answer, value, working, unit=unit) == []
+
+
+# --- a dash between numbers is a minus operator or a range, not a sign (review of PR 472, S4) ---
+
+
+@pytest.mark.parametrize(
+    ("answer", "working", "value"),
+    [
+        ("5 –3", None, -3.0),
+        ("5 − 3", None, -3.0),  # a spaced dash is not a sign in any case
+        ("5 – 3", None, -3.0),
+        ("pages 3 –5", None, -5.0),
+        ("pages 3 −5", None, -5.0),
+        ("x = 9", "5 –3", -3.0),  # working too
+        ("x = 9", "pages 3 –5", -5.0),
+        ("5 –3 × 10^2", None, -300.0),
+        ("(5) –3", None, -3.0),
+    ],
+)
+def test_a_dash_after_a_number_is_not_a_negative_sign(
+    answer: str, working: str | None, value: float
+) -> None:
+    assert _verify(answer, value, working) != []
+
+
+@pytest.mark.parametrize(
+    ("answer", "value"),
+    [
+        ("x = –3", -3.0),
+        ("x = −3", -3.0),
+        ("(−3)", -3.0),
+        ("answer is −3", -3.0),
+        ("−3", -3.0),
+        ("x = 2 − 3", 3.0),  # the plain 3 is unchanged
+    ],
+)
+def test_a_dash_before_a_number_is_still_a_negative_sign(answer: str, value: float) -> None:
+    assert _verify(answer, value) == []
