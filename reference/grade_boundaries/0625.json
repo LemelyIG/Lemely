@@ -1,0 +1,2385 @@
+[
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2022,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/physics-0625/2022/0625_w22_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 1,
+    "thresholds": {
+      "C": 22,
+      "D": 20,
+      "E": 18,
+      "F": 16,
+      "G": 13
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2022,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/physics-0625/2022/0625_w22_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 22,
+      "D": 20,
+      "E": 17,
+      "F": 15,
+      "G": 13
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2022,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/physics-0625/2022/0625_w22_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 3,
+    "thresholds": {
+      "C": 21,
+      "D": 19,
+      "E": 17,
+      "F": 16,
+      "G": 15
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2022,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/physics-0625/2022/0625_w22_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 27,
+      "B": 25,
+      "C": 22,
+      "D": 19,
+      "E": 16,
+      "F": 14,
+      "G": 12
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2022,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/physics-0625/2022/0625_w22_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 24,
+      "B": 21,
+      "C": 19,
+      "D": 18,
+      "E": 16,
+      "F": 14,
+      "G": 12
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2022,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/physics-0625/2022/0625_w22_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 25,
+      "B": 23,
+      "C": 20,
+      "D": 18,
+      "E": 15,
+      "F": 13,
+      "G": 11
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2022,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/physics-0625/2022/0625_w22_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 1,
+    "thresholds": {
+      "C": 48,
+      "D": 40,
+      "E": 32,
+      "F": 25,
+      "G": 19
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2022,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/physics-0625/2022/0625_w22_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 48,
+      "D": 39,
+      "E": 31,
+      "F": 22,
+      "G": 13
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2022,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/physics-0625/2022/0625_w22_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 3,
+    "thresholds": {
+      "C": 48,
+      "D": 41,
+      "E": 34,
+      "F": 27,
+      "G": 20
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2022,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/physics-0625/2022/0625_w22_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 38,
+      "B": 28,
+      "C": 19,
+      "D": 15,
+      "E": 11,
+      "F": 8,
+      "G": 5
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2022,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/physics-0625/2022/0625_w22_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 42,
+      "B": 32,
+      "C": 22,
+      "D": 18,
+      "E": 14,
+      "F": 11,
+      "G": 8
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2022,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/physics-0625/2022/0625_w22_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 43,
+      "B": 32,
+      "C": 22,
+      "D": 18,
+      "E": 14,
+      "F": 10,
+      "G": 6
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2022,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/physics-0625/2022/0625_w22_gt.pdf",
+    "kind": "component",
+    "paperNumber": 5,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 28,
+      "B": 25,
+      "C": 23,
+      "D": 19,
+      "E": 15,
+      "F": 10,
+      "G": 5
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2022,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/physics-0625/2022/0625_w22_gt.pdf",
+    "kind": "component",
+    "paperNumber": 5,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 22,
+      "B": 19,
+      "C": 16,
+      "D": 14,
+      "E": 12,
+      "F": 10,
+      "G": 8
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2022,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/physics-0625/2022/0625_w22_gt.pdf",
+    "kind": "component",
+    "paperNumber": 5,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 23,
+      "B": 21,
+      "C": 19,
+      "D": 16,
+      "E": 13,
+      "F": 9,
+      "G": 5
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2022,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/physics-0625/2022/0625_w22_gt.pdf",
+    "kind": "component",
+    "paperNumber": 6,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 28,
+      "B": 25,
+      "C": 23,
+      "D": 19,
+      "E": 15,
+      "F": 10,
+      "G": 5
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2022,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/physics-0625/2022/0625_w22_gt.pdf",
+    "kind": "component",
+    "paperNumber": 6,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 22,
+      "B": 19,
+      "C": 16,
+      "D": 14,
+      "E": 12,
+      "F": 10,
+      "G": 8
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2022,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/physics-0625/2022/0625_w22_gt.pdf",
+    "kind": "component",
+    "paperNumber": 6,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 23,
+      "B": 21,
+      "C": 19,
+      "D": 16,
+      "E": 13,
+      "F": 9,
+      "G": 5
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2022,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/physics-0625/2022/0625_w22_gt.pdf",
+    "kind": "option",
+    "optionCode": "BX",
+    "componentNumbers": [
+      21,
+      41,
+      51
+    ],
+    "thresholds": {
+      "A*": 134,
+      "A": 116,
+      "B": 98,
+      "C": 80,
+      "D": 66,
+      "E": 53,
+      "F": 41,
+      "G": 29
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2022,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/physics-0625/2022/0625_w22_gt.pdf",
+    "kind": "option",
+    "optionCode": "BY",
+    "componentNumbers": [
+      22,
+      42,
+      52
+    ],
+    "thresholds": {
+      "A*": 131,
+      "A": 111,
+      "B": 91,
+      "C": 72,
+      "D": 63,
+      "E": 54,
+      "F": 45,
+      "G": 36
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2022,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/physics-0625/2022/0625_w22_gt.pdf",
+    "kind": "option",
+    "optionCode": "BZ",
+    "componentNumbers": [
+      23,
+      43,
+      53
+    ],
+    "thresholds": {
+      "A*": 133,
+      "A": 114,
+      "B": 95,
+      "C": 77,
+      "D": 65,
+      "E": 53,
+      "F": 41,
+      "G": 29
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2022,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/physics-0625/2022/0625_w22_gt.pdf",
+    "kind": "option",
+    "optionCode": "CX",
+    "componentNumbers": [
+      21,
+      41,
+      61
+    ],
+    "thresholds": {
+      "A*": 134,
+      "A": 116,
+      "B": 98,
+      "C": 80,
+      "D": 66,
+      "E": 53,
+      "F": 41,
+      "G": 29
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2022,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/physics-0625/2022/0625_w22_gt.pdf",
+    "kind": "option",
+    "optionCode": "CY",
+    "componentNumbers": [
+      22,
+      42,
+      62
+    ],
+    "thresholds": {
+      "A*": 131,
+      "A": 111,
+      "B": 91,
+      "C": 72,
+      "D": 63,
+      "E": 54,
+      "F": 45,
+      "G": 36
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2022,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/physics-0625/2022/0625_w22_gt.pdf",
+    "kind": "option",
+    "optionCode": "CZ",
+    "componentNumbers": [
+      23,
+      43,
+      63
+    ],
+    "thresholds": {
+      "A*": 133,
+      "A": 114,
+      "B": 95,
+      "C": 77,
+      "D": 65,
+      "E": 53,
+      "F": 41,
+      "G": 29
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2022,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/physics-0625/2022/0625_w22_gt.pdf",
+    "kind": "option",
+    "optionCode": "FX",
+    "componentNumbers": [
+      11,
+      31,
+      51
+    ],
+    "thresholds": {
+      "C": 116,
+      "D": 99,
+      "E": 82,
+      "F": 65,
+      "G": 48
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2022,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/physics-0625/2022/0625_w22_gt.pdf",
+    "kind": "option",
+    "optionCode": "FY",
+    "componentNumbers": [
+      12,
+      32,
+      52
+    ],
+    "thresholds": {
+      "C": 109,
+      "D": 92,
+      "E": 76,
+      "F": 60,
+      "G": 44
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2022,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/physics-0625/2022/0625_w22_gt.pdf",
+    "kind": "option",
+    "optionCode": "FZ",
+    "componentNumbers": [
+      13,
+      33,
+      53
+    ],
+    "thresholds": {
+      "C": 111,
+      "D": 96,
+      "E": 81,
+      "F": 67,
+      "G": 53
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2022,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/physics-0625/2022/0625_w22_gt.pdf",
+    "kind": "option",
+    "optionCode": "GX",
+    "componentNumbers": [
+      11,
+      31,
+      61
+    ],
+    "thresholds": {
+      "C": 116,
+      "D": 99,
+      "E": 82,
+      "F": 65,
+      "G": 48
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2022,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/physics-0625/2022/0625_w22_gt.pdf",
+    "kind": "option",
+    "optionCode": "GY",
+    "componentNumbers": [
+      12,
+      32,
+      62
+    ],
+    "thresholds": {
+      "C": 109,
+      "D": 92,
+      "E": 76,
+      "F": 60,
+      "G": 44
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2022,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/physics-0625/2022/0625_w22_gt.pdf",
+    "kind": "option",
+    "optionCode": "GZ",
+    "componentNumbers": [
+      13,
+      33,
+      63
+    ],
+    "thresholds": {
+      "C": 111,
+      "D": 96,
+      "E": 81,
+      "F": 67,
+      "G": 53
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2023,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/physics-0625/2023/0625_m23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 22,
+      "D": 19,
+      "E": 17,
+      "F": 15,
+      "G": 13
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2023,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/physics-0625/2023/0625_m23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 25,
+      "B": 22,
+      "C": 19,
+      "D": 17,
+      "E": 15,
+      "F": 13,
+      "G": 11
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2023,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/physics-0625/2023/0625_m23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 45,
+      "D": 37,
+      "E": 29,
+      "F": 22,
+      "G": 15
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2023,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/physics-0625/2023/0625_m23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 43,
+      "B": 34,
+      "C": 26,
+      "D": 21,
+      "E": 16,
+      "F": 12,
+      "G": 8
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2023,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/physics-0625/2023/0625_m23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 5,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 23,
+      "B": 20,
+      "C": 17,
+      "D": 15,
+      "E": 13,
+      "F": 10,
+      "G": 7
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2023,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/physics-0625/2023/0625_m23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 6,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 24,
+      "B": 21,
+      "C": 18,
+      "D": 16,
+      "E": 14,
+      "F": 11,
+      "G": 8
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2023,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/physics-0625/2023/0625_m23_gt.pdf",
+    "kind": "option",
+    "optionCode": "BY",
+    "componentNumbers": [
+      22,
+      42,
+      52
+    ],
+    "thresholds": {
+      "A*": 132,
+      "A": 114,
+      "B": 96,
+      "C": 78,
+      "D": 67,
+      "E": 56,
+      "F": 45,
+      "G": 34
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2023,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/physics-0625/2023/0625_m23_gt.pdf",
+    "kind": "option",
+    "optionCode": "CY",
+    "componentNumbers": [
+      22,
+      42,
+      62
+    ],
+    "thresholds": {
+      "A*": 133,
+      "A": 115,
+      "B": 97,
+      "C": 79,
+      "D": 68,
+      "E": 57,
+      "F": 46,
+      "G": 35
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2023,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/physics-0625/2023/0625_m23_gt.pdf",
+    "kind": "option",
+    "optionCode": "FY",
+    "componentNumbers": [
+      12,
+      32,
+      52
+    ],
+    "thresholds": {
+      "C": 106,
+      "D": 90,
+      "E": 75,
+      "F": 60,
+      "G": 45
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2023,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/physics-0625/2023/0625_m23_gt.pdf",
+    "kind": "option",
+    "optionCode": "GY",
+    "componentNumbers": [
+      12,
+      32,
+      62
+    ],
+    "thresholds": {
+      "C": 107,
+      "D": 91,
+      "E": 76,
+      "F": 61,
+      "G": 46
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2024,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/physics-0625/2024/0625_m24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 26,
+      "D": 23,
+      "E": 20,
+      "F": 18,
+      "G": 16
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2024,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/physics-0625/2024/0625_m24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 32,
+      "B": 28,
+      "C": 24,
+      "D": 21,
+      "E": 18,
+      "F": 15,
+      "G": 13
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2024,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/physics-0625/2024/0625_m24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 53,
+      "D": 45,
+      "E": 38,
+      "F": 30,
+      "G": 22
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2024,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/physics-0625/2024/0625_m24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 45,
+      "B": 35,
+      "C": 26,
+      "D": 21,
+      "E": 17,
+      "F": 13,
+      "G": 9
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2024,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/physics-0625/2024/0625_m24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 5,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 23,
+      "B": 21,
+      "C": 18,
+      "D": 17,
+      "E": 15,
+      "F": 13,
+      "G": 11
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2024,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/physics-0625/2024/0625_m24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 6,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 23,
+      "B": 20,
+      "C": 17,
+      "D": 16,
+      "E": 14,
+      "F": 12,
+      "G": 10
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2024,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/physics-0625/2024/0625_m24_gt.pdf",
+    "kind": "option",
+    "optionCode": "BY",
+    "componentNumbers": [
+      22,
+      42,
+      52
+    ],
+    "thresholds": {
+      "A*": 147,
+      "A": 127,
+      "B": 107,
+      "C": 87,
+      "D": 75,
+      "E": 63,
+      "F": 52,
+      "G": 41
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2024,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/physics-0625/2024/0625_m24_gt.pdf",
+    "kind": "option",
+    "optionCode": "CY",
+    "componentNumbers": [
+      22,
+      42,
+      62
+    ],
+    "thresholds": {
+      "A*": 148,
+      "A": 127,
+      "B": 106,
+      "C": 86,
+      "D": 74,
+      "E": 62,
+      "F": 51,
+      "G": 40
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2024,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/physics-0625/2024/0625_m24_gt.pdf",
+    "kind": "option",
+    "optionCode": "FY",
+    "componentNumbers": [
+      12,
+      32,
+      52
+    ],
+    "thresholds": {
+      "C": 123,
+      "D": 108,
+      "E": 93,
+      "F": 78,
+      "G": 63
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2024,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/physics-0625/2024/0625_m24_gt.pdf",
+    "kind": "option",
+    "optionCode": "GY",
+    "componentNumbers": [
+      12,
+      32,
+      62
+    ],
+    "thresholds": {
+      "C": 122,
+      "D": 107,
+      "E": 92,
+      "F": 77,
+      "G": 62
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2025,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/physics-0625/2025/0625_m25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 26,
+      "D": 23,
+      "E": 20,
+      "F": 18,
+      "G": 16
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2025,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/physics-0625/2025/0625_m25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 30,
+      "B": 26,
+      "C": 22,
+      "D": 19,
+      "E": 17,
+      "F": 15,
+      "G": 13
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2025,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/physics-0625/2025/0625_m25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 56,
+      "D": 48,
+      "E": 40,
+      "F": 31,
+      "G": 22
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2025,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/physics-0625/2025/0625_m25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 54,
+      "B": 44,
+      "C": 34,
+      "D": 28,
+      "E": 21,
+      "F": 15,
+      "G": 9
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2025,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/physics-0625/2025/0625_m25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 5,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 24,
+      "B": 21,
+      "C": 18,
+      "D": 16,
+      "E": 15,
+      "F": 13,
+      "G": 11
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2025,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/physics-0625/2025/0625_m25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 6,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 23,
+      "B": 20,
+      "C": 16,
+      "D": 14,
+      "E": 13,
+      "F": 11,
+      "G": 9
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2025,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/physics-0625/2025/0625_m25_gt.pdf",
+    "kind": "option",
+    "optionCode": "BY",
+    "componentNumbers": [
+      22,
+      42,
+      52
+    ],
+    "thresholds": {
+      "A*": 159,
+      "A": 137,
+      "B": 115,
+      "C": 94,
+      "D": 80,
+      "E": 67,
+      "F": 54,
+      "G": 41
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2025,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/physics-0625/2025/0625_m25_gt.pdf",
+    "kind": "option",
+    "optionCode": "CY",
+    "componentNumbers": [
+      22,
+      42,
+      62
+    ],
+    "thresholds": {
+      "A*": 158,
+      "A": 136,
+      "B": 114,
+      "C": 92,
+      "D": 78,
+      "E": 65,
+      "F": 52,
+      "G": 39
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2025,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/physics-0625/2025/0625_m25_gt.pdf",
+    "kind": "option",
+    "optionCode": "FY",
+    "componentNumbers": [
+      12,
+      32,
+      52
+    ],
+    "thresholds": {
+      "C": 127,
+      "D": 111,
+      "E": 95,
+      "F": 79,
+      "G": 63
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2025,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/physics-0625/2025/0625_m25_gt.pdf",
+    "kind": "option",
+    "optionCode": "GY",
+    "componentNumbers": [
+      12,
+      32,
+      62
+    ],
+    "thresholds": {
+      "C": 125,
+      "D": 109,
+      "E": 93,
+      "F": 77,
+      "G": 61
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Physics%20%280625%29/0625_m26_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 23,
+      "D": 21,
+      "E": 18,
+      "F": 16,
+      "G": 14
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Physics%20%280625%29/0625_m26_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 28,
+      "B": 25,
+      "C": 21,
+      "D": 19,
+      "E": 16,
+      "F": 14,
+      "G": 12
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Physics%20%280625%29/0625_m26_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 52,
+      "D": 44,
+      "E": 36,
+      "F": 29,
+      "G": 22
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Physics%20%280625%29/0625_m26_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 52,
+      "B": 41,
+      "C": 31,
+      "D": 25,
+      "E": 19,
+      "F": 13,
+      "G": 7
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Physics%20%280625%29/0625_m26_gt.pdf",
+    "kind": "component",
+    "paperNumber": 5,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 27,
+      "B": 23,
+      "C": 19,
+      "D": 17,
+      "E": 15,
+      "F": 13,
+      "G": 11
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Physics%20%280625%29/0625_m26_gt.pdf",
+    "kind": "component",
+    "paperNumber": 6,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 28,
+      "B": 23,
+      "C": 19,
+      "D": 17,
+      "E": 15,
+      "F": 13,
+      "G": 11
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Physics%20%280625%29/0625_m26_gt.pdf",
+    "kind": "option",
+    "optionCode": "12+32+52",
+    "componentNumbers": [
+      12,
+      32,
+      52
+    ],
+    "thresholds": {
+      "C": 119,
+      "D": 103,
+      "E": 87,
+      "F": 73,
+      "G": 59
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Physics%20%280625%29/0625_m26_gt.pdf",
+    "kind": "option",
+    "optionCode": "12+32+62",
+    "componentNumbers": [
+      12,
+      32,
+      62
+    ],
+    "thresholds": {
+      "C": 119,
+      "D": 103,
+      "E": 87,
+      "F": 73,
+      "G": 59
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Physics%20%280625%29/0625_m26_gt.pdf",
+    "kind": "option",
+    "optionCode": "22+42+52",
+    "componentNumbers": [
+      22,
+      42,
+      52
+    ],
+    "thresholds": {
+      "A*": 157,
+      "A": 134,
+      "B": 111,
+      "C": 89,
+      "D": 76,
+      "E": 63,
+      "F": 50,
+      "G": 37
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Physics%20%280625%29/0625_m26_gt.pdf",
+    "kind": "option",
+    "optionCode": "22+42+62",
+    "componentNumbers": [
+      22,
+      42,
+      62
+    ],
+    "thresholds": {
+      "A*": 158,
+      "A": 135,
+      "B": 112,
+      "C": 89,
+      "D": 76,
+      "E": 63,
+      "F": 50,
+      "G": 37
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Physics%20%280625%29/0625_s26_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 1,
+    "thresholds": {
+      "C": 21,
+      "D": 19,
+      "E": 17,
+      "F": 14,
+      "G": 11
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Physics%20%280625%29/0625_s26_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 22,
+      "D": 20,
+      "E": 18,
+      "F": 15,
+      "G": 12
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Physics%20%280625%29/0625_s26_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 3,
+    "thresholds": {
+      "C": 22,
+      "D": 20,
+      "E": 18,
+      "F": 15,
+      "G": 12
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Physics%20%280625%29/0625_s26_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 7,
+    "thresholds": {
+      "C": 21,
+      "D": 19,
+      "E": 17,
+      "F": 14,
+      "G": 11
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Physics%20%280625%29/0625_s26_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 29,
+      "B": 25,
+      "C": 21,
+      "D": 19,
+      "E": 18,
+      "F": 16,
+      "G": 14
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Physics%20%280625%29/0625_s26_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 27,
+      "B": 23,
+      "C": 19,
+      "D": 17,
+      "E": 15,
+      "F": 13,
+      "G": 11
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Physics%20%280625%29/0625_s26_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 27,
+      "B": 24,
+      "C": 21,
+      "D": 20,
+      "E": 18,
+      "F": 16,
+      "G": 14
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Physics%20%280625%29/0625_s26_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 7,
+    "thresholds": {
+      "A": 29,
+      "B": 25,
+      "C": 21,
+      "D": 19,
+      "E": 18,
+      "F": 16,
+      "G": 14
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Physics%20%280625%29/0625_s26_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 1,
+    "thresholds": {
+      "C": 42,
+      "D": 36,
+      "E": 29,
+      "F": 23,
+      "G": 17
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Physics%20%280625%29/0625_s26_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 46,
+      "D": 39,
+      "E": 32,
+      "F": 25,
+      "G": 18
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Physics%20%280625%29/0625_s26_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 3,
+    "thresholds": {
+      "C": 46,
+      "D": 39,
+      "E": 32,
+      "F": 25,
+      "G": 18
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Physics%20%280625%29/0625_s26_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 53,
+      "B": 41,
+      "C": 28,
+      "D": 24,
+      "E": 19,
+      "F": 15,
+      "G": 11
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Physics%20%280625%29/0625_s26_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 49,
+      "B": 36,
+      "C": 23,
+      "D": 20,
+      "E": 17,
+      "F": 14,
+      "G": 11
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Physics%20%280625%29/0625_s26_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 51,
+      "B": 39,
+      "C": 27,
+      "D": 23,
+      "E": 19,
+      "F": 15,
+      "G": 11
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Physics%20%280625%29/0625_s26_gt.pdf",
+    "kind": "component",
+    "paperNumber": 5,
+    "paperVariant": 0,
+    "thresholds": {
+      "A": 75,
+      "B": 64,
+      "C": 54,
+      "D": 47,
+      "E": 41,
+      "F": 34,
+      "G": 27
+    },
+    "maxMark": 90,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Physics%20%280625%29/0625_s26_gt.pdf",
+    "kind": "component",
+    "paperNumber": 5,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 27,
+      "B": 24,
+      "C": 21,
+      "D": 18,
+      "E": 16,
+      "F": 14,
+      "G": 12
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Physics%20%280625%29/0625_s26_gt.pdf",
+    "kind": "component",
+    "paperNumber": 5,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 31,
+      "B": 27,
+      "C": 23,
+      "D": 20,
+      "E": 18,
+      "F": 16,
+      "G": 14
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Physics%20%280625%29/0625_s26_gt.pdf",
+    "kind": "component",
+    "paperNumber": 5,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 31,
+      "B": 27,
+      "C": 23,
+      "D": 20,
+      "E": 18,
+      "F": 16,
+      "G": 14
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Physics%20%280625%29/0625_s26_gt.pdf",
+    "kind": "component",
+    "paperNumber": 6,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 30,
+      "B": 26,
+      "C": 23,
+      "D": 20,
+      "E": 18,
+      "F": 15,
+      "G": 12
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Physics%20%280625%29/0625_s26_gt.pdf",
+    "kind": "component",
+    "paperNumber": 6,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 32,
+      "B": 27,
+      "C": 23,
+      "D": 20,
+      "E": 17,
+      "F": 14,
+      "G": 11
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Physics%20%280625%29/0625_s26_gt.pdf",
+    "kind": "component",
+    "paperNumber": 6,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 29,
+      "B": 25,
+      "C": 22,
+      "D": 20,
+      "E": 18,
+      "F": 15,
+      "G": 12
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Physics%20%280625%29/0625_s26_gt.pdf",
+    "kind": "option",
+    "optionCode": "11+31+51",
+    "componentNumbers": [
+      11,
+      31,
+      51
+    ],
+    "thresholds": {
+      "C": 105,
+      "D": 91,
+      "E": 78,
+      "F": 64,
+      "G": 50
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Physics%20%280625%29/0625_s26_gt.pdf",
+    "kind": "option",
+    "optionCode": "11+31+61",
+    "componentNumbers": [
+      11,
+      31,
+      61
+    ],
+    "thresholds": {
+      "C": 107,
+      "D": 93,
+      "E": 80,
+      "F": 65,
+      "G": 50
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Physics%20%280625%29/0625_s26_gt.pdf",
+    "kind": "option",
+    "optionCode": "12+32+52",
+    "componentNumbers": [
+      12,
+      32,
+      52
+    ],
+    "thresholds": {
+      "C": 114,
+      "D": 99,
+      "E": 85,
+      "F": 70,
+      "G": 55
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Physics%20%280625%29/0625_s26_gt.pdf",
+    "kind": "option",
+    "optionCode": "12+32+62",
+    "componentNumbers": [
+      12,
+      32,
+      62
+    ],
+    "thresholds": {
+      "C": 114,
+      "D": 99,
+      "E": 84,
+      "F": 68,
+      "G": 52
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Physics%20%280625%29/0625_s26_gt.pdf",
+    "kind": "option",
+    "optionCode": "13+33+53",
+    "componentNumbers": [
+      13,
+      33,
+      53
+    ],
+    "thresholds": {
+      "C": 114,
+      "D": 99,
+      "E": 85,
+      "F": 70,
+      "G": 55
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Physics%20%280625%29/0625_s26_gt.pdf",
+    "kind": "option",
+    "optionCode": "13+33+63",
+    "componentNumbers": [
+      13,
+      33,
+      63
+    ],
+    "thresholds": {
+      "C": 113,
+      "D": 99,
+      "E": 85,
+      "F": 69,
+      "G": 53
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Physics%20%280625%29/0625_s26_gt.pdf",
+    "kind": "option",
+    "optionCode": "17+31+51",
+    "componentNumbers": [
+      17,
+      31,
+      51
+    ],
+    "thresholds": {
+      "C": 105,
+      "D": 91,
+      "E": 78,
+      "F": 64,
+      "G": 50
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Physics%20%280625%29/0625_s26_gt.pdf",
+    "kind": "option",
+    "optionCode": "17+31+61",
+    "componentNumbers": [
+      17,
+      31,
+      61
+    ],
+    "thresholds": {
+      "C": 107,
+      "D": 93,
+      "E": 80,
+      "F": 65,
+      "G": 50
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Physics%20%280625%29/0625_s26_gt.pdf",
+    "kind": "option",
+    "optionCode": "21+41+51",
+    "componentNumbers": [
+      21,
+      41,
+      51
+    ],
+    "thresholds": {
+      "A*": 162,
+      "A": 137,
+      "B": 112,
+      "C": 88,
+      "D": 77,
+      "E": 67,
+      "F": 57,
+      "G": 47
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Physics%20%280625%29/0625_s26_gt.pdf",
+    "kind": "option",
+    "optionCode": "21+41+61",
+    "componentNumbers": [
+      21,
+      41,
+      61
+    ],
+    "thresholds": {
+      "A*": 165,
+      "A": 140,
+      "B": 115,
+      "C": 90,
+      "D": 79,
+      "E": 69,
+      "F": 58,
+      "G": 47
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Physics%20%280625%29/0625_s26_gt.pdf",
+    "kind": "option",
+    "optionCode": "22+42+52",
+    "componentNumbers": [
+      22,
+      42,
+      52
+    ],
+    "thresholds": {
+      "A*": 160,
+      "A": 133,
+      "B": 106,
+      "C": 80,
+      "D": 71,
+      "E": 62,
+      "F": 53,
+      "G": 44
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Physics%20%280625%29/0625_s26_gt.pdf",
+    "kind": "option",
+    "optionCode": "22+42+62",
+    "componentNumbers": [
+      22,
+      42,
+      62
+    ],
+    "thresholds": {
+      "A*": 161,
+      "A": 134,
+      "B": 107,
+      "C": 80,
+      "D": 70,
+      "E": 61,
+      "F": 51,
+      "G": 41
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Physics%20%280625%29/0625_s26_gt.pdf",
+    "kind": "option",
+    "optionCode": "23+43+53",
+    "componentNumbers": [
+      23,
+      43,
+      53
+    ],
+    "thresholds": {
+      "A*": 159,
+      "A": 135,
+      "B": 111,
+      "C": 88,
+      "D": 78,
+      "E": 69,
+      "F": 59,
+      "G": 49
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Physics%20%280625%29/0625_s26_gt.pdf",
+    "kind": "option",
+    "optionCode": "23+43+63",
+    "componentNumbers": [
+      23,
+      43,
+      63
+    ],
+    "thresholds": {
+      "A*": 156,
+      "A": 133,
+      "B": 110,
+      "C": 87,
+      "D": 78,
+      "E": 69,
+      "F": 58,
+      "G": 47
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Physics%20%280625%29/0625_s26_gt.pdf",
+    "kind": "option",
+    "optionCode": "27+41+51",
+    "componentNumbers": [
+      27,
+      41,
+      51
+    ],
+    "thresholds": {
+      "A*": 162,
+      "A": 137,
+      "B": 112,
+      "C": 88,
+      "D": 77,
+      "E": 67,
+      "F": 57,
+      "G": 47
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Physics%20%280625%29/0625_s26_gt.pdf",
+    "kind": "option",
+    "optionCode": "27+41+61",
+    "componentNumbers": [
+      27,
+      41,
+      61
+    ],
+    "thresholds": {
+      "A*": 165,
+      "A": 140,
+      "B": 115,
+      "C": 90,
+      "D": 79,
+      "E": 69,
+      "F": 58,
+      "G": 47
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0625",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Physics%20%280625%29/0625_s26_gt.pdf",
+    "kind": "option",
+    "optionCode": "50",
+    "componentNumbers": [
+      50
+    ],
+    "thresholds": {
+      "A*": 81,
+      "A": 75,
+      "B": 64,
+      "C": 54,
+      "D": 47,
+      "E": 41,
+      "F": 34,
+      "G": 27
+    },
+    "maxMarkAfterWeighting": 90,
+    "parseIncomplete": false
+  }
+]
