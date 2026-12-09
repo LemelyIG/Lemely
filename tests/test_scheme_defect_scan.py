@@ -871,6 +871,53 @@ def test_guidance_with_a_penalty_node_is_not_a_hit() -> None:
     assert "S8" not in codes
 
 
+def test_a_best_node_does_not_consume_r_each_additional() -> None:
+    # A "best" of two points does not take marks off for extra ticks (review of PR #482, nit).
+    best = {
+        "version": 1,
+        "root": {
+            "kind": "best",
+            "children": [
+                {"kind": "point", "point_id": "p1"},
+                {"kind": "point", "point_id": "p2"},
+            ],
+        },
+    }
+    leaf = {**REAL["0610_m20_ms_32:1c"], "scoring_rule": best}
+    assert "S8" in {h.rule.split()[0] for h in mod.scan_scheme("s", _scheme(leaf))}
+
+
+def test_greek_letters_launch_schemes_use_are_whitelisted() -> None:
+    # pi bonds, delta+ / delta-, ohm: 0 hits on the 159 today, noise once a scheme has them.
+    leaf = {
+        "id": "1",
+        "marks": 1,
+        "answer_points": [
+            {"id": "p1", "point": "\u03c0 bond, \u03b4+ carbon, 5 \u03a9", "marks": 1}
+        ],
+    }
+    assert mod.scan_scheme("s", _scheme(leaf, subject="5070")) == []
+
+
+def test_glyphs_in_notes_guidance_and_rejected_answers_are_flagged() -> None:
+    base = {"id": "1", "marks": 1, "answer_points": [{"id": "p1", "point": "x", "marks": 1}]}
+    for key, value in [
+        ("notes", "R each additional tick \u03a0"),
+        ("marking_guidance", "ignore \ufffd"),
+        ("rejected_answers", ["ok", "\u03bfC"]),
+    ]:
+        hits = mod.scan_scheme("s", _scheme({**base, key: value}), rules=frozenset({"S2"}))
+        assert [h.rule for h in hits] == ["S2 glyph"], key
+        assert key in hits[0].detail
+
+
+def test_single_digit_flattened_power_of_ten_is_residue() -> None:
+    for text in ["1.8 \u00d7 105", "rate \u00d7105 per second", "3.01 \u00d7 1021"]:
+        assert len(_s4_details(text)) == 1, text
+    for text in ["2 \u00d7 100", "5 \u00d7 10", "x \u00d7 1000 g", "3 \u00d7 10-5"]:
+        assert _s4_details(text) == [], text
+
+
 def test_structure_checks() -> None:
     a = {"id": "1", "marks": 2, "answer_points": [{"id": "p1", "point": "x", "marks": 2}]}
     b = {"id": "1", "marks": 0, "answer_points": [{"id": "p1", "point": "y", "marks": 1}]}
@@ -1260,3 +1307,34 @@ def test_json_output_marks_baselined_hits_and_carries_the_key(tmp_path: Path) ->
     assert [(r["key"], r["baselined"]) for r in rows] == [
         (h.key, h.key == hits[0].key) for h in hits
     ]
+
+
+# ---------------------------------------------------------------- --require-pdf (should-fix 5)
+
+
+def test_require_pdf_exits_two_when_a_pdf_is_missing(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    src = tmp_path / "in"
+    src.mkdir()
+    pdfs = tmp_path / "pdfs"
+    pdfs.mkdir()
+    _write(src, "0610_s24_ms_42", _scheme(REAL["0610_s24_ms_42:2b_iii"]))
+    _write(src, "0610_s24_ms_31", _scheme(REAL["0610_s24_ms_31:7b"]))  # has an S3 hit too
+    (pdfs / "0610_s24_ms_42.pdf").write_bytes(b"%PDF-")
+    _stub_pdfplumber(monkeypatch, [_Page([])])
+    base = [str(src), "--pdf-dir", str(pdfs)]
+    assert mod.main(base) == 1  # without the flag: a note, and the hits decide
+    capsys.readouterr()
+    assert mod.main([*base, "--require-pdf"]) == 2  # with it, a missing PDF is "not checked"
+    err = capsys.readouterr().err
+    assert "no PDF for 1 schemes" in err
+    assert "--require-pdf" in err
+    (pdfs / "0610_s24_ms_31.pdf").write_bytes(b"%PDF-")
+    assert mod.main([*base, "--require-pdf"]) == 1  # every PDF there: the hits decide again
+
+
+def test_require_pdf_needs_a_pdf_dir(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    _write(tmp_path, "0610_s24_ms_42", _scheme(REAL["0610_s24_ms_42:2b_iii"]))
+    assert mod.main([str(tmp_path), "--require-pdf"]) == 2
+    assert "--pdf-dir" in capsys.readouterr().err

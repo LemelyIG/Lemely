@@ -5,27 +5,29 @@ Usage::
 
     python scripts/scheme_defect_scan.py PATH [PATH ...]            # every *.json under a directory
     python scripts/scheme_defect_scan.py PATH --pdf-dir DIR         # also the PDF-side rules
+    python scripts/scheme_defect_scan.py PATH --pdf-dir DIR --require-pdf   # missing PDF: exit 2
     python scripts/scheme_defect_scan.py PATH --json out.json       # machine-readable hits
     python scripts/scheme_defect_scan.py PATH --rules S2,S3,S6      # only these rules
     python scripts/scheme_defect_scan.py --list-rules
 
 Prints one line per hit (``stem  question id  rule  detail``), then a summary, and exits 1 when any
 hit is left, 0 when clean. The gate fails closed: it exits 2, without a verdict, when it checked
-nothing (no scheme found, a path that is missing) or was asked for a rule it does not have (a typo
-in ``--rules``). A hit is a leaf a reader must look at, not proof of a wrong scheme: a hit that is
+nothing (no scheme found, a path that is missing, with ``--require-pdf`` a scheme without its PDF)
+or was asked for a rule it does not have (a typo in ``--rules``). A hit is a leaf a reader must look at, not proof of a wrong scheme: a hit that is
 judged fine needs a recorded disposition (``--baseline`` takes those).
 
 JSON-side rules (no PDF needed):
 
 * ``S2 glyph``: a Greek capital that looks like a Latin letter or a misread tick (Pi, Omicron,
   Rho, ...), a private-use or replacement character, and, for 0610/5070, any
-  Greek letter outside the whitelist.
+  Greek letter outside the whitelist; in a point's text or ``accept`` list, and in a leaf's
+  ``notes``, ``marking_guidance`` and ``rejected_answers``.
 * ``S3 empty_point``: a point with no content (``;`` or glyph noise only), or a table answer
   reduced to labels and a ``;`` run (``P Q R S T ;;;``).
 * ``S4 residue``: a subscript or fraction denominator that spilled onto its own line (a point that
   starts with ``2 2`` or ``2``, an interior digits-only line after a formula, a line that is just
   ``4`` or ``2+`` after a line ending in an element symbol or a charge sign: ``NH +`` / ``4``) or
-  ``x 1021`` (the superscript of a power of ten printed inline).
+  ``x 1021`` / ``x 105`` (the superscript of a power of ten printed inline).
 * ``S5 label_cluster``: two or more one- or two-character points in one leaf (a table that lost
   its row labels), or repeated point texts in one leaf.
 * ``S6 stray_start``: a point that starts with ``,`` ``/`` or ``)``, a point that is only a heading
@@ -36,7 +38,7 @@ JSON-side rules (no PDF needed):
   nor a single flat pool of N carries; the same phrase in the leaf's ``notes`` or
   ``marking_guidance`` when N is below the leaf's marks and no cap or ``select_count`` is N.
 * ``S8 guidance_no_rule``: ``R each additional`` / ``not in combination`` / ``only once`` /
-  ``no more than`` in text or notes with no penalty, best or cover node in the leaf's rule.
+  ``no more than`` in text or notes with no penalty or cover node in the leaf's rule.
 * ``S11 unmarked_rows``: a multi-mark single point whose cell prints at least as many rows as
   marks but fewer per-row markers.
 * ``S12 structure``: duplicate question ids, a zero-mark leaf, leaf marks that do not add up to
@@ -52,9 +54,12 @@ PDF-side rules (``--pdf-dir``, needs ``pdfplumber``):
 * ``S10 general_box``: the PDF prints ``general points`` / ``general guidance`` and no question
   in the JSON carries any ``marking_guidance``.
 
-Rules that only make sense for the 0610/5070 profiles (``S4``, ``S5``, ``S11``, ``C11``) are skipped
-for other subjects unless ``--all-subjects`` is given: 0580/0625 schemes legitimately hold
-single multi-mark points and detached subscripts the marker already copes with.
+Rules that only make sense for the 0610/5070 profiles (``S4``, ``S5``, ``S7``, ``S11``, ``S12b``,
+``C11``) are skipped for other subjects unless ``--all-subjects`` is given: 0580/0625 schemes
+legitimately hold single multi-mark points and detached subscripts the marker already copes with.
+
+The PDFs are opened with ``pdfplumber`` directly, without the ``lemely.io.pdf_prescan`` limits: this
+is an operator tool for the digest-checked CAIE PDFs of the corpus, not a reader of uploads.
 """
 
 from __future__ import annotations
@@ -75,8 +80,9 @@ if TYPE_CHECKING:
 
 #: Subject codes whose parser profile is the launch (0610 / 5070) one.
 LAUNCH_SUBJECTS = frozenset({"0610", "5070"})
-#: Greek letters 0610 / 5070 schemes may use: delta, mu, lambda, alpha, beta, gamma, theta.
-GREEK_WHITELIST = frozenset("\u0394\u03bc\u03bb\u03b1\u03b2\u03b3\u03b8")
+#: Greek letters 0610 / 5070 schemes may use: Delta, delta (delta+ / delta-), mu, lambda, alpha,
+#: beta, gamma, theta, pi (pi bonds) and Omega (ohm).
+GREEK_WHITELIST = frozenset("\u0394\u03b4\u03bc\u03bb\u03b1\u03b2\u03b3\u03b8\u03c0\u03a9")
 #: Greek capitals that read as a Latin letter or are the misread of a tick (Wingdings 0xF050 = Pi).
 _CONFUSABLE_GREEK = frozenset(
     "\u0391\u0392\u0395\u0396\u0397\u0399\u039a\u039c\u039d\u039f\u03a0\u03a1\u03a4\u03a5\u03a7\u03bf"
@@ -108,7 +114,8 @@ _GUIDANCE_RE = re.compile(
 # "(1)" after an idea; glued to a number it is a significant figure ("0.122(4)") unless it ends
 # the line.
 _BRACKET_MARK_RE = re.compile(r"(?<![\d.])\((\d)\)|(?<=\d)\((\d)\)(?=[^\S\n]*$)", re.MULTILINE)
-_EXPONENT_FLAT_RE = re.compile(r"\u00d7\s*10(?:[1-3]\d)\b")
+# "x 1021" and "x 105": the exponent of a power of ten printed inline ("x 100", "x 1000" are not).
+_EXPONENT_FLAT_RE = re.compile(r"\u00d7\s*10(?:[2-9]|[1-3]\d)\b")
 _DIGITS_LINE_RE = re.compile(r"[\d ]+")
 _SUBSCRIPT_LINE_RE = re.compile(r"\d(?:\s+\d{1,2})+")
 # A subscript or a charge alone on its line ("4", "2+") ...
@@ -119,7 +126,9 @@ _LINE_TAIL_RE = re.compile(r"(?:[\s;]|\(\d\))+$")
 _FORMULA_END_RE = re.compile(r"(?:[A-Z][a-z]?|[+\u2212\u2013])$")
 _NOISE_RE = re.compile("[\\s;.,:\u03a0\u2713\u2717\u00d7\u2013_-]+")
 _LABELLED_RE = re.compile(r"^\s*[\w ./()+-]{1,40}:\s*\S")
-_RULE_KINDS_FOR_GUIDANCE = frozenset({"penalty", "best", "cover"})
+# A "best" node takes the better child and takes nothing off for extras, so it does not consume
+# "R each additional" and friends.
+_RULE_KINDS_FOR_GUIDANCE = frozenset({"penalty", "cover"})
 _TICK_CROSS = "\u2713\u2717\u2714\u2718"
 
 #: Wingdings and friends: the fonts CAIE prints ticks and crosses in.
@@ -215,6 +224,16 @@ def _bad_glyphs(text: str, whitelist: frozenset[str] | None) -> list[str]:
 def rule_glyph(scheme: Scheme) -> Iterator[tuple[str, str]]:
     whitelist = GREEK_WHITELIST if scheme.subject in LAUNCH_SUBJECTS else None
     for leaf in scheme.leaves():
+        side = {
+            "notes": [str(leaf.get("notes") or "")],
+            "marking_guidance": [str(leaf.get("marking_guidance") or "")],
+            "rejected_answers": [str(r) for r in leaf.get("rejected_answers") or []],
+        }
+        for name, strings in side.items():
+            glyphs = [g for s in strings for g in _bad_glyphs(s, whitelist)]
+            if glyphs:
+                shown = " ".join(f"U+{ord(g):04X}" for g in dict.fromkeys(glyphs))
+                yield leaf["id"], f"{name}: glyph {shown}"
         for point in _points(leaf):
             strings = [_text(point), *map(str, point.get("accept") or [])]
             glyphs = [g for s in strings for g in _bad_glyphs(s, whitelist)]
@@ -698,6 +717,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--rules", help="comma-separated rule codes (default: every rule)")
     parser.add_argument(
+        "--require-pdf",
+        action="store_true",
+        help="exit 2 when a scheme has no PDF in --pdf-dir (S1 is the only check for lost ticks)",
+    )
+    parser.add_argument(
         "--all-subjects", action="store_true", help="run 0610/5070-only rules on every subject"
     )
     parser.add_argument(
@@ -723,6 +747,9 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     if wanted and wanted & set(PDF_ONLY_CODES) and args.pdf_dir is None:
         print(f"error: {sorted(wanted & set(PDF_ONLY_CODES))} need --pdf-dir", file=sys.stderr)
+        return 2
+    if args.require_pdf and args.pdf_dir is None:
+        print("error: --require-pdf needs --pdf-dir", file=sys.stderr)
         return 2
     missing = [str(p) for p in args.paths if not p.exists()]
     if missing:
@@ -779,6 +806,11 @@ def main(argv: list[str] | None = None) -> int:
         print(
             f"no PDF for {len(no_pdf)} schemes (PDF rules not run): {no_pdf[:5]}", file=sys.stderr
         )
+        if args.require_pdf:
+            print(
+                "error: --require-pdf: the PDF-side rules were not run on all of them",
+                file=sys.stderr,
+            )
     print(
         f"scanned {len(files) - len(skipped)} schemes, {leaves} leaves: {len(open_hits)} hits "
         f"({len(hits) - len(open_hits)} baselined) in {len({h.stem for h in open_hits})} schemes; "
@@ -788,6 +820,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.json_out:
         rows = [{**asdict(h), "key": h.key, "baselined": h.key in baseline} for h in hits]
         args.json_out.write_text(json.dumps(rows, indent=1), encoding="utf-8")
+    if no_pdf and args.require_pdf:
+        return 2
     return 1 if open_hits else 0
 
 
