@@ -1,8 +1,10 @@
 """Extraction of the 0610 / 5070 mark-scheme cells: glyphs, sub/superscripts, grids, markers.
 
-The pure-function tests run everywhere. The ``real PDF`` tests read the staged Cambridge
-schemes under ``LEMELY_L8_MS_IN`` (default: the L8 scratch directory) and skip when a PDF is
-absent, so CI, which has no corpus, skips them; they are the red cases of the L8 repair plan.
+The pure-function tests run everywhere. The ``real PDF`` tests read Cambridge schemes: first
+``tests/fixtures`` (0610_w22_ms_32, 0610_s24_ms_42 and 5070_w25_ms_21 are committed, so their
+tests run in CI), then the staged corpus under ``LEMELY_L8_MS_IN`` (default: the L8 scratch
+directory). A test whose PDF is in neither place skips; they are the red cases of the L8 repair
+plan.
 """
 
 from __future__ import annotations
@@ -14,6 +16,7 @@ import pdfplumber
 import pytest
 from pdfplumber.pdf import PDF
 
+from lemely.io.det import tables as det_tables
 from lemely.io.det.symbols import (
     CROSS,
     TICK,
@@ -35,13 +38,15 @@ from lemely.io.det.tables import (
 )
 
 MS_IN = Path(os.environ.get("LEMELY_L8_MS_IN", "/home/sico/.cache/lemely-synth/scratch/l8/ms-in"))
+FIXTURES = Path(__file__).parent / "fixtures"
 
 
 def _pdf(stem: str) -> PDF:
-    path = MS_IN / f"{stem}.pdf"
-    if not path.exists():
-        pytest.skip(f"{path} not staged")
-    return pdfplumber.open(path)
+    for directory in (FIXTURES, MS_IN):
+        path = directory / f"{stem}.pdf"
+        if path.exists():
+            return pdfplumber.open(path)
+    pytest.skip(f"{stem}.pdf is neither committed under tests/fixtures nor staged in {MS_IN}")
 
 
 def _cells(stem: str, page_start: int = 2, rebuild: bool = True) -> list[tuple[int, str]]:
@@ -434,3 +439,157 @@ def test_real_pdf_underlined_word_is_reported_as_emphasis() -> None:
 )
 def test_bold_scheme_structure_is_not_an_answer_word_to_require(run: str, expected: bool) -> None:
     assert _carries_emphasis(run) is expected
+
+
+# --- review fixes: emphasis channels -------------------------------------------------------------
+
+
+def _bold_words(spec: list[tuple[str, bool]]) -> list[dict]:
+    """A printed line of words, each bold or plain, separated by plain spaces."""
+    chars: list[dict] = []
+    x = 50.0
+    for word, bold in spec:
+        for ch in word:
+            c = _char(ch, x, font="Arial-BoldMT" if bold else "ArialMT")
+            chars.append(c)
+            x = c["x1"]
+        space = _char(" ", x)
+        chars.append(space)
+        x = space["x1"]
+    return chars
+
+
+_CELL_BOX = (0.0, 90.0, 400.0, 130.0)
+
+
+def test_a_bold_scheme_marker_is_never_an_underlined_required_word() -> None:
+    # "8 AVP ;" printed with a bold "8 AVP": the old combined field offers "8 AVP" as a word the
+    # student must write; the underline channel must stay empty.
+    chars = _bold_words([("kinetic", False), ("energy", False), ("8", True), ("AVP", True)])
+    channels = det_tables._emphasis_channels(chars, _CELL_BOX, [])
+    assert channels.underlined == ()
+    assert channels.bold == ()
+    assert required_words_in("8 AVP ;", channels.underlined) == []
+    assert _emphasised_runs(chars, _CELL_BOX, []) == ("8 AVP",)  # the deprecated combined field
+
+
+def test_underline_and_bold_are_reported_in_separate_channels() -> None:
+    chars = _bold_words([("use", False), ("excess", True), ("magnesium", False)])
+    magnesium = [c for c in chars if c["x0"] >= chars[11]["x0"]]
+    rule = {
+        "x0": magnesium[0]["x0"],
+        "x1": magnesium[-1]["x1"],
+        "top": 110.2,
+        "bottom": 110.8,
+        "height": 0.6,
+        "width": 40.0,
+    }
+    channels = det_tables._emphasis_channels(chars, _CELL_BOX, [rule])
+    assert channels.underlined == ("magnesium",)
+    assert channels.bold == ("excess",)
+    assert channels.combined == ("excess magnesium",)
+    assert channels.combined == _emphasised_runs(chars, _CELL_BOX, [rule])
+
+
+def test_an_underlined_bold_word_is_in_both_channels() -> None:
+    chars = _bold_words([("use", False), ("excess", True)])
+    word = [c for c in chars if c["x0"] >= chars[4]["x0"] and c["text"].strip()]
+    rule = {
+        "x0": word[0]["x0"],
+        "x1": word[-1]["x1"],
+        "top": 110.2,
+        "bottom": 110.8,
+        "height": 0.6,
+        "width": 40.0,
+    }
+    channels = det_tables._emphasis_channels(chars, _CELL_BOX, [rule])
+    assert channels.underlined == ("excess",)
+    assert channels.bold == ("excess",)
+
+
+@pytest.mark.parametrize(
+    "run",
+    [
+        "NOTE",
+        "AVP",
+        "8 AVP",
+        "MARKS",
+        "2 MARKS",
+        "max",
+        "max 2",
+        "owtte",
+        "ora",
+        "ecf",
+        "dep",
+        "cao",
+        "ii",
+        "iv",
+        "10",
+        "6 and 7",
+        "PQ",
+        "AB",
+        "CD",
+        "XY",
+        "DNA RNA",
+        "S1",
+        "AND",
+        "M1",
+    ],
+)
+def test_bold_scheme_structure_is_dropped_from_the_bold_channel(run: str) -> None:
+    assert det_tables._carries_bold(run) is False
+
+
+@pytest.mark.parametrize("run", ["excess", "butyl ethanoate", "kinetic energy", "Accuracy"])
+def test_bold_answer_words_stay_in_the_bold_channel(run: str) -> None:
+    assert det_tables._carries_bold(run) is True
+
+
+def test_extracted_table_carries_the_two_channels_beside_the_deprecated_field() -> None:
+    table = det_tables.ExtractedTable(page=1, rows=[])
+    assert table.underlined == []
+    assert table.bold == []
+    assert "deprecated" in (det_tables.ExtractedTable.__doc__ or "").lower()
+
+
+def test_real_pdf_bold_avp_is_in_the_deprecated_field_only() -> None:
+    # 0610_w22_ms_32: a bold "AVP" marker. The merged field offers it as an emphasised word, the
+    # bold channel filters it, and the underline channel holds only the underlined "recycling".
+    with _pdf("0610_w22_ms_32") as pdf:
+        tables = select_tables_with_emphasis(pdf, 2)
+    merged = [run for t in tables for row in t.emphasis for cell in row for run in cell]
+    underlined = [run for t in tables for row in t.underlined for cell in row for run in cell]
+    bold = [run for t in tables for row in t.bold for cell in row for run in cell]
+    assert "AVP" in merged
+    assert "AVP" not in bold
+    assert underlined == ["recycling"]
+
+
+def test_real_pdf_5070_bold_words_never_reach_the_underline_channel() -> None:
+    # 5070_w25_ms_21 prints "gas", "burning", "pink solid" in bold and underlines nothing.
+    with _pdf("5070_w25_ms_21") as pdf:
+        tables = select_tables_with_emphasis(pdf, 2)
+    underlined = [run for t in tables for row in t.underlined for cell in row for run in cell]
+    bold = [run for t in tables for row in t.bold for cell in row for run in cell]
+    assert underlined == []
+    assert "pink solid" in bold
+
+
+def test_real_pdf_underlined_stems_are_in_the_underline_channel() -> None:
+    # 0610_s24_ms_42: CAIE underlines the required words and stems ("denatur", "active site").
+    with _pdf("0610_s24_ms_42") as pdf:
+        tables = select_tables_with_emphasis(pdf, 2)
+    underlined = {run for t in tables for row in t.underlined for cell in row for run in cell}
+    assert {"denatur", "active site", "hepatic portal vein"} <= underlined
+
+
+def test_real_pdf_all_three_channels_are_parallel_to_the_rows() -> None:
+    with _pdf("0610_s24_ms_42") as pdf:
+        tables = select_tables_with_emphasis(pdf, 2)
+    for table in tables:
+        for channel in (table.emphasis, table.underlined, table.bold):
+            assert len(channel) == len(table.rows)
+            for row, runs in zip(table.rows, channel, strict=True):
+                assert len(row) == len(runs)
+                for text, cell_runs in zip(row, runs, strict=True):
+                    assert all(run in (text or "") for run in cell_runs)
