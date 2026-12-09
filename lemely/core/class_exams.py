@@ -96,13 +96,18 @@ def parse_exam_key(key: str) -> ExamIdentity | None:
 
 @dataclass(frozen=True)
 class QuestionCell:
-    """One student's mark on one question. ``awarded is None`` means left blank."""
+    """One student's mark on one question. ``awarded is None`` means left blank.
+
+    ``not_counted`` is an optional question left out of the paper total because the
+    student's better questions count instead; the class question statistics skip it.
+    """
 
     question_id: str
     topic: str | None
     awarded: int | None
     maximum: int
     question_result_id: str
+    not_counted: bool = False
 
 
 @dataclass(frozen=True)
@@ -139,6 +144,8 @@ class QuestionStat:
     average_percent: int
     blank_count: int
     answered_count: int
+    not_counted: bool = False
+    """No shared paper counts this optional question, so it has no class average."""
 
 
 @dataclass(frozen=True)
@@ -199,11 +206,15 @@ def _question_stats(shared: Sequence[ExamPaper]) -> tuple[QuestionStat, ...]:
     blanks: dict[str, int] = {}
     answered: dict[str, int] = {}
     topics: dict[str, str | None] = {}
+    seen: set[str] = set()
     for paper in shared:
         for cell in paper.cells:
             qid = cell.question_id
+            seen.add(qid)
             topics.setdefault(qid, cell.topic)
             maximum[qid] = max(maximum.get(qid, 0), cell.maximum)
+            if cell.not_counted:  # left out of this paper's total: not in the class average
+                continue
             possible[qid] = possible.get(qid, 0) + cell.maximum
             if cell.awarded is None:
                 blanks[qid] = blanks.get(qid, 0) + 1
@@ -216,12 +227,13 @@ def _question_stats(shared: Sequence[ExamPaper]) -> tuple[QuestionStat, ...]:
             topic=topics[qid],
             maximum=maximum[qid],
             average_percent=round_half_up(awarded.get(qid, 0) / possible[qid] * 100)
-            if possible[qid]
+            if possible.get(qid)
             else 0,
             blank_count=blanks.get(qid, 0),
             answered_count=answered.get(qid, 0),
+            not_counted=qid not in possible,
         )
-        for qid in possible
+        for qid in seen
     ]
     stats.sort(key=lambda s: natural_question_key(s.question_id))
     return tuple(stats)

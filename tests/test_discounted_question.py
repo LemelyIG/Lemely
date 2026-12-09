@@ -17,17 +17,20 @@ from lemely.core.binding import BindingCheck, BindingReport
 from lemely.core.binding_gate import all_multiple_choice
 from lemely.core.correction import DISCOUNTED_QUESTION_NOTE, correct_mcq_answers
 from lemely.core.loose_schemas import MarkScheme, Question
+from lemely.core.paper_selection import OptionalSection, PaperSelection
 from lemely.core.question_papers import (
     QuestionPaper,
     QuestionPaperMetadata,
     QuestionPaperQuestion,
 )
 from lemely.core.schemas import (
+    ConfidenceBand,
     CorrectedQuestion,
     CorrectionResult,
     ExtractedAnswer,
     ExtractedAnswers,
 )
+from lemely.core.selection_snapshot import PaperSelectionSnapshot
 from lemely.io.correction_ai import _without_review_on_discounted, correct_paper
 from lemely.io.det.mcq import parse_mcq_tables
 from lemely.io.det.reconcile import check as reconcile_check
@@ -316,21 +319,70 @@ class TestClearingTheDoubtKeepsTheRestOfTheResult:
         assert after.needs_teacher_review is True
 
     def test_a_field_the_helper_has_never_heard_of_survives(self) -> None:
-        class WithSnapshot(CorrectionResult):
-            selection_snapshot: str | None = None
+        class WithLaterField(CorrectionResult):
+            later_field: str | None = None
 
         plain = _doubted_result()
-        before = WithSnapshot(
+        before = WithLaterField(
             metadata=plain.metadata,
             questions=plain.questions,
             binding=plain.binding,
-            selection_snapshot="snapshot",
+            later_field="kept",
         )
         after = _without_review_on_discounted(before, frozenset({"2"}))
-        assert isinstance(after, WithSnapshot)
-        assert after.selection_snapshot == "snapshot"
+        assert isinstance(after, WithLaterField)
+        assert after.later_field == "kept"
         assert after.binding == before.binding
         assert _row(after, "2").needs_teacher_review is False
+
+    def test_the_selection_snapshot_and_its_totals_survive(self) -> None:
+        """A paper marked under an optional-section rubric keeps it through the helper.
+
+        Question 8 is discounted and flagged by a disagreeing reread. Clearing that flag
+        must not rebuild the result field by field: a rebuild without the snapshot totals
+        the paper out of every optional question and drops the rubric for good.
+        """
+        rubric = PaperSelection((OptionalSection(("7", "8", "9", "10"), 3),))
+        snapshot = PaperSelectionSnapshot(rubric, {q: {q: 10} for q in ("1", "7", "8", "9", "10")})
+
+        def row(question_id: str, awarded: int, doubt: str | None = None) -> CorrectedQuestion:
+            return CorrectedQuestion(
+                question_id=question_id,
+                awarded_marks=awarded,
+                maximum_marks=10,
+                confidence=ConfidenceBand.HIGH,
+                confidence_score=0.95,
+                needs_teacher_review=doubt is not None,
+                review_reason=doubt,
+                topic=f"topic-{question_id}",
+                marker_source="ai",
+            )
+
+        before = CorrectionResult(
+            selection_snapshot=snapshot,
+            metadata=_doubted_result().metadata,
+            questions=[
+                row("1", 10),
+                row("7", 4),
+                row("8", 10, doubt="reread disagreed"),
+                row("9", 7),
+                row("10", 9),
+            ],
+        )
+        # Best three of the four optional questions count: question 7 is the one left out.
+        assert before.selection_snapshot == snapshot
+        assert (before.awarded_marks, before.maximum_marks) == (36, 40)
+        assert [q.question_id for q in before.questions if q.not_counted] == ["7"]
+        assert before.needs_teacher_review is True
+
+        after = _without_review_on_discounted(before, frozenset({"8"}))
+
+        assert after.selection_snapshot == before.selection_snapshot
+        assert (after.awarded_marks, after.maximum_marks) == (36, 40)
+        assert [q.question_id for q in after.questions if q.not_counted] == ["7"]
+        assert _row(after, "8").needs_teacher_review is False
+        assert _row(after, "8").review_reason is None
+        assert after.needs_teacher_review is False
 
     def test_nothing_to_clear_returns_the_same_result(self) -> None:
         before = _doubted_result()

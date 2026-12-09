@@ -107,7 +107,7 @@ from typing import TYPE_CHECKING, Literal, get_args
 
 import sqlalchemy as sa
 import structlog
-from pydantic import ValidationError
+from pydantic import TypeAdapter, ValidationError
 from sqlalchemy import select
 
 from lemely.core.analytics import (
@@ -122,6 +122,7 @@ from lemely.core.schemas import (
     ExamMetadata,
     SourceBox,
 )
+from lemely.core.selection_snapshot import PaperSelectionSnapshot, with_unfit_review_reason
 from lemely.db.models.attempts import Attempt, QuestionResult, Upload, WeaknessRecord
 from lemely.db.models.challenges import MarkChallenge
 from lemely.db.models.deletion import ClassPaperExclusion
@@ -1329,6 +1330,61 @@ def _unshared_from(
     return unshared
 
 
+_SNAPSHOT_ADAPTER: TypeAdapter[PaperSelectionSnapshot] = TypeAdapter(PaperSelectionSnapshot)
+
+
+def _flag_unfit_results(
+    attempt: Attempt, results: Sequence[QuestionResult], optional: frozenset[str] | None
+) -> None:
+    """Send the optional questions of a paper that does not fit its rubric to a teacher.
+
+    Flags the rows under the optional questions, or every row when none of them is here
+    (or the rubric itself cannot be read, ``optional=None``), so the paper is never left
+    with a silent plain total.
+    """
+    optional = optional or frozenset()
+    flag_all = not any(qr.question_id in optional for qr in results)
+    for qr in results:
+        if flag_all or qr.question_id in optional:
+            qr.needs_teacher_review = True
+            qr.review_reason = with_unfit_review_reason(qr.review_reason)
+    log.warning("paper_selection_rows_unfit", attempt_id=str(attempt.id), rows=len(results))
+
+
+def _paper_total(attempt: Attempt, results: Sequence[QuestionResult]) -> tuple[int, int]:
+    """``(awarded, maximum)`` for the attempt after a mark changed.
+
+    A paper with optional questions (``attempt.selection_snapshot``) chooses the counted
+    ones again from the current ``effective_marks``, sets ``not_counted`` on the others and
+    resets ``attempt.maximum_marks`` to what a candidate who follows the rubric can reach.
+    Other papers sum every question. Rows that no longer fit the snapshot, or a stored
+    snapshot that cannot be read, keep the plain sum and the stored maximum, so a review is
+    never refused over them, and the optional questions are flagged for a teacher instead
+    of being totalled silently.
+    """
+    snapshot = attempt.selection_snapshot
+    outcome = None
+    if snapshot is not None:
+        try:
+            stored = _SNAPSHOT_ADAPTER.validate_python(snapshot)
+        except ValidationError:
+            log.warning("paper_selection_snapshot_unreadable", attempt_id=str(attempt.id))
+            _flag_unfit_results(attempt, results, None)
+        else:
+            outcome = stored.score(
+                (qr.question_id, qr.maximum_marks, qr.effective_marks) for qr in results
+            )
+            if outcome is None:
+                _flag_unfit_results(attempt, results, stored.optional_leaves())
+    if outcome is None:
+        counted = [qr for qr in results if not qr.not_counted]
+        return sum(qr.effective_marks for qr in counted), attempt.maximum_marks
+    attempt.maximum_marks = outcome.available
+    for qr in results:
+        qr.not_counted = qr.question_id in outcome.excluded_leaves
+    return outcome.awarded, outcome.available
+
+
 def recompute_attempt_totals(
     session: Session,
     attempt: Attempt,
@@ -1338,8 +1394,9 @@ def recompute_attempt_totals(
 ) -> None:
     """Recompute the attempt's stored total after a mark changed.
 
-    Sums every question's ``effective_marks`` (teacher override, else student
-    self-mark, else the AI mark) and re-grades it with the same deterministic
+    Sums every counted question's ``effective_marks`` (teacher override, else student
+    self-mark, else the AI mark; see :func:`_paper_total` for papers with optional
+    questions) and re-grades it with the same deterministic
     boundary lookup the original grade used — see the module docstring.
     ``results`` is every :class:`QuestionResult` on this attempt, passed in
     (not re-queried) so the caller can share one fetch with
@@ -1357,8 +1414,7 @@ def recompute_attempt_totals(
     (NULL) and :func:`boundaries_for` is never even called.
     ``awarded_marks``/``percentage`` are still recomputed regardless of origin.
     """
-    awarded = sum(qr.effective_marks for qr in results)
-    maximum = attempt.maximum_marks
+    awarded, maximum = _paper_total(attempt, results)
     percentage = round((awarded / maximum) * 100.0, 2) if maximum else 0.0
     attempt.awarded_marks = awarded
     attempt.percentage = percentage
@@ -1394,6 +1450,7 @@ def recompute_weakness_records(
             maximum_marks=qr.maximum_marks,
         )
         for qr in results
+        if not qr.not_counted
     ]
     fresh_by_topic = {area.topic: area for area in group_weak_areas(items)}
 

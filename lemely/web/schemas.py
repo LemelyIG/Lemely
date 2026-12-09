@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from lemely.core.schemas import (
     CorrectedQuestion,
@@ -43,6 +43,7 @@ class QuestionResultDTO(ApiModel):
     """Per-question grading result — mirrors ``QuestionResult`` in types.ts."""
 
     questionId: str
+    notCounted: bool = Field(default=False, exclude_if=lambda value: not value)
     awardedMarks: int
     maxMarks: int
     markerSource: MarkerSource
@@ -167,6 +168,7 @@ def question_to_dto(
     """
     return QuestionResultDTO(
         questionId=question.question_id,
+        notCounted=question.not_counted,
         awardedMarks=question.awarded_marks,
         maxMarks=question.maximum_marks,
         markerSource=question.marker_source,

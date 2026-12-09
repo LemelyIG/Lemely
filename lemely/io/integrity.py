@@ -108,6 +108,7 @@ def apply_integrity_checks(
         updated_questions.append(cq)
 
     return CorrectionResult(
+        selection_snapshot=correction.selection_snapshot,
         metadata=correction.metadata,
         questions=updated_questions,
         # Rebuilding must not lose the binding gate's report (its verdict
