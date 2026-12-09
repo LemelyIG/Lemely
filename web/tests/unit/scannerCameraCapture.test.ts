@@ -67,8 +67,14 @@ describe("ScannerCamera: a page is a full-resolution still, held to the pixel ca
     expect(flat).not.toContain('"image/jpeg", 0.92')
   })
 
-  it("stops when the screen was closed while the still was being taken", () => {
-    expect(flat).toContain("aliveRef.current")
+  it("stops when the camera was closed while the still was being taken, and frees what it made", () => {
+    // A real close bumps the counter; a pointer flip unmounting the camera does not, so that shot is kept.
+    expect(flat).toContain("shotAt: number")
+    expect(flat).toContain("buildPage(video, closeGen.current)")
+    expect(flat).not.toContain("aliveRef")
+    expect(flat.match(/shotAt !== closeGen\.current/g)?.length).toBeGreaterThanOrEqual(2)
+    // The late check sits before the dispatch and frees the original url.
+    expect(flat).toMatch(/if \(!blob \|\| shotAt !== closeGen\.current\) \{ URL\.revokeObjectURL\(originalUrl\)/)
   })
 })
 

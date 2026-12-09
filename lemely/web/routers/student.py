@@ -623,32 +623,53 @@ def student_result(
     auth: Annotated[AuthContext, Depends(require_role(Role.student))],
     history_store: Annotated[HistoryStoreProtocol, Depends(get_history_store)],
 ) -> ResultDTO:
-    """Return the flagship per-paper result for ``paper_id`` (a record index).
+    """Return the flagship per-paper result for ``paper_id``.
 
-    ``paper_id`` addresses a paper by its position in the student's history
-    (``"0"`` = first recorded). Data-backed: awarded/max/pct/grade and the
-    boundary rail (rail position from percentage; ``railFoot`` from the resolved
-    A-boundary). **Structurally empty:** ``theory`` and ``integrity`` — history
-    records persist totals, weak-areas and metadata only, not the per-question
-    answers/mark-scheme points that theory marking and the plagiarism check
-    require. Those lists are populated by the ``/correct`` SSE flow which
-    holds a live :class:`CorrectionResult`; they are empty here by construction.
+    ``paper_id`` is either an attempt id (a UUID, the stable address: a finished marking run
+    opens its result by it) or a record's position in the student's history (``"0"`` = first
+    recorded), which the history lists and notifications still link by. Both look only in the
+    caller's own history, so another student's attempt id is the same 404 as an unknown one.
+
+    Data-backed: awarded/max/pct/grade and the boundary rail (rail position from percentage;
+    ``railFoot`` from the resolved A-boundary). **Structurally empty:** ``theory`` and
+    ``integrity`` — history records persist totals, weak-areas and metadata only, not the
+    per-question answers/mark-scheme points that theory marking and the plagiarism check
+    require. Those lists are populated by the ``/correct`` SSE flow which holds a live
+    :class:`CorrectionResult`; they are empty here by construction.
 
     ``attemptId`` is data-backed but nullable by store: the Postgres-backed
     store carries the attempt's id, and the JSON file store has no attempts
     table to point at, so it is ``None`` there. A null is what tells the
-    frontend there is no per-question detail to fetch for this record.
+    frontend there is no per-question detail to fetch for this record. (The file store
+    therefore opens by position only.)
     """
     history = history_store.load(auth.user_id)
+    not_found = HTTPException(status_code=404, detail=f"No paper {paper_id}")
     try:
         index = int(paper_id)
-    except ValueError as exc:
-        raise HTTPException(status_code=404, detail=f"No paper {paper_id}") from exc
+    except ValueError:
+        attempt_id = _attempt_id(paper_id)
+        record = (
+            next((r for r in history.records if r.attempt_id == attempt_id), None)
+            if attempt_id is not None
+            else None
+        )
+        if record is None:
+            raise not_found from None
+        return build_result_dto(record)
     # ``paper_id`` is a forward position; a negative value must 404 rather than
     # silently wrap to a tail record (Python's negative indexing).
     if index < 0 or index >= len(history.records):
-        raise HTTPException(status_code=404, detail=f"No paper {paper_id}")
+        raise not_found
     return build_result_dto(history.records[index])
+
+
+def _attempt_id(value: str) -> str | None:
+    """``value`` as the canonical attempt id string the history carries, or ``None``."""
+    try:
+        return str(uuid.UUID(value))
+    except ValueError:
+        return None
 
 
 # ── Upload a scan (self-mark ingest) ──────────────────────────────────────────

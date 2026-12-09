@@ -138,7 +138,8 @@ beforeEach(async () => {
   })
   vi.spyOn(URL, "revokeObjectURL").mockImplementation((url) => void blobs.delete(url))
   vi.stubGlobal("fetch", async (url: string, init: RequestInit = {}) => {
-    if (url.startsWith("blob:")) return new Response(blobs.get(url))
+    // Like the deployed CSP (connect-src lists no blob:): fetching a blob URL back is refused.
+    if (url.startsWith("blob:")) throw new TypeError("Failed to fetch: refused by connect-src")
     const [, env, path] = url.match(/^\/api\/(staging|production)(.*)$/) ?? []
     const call = { env: env as Env, method: init.method ?? "GET", path, headers: { ...(init.headers as Record<string, string>) }, body: typeof init.body === "string" ? init.body : "", signal: init.signal }
     calls.push(call)

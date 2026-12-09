@@ -2,6 +2,8 @@
 export const btn = "inline-flex min-h-11 items-center justify-center gap-2 rounded-button px-[18px] py-[11px] text-sm font-bold transition-[transform,background-color] duration-150 ease-out motion-safe:active:scale-[.97] disabled:pointer-events-none disabled:opacity-50"
 export const btnPrimary = `${btn} bg-primary text-on-primary hover:bg-primary-hover`
 export const btnTonal = `${btn} bg-primary-container text-primary`
+/** The third choice on a screen that already has a filled and a tonal button: text only. */
+export const btnQuiet = `${btn} bg-transparent text-primary`
 export const btnOutline = `${btn} bg-surface-container-lowest text-on-surface ring-[1.5px] ring-inset ring-outline`
 export const btnTide = `${btn} min-h-[52px] bg-inverse-primary text-(--md-stage-on-tide) text-md`
 export const linkTide = "min-h-11 cursor-pointer border-0 bg-transparent text-md font-bold text-inverse-primary"
@@ -34,3 +36,5 @@ export const PHONE_PAGE_HEIGHT =
   "min-h-dvh max-sidebar:min-h-[calc(100dvh-var(--bottom-nav-height)-env(safe-area-inset-bottom)-84px)] native:min-h-[calc(100dvh-128px-env(safe-area-inset-bottom))]"
 /** The same, centred in a column on a tablet or desktop (no minimum there). */
 export const PAGE_HEIGHT = `${PHONE_PAGE_HEIGHT} tablet:min-h-0`
+/** The single column of a check, pre-marking or share screen on a tablet or desktop: 560px, on the page itself rather than a pale panel. */
+export const PAGE_COLUMN = "bg-surface tablet:mx-auto tablet:w-140 tablet:bg-transparent tablet:py-9"

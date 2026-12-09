@@ -9,6 +9,8 @@ export interface AnswerImages {
   onPageError: () => void
   pageRequested: boolean
   requestPage: () => void
+  /** Ask for the whole page again after it failed. Left out where no page can be fetched (the sample). */
+  retryPage?: () => void
   /** The crop's fetch or decode failed. With no `cropUrl`, false means it is still loading. */
   cropFailed: boolean
   /** The whole page's fetch or decode failed. With no `pageUrl`, false means it is loading or not yet asked for. */
@@ -34,8 +36,9 @@ export function pageFrame(images: Pick<AnswerImages, "pageUrl" | "pageRequested"
  */
 export function useAnswerImages(itemId: string | undefined, hasScan: boolean): AnswerImages {
   const [pageFor, setPageFor] = useState<string | null>(null)
+  const [pageTry, setPageTry] = useState(0)
   const crop = useReviewItemImage(itemId, "crop", hasScan)
-  const page = useReviewItemImage(itemId, "page", hasScan && pageFor === itemId)
+  const page = useReviewItemImage(itemId, "page", hasScan && pageFor === itemId, pageTry)
   return {
     cropUrl: crop.url,
     onCropError: crop.onDecodeError,
@@ -47,5 +50,6 @@ export function useAnswerImages(itemId: string | undefined, hasScan: boolean): A
     requestPage: () => {
       if (itemId) setPageFor(itemId)
     },
+    retryPage: () => setPageTry((count) => count + 1),
   }
 }

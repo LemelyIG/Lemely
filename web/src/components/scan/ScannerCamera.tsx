@@ -1,12 +1,12 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
-import { useEffect, useReducer, useRef, useState, type Dispatch } from "react"
+import { useEffect, useReducer, useRef, useState, type Dispatch, type RefObject } from "react"
 import type * as Scanner from "@/lib/scanner"
 import type { Quad } from "@/lib/scanner"
 import { canFinishCapture, captureHint, countLabel, type CaptureAction, type CaptureState } from "@/lib/scan/captureModel"
 import { assessPage } from "@/lib/scan/pageQuality"
 import { openRearCamera, torchAfterProbe, watchTrackEnded } from "@/lib/scan/cameraStream"
+import { cameraErrorKind, type CameraErrorKind } from "@/lib/scan/cameraErrors"
 import { encodeWithinBudget, fitToPixelCap } from "@/lib/scan/captureFrame"
-import { cameraErrorKind, type CameraErrorKind } from "@/lib/scan/entryMode"
 import { chooseSource, decodeStill, grabStill } from "@/lib/scan/stillCapture"
 import { useWakeLock } from "@/lib/wakeLock"
 import { randomUuid } from "@/lib/uuid"
@@ -26,6 +26,10 @@ export interface ScannerCameraProps {
   onDone: () => void
   onClose: () => void
   onOpenUploadSheet: () => void
+  /** A shot-invalidation counter the owner can bump when it takes the camera away without Close (Back from the
+   * file route), and when the owner itself unmounts. The owner outlives the camera, so a shot still encoding would
+   * otherwise land in a live reducer; and once the owner is gone it would leave its image URLs alive. */
+  shotGen?: RefObject<number>
 }
 
 function useLandscape(): boolean {
@@ -41,7 +45,7 @@ function useLandscape(): boolean {
   return on
 }
 
-export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, onOpenUploadSheet }: ScannerCameraProps) {
+export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, onOpenUploadSheet, shotGen }: ScannerCameraProps) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const polygonRef = useRef<SVGPolygonElement>(null)
   const streamRef = useRef<MediaStream | null>(null)
@@ -56,8 +60,6 @@ export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, o
   const awaitingChangeRef = useRef(false)
   const probedStreamRef = useRef<MediaStream | null>(null)
   const dismissTimerRef = useRef(0)
-  // False once the screen has closed: a still that arrives after that is dropped, not built into a page.
-  const aliveRef = useRef(true)
   const [phase, setPhase] = useState<Phase>(autoStart ? "starting" : "tap")
   const [retry, bumpRetry] = useReducer((n: number) => n + 1, 0)
   const [auto, setAuto] = useState(true)
@@ -96,15 +98,26 @@ export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, o
     }
   }, [phase, retry])
 
-  useEffect(() => {
-    aliveRef.current = true
-    return () => {
-      aliveRef.current = false
+  // A capture still encoding when the student closes the camera must not add a page nobody asked for. Only a
+  // real close counts: the camera unmounting because the pointer changed keeps the page (the pages grid shows it).
+  // A generation counter, not a flag: Close invalidates only the shots taken before it, so a camera that
+  // stays mounted (nothing to go back to) still keeps the next photo. The owner may hold the counter, to
+  // invalidate on Back too: the camera is gone by then and cannot see it.
+  const ownGen = useRef(0)
+  const closeGen = shotGen ?? ownGen
+  const close = (): void => {
+    closeGen.current += 1
+    onClose()
+  }
+
+  useEffect(
+    () => () => {
       stopWatchRef.current?.()
       streamRef.current?.getTracks().forEach((t) => t.stop())
       window.clearTimeout(dismissTimerRef.current)
-    }
-  }, [])
+    },
+    [],
+  )
 
   // The <video> only exists once live, so attach the stream then.
   useEffect(() => {
@@ -123,7 +136,8 @@ export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, o
 
   // The page, from the browser's full-resolution still where it has one and from the video frame where it
   // does not, held to the pixel cap and the page's byte budget. It is scaled down, never refused for size or shape.
-  const buildPage = async (video: HTMLVideoElement): Promise<void> => {
+  // `shotAt` is the close counter at the tap: a still that arrives after a real close is dropped, not built into a page.
+  const buildPage = async (video: HTMLVideoElement, shotAt: number): Promise<void> => {
     const scanner = scannerRef.current
     // What the student saw at the tap: the live analysis of the video frame, used if no still is taken.
     const live = analysisRef.current
@@ -132,7 +146,7 @@ export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, o
     const still = await grabStill(streamRef.current?.getVideoTracks()[0])
     const bitmap = still ? await decodeStill(still) : null
     const useStill = bitmap !== null && chooseSource(videoSize, bitmap) === "still"
-    if (!aliveRef.current) {
+    if (shotAt !== closeGen.current) {
       bitmap?.close()
       endCapture()
       return
@@ -180,7 +194,7 @@ export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, o
       }
     }
     const blob = corrected ? await encodeWithinBudget(encode) : rawBlob
-    if (!blob) {
+    if (!blob || shotAt !== closeGen.current) {
       URL.revokeObjectURL(originalUrl)
       endCapture()
       return
@@ -212,7 +226,7 @@ export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, o
     setCapturing(true)
     armedRef.current = false
     awaitingChangeRef.current = true
-    void buildPage(video).catch(() => endCapture())
+    void buildPage(video, closeGen.current).catch(() => endCapture())
   }
 
   const takeRef = useRef(takePage)
@@ -279,7 +293,7 @@ export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, o
             kind={kind}
             onPrimary={() => { setPhase("starting"); bumpRetry() }}
             onUpload={onOpenUploadSheet}
-            onClose={onClose}
+            onClose={close}
           />
         </div>
       </OverlayPortal>
@@ -309,7 +323,7 @@ export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, o
       </svg>
 
       <div className={`absolute inset-x-0 top-0 z-sticky flex items-center gap-2.5 px-4 ${SAFE_TOP_BAR}`}>
-        <button type="button" className={iconDark} aria-label="Close" onClick={onClose}><Icon.Close /></button>
+        <button type="button" className={iconDark} aria-label="Close" onClick={close}><Icon.Close /></button>
         <span className="flex-1" />
         <button type="button" aria-pressed={auto} onClick={() => setAuto((a) => !a)} className="flex h-9 items-center gap-1.5 rounded-chip bg-inverse-surface/60 px-3 text-dense font-bold">
           <span className={`size-2 rounded-full ${auto ? "bg-inverse-primary" : "bg-white/40"}`} />Auto

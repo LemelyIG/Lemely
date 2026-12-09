@@ -1,4 +1,4 @@
-import { errorName } from "./entryMode"
+import { errorName } from "./cameraErrors"
 
 /** What the scan camera asks getUserMedia for, best first. A bare `facingMode` leaves the size to the
  * device, and a phone then often answers 640x480, which blurs handwriting. The first request names a

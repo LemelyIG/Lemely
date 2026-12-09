@@ -1553,6 +1553,7 @@ def test_crop_route_returns_a_png_of_the_boxed_region(
     reddish, bluish, total = _colour_counts(got)
     assert bluish == 0, "the crop reaches outside the box -- this is the page, not the region"
     assert reddish / total > 0.6, "the mark inside the box is missing -- this is a failed crop"
+    assert _outline_pixels(got) == 0, "the crop is the answer, unframed: the outline is the page's"
 
     # Padding scales both axes by the same factor, so the crop's aspect ratio
     # is the box's proportion of the page (~1.06 here), not the page's (~0.71).
@@ -4418,6 +4419,38 @@ def test_l5_page_route_refuses_a_caller_who_cannot_see_the_student(
     assert allowed.status_code == 200
     assert allowed.headers["content-type"] == "image/png"
     assert allowed.headers["cache-control"] == "private, no-store"
+
+
+@pytest.mark.parametrize(
+    "caller",
+    [Role.teacher, Role.student, Role.parent, Role.school_admin, Role.platform_admin],
+)
+def test_l5_page_route_refuses_every_other_caller_exactly_as_the_crop_route_does(
+    client: TestClient,
+    pg_sessionmaker: sessionmaker[Session],
+    class_service: ClassService,
+    review_service: ReviewService,
+    storage_backend: FakeStorageBackend,
+    caller: Role,
+) -> None:
+    """The whole page is the crop route's authorization, not a second rule: for a teacher
+    with no class link to the student, and for every other role, the two routes answer with
+    one status, one body and one cache header, and neither ever serves an image."""
+    outsider = _seed_user(pg_sessionmaker, caller)
+    _owner, item_id = _seed_boxed_review_item(
+        pg_sessionmaker, class_service, storage=storage_backend, scan=_synthetic_scan()
+    )
+    _use_review_service(client, review_service)
+    _use_storage(client, storage_backend)
+
+    _auth_as(client, outsider, caller)
+    crop = client.get(f"/api/teacher/review/{item_id}/crop")
+    page = client.get(f"/api/teacher/review/{item_id}/page")
+    assert page.status_code == crop.status_code
+    assert page.status_code in (403, 404)
+    assert page.content == crop.content
+    assert page.headers.get("cache-control") == crop.headers.get("cache-control")
+    assert not page.content.startswith(b"\x89PNG\r\n\x1a\n")
 
 
 def test_l5_page_route_serves_the_whole_page_with_the_answer_outlined(

@@ -61,6 +61,7 @@ class ClaudeImageUploads:
         floor_px: int,
         enhance: bool = True,
         concurrency: int | None = None,
+        max_edge: int | None = None,
     ) -> None:
         # ``raw_client`` is resolved on the first upload, never earlier: a cached
         # reply is replayed without an Anthropic key, so building this must not need one.
@@ -70,6 +71,7 @@ class ClaudeImageUploads:
         self._token_budget = token_budget
         self._floor_px = floor_px
         self._enhance = enhance
+        self._max_edge = max_edge
         # The caller's bound (``gemini.upload_concurrency``); the class default otherwise.
         self._concurrency = max(1, concurrency or self.UPLOAD_CONCURRENCY)
         self._lock = threading.Lock()
@@ -117,6 +119,7 @@ class ClaudeImageUploads:
                     floor_px=self._floor_px,
                     enhance=self._enhance,
                     workers=self._concurrency,
+                    max_edge=self._max_edge,
                 )
                 self._page_ids = tuple(self._upload_all(self._raw, fitted.images))
             except _UploadFailedError as exc:
@@ -199,6 +202,7 @@ class ClaudeImageUploads:
                     token_budget=self._token_budget,
                     floor_px=self._floor_px,
                     enhance=self._enhance,
+                    max_edge=self._max_edge,
                 )
             return self._inline
 

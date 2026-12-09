@@ -8,6 +8,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
 import { ApiError, request } from "@/lib/api"
 import {
   answerCropPath,
+  answerPagePath,
   challengeRefusal,
   getPaperResult,
   paperResultPath,
@@ -25,6 +26,7 @@ describe("paths", () => {
   it("encodes both ids", () => {
     expect(paperResultPath("a/b")).toBe("/attempts/a%2Fb/result")
     expect(answerCropPath("a", "q 1")).toBe("/attempts/a/questions/q%201/crop")
+    expect(answerPagePath("a/b", "q 1")).toBe("/attempts/a%2Fb/questions/q%201/page")
   })
 })
 
