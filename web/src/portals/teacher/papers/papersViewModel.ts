@@ -10,7 +10,9 @@ import type {
   ExamAnswer,
   ExamStudent,
   GradeCount,
+  StudentPaperQuestion,
 } from "@/lib/classExamTypes"
+import { NOT_COUNTED_CHIP } from "@/lib/notCountedCopy"
 import { subjectFor, targetGradesFor, tierForPapers } from "@/lib/reference"
 import type { ReferenceData } from "@/lib/referenceTypes"
 
@@ -161,6 +163,31 @@ export function initials(name: string): string {
 
 /** "+ 1 question with full marks" / "+ 3 questions with full marks". */
 export const fullMarksNote = (count: number): string => `+ ${count} ${count === 1 ? "question" : "questions"} with full marks`
+
+export interface PaperQuestionStatus {
+  label: string
+  /** Colour of the dot beside the label. */
+  tone: "muted" | "lost" | "full"
+}
+
+/**
+ * The label and dot for one question on a student's paper. A question that is waiting for the
+ * teacher always says so, even when it is also left out of the total: that is the one the
+ * teacher has to act on, so it must not read as settled.
+ */
+export function paperQuestionStatus(
+  q: Pick<StudentPaperQuestion, "awarded" | "marksLost" | "notCounted" | "reviewItemId">,
+): PaperQuestionStatus {
+  if (q.notCounted) {
+    return q.reviewItemId
+      ? { label: `To review · ${NOT_COUNTED_CHIP}`, tone: "lost" }
+      : { label: NOT_COUNTED_CHIP, tone: "muted" }
+  }
+  if (q.awarded === null) return { label: "Blank", tone: "muted" }
+  if (q.reviewItemId) return { label: "To review", tone: q.marksLost > 0 ? "lost" : "full" }
+  if (q.marksLost > 0) return { label: `${q.marksLost} lost`, tone: "lost" }
+  return { label: "Full marks", tone: "full" }
+}
 
 export interface StudentRowModel {
   studentId: string

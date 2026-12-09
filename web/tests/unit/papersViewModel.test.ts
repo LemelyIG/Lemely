@@ -13,6 +13,7 @@ import {
   lostMarks,
   lowestStudents,
   needsItems,
+  paperQuestionStatus,
   questionBars,
   sparseLine,
   studentRows,
@@ -211,5 +212,35 @@ describe("answerSort", () => {
     const list = [a("b", 3), a("a", null), a("c", 1)]
     expect(answerSort(list, "lowest").map((x) => x.displayName)).toEqual(["a", "c", "b"])
     expect(answerSort(list, "highest").map((x) => x.displayName)).toEqual(["b", "c", "a"])
+  })
+})
+
+describe("paperQuestionStatus", () => {
+  const q = (over: Partial<Parameters<typeof paperQuestionStatus>[0]> = {}) =>
+    paperQuestionStatus({ awarded: 3, marksLost: 2, notCounted: false, reviewItemId: null, ...over })
+
+  it("says how many marks were lost, or full marks", () => {
+    expect(q()).toEqual({ label: "2 lost", tone: "lost" })
+    expect(q({ marksLost: 0 })).toEqual({ label: "Full marks", tone: "full" })
+  })
+
+  it("says a blank answer is blank", () => {
+    expect(q({ awarded: null, marksLost: 0 })).toEqual({ label: "Blank", tone: "muted" })
+  })
+
+  it("flags a question waiting for the teacher", () => {
+    expect(q({ reviewItemId: "r1" })).toEqual({ label: "To review", tone: "lost" })
+  })
+
+  it("marks a question left out of the total as not counted", () => {
+    expect(q({ notCounted: true, marksLost: 0 })).toEqual({ label: "Not counted", tone: "muted" })
+  })
+
+  it("still says To review for a left-out question the teacher has to mark", () => {
+    // A dropped Section B answer: stored as zero, not counted, and queued for review.
+    expect(q({ awarded: 0, marksLost: 0, notCounted: true, reviewItemId: "r1" })).toEqual({
+      label: "To review · Not counted",
+      tone: "lost",
+    })
   })
 })

@@ -7,14 +7,15 @@ import { QueryState } from "@/components/ui/query-state"
 import { SkeletonBlock } from "@/components/ui/skeleton"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { useStudentPaper } from "@/lib/hooks/useClassExams"
-import { NOT_COUNTED_CHIP } from "@/lib/notCountedCopy"
 import { useIsPhone } from "./useIsPhone"
 import { teacherLoadFailureMessage } from "@/lib/teacherOutcome"
 import { cn } from "@/lib/utils"
 import { GradeChip } from "./components/GradeChip"
 import { PaperAnswerPanel } from "./PaperAnswerPanel"
 import { paperAnswerSubtitle } from "./paperAnswerView"
-import { fullMarksNote } from "./papersViewModel"
+import { fullMarksNote, paperQuestionStatus } from "./papersViewModel"
+
+const STATUS_DOT = { muted: "bg-on-surface-variant", lost: "bg-error", full: "bg-success" } as const
 
 export function StudentPaper() {
   const { studentId, attemptId } = useParams<{ studentId: string; attemptId: string }>()
@@ -92,8 +93,8 @@ export function StudentPaper() {
                     <span className="min-w-0">
                       <b className="block truncate text-md font-semibold">{q.topic ?? "Question"}</b>
                       <span className="flex items-center gap-1.5 text-dense text-on-surface-variant">
-                        <i className={cn("size-2 rounded-full", q.notCounted || q.awarded === null ? "bg-on-surface-variant" : q.marksLost > 0 ? "bg-error" : "bg-success")} aria-hidden />
-                        {q.notCounted ? NOT_COUNTED_CHIP : q.awarded === null ? "Blank" : q.reviewItemId ? "To review" : q.marksLost > 0 ? `${q.marksLost} lost` : "Full marks"}
+                        <i className={cn("size-2 rounded-full", STATUS_DOT[paperQuestionStatus(q).tone])} aria-hidden />
+                        {paperQuestionStatus(q).label}
                       </span>
                     </span>
                     <span className={cn("font-display text-2xl leading-none font-extrabold", !q.notCounted && q.marksLost === 0 && "text-success-text")}>

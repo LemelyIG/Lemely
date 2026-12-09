@@ -64,7 +64,8 @@ describe("S1 result wiring (lane L7)", () => {
     expect(body).toContain("{NOT_COUNTED_HEADING}")
     expect(body).toContain("{question.awardedMarks}/{question.maxMarks}")
     expect(read("src/lib/notCountedCopy.ts")).toContain("PENDING OWNER APPROVAL")
-    expect(read("src/portals/teacher/papers/StudentPaper.tsx")).toContain("q.notCounted ? NOT_COUNTED_CHIP")
+    expect(read("src/portals/teacher/papers/StudentPaper.tsx")).toContain("paperQuestionStatus(q).label")
+    expect(read("src/portals/teacher/papers/papersViewModel.ts")).toContain("NOT_COUNTED_CHIP")
     expect(read("src/portals/teacher/papers/components/Heatmap.tsx")).toContain("c && !c.notCounted ? c.awarded : null")
   })
 
