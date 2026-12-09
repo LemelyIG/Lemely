@@ -30,7 +30,7 @@ from lemely.core.loose_schemas import (
     Question,
     QuestionType,
 )
-from lemely.core.point_groups import group_capped_points_total, group_points
+from lemely.core.point_groups import group_capped_points_total, group_credit, group_points
 from lemely.core.schemas import (
     REVIEW_CONFIDENCE_THRESHOLD,
     AIMarkResponse,
@@ -1655,9 +1655,10 @@ def _check_coherence(
             implied_max += p.marks
         else:
             by_group.setdefault(key, (cap or 0, []))[1].append(p.marks)
-    for cap, tariffs in by_group.values():
+    for key, (cap, tariffs) in by_group.items():
         implied_min += min(cap, max(tariffs))
-        implied_max += min(cap, sum(tariffs))
+        # An exclusive (``best``) group is worth its best matched member, never the sum.
+        implied_max += group_credit(key, cap, tariffs)
     # Triage F6: `awarded_marks` reaches here already clamped at
     # `question.marks` (`_group_capped_total`), so the interval must be
     # too, or a fully-correct answer is routed to review. Three shapes
