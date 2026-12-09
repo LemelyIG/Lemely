@@ -178,7 +178,9 @@ def test_a_model_written_exclusive_flag_is_removed_at_every_depth() -> None:
     keys = {
         key
         for question in stripped.all_questions_flat()
-        for key, _cap in group_points(question.answer_points, total=question.marks, select_count=None)
+        for key, _cap in group_points(
+            question.answer_points, total=question.marks, select_count=None
+        )
         if key
     }
     assert keys == {"alt:1"}

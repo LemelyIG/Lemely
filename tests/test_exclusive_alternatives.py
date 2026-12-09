@@ -176,9 +176,15 @@ def test_self_review_mixed_direction_grants_on_a_best_group():
 
     def passes(key):
         return [
-            _PointPass(point=row("p1", 3, False, key), earned=True, granted=True, judge_reason=None),
-            _PointPass(point=row("p2", 2, True, key), earned=True, granted=False, judge_reason=None),
-            _PointPass(point=row("p3", 1, True, key), earned=False, granted=True, judge_reason=None),
+            _PointPass(
+                point=row("p1", 3, False, key), earned=True, granted=True, judge_reason=None
+            ),
+            _PointPass(
+                point=row("p2", 2, True, key), earned=True, granted=False, judge_reason=None
+            ),
+            _PointPass(
+                point=row("p3", 1, True, key), earned=False, granted=True, judge_reason=None
+            ),
         ]
 
     best = passes("best:1")
