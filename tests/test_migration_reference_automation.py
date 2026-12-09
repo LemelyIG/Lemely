@@ -35,7 +35,8 @@ HEAD_REVISION = "0073_merge_run_claim_practice"
 UPLOAD_JOIN_REVISION = "0074_merge_upload_develop"
 PAPER_RETRY_REVISION = "0075_paper_retry_state"
 TEACHER_UPLOAD_IDEMPOTENCY_REVISION = "0076_teacher_upload_idempotency"
-LATEST_HEAD = "0080_paper_selection"
+PAPER_SELECTION_REVISION = "0080_paper_selection"
+LATEST_HEAD = "0081_pearson_january_session"
 NEW_TABLES = {
     "automation_jobs",
     "automation_runs",
@@ -135,12 +136,15 @@ def test_one_head() -> None:
     # 0072_merge_practice_automation joins this revision with 0071_merge_practice_states, and
     # 0073_merge_run_claim_practice joins that with 0071_upload_run_claim, and
     # 0074_merge_upload_develop joins that with the upload lane, 0075_paper_retry_state follows it,
-    # 0076_teacher_upload_idempotency follows that, and 0080_paper_selection sits on top as the
-    # single head.
+    # 0076_teacher_upload_idempotency follows that, 0080_paper_selection follows it, and
+    # 0081_pearson_january_session sits on top as the single head.
     assert scripts.get_heads() == [LATEST_HEAD]
     latest = scripts.get_revision(LATEST_HEAD)
     assert latest is not None
-    assert latest.down_revision == TEACHER_UPLOAD_IDEMPOTENCY_REVISION
+    assert latest.down_revision == PAPER_SELECTION_REVISION
+    paper_selection = scripts.get_revision(PAPER_SELECTION_REVISION)
+    assert paper_selection is not None
+    assert paper_selection.down_revision == TEACHER_UPLOAD_IDEMPOTENCY_REVISION
     teacher_idempotency = scripts.get_revision(TEACHER_UPLOAD_IDEMPOTENCY_REVISION)
     assert teacher_idempotency is not None
     assert teacher_idempotency.down_revision == PAPER_RETRY_REVISION
