@@ -521,3 +521,30 @@ def test_a_point_with_a_word_before_its_mark_separators_is_kept() -> None:
     questions, refusals = _parse([["1", "nucleus ;;", "2"]], strict=True)
     assert refusals == []
     assert _leaf(questions, "1").answer_points[0].point.startswith("nucleus")
+
+
+def test_the_codes_this_flag_adds_are_listed_in_one_place() -> None:
+    """Another module that words each reason (``REASON_PLAIN`` of the AI read) mirrors this set.
+
+    A reason that exists here and has no wording there fails that module's own test, so a new
+    code must be added to ``STRICT_SCIENCE_REASONS`` and ``REFUSAL_REASONS`` together.
+    """
+    from lemely.io.det.refusals import STRICT_SCIENCE_REASONS
+
+    assert STRICT_SCIENCE_REASONS == {
+        "table_cells",
+        "guidance_rule",
+        "unmarked_rows",
+        "label_slide",
+    }
+    assert STRICT_SCIENCE_REASONS <= REFUSAL_REASONS
+    for rows, head in [
+        ([["1", "x ✓", "1"]], HEAD),
+        ([["1", "process 1\nprocess 2\nprocess 3", "3"]], HEAD),
+        ([["1", "acrosome ;\n/ propulsion ;", "2"]], HEAD),
+        ([["1", "a", "1", "R each additional tick"]], HEAD_G),
+        ([["1", ";;", "2"]], HEAD),
+    ]:
+        _, refusals = _parse(rows, strict=True, head=head)
+        assert refusals
+        assert {r.reason for r in refusals} <= REFUSAL_REASONS

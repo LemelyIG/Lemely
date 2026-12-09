@@ -30,6 +30,10 @@ TABLE_CELLS: Final = (
 GUIDANCE_RULE: Final = "guidance_rule"  # printed guidance states a penalty or an exclusion
 UNMARKED_ROWS: Final = "unmarked_rows"  # one tariff over several printed rows with no mark per row
 LABEL_SLIDE: Final = "label_slide"  # a heading or label sits in the wrong idea
+#: The codes only ``strict_science_shapes`` raises. A module that words each reason in plain
+#: language (the AI read's ``REASON_PLAIN``) mirrors this set; add a code here and to
+#: ``REFUSAL_REASONS`` together.
+STRICT_SCIENCE_REASONS: Final = frozenset({TABLE_CELLS, GUIDANCE_RULE, UNMARKED_ROWS, LABEL_SLIDE})
 REFUSAL_REASONS: Final = frozenset(
     {
         SECTION_COVERAGE,
