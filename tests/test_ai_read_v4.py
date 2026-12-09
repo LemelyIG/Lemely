@@ -2310,3 +2310,65 @@ def test_the_reject_before_a_postfix_credit_word_is_still_listed(
 ) -> None:
     question = check_reply(rows_cell(PLAIN_TEXT, guidance), json.dumps(rows_reply(reject=[listed])))
     assert question.rejected_answers == [listed]
+
+
+# --- fix round 5 (S3'): more mark rules are no reject or ignore string ---------------------------
+
+
+@pytest.mark.parametrize(
+    "rule",
+    [
+        "1 mark for each error",
+        "deduct one mark for each error",
+        "one mark per error",
+        "each error",
+        "per error",
+        "every mistake",
+        "1 mark max",
+        "two marks maximum",
+        "up to 2 marks",
+        "up to two marks",
+        "further ticks",
+        "extra labels",
+        "additional circles",
+        "surplus ticks",
+        "extra words",
+        "ticks beyond four",
+        "first answer only",
+        "first correct answer only",
+        "only the first answer",
+        "once only",
+        "not both",
+        "contradictory answers",
+        "list of answers",
+    ],
+)
+def test_more_printed_mark_rules_are_no_reject_or_ignore_string(rule: str) -> None:
+    # Review 483f S3': each of these was accepted as a string the cell does not credit.
+    for label, marker in (("reject", "R"), ("ignore", "IGNORE")):
+        cell = rows_cell(PLAIN_TEXT, f"{marker} {rule}")
+        caught = rejects_with(cell, rows_reply(**{label: [rule]}))
+        assert caught.code == "text_not_in_source", (label, rule)
+        assert "mark rule" in caught.detail, (label, rule)
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "further oxidation",
+        "first ionisation energy",
+        "up to date",
+        "surplus water",
+        "standard error",
+        "both",
+        "once",
+        "contradiction",
+        "list",
+        "mark scheme",
+    ],
+)
+def test_a_reject_string_that_only_sounds_like_a_third_mark_rule_is_listed(answer: str) -> None:
+    question = check_reply(
+        rows_cell(PLAIN_TEXT, f"R {answer}"), json.dumps(rows_reply(reject=[answer]))
+    )
+    assert question.rejected_answers == [answer]
