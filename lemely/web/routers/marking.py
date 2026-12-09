@@ -29,7 +29,14 @@ from lemely.db.catalogue_repo import PAPER_REFUSAL_MESSAGES, CatalogueService
 from lemely.db.history_repo import parse_user_id
 from lemely.db.marking_progress_repo import MarkingProgressRepository, ProgressSnapshot
 from lemely.db.missing_pages_drain import RELEASED_RUN_MESSAGE
-from lemely.db.models.enums import Role, UploadStatus
+from lemely.db.models.enums import (
+    SESSION_MONTH_CHOICES,
+    SESSION_MONTH_LABELS,
+    ExamBoard,
+    Role,
+    UploadStatus,
+    session_month_choices,
+)
 from lemely.db.scheme_corpus_repo import SchemeCorpusRepository
 from lemely.db.teacher_paper_repo import TeacherPaperRepository, TeacherPaperRow
 from lemely.db.upload_repo import StudentUploadRepository, UploadDetail
@@ -95,6 +102,10 @@ log = structlog.get_logger(__name__)
 
 #: The one sentence a refused mark scheme gets: the file is not a PDF.
 SCHEME_NOT_PDF_MESSAGE = "A mark scheme must be a PDF."
+
+#: The one sentence a paper choice gets when its session is not one the subject's exam board
+#: sits (January for a Cambridge subject). New copy: owner to approve.
+SESSION_NOT_OFFERED_MESSAGE = "That session is not offered for this subject."
 
 #: The one sentence an upload made before scan and scheme names were kept apart gets when a
 #: scheme is attached: its scan sits where the scheme would, so attaching would replace the scan.
@@ -222,6 +233,21 @@ def _batch_link(
     return effective_link(row, roster)
 
 
+def _session_offered(choice: PaperChoiceDTO, catalogue: CatalogueService) -> bool:
+    """Whether the subject's exam board sits ``choice``'s session.
+
+    The picker hides a session the board never sits, but the API must refuse it too: a stored
+    January for a Cambridge paper is a record no screen can label. A subject the catalogue does
+    not know gets Cambridge's four, the same answer ``GET /api/reference`` gives.
+    """
+    board = next((s.board for s in catalogue.subjects() if s.code == choice.subjectCode), None)
+    try:
+        months = session_month_choices(ExamBoard(board))
+    except ValueError:
+        months = SESSION_MONTH_CHOICES
+    return choice.sessionMonth in {SESSION_MONTH_LABELS[m] for m in months}
+
+
 def paper_found(metadata: ExamMetadata, catalogue: CatalogueService) -> PaperFoundDTO:
     """The detected exam in display form. Subject name from the catalogue when offered."""
     name = next((s.name for s in catalogue.subjects() if s.code == metadata.subject_code), None)
@@ -233,6 +259,27 @@ def paper_found(metadata: ExamMetadata, catalogue: CatalogueService) -> PaperFou
         sessionMonth=metadata.session_month,
         sessionYear=metadata.session_year,
         code=f"{metadata.subject_code}/{metadata.paper_number}{metadata.paper_variant}",
+    )
+
+
+def _window_refusal(
+    metadata: ExamMetadata | None, catalogue: CatalogueService, *, own_scheme: bool
+) -> str | None:
+    """The sentence for a paper outside its subject's window (too old, no public scheme yet).
+
+    Said where the paper is picked, on the paper check, so a student never reaches the "no mark
+    scheme" screen for a paper Lemely does not mark, and never starts a run that is refused. A
+    student who attached their own scheme is not told a paper is too old (owner decision 147).
+    """
+    if metadata is None:
+        return None
+    return catalogue.window_refusal(
+        metadata.subject_code,
+        metadata.session_month,
+        metadata.session_year,
+        metadata.paper_number,
+        metadata.paper_variant,
+        own_scheme=own_scheme,
     )
 
 
@@ -471,9 +518,11 @@ def detect_paper(
                 current = upload_repo.get_detail(user_id=auth.user_id, upload_id=paper_id)
                 detected = (current.metadata if current is not None else None) or detected
         metadata = detected
+    source = _scheme_source(detail.storage_path, metadata, storage, settings, corpus)
     return DetectResultDTO(
         paper=paper_found(metadata, catalogue) if metadata else None,
-        schemeSource=_scheme_source(detail.storage_path, metadata, storage, settings, corpus),
+        schemeSource=source,
+        refusal=_window_refusal(metadata, catalogue, own_scheme=source == "own"),
     )
 
 
@@ -494,7 +543,8 @@ def choose_paper(
     """The student names the paper ("No, change it"); marking uses this, not detection.
 
     Always written, over a detection or an earlier choice. 409 while the paper is being
-    marked, as for detect (a lost run is not refused).
+    marked, as for detect (a lost run is not refused). 422 when the session is not one the
+    subject's exam board sits (January for a Cambridge subject).
 
     The first check gives the student a fast, specific refusal; the write itself is conditional
     on the same state and serialised with the run claim
@@ -502,6 +552,8 @@ def choose_paper(
     claims the paper in between is a 409 and the exam it reads is never one the student was then
     told they had changed.
     """
+    if not _session_offered(choice, catalogue):
+        raise HTTPException(status_code=422, detail=SESSION_NOT_OFFERED_MESSAGE)
     detail = upload_repo.get_detail(user_id=auth.user_id, upload_id=paper_id, log_invalid=True)
     if detail is None:
         raise _not_found(paper_id)
@@ -522,9 +574,11 @@ def choose_paper(
             raise _not_found(paper_id)
         _refuse_while_marking(current)
         raise HTTPException(status_code=409, detail=BEING_MARKED_MESSAGE)
+    source = _scheme_source(detail.storage_path, metadata, storage, settings, corpus)
     return DetectResultDTO(
         paper=paper_found(metadata, catalogue),
-        schemeSource=_scheme_source(detail.storage_path, metadata, storage, settings, corpus),
+        schemeSource=source,
+        refusal=_window_refusal(metadata, catalogue, own_scheme=source == "own"),
     )
 
 
@@ -605,9 +659,12 @@ async def attach_mark_scheme(
         raise HTTPException(status_code=409, detail=BEING_MARKED_MESSAGE)
     metadata = current.metadata
     paper = await anyio.to_thread.run_sync(paper_found, metadata, catalogue) if metadata else None
+    refusal = await anyio.to_thread.run_sync(
+        functools.partial(_window_refusal, metadata, catalogue, own_scheme=True)
+    )
     # The scheme just stored is the one marking will read ("own" wins over the corpus), so it is
     # reported as it is: reading it back would block on storage to learn what was just written.
-    return DetectResultDTO(paper=paper, schemeSource="own")
+    return DetectResultDTO(paper=paper, schemeSource="own", refusal=refusal)
 
 
 def _replace_scheme(storage: StorageBackend, bucket: str, key: str, data: bytes) -> None:

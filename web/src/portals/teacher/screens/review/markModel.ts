@@ -1,4 +1,4 @@
-import { groupPoints } from "@/lib/selfReview"
+import { groupPoints, isAlternativeKey } from "@/lib/selfReview"
 import type { ResolveReviewRequest, ReviewBreakdown, ReviewItemPoint } from "@/lib/teacherTypes"
 
 /** One scheme point as the tick list shows it. `code` is "M1", "A1", "B1"... */
@@ -175,7 +175,7 @@ export function isBlocked(points: readonly MarkPoint[], s: MarkState, id: string
   if (point.groupKey) {
     const members = points.filter((p) => p.groupKey === point.groupKey)
     const tickedMembers = members.filter((p) => s.ticked.includes(p.markPointId))
-    if (point.groupKey.startsWith("alt:") && tickedMembers.length > 0) return true
+    if (isAlternativeKey(point.groupKey) && tickedMembers.length > 0) return true
     const cap = point.groupMaxMarks ?? point.tariff
     if (tickedMembers.reduce((x, p) => x + p.tariff, 0) >= cap) return true
   }
@@ -237,7 +237,7 @@ export function notePlaceholder(changed: boolean): string {
 export function orBefore(points: readonly MarkPoint[], index: number): boolean {
   const here = points[index]
   const prev = points[index - 1]
-  return !!here?.groupKey && here.groupKey.startsWith("alt:") && prev?.groupKey === here.groupKey
+  return isAlternativeKey(here?.groupKey) && prev?.groupKey === here?.groupKey
 }
 
 export function poolHeader(points: readonly MarkPoint[], index: number): string | null {

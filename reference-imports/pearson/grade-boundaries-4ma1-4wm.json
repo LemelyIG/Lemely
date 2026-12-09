@@ -1,0 +1,1750 @@
+[
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "may_june",
+    "sessionYear": 2019,
+    "paperNumber": 1,
+    "paperVariant": 1,
+    "maxMark": 100,
+    "thresholds": {
+      "B": 71,
+      "C": 59,
+      "D": 43,
+      "E": 27,
+      "G": 12
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/1906-ig-9-1-notional-component-grade-boundaries.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "may_june",
+    "sessionYear": 2019,
+    "paperNumber": 1,
+    "paperVariant": 2,
+    "maxMark": 100,
+    "thresholds": {
+      "A*": 66,
+      "A": 52,
+      "B": 31,
+      "C": 21,
+      "D": 16
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/1906-ig-9-1-notional-component-grade-boundaries.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "may_june",
+    "sessionYear": 2019,
+    "paperNumber": 1,
+    "paperVariant": 3,
+    "maxMark": 100,
+    "thresholds": {
+      "B": 70,
+      "C": 58,
+      "D": 42,
+      "E": 27,
+      "G": 12
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/1906-ig-9-1-notional-component-grade-boundaries.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "may_june",
+    "sessionYear": 2019,
+    "paperNumber": 1,
+    "paperVariant": 4,
+    "maxMark": 100,
+    "thresholds": {
+      "A*": 62,
+      "A": 49,
+      "B": 28,
+      "C": 18,
+      "D": 13
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/1906-ig-9-1-notional-component-grade-boundaries.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "may_june",
+    "sessionYear": 2019,
+    "paperNumber": 2,
+    "paperVariant": 1,
+    "maxMark": 100,
+    "thresholds": {
+      "B": 66,
+      "C": 55,
+      "D": 40,
+      "E": 26,
+      "G": 12
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/1906-ig-9-1-notional-component-grade-boundaries.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "may_june",
+    "sessionYear": 2019,
+    "paperNumber": 2,
+    "paperVariant": 2,
+    "maxMark": 100,
+    "thresholds": {
+      "A*": 62,
+      "A": 49,
+      "B": 29,
+      "C": 20,
+      "D": 15
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/1906-ig-9-1-notional-component-grade-boundaries.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "may_june",
+    "sessionYear": 2019,
+    "paperNumber": 2,
+    "paperVariant": 3,
+    "maxMark": 100,
+    "thresholds": {
+      "B": 67,
+      "C": 56,
+      "D": 41,
+      "E": 26,
+      "G": 12
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/1906-ig-9-1-notional-component-grade-boundaries.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "may_june",
+    "sessionYear": 2019,
+    "paperNumber": 2,
+    "paperVariant": 4,
+    "maxMark": 100,
+    "thresholds": {
+      "A*": 64,
+      "A": 51,
+      "B": 29,
+      "C": 19,
+      "D": 14
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/1906-ig-9-1-notional-component-grade-boundaries.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2020,
+    "paperNumber": 1,
+    "paperVariant": 1,
+    "maxMark": 100,
+    "thresholds": {
+      "B": 58,
+      "C": 47,
+      "D": 34,
+      "E": 22,
+      "G": 10
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/notional-component-grade-boundaries-november-2020-international-gcse-9-1.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2020,
+    "paperNumber": 1,
+    "paperVariant": 2,
+    "maxMark": 100,
+    "thresholds": {
+      "A*": 58,
+      "A": 46,
+      "B": 23,
+      "C": 12,
+      "D": 6
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/notional-component-grade-boundaries-november-2020-international-gcse-9-1.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2020,
+    "paperNumber": 1,
+    "paperVariant": 3,
+    "maxMark": 100,
+    "thresholds": {
+      "B": 60,
+      "C": 47,
+      "D": 34,
+      "E": 22,
+      "G": 10
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/notional-component-grade-boundaries-november-2020-international-gcse-9-1.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2020,
+    "paperNumber": 1,
+    "paperVariant": 4,
+    "maxMark": 100,
+    "thresholds": {
+      "A*": 61,
+      "A": 46,
+      "B": 22,
+      "C": 10,
+      "D": 4
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/notional-component-grade-boundaries-november-2020-international-gcse-9-1.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2020,
+    "paperNumber": 2,
+    "paperVariant": 1,
+    "maxMark": 100,
+    "thresholds": {
+      "B": 60,
+      "C": 46,
+      "D": 34,
+      "E": 22,
+      "G": 10
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/notional-component-grade-boundaries-november-2020-international-gcse-9-1.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2020,
+    "paperNumber": 2,
+    "paperVariant": 2,
+    "maxMark": 100,
+    "thresholds": {
+      "A*": 57,
+      "A": 45,
+      "B": 23,
+      "C": 12,
+      "D": 6
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/notional-component-grade-boundaries-november-2020-international-gcse-9-1.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2020,
+    "paperNumber": 2,
+    "paperVariant": 3,
+    "maxMark": 100,
+    "thresholds": {
+      "B": 58,
+      "C": 46,
+      "D": 34,
+      "E": 22,
+      "G": 10
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/notional-component-grade-boundaries-november-2020-international-gcse-9-1.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2020,
+    "paperNumber": 2,
+    "paperVariant": 4,
+    "maxMark": 100,
+    "thresholds": {
+      "A*": 60,
+      "A": 45,
+      "B": 21,
+      "C": 10,
+      "D": 4
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/notional-component-grade-boundaries-november-2020-international-gcse-9-1.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2021,
+    "paperNumber": 1,
+    "paperVariant": 1,
+    "maxMark": 100,
+    "thresholds": {
+      "B": 57,
+      "C": 43,
+      "D": 31,
+      "E": 20,
+      "G": 9
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/2111_intGCSE_(9-1)_Notional_Component_Grade_Boundaries_V1.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2021,
+    "paperNumber": 1,
+    "paperVariant": 2,
+    "maxMark": 100,
+    "thresholds": {
+      "A*": 54,
+      "A": 42,
+      "B": 20,
+      "C": 10,
+      "D": 5
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/2111_intGCSE_(9-1)_Notional_Component_Grade_Boundaries_V1.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2021,
+    "paperNumber": 2,
+    "paperVariant": 1,
+    "maxMark": 100,
+    "thresholds": {
+      "B": 59,
+      "C": 44,
+      "D": 33,
+      "E": 22,
+      "G": 11
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/2111_intGCSE_(9-1)_Notional_Component_Grade_Boundaries_V1.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2021,
+    "paperNumber": 2,
+    "paperVariant": 2,
+    "maxMark": 100,
+    "thresholds": {
+      "A*": 56,
+      "A": 44,
+      "B": 22,
+      "C": 11,
+      "D": 5
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/2111_intGCSE_(9-1)_Notional_Component_Grade_Boundaries_V1.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "may_june",
+    "sessionYear": 2022,
+    "paperNumber": 1,
+    "paperVariant": 1,
+    "maxMark": 100,
+    "thresholds": {
+      "B": 66,
+      "C": 49,
+      "D": 36,
+      "E": 23,
+      "G": 11
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/2206-intgcse-9-1-notional-component-grade-boundaries.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "may_june",
+    "sessionYear": 2022,
+    "paperNumber": 1,
+    "paperVariant": 2,
+    "maxMark": 100,
+    "thresholds": {
+      "A*": 59,
+      "A": 45,
+      "B": 23,
+      "C": 12,
+      "D": 6
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/2206-intgcse-9-1-notional-component-grade-boundaries.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "may_june",
+    "sessionYear": 2022,
+    "paperNumber": 1,
+    "paperVariant": 3,
+    "maxMark": 100,
+    "thresholds": {
+      "B": 58,
+      "C": 43,
+      "D": 32,
+      "E": 21,
+      "G": 10
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/2206-intgcse-9-1-notional-component-grade-boundaries.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "may_june",
+    "sessionYear": 2022,
+    "paperNumber": 1,
+    "paperVariant": 4,
+    "maxMark": 100,
+    "thresholds": {
+      "A*": 57,
+      "A": 44,
+      "B": 22,
+      "C": 11,
+      "D": 5
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/2206-intgcse-9-1-notional-component-grade-boundaries.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "may_june",
+    "sessionYear": 2022,
+    "paperNumber": 2,
+    "paperVariant": 1,
+    "maxMark": 100,
+    "thresholds": {
+      "B": 69,
+      "C": 51,
+      "D": 38,
+      "E": 25,
+      "G": 12
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/2206-intgcse-9-1-notional-component-grade-boundaries.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "may_june",
+    "sessionYear": 2022,
+    "paperNumber": 2,
+    "paperVariant": 2,
+    "maxMark": 100,
+    "thresholds": {
+      "A*": 61,
+      "A": 47,
+      "B": 24,
+      "C": 13,
+      "D": 7
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/2206-intgcse-9-1-notional-component-grade-boundaries.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "may_june",
+    "sessionYear": 2022,
+    "paperNumber": 2,
+    "paperVariant": 3,
+    "maxMark": 100,
+    "thresholds": {
+      "B": 59,
+      "C": 44,
+      "D": 33,
+      "E": 22,
+      "G": 11
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/2206-intgcse-9-1-notional-component-grade-boundaries.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "may_june",
+    "sessionYear": 2022,
+    "paperNumber": 2,
+    "paperVariant": 4,
+    "maxMark": 100,
+    "thresholds": {
+      "A*": 52,
+      "A": 40,
+      "B": 20,
+      "C": 10,
+      "D": 5
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/2206-intgcse-9-1-notional-component-grade-boundaries.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "may_june",
+    "sessionYear": 2023,
+    "paperNumber": 1,
+    "paperVariant": 1,
+    "maxMark": 100,
+    "thresholds": {
+      "B": 71,
+      "C": 60,
+      "D": 44,
+      "E": 28,
+      "G": 12
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/2306-intgcse-9-1-notional-component-grade-boundaries.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "may_june",
+    "sessionYear": 2023,
+    "paperNumber": 1,
+    "paperVariant": 2,
+    "maxMark": 100,
+    "thresholds": {
+      "A*": 61,
+      "A": 47,
+      "B": 26,
+      "C": 16,
+      "D": 11
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/2306-intgcse-9-1-notional-component-grade-boundaries.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "may_june",
+    "sessionYear": 2023,
+    "paperNumber": 1,
+    "paperVariant": 3,
+    "maxMark": 100,
+    "thresholds": {
+      "B": 68,
+      "C": 53,
+      "D": 38,
+      "E": 24,
+      "G": 10
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/2306-intgcse-9-1-notional-component-grade-boundaries.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "may_june",
+    "sessionYear": 2023,
+    "paperNumber": 1,
+    "paperVariant": 4,
+    "maxMark": 100,
+    "thresholds": {
+      "A*": 67,
+      "A": 54,
+      "B": 30,
+      "C": 19,
+      "D": 13
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/2306-intgcse-9-1-notional-component-grade-boundaries.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "may_june",
+    "sessionYear": 2023,
+    "paperNumber": 2,
+    "paperVariant": 1,
+    "maxMark": 100,
+    "thresholds": {
+      "B": 69,
+      "C": 57,
+      "D": 42,
+      "E": 27,
+      "G": 12
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/2306-intgcse-9-1-notional-component-grade-boundaries.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "may_june",
+    "sessionYear": 2023,
+    "paperNumber": 2,
+    "paperVariant": 2,
+    "maxMark": 100,
+    "thresholds": {
+      "A*": 62,
+      "A": 48,
+      "B": 28,
+      "C": 19,
+      "D": 14
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/2306-intgcse-9-1-notional-component-grade-boundaries.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "may_june",
+    "sessionYear": 2023,
+    "paperNumber": 2,
+    "paperVariant": 3,
+    "maxMark": 100,
+    "thresholds": {
+      "B": 69,
+      "C": 55,
+      "D": 39,
+      "E": 23,
+      "G": 8
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/2306-intgcse-9-1-notional-component-grade-boundaries.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "may_june",
+    "sessionYear": 2023,
+    "paperNumber": 2,
+    "paperVariant": 4,
+    "maxMark": 100,
+    "thresholds": {
+      "A*": 64,
+      "A": 49,
+      "B": 27,
+      "C": 17,
+      "D": 12
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/2306-intgcse-9-1-notional-component-grade-boundaries.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2023,
+    "paperNumber": 1,
+    "paperVariant": 1,
+    "maxMark": 100,
+    "thresholds": {
+      "B": 68,
+      "C": 57,
+      "D": 41,
+      "E": 26,
+      "G": 11
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/2311-intgcse-9-1-notional-component-grade-boundaries.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2023,
+    "paperNumber": 1,
+    "paperVariant": 2,
+    "maxMark": 100,
+    "thresholds": {
+      "A*": 61,
+      "A": 47,
+      "B": 28,
+      "C": 19,
+      "D": 14
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/2311-intgcse-9-1-notional-component-grade-boundaries.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2023,
+    "paperNumber": 2,
+    "paperVariant": 1,
+    "maxMark": 100,
+    "thresholds": {
+      "B": 71,
+      "C": 59,
+      "D": 43,
+      "E": 28,
+      "G": 13
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/2311-intgcse-9-1-notional-component-grade-boundaries.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2023,
+    "paperNumber": 2,
+    "paperVariant": 2,
+    "maxMark": 100,
+    "thresholds": {
+      "A*": 62,
+      "A": 48,
+      "B": 29,
+      "C": 20,
+      "D": 15
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/2311-intgcse-9-1-notional-component-grade-boundaries.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "may_june",
+    "sessionYear": 2024,
+    "paperNumber": 1,
+    "paperVariant": 1,
+    "maxMark": 100,
+    "thresholds": {
+      "B": 72,
+      "C": 60,
+      "D": 43,
+      "E": 27,
+      "G": 11
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/grade-boundaries-june-2024-notional-component-int-gcse.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "may_june",
+    "sessionYear": 2024,
+    "paperNumber": 1,
+    "paperVariant": 2,
+    "maxMark": 100,
+    "thresholds": {
+      "A*": 66,
+      "A": 52,
+      "B": 28,
+      "C": 17,
+      "D": 11
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/grade-boundaries-june-2024-notional-component-int-gcse.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "may_june",
+    "sessionYear": 2024,
+    "paperNumber": 1,
+    "paperVariant": 3,
+    "maxMark": 100,
+    "thresholds": {
+      "B": 70,
+      "C": 59,
+      "D": 43,
+      "E": 28,
+      "G": 13
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/grade-boundaries-june-2024-notional-component-int-gcse.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "may_june",
+    "sessionYear": 2024,
+    "paperNumber": 1,
+    "paperVariant": 4,
+    "maxMark": 100,
+    "thresholds": {
+      "A*": 69,
+      "A": 55,
+      "B": 31,
+      "C": 20,
+      "D": 14
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/grade-boundaries-june-2024-notional-component-int-gcse.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "may_june",
+    "sessionYear": 2024,
+    "paperNumber": 2,
+    "paperVariant": 1,
+    "maxMark": 100,
+    "thresholds": {
+      "B": 74,
+      "C": 61,
+      "D": 44,
+      "E": 27,
+      "G": 11
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/grade-boundaries-june-2024-notional-component-int-gcse.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "may_june",
+    "sessionYear": 2024,
+    "paperNumber": 2,
+    "paperVariant": 2,
+    "maxMark": 100,
+    "thresholds": {
+      "A*": 69,
+      "A": 55,
+      "B": 32,
+      "C": 21,
+      "D": 15
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/grade-boundaries-june-2024-notional-component-int-gcse.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "may_june",
+    "sessionYear": 2024,
+    "paperNumber": 2,
+    "paperVariant": 3,
+    "maxMark": 100,
+    "thresholds": {
+      "B": 70,
+      "C": 58,
+      "D": 42,
+      "E": 26,
+      "G": 10
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/grade-boundaries-june-2024-notional-component-int-gcse.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "may_june",
+    "sessionYear": 2024,
+    "paperNumber": 2,
+    "paperVariant": 4,
+    "maxMark": 100,
+    "thresholds": {
+      "A*": 69,
+      "A": 55,
+      "B": 31,
+      "C": 19,
+      "D": 13
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/grade-boundaries-june-2024-notional-component-int-gcse.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2024,
+    "paperNumber": 1,
+    "paperVariant": 1,
+    "maxMark": 100,
+    "thresholds": {
+      "B": 74,
+      "C": 62,
+      "D": 45,
+      "E": 29,
+      "G": 13
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/grade-boundaries-november-2024-notional-component-int-gcse.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2024,
+    "paperNumber": 1,
+    "paperVariant": 2,
+    "maxMark": 100,
+    "thresholds": {
+      "A*": 67,
+      "A": 54,
+      "B": 32,
+      "C": 22,
+      "D": 17
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/grade-boundaries-november-2024-notional-component-int-gcse.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2024,
+    "paperNumber": 2,
+    "paperVariant": 1,
+    "maxMark": 100,
+    "thresholds": {
+      "B": 75,
+      "C": 63,
+      "D": 46,
+      "E": 29,
+      "G": 13
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/grade-boundaries-november-2024-notional-component-int-gcse.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2024,
+    "paperNumber": 2,
+    "paperVariant": 2,
+    "maxMark": 100,
+    "thresholds": {
+      "A*": 69,
+      "A": 56,
+      "B": 34,
+      "C": 24,
+      "D": 19
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/grade-boundaries-november-2024-notional-component-int-gcse.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "paperNumber": 1,
+    "paperVariant": 1,
+    "maxMark": 100,
+    "thresholds": {
+      "B": 74,
+      "C": 64,
+      "D": 46,
+      "E": 29,
+      "G": 12
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/grade-boundaries-june-2025-notional-component-int-gcse.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "paperNumber": 1,
+    "paperVariant": 2,
+    "maxMark": 100,
+    "thresholds": {
+      "A*": 73,
+      "A": 60,
+      "B": 34,
+      "C": 22,
+      "D": 16
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/grade-boundaries-june-2025-notional-component-int-gcse.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "paperNumber": 1,
+    "paperVariant": 3,
+    "maxMark": 100,
+    "thresholds": {
+      "B": 71,
+      "C": 60,
+      "D": 44,
+      "E": 28,
+      "G": 12
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/grade-boundaries-june-2025-notional-component-int-gcse.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "paperNumber": 1,
+    "paperVariant": 4,
+    "maxMark": 100,
+    "thresholds": {
+      "A*": 67,
+      "A": 54,
+      "B": 31,
+      "C": 20,
+      "D": 14
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/grade-boundaries-june-2025-notional-component-int-gcse.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "paperNumber": 2,
+    "paperVariant": 1,
+    "maxMark": 100,
+    "thresholds": {
+      "B": 76,
+      "C": 64,
+      "D": 47,
+      "E": 30,
+      "G": 14
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/grade-boundaries-june-2025-notional-component-int-gcse.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "paperNumber": 2,
+    "paperVariant": 2,
+    "maxMark": 100,
+    "thresholds": {
+      "A*": 71,
+      "A": 57,
+      "B": 33,
+      "C": 22,
+      "D": 16
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/grade-boundaries-june-2025-notional-component-int-gcse.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "paperNumber": 2,
+    "paperVariant": 3,
+    "maxMark": 100,
+    "thresholds": {
+      "B": 73,
+      "C": 62,
+      "D": 44,
+      "E": 26,
+      "G": 8
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/grade-boundaries-june-2025-notional-component-int-gcse.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "paperNumber": 2,
+    "paperVariant": 4,
+    "maxMark": 100,
+    "thresholds": {
+      "A*": 72,
+      "A": 59,
+      "B": 33,
+      "C": 21,
+      "D": 15
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/grade-boundaries-june-2025-notional-component-int-gcse.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4WM",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "paperNumber": 1,
+    "paperVariant": 1,
+    "maxMark": 100,
+    "thresholds": {
+      "B": 74,
+      "C": 64,
+      "D": 46,
+      "E": 29,
+      "G": 12
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/grade-boundaries-june-2025-int-gcse-modular.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4WM",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "paperNumber": 1,
+    "paperVariant": 2,
+    "maxMark": 100,
+    "thresholds": {
+      "A*": 73,
+      "A": 60,
+      "B": 34,
+      "C": 22,
+      "D": 16
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/grade-boundaries-june-2025-int-gcse-modular.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4WM",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "paperNumber": 1,
+    "paperVariant": 3,
+    "maxMark": 100,
+    "thresholds": {
+      "B": 71,
+      "C": 60,
+      "D": 44,
+      "E": 28,
+      "G": 12
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/grade-boundaries-june-2025-int-gcse-modular.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4WM",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "paperNumber": 1,
+    "paperVariant": 4,
+    "maxMark": 100,
+    "thresholds": {
+      "A*": 67,
+      "A": 54,
+      "B": 31,
+      "C": 20,
+      "D": 14
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/grade-boundaries-june-2025-int-gcse-modular.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4WM",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "paperNumber": 2,
+    "paperVariant": 1,
+    "maxMark": 100,
+    "thresholds": {
+      "B": 76,
+      "C": 64,
+      "D": 47,
+      "E": 30,
+      "G": 14
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/grade-boundaries-june-2025-int-gcse-modular.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4WM",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "paperNumber": 2,
+    "paperVariant": 2,
+    "maxMark": 100,
+    "thresholds": {
+      "A*": 69,
+      "A": 55,
+      "B": 33,
+      "C": 22,
+      "D": 16
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/grade-boundaries-june-2025-int-gcse-modular.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4WM",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "paperNumber": 2,
+    "paperVariant": 3,
+    "maxMark": 100,
+    "thresholds": {
+      "B": 73,
+      "C": 62,
+      "D": 44,
+      "E": 26,
+      "G": 8
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/grade-boundaries-june-2025-int-gcse-modular.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4WM",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "paperNumber": 2,
+    "paperVariant": 4,
+    "maxMark": 100,
+    "thresholds": {
+      "A*": 70,
+      "A": 57,
+      "B": 31,
+      "C": 18,
+      "D": 11
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/grade-boundaries-june-2025-int-gcse-modular.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2025,
+    "paperNumber": 1,
+    "paperVariant": 1,
+    "maxMark": 100,
+    "thresholds": {
+      "B": 75,
+      "C": 63,
+      "D": 47,
+      "E": 31,
+      "G": 15
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/2511-international-gcse-notional-component-grade-boundaries.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2025,
+    "paperNumber": 1,
+    "paperVariant": 2,
+    "maxMark": 100,
+    "thresholds": {
+      "A*": 67,
+      "A": 53,
+      "B": 32,
+      "C": 22,
+      "D": 17
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/2511-international-gcse-notional-component-grade-boundaries.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2025,
+    "paperNumber": 2,
+    "paperVariant": 1,
+    "maxMark": 100,
+    "thresholds": {
+      "B": 76,
+      "C": 64,
+      "D": 48,
+      "E": 32,
+      "G": 16
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/2511-international-gcse-notional-component-grade-boundaries.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2025,
+    "paperNumber": 2,
+    "paperVariant": 2,
+    "maxMark": 100,
+    "thresholds": {
+      "A*": 69,
+      "A": 54,
+      "B": 33,
+      "C": 23,
+      "D": 18
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/2511-international-gcse-notional-component-grade-boundaries.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4WM",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2025,
+    "paperNumber": 1,
+    "paperVariant": 1,
+    "maxMark": 100,
+    "thresholds": {
+      "B": 75,
+      "C": 63,
+      "D": 47,
+      "E": 31,
+      "G": 15
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/2511-international-gcse-modular-subject-grade-boundaries.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4WM",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2025,
+    "paperNumber": 1,
+    "paperVariant": 2,
+    "maxMark": 100,
+    "thresholds": {
+      "A*": 67,
+      "A": 53,
+      "B": 32,
+      "C": 22,
+      "D": 17
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/2511-international-gcse-modular-subject-grade-boundaries.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4WM",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2025,
+    "paperNumber": 2,
+    "paperVariant": 1,
+    "maxMark": 100,
+    "thresholds": {
+      "B": 76,
+      "C": 64,
+      "D": 47,
+      "E": 30,
+      "G": 14
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/2511-international-gcse-modular-subject-grade-boundaries.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4WM",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2025,
+    "paperNumber": 2,
+    "paperVariant": 2,
+    "maxMark": 100,
+    "thresholds": {
+      "A*": 69,
+      "A": 54,
+      "B": 33,
+      "C": 23,
+      "D": 18
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/2511-international-gcse-modular-subject-grade-boundaries.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "paperNumber": 1,
+    "paperVariant": 1,
+    "maxMark": 100,
+    "thresholds": {
+      "B": 73,
+      "C": 62,
+      "D": 44,
+      "E": 27,
+      "G": 10
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/grade-boundaries-june-2026-notional-component-international-gcse.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "paperNumber": 1,
+    "paperVariant": 2,
+    "maxMark": 100,
+    "thresholds": {
+      "A*": 69,
+      "A": 56,
+      "B": 32,
+      "C": 21,
+      "D": 15
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/grade-boundaries-june-2026-notional-component-international-gcse.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "paperNumber": 1,
+    "paperVariant": 3,
+    "maxMark": 100,
+    "thresholds": {
+      "B": 73,
+      "C": 62,
+      "D": 44,
+      "E": 27,
+      "G": 10
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/grade-boundaries-june-2026-notional-component-international-gcse.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "paperNumber": 1,
+    "paperVariant": 4,
+    "maxMark": 100,
+    "thresholds": {
+      "A*": 72,
+      "A": 59,
+      "B": 34,
+      "C": 22,
+      "D": 16
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/grade-boundaries-june-2026-notional-component-international-gcse.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "paperNumber": 2,
+    "paperVariant": 1,
+    "maxMark": 100,
+    "thresholds": {
+      "B": 75,
+      "C": 63,
+      "D": 46,
+      "E": 29,
+      "G": 12
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/grade-boundaries-june-2026-notional-component-international-gcse.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "paperNumber": 2,
+    "paperVariant": 2,
+    "maxMark": 100,
+    "thresholds": {
+      "A*": 68,
+      "A": 55,
+      "B": 31,
+      "C": 20,
+      "D": 14
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/grade-boundaries-june-2026-notional-component-international-gcse.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "paperNumber": 2,
+    "paperVariant": 3,
+    "maxMark": 100,
+    "thresholds": {
+      "B": 74,
+      "C": 63,
+      "D": 45,
+      "E": 28,
+      "G": 11
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/grade-boundaries-june-2026-notional-component-international-gcse.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "paperNumber": 2,
+    "paperVariant": 4,
+    "maxMark": 100,
+    "thresholds": {
+      "A*": 73,
+      "A": 60,
+      "B": 35,
+      "C": 23,
+      "D": 17
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/grade-boundaries-june-2026-notional-component-international-gcse.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4WM",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "paperNumber": 1,
+    "paperVariant": 1,
+    "maxMark": 100,
+    "thresholds": {
+      "B": 72,
+      "C": 62,
+      "D": 45,
+      "E": 28,
+      "G": 11
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/grade-boundaries-june-2026-international-gcse-modular.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4WM",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "paperNumber": 1,
+    "paperVariant": 2,
+    "maxMark": 100,
+    "thresholds": {
+      "A*": 67,
+      "A": 55,
+      "B": 35,
+      "C": 25,
+      "D": 20
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/grade-boundaries-june-2026-international-gcse-modular.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4WM",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "paperNumber": 1,
+    "paperVariant": 3,
+    "maxMark": 100,
+    "thresholds": {
+      "B": 73,
+      "C": 62,
+      "D": 45,
+      "E": 28,
+      "G": 12
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/grade-boundaries-june-2026-international-gcse-modular.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4WM",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "paperNumber": 1,
+    "paperVariant": 4,
+    "maxMark": 100,
+    "thresholds": {
+      "A*": 71,
+      "A": 56,
+      "B": 32,
+      "C": 20,
+      "D": 14
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/grade-boundaries-june-2026-international-gcse-modular.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4WM",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "paperNumber": 2,
+    "paperVariant": 1,
+    "maxMark": 100,
+    "thresholds": {
+      "B": 74,
+      "C": 62,
+      "D": 44,
+      "E": 27,
+      "G": 10
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/grade-boundaries-june-2026-international-gcse-modular.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4WM",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "paperNumber": 2,
+    "paperVariant": 2,
+    "maxMark": 100,
+    "thresholds": {
+      "A*": 66,
+      "A": 55,
+      "B": 34,
+      "C": 24,
+      "D": 19
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/grade-boundaries-june-2026-international-gcse-modular.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4WM",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "paperNumber": 2,
+    "paperVariant": 3,
+    "maxMark": 100,
+    "thresholds": {
+      "B": 74,
+      "C": 63,
+      "D": 45,
+      "E": 27,
+      "G": 9
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/grade-boundaries-june-2026-international-gcse-modular.pdf"
+  },
+  {
+    "kind": "component",
+    "board": "edexcel",
+    "subjectCode": "4WM",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "paperNumber": 2,
+    "paperVariant": 4,
+    "maxMark": 100,
+    "thresholds": {
+      "A*": 68,
+      "A": 56,
+      "B": 31,
+      "C": 19,
+      "D": 13
+    },
+    "verified": true,
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/grade-boundaries-june-2026-international-gcse-modular.pdf"
+  }
+]

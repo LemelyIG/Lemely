@@ -20,6 +20,7 @@ import pytest
 
 from lemely.core.loose_schemas import MarkScheme
 from lemely.core.paper_selection import OptionalSection, PaperSelection
+from lemely.core.point_groups import group_points
 from lemely.io.parsers import ChainedMarkSchemeParser, GeminiMarkSchemeParser
 from lemely.io.scheme_parse_post import (
     SchemeNormalizationError,
@@ -142,6 +143,57 @@ def test_the_untrusted_fields_are_removed_at_every_depth() -> None:
     assert scheme.paper_selection == PaperSelection((OptionalSection(("1", "2"), 1),))
     assert sum(q.scoring_rule is not None for q in scheme.all_questions_flat()) == 2
     _assert_untrusted_fields_gone(without_untrusted_fields(scheme))
+
+
+def _ladder(qid: str = "1") -> dict[str, Any]:
+    """An A3 / C2 / C1 either/or ladder whose C rows a model flagged ``exclusive``."""
+    points = [
+        {"id": "p1", "point": "A3", "marks": 3},
+        {"id": "p2", "point": "C2", "marks": 2, "is_alternative": True, "exclusive": True},
+        {"id": "p3", "point": "C1", "marks": 1, "is_alternative": True, "exclusive": True},
+    ]
+    return {"id": qid, "marks": 3, "type": "explanation", "answer_points": points}
+
+
+def _exclusive_points(scheme: MarkScheme) -> list[str]:
+    return [
+        point.id
+        for question in scheme.all_questions_flat()
+        for point in question.answer_points
+        if point.exclusive
+    ]
+
+
+def test_a_model_written_exclusive_flag_is_removed_at_every_depth() -> None:
+    """The flag turns an either/or group into a best-of group, so only det code may set it."""
+    parent = {"id": "2", "marks": 0, "type": "explanation", "parts": [_ladder("2a")]}
+    scheme = MarkScheme.model_validate(
+        {"metadata": {**_METADATA, "maximum_mark": 6}, "questions": [_ladder(), parent]}
+    )
+    assert _exclusive_points(scheme) == ["p2", "p3", "p2", "p3"]
+    stripped = without_untrusted_fields(scheme)
+    assert _exclusive_points(stripped) == []
+    assert "exclusive" not in stripped.model_dump_json()
+    # The either/or flags stay: the group is still an alternative group, never a best-of one.
+    keys = {
+        key
+        for question in stripped.all_questions_flat()
+        for key, _cap in group_points(
+            question.answer_points, total=question.marks, select_count=None
+        )
+        if key
+    }
+    assert keys == {"alt:1"}
+
+
+def test_the_gemini_parser_strips_a_model_written_exclusive_flag(tmp_path: Path) -> None:
+    client = MagicMock()
+    client.generate_structured.return_value = MarkScheme.model_validate(
+        {"metadata": {**_METADATA, "maximum_mark": 3}, "questions": [_ladder()]}
+    )
+    pdf = tmp_path / "ms.pdf"
+    pdf.write_bytes(b"%PDF-1.4")
+    assert _exclusive_points(GeminiMarkSchemeParser(client)(pdf)) == []
 
 
 def test_a_scheme_with_neither_field_is_returned_as_it_came() -> None:

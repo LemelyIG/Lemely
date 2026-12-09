@@ -1494,13 +1494,16 @@ class EquivalenceGateTests(unittest.TestCase):
 
         question = self._make_question()
         mark = self._make_mark()
-        # "3.0 x 10^8" (module docstring's own worked example) is
-        # numerically 300000000 but never appears as that literal, so the
-        # deterministic backstop rejects it -- a case where flag ON would
-        # find EQUAL_PROVEN if consulted, making this a meaningful check
-        # that omitting the kwarg really means OFF.
-        golden = _build_ai_corrected(question, "3 * 10^8", mark)
-        explicit_off = _build_ai_corrected(question, "3 * 10^8", mark, equivalence_gate=False)
+        # "3 * 10^4 * 10^4" is numerically 300000000 but never appears as that
+        # literal and is not a single standard form (the backstop reads
+        # "3 * 10^8" itself since the printed-form fix), so the deterministic
+        # backstop rejects it -- a case where flag ON would find EQUAL_PROVEN
+        # if consulted, making this a meaningful check that omitting the
+        # kwarg really means OFF.
+        golden = _build_ai_corrected(question, "3 * 10^4 * 10^4", mark)
+        explicit_off = _build_ai_corrected(
+            question, "3 * 10^4 * 10^4", mark, equivalence_gate=False
+        )
 
         self.assertEqual(golden, explicit_off)
         self.assertEqual(golden.awarded_marks, 0)
@@ -1513,7 +1516,7 @@ class EquivalenceGateTests(unittest.TestCase):
 
         question = self._make_question()
         mark = self._make_mark()
-        cq = _build_ai_corrected(question, "3 * 10^8", mark, equivalence_gate=True)
+        cq = _build_ai_corrected(question, "3 * 10^4 * 10^4", mark, equivalence_gate=True)
 
         # Not auto-awarded: identical awarded_marks/review gate to flag OFF.
         self.assertEqual(cq.awarded_marks, 0)

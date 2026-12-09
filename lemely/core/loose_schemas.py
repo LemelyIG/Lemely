@@ -247,6 +247,18 @@ class AnswerPoint(BaseModel):
         description="True if this point is one of a pool ('any N from') — "
         "candidates earn marks for selecting any N of these.",
     )
+    # Kept out of the JSON Schema and out of the dump while false, like
+    # ``Question.discounted``: stored schemes and the golden-corpus digest are built
+    # from the dump, so a scheme that does not use it dumps byte-identical. It can
+    # only lower a mark (a group's best member never exceeds its capped sum), so a
+    # parser that sets it cannot over-credit.
+    exclusive: SkipJsonSchema[bool] = Field(
+        default=False,
+        description="True when this alternative is never added to another member of "
+        "its either/or group: the printed scheme's 'B2 for X or B1 for Y' / 'M2 or M1' "
+        "levels. A group with one exclusive member scores its single best awarded "
+        "member. Lower rows that DO add up (C1 + C1, M1 + M1 route) need a scoring_rule.",
+    )
     owtte: bool = Field(
         default=False,
         description="True if the mark scheme says 'owtte' (or words to that effect) "
@@ -290,6 +302,14 @@ class AnswerPoint(BaseModel):
         default=None,
         description="Present when this mark point carries a specific numerical result.",
     )
+
+    @model_serializer(mode="wrap")
+    def _omit_absent_exclusive(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        """A point that is not exclusive dumps as it did before the field existed."""
+        data: dict[str, Any] = handler(self)
+        if not self.exclusive:
+            data.pop("exclusive", None)
+        return data
 
     @model_validator(mode="after")
     def validate_tickbox_correctness(self) -> AnswerPoint:

@@ -252,6 +252,7 @@
                   "math_mark_type": "C",
                   "is_alternative": true,
                   "is_optional": false,
+                  "exclusive": true,
                   "owtte": false,
                   "avp": false,
                   "accept": [],
@@ -269,6 +270,7 @@
                   "math_mark_type": "C",
                   "is_alternative": true,
                   "is_optional": false,
+                  "exclusive": true,
                   "owtte": false,
                   "avp": false,
                   "accept": [],
@@ -516,6 +518,7 @@
               "math_mark_type": "C",
               "is_alternative": true,
               "is_optional": false,
+              "exclusive": true,
               "owtte": false,
               "avp": false,
               "accept": [],
@@ -533,6 +536,7 @@
               "math_mark_type": "C",
               "is_alternative": true,
               "is_optional": false,
+              "exclusive": true,
               "owtte": false,
               "avp": false,
               "accept": [],
@@ -599,6 +603,7 @@
               "math_mark_type": "C",
               "is_alternative": true,
               "is_optional": false,
+              "exclusive": true,
               "owtte": false,
               "avp": false,
               "accept": [],
@@ -616,6 +621,7 @@
               "math_mark_type": "C",
               "is_alternative": true,
               "is_optional": false,
+              "exclusive": true,
               "owtte": false,
               "avp": false,
               "accept": [],
@@ -795,7 +801,7 @@
               "point": "1.5 × 0.44 = W × 0.21 OR (W =) (1.5 × 0.44) ÷ 0.21\nOR\n(W =) 0.66 ÷ 0.21",
               "marks": 3,
               "math_mark_type": "C",
-              "is_alternative": true,
+              "is_alternative": false,
               "is_optional": false,
               "owtte": false,
               "avp": false,
@@ -812,7 +818,7 @@
               "point": "(anticlockwise moment =) 1.5 × 0.44 OR 0.66 seen",
               "marks": 1,
               "math_mark_type": "C",
-              "is_alternative": true,
+              "is_alternative": false,
               "is_optional": false,
               "owtte": false,
               "avp": false,
@@ -829,7 +835,7 @@
               "point": "(sum of) anticlockwise moment = (sum of) clockwise moment",
               "marks": 1,
               "math_mark_type": "C",
-              "is_alternative": true,
+              "is_alternative": false,
               "is_optional": false,
               "owtte": false,
               "avp": false,
@@ -842,6 +848,36 @@
               "calculated_answer": null
             }
           ],
+          "scoring_rule": {
+            "version": 1,
+            "root": {
+              "kind": "best",
+              "children": [
+                {
+                  "kind": "point",
+                  "point_id": "p1"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p2"
+                },
+                {
+                  "kind": "sum",
+                  "children": [
+                    {
+                      "kind": "point",
+                      "point_id": "p3"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p4"
+                    }
+                  ],
+                  "cap": null
+                }
+              ]
+            }
+          },
           "select_count": null,
           "penalty_rules": null,
           "mcq_answer": null,
@@ -897,6 +933,7 @@
               "math_mark_type": "C",
               "is_alternative": true,
               "is_optional": false,
+              "exclusive": true,
               "owtte": false,
               "avp": false,
               "accept": [],
@@ -914,6 +951,7 @@
               "math_mark_type": "C",
               "is_alternative": true,
               "is_optional": false,
+              "exclusive": true,
               "owtte": false,
               "avp": false,
               "accept": [],
@@ -1402,6 +1440,7 @@
               "math_mark_type": "C",
               "is_alternative": true,
               "is_optional": false,
+              "exclusive": true,
               "owtte": false,
               "avp": false,
               "accept": [],
@@ -1419,6 +1458,7 @@
               "math_mark_type": "C",
               "is_alternative": true,
               "is_optional": false,
+              "exclusive": true,
               "owtte": false,
               "avp": false,
               "accept": [],
@@ -1992,6 +2032,7 @@
               "math_mark_type": "C",
               "is_alternative": true,
               "is_optional": false,
+              "exclusive": true,
               "owtte": false,
               "avp": false,
               "accept": [],
@@ -2009,6 +2050,7 @@
               "math_mark_type": "C",
               "is_alternative": true,
               "is_optional": false,
+              "exclusive": true,
               "owtte": false,
               "avp": false,
               "accept": [],
@@ -2352,6 +2394,7 @@
               "math_mark_type": "C",
               "is_alternative": true,
               "is_optional": false,
+              "exclusive": true,
               "owtte": false,
               "avp": false,
               "accept": [],
@@ -2369,6 +2412,7 @@
               "math_mark_type": "C",
               "is_alternative": true,
               "is_optional": false,
+              "exclusive": true,
               "owtte": false,
               "avp": false,
               "accept": [],
@@ -2546,6 +2590,7 @@
                   "math_mark_type": "C",
                   "is_alternative": true,
                   "is_optional": false,
+                  "exclusive": true,
                   "owtte": false,
                   "avp": false,
                   "accept": [],
@@ -2563,6 +2608,7 @@
                   "math_mark_type": "C",
                   "is_alternative": true,
                   "is_optional": false,
+                  "exclusive": true,
                   "owtte": false,
                   "avp": false,
                   "accept": [],
@@ -2908,6 +2954,7 @@
               "math_mark_type": "C",
               "is_alternative": true,
               "is_optional": false,
+              "exclusive": true,
               "owtte": false,
               "avp": false,
               "accept": [],
@@ -2925,6 +2972,7 @@
               "math_mark_type": "C",
               "is_alternative": true,
               "is_optional": false,
+              "exclusive": true,
               "owtte": false,
               "avp": false,
               "accept": [],

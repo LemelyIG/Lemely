@@ -26,6 +26,8 @@ export type SchemeSource = "own" | "official" | "none" | "unknown"
 export interface DetectResult {
   paper: PaperFound | null
   schemeSource: SchemeSource
+  /** Set when the paper is outside the subject's window (too old, or no public scheme yet): the sentence to show. */
+  refusal?: string | null
 }
 
 export type ProgressStage = "queued" | "scheme" | "extract" | "mark" | "done" | "no_scheme" | "refused"
@@ -54,7 +56,8 @@ export interface PaperChoice {
   subjectCode: string
   paperNumber: number
   variant: number
-  sessionMonth: "May/June" | "Oct/Nov" | "Feb/Mar" | "Specimen"
+  /** "January" is Pearson Edexcel's only; Cambridge papers never carry it. */
+  sessionMonth: "May/June" | "Oct/Nov" | "Feb/Mar" | "Specimen" | "January"
   sessionYear: number | null
 }
 

@@ -216,6 +216,8 @@ ignore = ["D100", "D101", "D102", "D103", "D104", "D107"]
 # The worker module holds no ambiguous character, so it needs no entry here.
 "lemely/core/equivalence_tables.py" = ["RUF001", "RUF002", "RUF003"]
 "tests/test_equivalence.py" = ["RUF001", "T201", "S603"]
+# CAIE notation is the subject matter: printed forms use ×, superscripts and unit prefixes.
+"tests/test_calculated_answer_forms.py" = ["RUF001", "RUF003"]
 "lemely/io/subject.py" = ["TCH"]
 "lemely/io/answer_extraction.py" = ["ANN401", "TCH"]
 # Injectable-SDK-client precedent (lemely/io/gemini.py's `_genai_client`): the

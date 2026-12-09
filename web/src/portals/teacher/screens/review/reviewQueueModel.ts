@@ -42,6 +42,7 @@ const SESSION_SHORT: Record<string, string> = {
   "Oct/Nov": "o/n",
   "Feb/Mar": "f/m",
   Specimen: "specimen",
+  January: "jan",
 }
 export function sessionShort(month: string | null): string | null {
   if (!month) return null

@@ -79,6 +79,7 @@ _SHORT_MONTH: dict[SessionMonth, str] = {
     SessionMonth.oct_nov: "Oct/Nov",
     SessionMonth.feb_mar: "Feb/Mar",
     SessionMonth.specimen: "Specimen",
+    SessionMonth.january: "Jan",
 }
 
 
@@ -149,6 +150,7 @@ def _question_dto(question: ResultQuestion, view: PaperResultView) -> ResultQues
     return ResultQuestionDTO(
         questionResultId=str(question.question_result_id),
         questionId=question.question_id,
+        notCounted=question.not_counted,
         topic=question.topic,
         awardedMarks=question.awarded,
         maxMarks=question.maximum,

@@ -13,6 +13,7 @@ from lemely.core.binding import BindingCheck
 from lemely.core.binding_gate import (
     GateThresholds,
     all_multiple_choice,
+    check_answer_coverage,
     check_duplicate_ids,
     check_label_coverage,
     check_off_topic,
@@ -636,6 +637,65 @@ def test_g6_ignores_blank_answers() -> None:
     extracted = _extracted([(str(i), "  ") for i in range(1, 5)])
     check = check_shape(extracted, scheme, DEFAULTS)
     assert check.passed and "0 of 0" not in check.detail
+
+
+def _mcq_paper(n: int = 40) -> MarkScheme:
+    return _scheme([_leaf(str(i), None, mcq=True) for i in range(1, n + 1)])
+
+
+def test_g10_fails_a_paper_that_came_back_with_four_answers_of_forty() -> None:
+    answers = [("9", "D"), ("18", "D"), ("26", "D"), ("28", "B")]  # the 5070_s25_11 repeat-2 read
+    check = check_answer_coverage(_extracted(answers), _mcq_paper(), DEFAULTS)
+    assert (check.id, check.scope, check.passed) == ("G10", "paper", False)
+    assert len(check.question_ids) == 36 and "9" not in check.question_ids
+    assert "36 of 40" in check.detail
+    assert verdict([check], retried=False) == "retry"
+    assert verdict([check], retried=True) == "hold"
+
+
+def test_g10_passes_a_mostly_blank_sheet_the_extractor_returned_in_full() -> None:
+    # A student did 8 of the 40 questions and left 32 blank: the extractor returns an entry
+    # for every leaf, `""` for a blank. That is a read of the whole sheet, not a broken one,
+    # and re-reading it gives the same blanks, so holding it could never be cleared.
+    answers = [(str(i), "ABCD"[i % 4] if i <= 8 else "") for i in range(1, 41)]
+    check = check_answer_coverage(_extracted(answers), _mcq_paper(), DEFAULTS)
+    assert (check.id, check.scope, check.passed) == ("G10", "paper", True)
+    assert check.question_ids == []
+    assert verdict([check], retried=False) == "pass"
+
+
+def test_g10_passes_an_all_blank_sheet_because_that_is_out_of_scope_of_g10() -> None:
+    # 40 entries, every one `""`: every leaf was read and found blank. G10 only looks for
+    # leaves the reply has no entry for; a wrong file or an unreadable scan is not its job.
+    blanks = [(str(i), "") for i in range(1, 41)]
+    assert check_answer_coverage(_extracted(blanks), _mcq_paper(), DEFAULTS).passed
+
+
+def test_g10_fails_an_empty_reply() -> None:
+    assert not check_answer_coverage(_extracted([]), _mcq_paper(), DEFAULTS).passed
+
+
+def test_g10_leaves_a_normal_read_alone_and_has_a_boundary() -> None:
+    paper = _mcq_paper()
+    blank = (3, 14, 21, 30, 37)  # the most blanks any of the 23 normal stored live reads had
+    normal = [(str(i), "" if i in blank else "A") for i in range(1, 41)]
+    assert check_answer_coverage(_extracted(normal), paper, DEFAULTS).passed
+    ten = [(str(i), "A") for i in range(1, 11)]  # 30 of 40 unread = exactly 0.75: passes
+    nine = [(str(i), "A") for i in range(1, 10)]  # 31 of 40 unread: fails
+    assert check_answer_coverage(_extracted(ten), paper, DEFAULTS).passed
+    assert not check_answer_coverage(_extracted(nine), paper, DEFAULTS).passed
+    # A `""` entry is an entry: ten entries of which seven are blank still leave 30 missing.
+    ten_blanky = [(str(i), "A" if i <= 3 else "") for i in range(1, 11)]
+    assert check_answer_coverage(_extracted(ten_blanky), paper, DEFAULTS).passed
+
+
+def test_g10_needs_a_minimum_count() -> None:
+    # 2 of 2 unread is 100%, but fewer than `unread_min_count`: a tiny paper is not judged.
+    assert check_answer_coverage(_extracted([]), _mcq_paper(2), DEFAULTS).passed
+    assert not check_answer_coverage(_extracted([]), _mcq_paper(3), DEFAULTS).passed
+    assert check_answer_coverage(
+        _extracted([]), _mcq_paper(3), replace(DEFAULTS, unread_min_count=4)
+    ).passed
 
 
 def test_g6_skips_mcq_leaves() -> None:

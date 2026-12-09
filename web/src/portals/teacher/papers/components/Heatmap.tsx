@@ -1,6 +1,7 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R3 V4 */
 import { Chip } from "@/components/ui/chip"
 import type { ClassExam } from "@/lib/classExamTypes"
+import { NOT_COUNTED_CELL_LABEL } from "@/lib/notCountedCopy"
 import { cn } from "@/lib/utils"
 import { heatmapFill } from "../heatmapScale"
 import { questionBars } from "../papersViewModel"
@@ -89,7 +90,7 @@ export function Heatmap({
               >
                 <button
                   type="button"
-                  aria-label={`Q${q.questionId}, class average ${q.averagePercent}%. Show every answer`}
+                  aria-label={`Q${q.questionId}, ${q.notCounted ? NOT_COUNTED_CELL_LABEL : `class average ${q.averagePercent}%`}. Show every answer`}
                   data-opener={openerKey({ kind: "question", questionId: q.questionId })}
                   data-grid-cell={`-1:${col}`}
                   tabIndex={`-1:${col}` === activeKey ? 0 : -1}
@@ -101,7 +102,7 @@ export function Heatmap({
                   )}
                 >
                   <span className="block text-dense-sm font-bold">Q{q.questionId}</span>
-                  <span className="mt-0.5 block text-xs font-medium">{q.averagePercent}%</span>
+                  <span className="mt-0.5 block text-xs font-medium">{q.notCounted ? "–" : `${q.averagePercent}%`}</span>
                 </button>
               </th>
             ))}
@@ -127,9 +128,9 @@ export function Heatmap({
                 </th>
                 {exam.questions.map((q, col) => {
                   const c = cells?.get(q.questionId)
-                  const fill = heatmapFill(c ? c.awarded : null, c?.maximum ?? q.maximumMarks)
+                  const fill = heatmapFill(c && !c.notCounted ? c.awarded : null, c?.maximum ?? q.maximumMarks)
                   const isSel = selected?.attemptId === s.attemptId && selected.questionId === q.questionId
-                  const label = c ? (c.awarded === null ? "blank" : `${c.awarded}/${c.maximum}`) : "no answer"
+                  const label = c ? (c.notCounted ? NOT_COUNTED_CELL_LABEL : c.awarded === null ? "blank" : `${c.awarded}/${c.maximum}`) : "no answer"
                   return (
                     <td key={q.questionId} className={cn("p-0", gap)}>
                       <button

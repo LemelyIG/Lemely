@@ -669,6 +669,39 @@ DETECTION_FAILED_MESSAGE = "Could not read this scan's exam details."
 class _PaperIdentity(Protocol):
     subject_code: str
     paper_number: int
+    paper_variant: int
+
+    @property
+    def session_month(self) -> str: ...
+
+    @property
+    def session_year(self) -> int | None: ...
+
+
+def _identity_refusal(
+    catalogue: CatalogueService,
+    identity: _PaperIdentity,
+    *,
+    judge_window: bool,
+    own_scheme: bool = False,
+) -> str | None:
+    """Why a stored or detected identity is refused, or ``None``.
+
+    The window is judged only for the identity the paper was picked by (its scan, or the exam
+    chosen for it): a scheme or a grade already stored for a paper exists, so it is not too new,
+    and it is not the identity a person picked. A paper with the teacher's own scheme attached
+    is never "too old" (owner decision 147); too new still applies.
+    """
+    if judge_window:
+        return catalogue.marking_refusal(
+            identity.subject_code,
+            identity.paper_number,
+            identity.session_month,
+            identity.session_year,
+            identity.paper_variant,
+            own_scheme=own_scheme,
+        )
+    return catalogue.marking_refusal(identity.subject_code, identity.paper_number)
 
 
 def _stored_identities(
@@ -861,13 +894,22 @@ def _run_grading_job(
                                     message=DETECTION_FAILED_MESSAGE,
                                 )
 
-                    # Retired subjects are read-only and practical papers unmarkable:
-                    # refused from the scan's identity, then (below) from the attached
-                    # scheme's cover when the scan names none, and once more from the scheme
-                    # that resolves (a scheme can differ from its scan). Nothing is charged.
+                    # Retired subjects are read-only, practical papers unmarkable, and a paper
+                    # outside its subject's window (too old, no public scheme yet) is refused
+                    # with its own sentence: refused from the scan's identity, then (below) from
+                    # the attached scheme's cover when the scan names none, and once more from
+                    # the scheme that resolves (a scheme can differ from its scan). Nothing is
+                    # charged.
+                    picked = metadata or row.metadata
+
                     def refused(identity: _PaperIdentity | None) -> bool:
                         reason = (
-                            catalogue.marking_refusal(identity.subject_code, identity.paper_number)
+                            _identity_refusal(
+                                catalogue,
+                                identity,
+                                judge_window=identity is picked,
+                                own_scheme=sibling is not None,
+                            )
                             if identity is not None
                             else None
                         )
@@ -1929,7 +1971,12 @@ def regrade_paper(
     row = _require_paper(repo, auth, paper_id)
     # Retired subjects are read-only, and that covers re-marking. Before any hold is taken.
     for identity in _stored_identities(row):
-        reason = catalogue.marking_refusal(identity.subject_code, identity.paper_number)
+        reason = _identity_refusal(
+            catalogue,
+            identity,
+            judge_window=identity is row.metadata,
+            own_scheme=row.scheme_storage_path is not None,
+        )
         if reason is not None:
             raise HTTPException(status_code=409, detail=reason)
     job = meter.reserve(meter.authorize(request_from_team(actor, MeteredAction.REGRADE)))
