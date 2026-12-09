@@ -235,3 +235,42 @@ def test_the_gemini_parser_refuses_a_point_with_no_text(tmp_path: Path) -> None:
     pdf.write_bytes(b"%PDF-1.4")
     with pytest.raises(ParseError, match="blank_answer_text"):
         GeminiMarkSchemeParser(client)(pdf)
+
+
+def _discounted_reply() -> dict[str, Any]:
+    """A reply in which the model marked question 2 as discounted, so nobody needs its letter."""
+    from tests.test_discounted_question import discounted_scheme
+
+    return discounted_scheme()
+
+
+def test_a_model_written_discounted_flag_rejects_the_candidate() -> None:
+    scheme = MarkScheme.model_validate(_discounted_reply())
+    assert scheme.questions[1].discounted is True
+    with pytest.raises(SchemeNormalizationError) as caught:
+        without_untrusted_fields(scheme)
+    assert caught.value.reason == "invalid_without_untrusted_fields"
+    with pytest.raises(SchemeNormalizationError):
+        normalize_scheme(scheme)
+
+
+def test_the_gemini_parser_refuses_a_discounted_flag(tmp_path: Path) -> None:
+    client = MagicMock()
+    client.generate_structured.return_value = MarkScheme.model_validate(_discounted_reply())
+    pdf = tmp_path / "ms.pdf"
+    pdf.write_bytes(b"%PDF-1.4")
+    with pytest.raises(ParseError, match="invalid_without_untrusted_fields"):
+        GeminiMarkSchemeParser(client)(pdf)
+
+
+def test_the_chain_keeps_a_discounted_flag_the_deterministic_parser_read(tmp_path: Path) -> None:
+    discounted = MarkScheme.model_validate(_discounted_reply())
+
+    def primary(_: Path) -> MarkScheme:
+        return discounted
+
+    def fallback(_: Path) -> MarkScheme:
+        raise AssertionError("the fallback must not run")
+
+    kept = ChainedMarkSchemeParser(primary, fallback)(tmp_path / "x.pdf")
+    assert kept.questions[1].discounted is True

@@ -37,8 +37,15 @@ _MCQ_LETTERS: frozenset[str] = frozenset("ABCD")
 
 # What Cambridge prints in the Answer column for a question withdrawn after the
 # exam (`0625_s24_ms_21` question 14). It is a statement about the row, not a
-# stray value: it must not disqualify the column the other answers sit in.
+# stray value: it must not disqualify the column the other answers sit in, and the
+# question is kept as a discounted one that credits every candidate its mark.
 _DISCOUNTED = "QUESTION DISCOUNTED"
+
+
+def _is_discounted_cell(cell: str | None) -> bool:
+    """Whether ``cell`` reads "Question Discounted", in any case and spacing."""
+    return " ".join((cell or "").split()).upper() == _DISCOUNTED
+
 
 #: Cap on how many disqualifying values are recorded per rejected column. The
 #: point of the diagnostic is to name the offender, not to reproduce the
@@ -77,10 +84,13 @@ class MCQParseDiagnostics:
     questions_parsed: int = 0
 
     rejections: list[dict[str, object]] = field(default_factory=list)
-    #: Ids printed as "Question Discounted": removed from the paper, no key.
-    questions_discounted: list[str] = field(default_factory=list)
     """One entry per table rejected for want of an answer column, carrying the
     column index and the values that disqualified it."""
+
+    questions_discounted: list[str] = field(default_factory=list)
+    """Ids printed as "Question Discounted": removed from the paper, so there is no
+    key. Each is kept in the result as a discounted question (counted in
+    ``questions_parsed``), so the paper total still matches the cover maximum."""
 
     def as_log_fields(self) -> dict[str, object]:
         """Flat, log-friendly summary — no nested list, so it greps cleanly."""
@@ -98,14 +108,17 @@ class MCQParseDiagnostics:
 def find_mcq_answer_col(rows: list[list[str | None]]) -> int | None:
     """Return the rightmost column index whose non-empty values are all in A/B/C/D.
 
-    Skips column 0 (Q-number column).
+    Skips column 0 (Q-number column). A "Question Discounted" cell is neutral: it is
+    neither a letter nor a reason to reject the column the letters sit in.
     """
     if not rows:
         return None
     num_cols = max(len(r) for r in rows)
     for col in range(num_cols - 1, 0, -1):
         values = [
-            (r[col] or "").strip().upper() for r in rows if len(r) > col and (r[col] or "").strip()
+            (r[col] or "").strip().upper()
+            for r in rows
+            if len(r) > col and (r[col] or "").strip() and not _is_discounted_cell(r[col])
         ]
         if values and all(v in _MCQ_LETTERS for v in values):
             return col
@@ -132,7 +145,9 @@ def describe_answer_col_rejection(rows: list[list[str | None]]) -> dict[str, obj
     best_density = -1
     for col in range(1, num_cols):
         values = [
-            (r[col] or "").strip().upper() for r in rows if len(r) > col and (r[col] or "").strip()
+            (r[col] or "").strip().upper()
+            for r in rows
+            if len(r) > col and (r[col] or "").strip() and not _is_discounted_cell(r[col])
         ]
         if not values:
             continue
@@ -193,7 +208,6 @@ def parse_mcq_tables(
             for row in data_rows
             if tuple(cell.strip().casefold() for cell in row if cell and cell.strip())
             != ("question", "answer", "marks")
-            and not any((cell or "").strip().upper() == _DISCOUNTED for cell in row)
         ]
         answer_col = find_mcq_answer_col(answer_rows)
         if answer_col is None:
@@ -221,11 +235,18 @@ def parse_mcq_tables(
             q_cell = (row[0] or "").strip()
             ans_cell = (row[answer_col] or "").strip().upper()
 
-            if q_cell.isdigit() and ans_cell == _DISCOUNTED:
-                # No key exists, so no question is made: the paper total falls
-                # one short of the cover maximum and reconcile rejects it.
+            if q_cell.isdigit() and _is_discounted_cell(row[answer_col]):
+                # No key exists, but the question still counts toward the cover
+                # maximum, so it is kept: every candidate is credited its mark.
+                if q_cell in seen_ids:
+                    diag.rows_discarded_in_kept_tables += 1
+                    continue
+                seen_ids.add(q_cell)
                 diag.questions_discounted.append(q_cell)
                 log.warning("det_mcq_question_discounted", question=q_cell, **ctx)
+                all_questions.append(
+                    Question(id=q_cell, marks=1, type=QuestionType.MCQ, discounted=True)
+                )
                 continue
             if not q_cell.isdigit() or ans_cell not in _MCQ_LETTERS:
                 diag.rows_discarded_in_kept_tables += 1
