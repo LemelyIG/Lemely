@@ -34,8 +34,12 @@ from lemely.io.det.marks import parse_marks_cell
 from lemely.io.det.mcq import MCQParseDiagnostics, parse_mcq_tables
 from lemely.io.det.profiles import get_profile
 from lemely.io.det.refusals import StructureRefusal, locate_pages
-from lemely.io.det.rows import build_questions
-from lemely.io.det.tables import select_tables_with_pages
+from lemely.io.det.rows import GRID_MARK, build_questions
+from lemely.io.det.tables import (
+    ExtractedTable,
+    select_tables_with_emphasis,
+    select_tables_with_pages,
+)
 from lemely.runtime.config import DetParserSettings
 from lemely.runtime.errors import ParseError
 
@@ -187,11 +191,21 @@ class DeterministicMarkSchemeParser:
             return questions_mcq
 
         # Theory / practical papers
-        paged = select_tables_with_pages(
-            pdf,
-            page_start=2,
-            max_mark=cfg.max_mark_per_point,
-        )
+        profile = get_profile(metadata.subject_code)
+        extracted: list[ExtractedTable] | None = None
+        if profile.strict_science_shapes:
+            # 0610 and 5070: cells rebuilt from the page's characters (font-aware ticks, inline
+            # sub/superscripts, inner answer grids one line per row, underlined and bold runs).
+            extracted = select_tables_with_emphasis(
+                pdf, page_start=2, max_mark=cfg.max_mark_per_point
+            )
+            paged = [(table.page, table.rows) for table in extracted]
+        else:
+            paged = select_tables_with_pages(
+                pdf,
+                page_start=2,
+                max_mark=cfg.max_mark_per_point,
+            )
         all_tables = [table for _, table in paged]
         if not all_tables:
             raise ParseError(
@@ -208,9 +222,10 @@ class DeterministicMarkSchemeParser:
             all_tables,
             source=metadata.source_document or "",
             refusals=refusals,
-            keep_multi_idea_points_whole=get_profile(
-                metadata.subject_code
-            ).keeps_multi_idea_points_whole,
+            keep_multi_idea_points_whole=profile.keeps_multi_idea_points_whole,
+            strict_shapes=profile.strict_science_shapes,
+            strip_mark_markers=profile.strips_printed_mark_markers,
+            extracted=extracted,
         )
         if refusals is not None:
             refusals[:] = [replace(r, pages=locate_pages(r.text, paged)) for r in refusals]
@@ -222,8 +237,14 @@ class DeterministicMarkSchemeParser:
         source: str = "",
         refusals: list[StructureRefusal] | None = None,
         keep_multi_idea_points_whole: bool = False,
+        strict_shapes: bool = False,
+        strip_mark_markers: bool = False,
+        extracted: list[ExtractedTable] | None = None,
     ) -> list[Question]:
         cfg = self._cfg
+        # Rows holding a cell rebuilt from an inner answer grid, and the emphasised runs per cell
+        # text (both from ``extracted``; empty for every subject that does not rebuild its cells).
+        grid_rows, emphasis = _rebuilt_cell_facts(extracted)
 
         # Rows per table, header rows filtered out. Table boundaries are kept
         # until each table's own layout is known: one PDF mixes table widths,
@@ -261,8 +282,14 @@ class DeterministicMarkSchemeParser:
             rows: list[list[str | None]] = []
             for body, layout in zip(bodies, layouts, strict=True):
                 normalised = [normalise_row(row, layout) for row in body]
+                if strict_shapes and layout is not EMBEDDED_LAYOUT:
+                    for source_row, row in zip(body, normalised, strict=True):
+                        if id(source_row) in grid_rows or _spans_answer_columns(
+                            source_row, row, layout
+                        ):
+                            row[1] = f"{row[1]}{GRID_MARK}" if row[1] else row[1]
                 if layout is EMBEDDED_LAYOUT:
-                    _append_embedded_table(rows, normalised)
+                    _append_embedded_table(rows, normalised, mark=strict_shapes)
                 else:
                     rows.extend(normalised)
             _apply_errata(rows, source)
@@ -283,6 +310,9 @@ class DeterministicMarkSchemeParser:
                 emit_scoring_rules=cfg.emit_scoring_rules,
                 refusals=refusals,
                 keep_multi_idea_points_whole=keep_multi_idea_points_whole,
+                strict_shapes=strict_shapes,
+                strip_mark_markers=strip_mark_markers,
+                emphasis=emphasis,
             )
 
         # No table prints a Question/Marks header: infer one layout from the data.
@@ -302,6 +332,9 @@ class DeterministicMarkSchemeParser:
             header_keywords=cfg.header_keywords,
             refusals=refusals,
             keep_multi_idea_points_whole=keep_multi_idea_points_whole,
+            strict_shapes=strict_shapes,
+            strip_mark_markers=strip_mark_markers,
+            emphasis=emphasis,
         )
 
     def _table_layouts(
@@ -348,8 +381,62 @@ def _revalidate_ruled_leaves(questions: list[Question]) -> None:
             Question.model_validate(question.model_dump(mode="json"))
 
 
-def _append_embedded_table(rows: list[list[str | None]], table: list[list[str | None]]) -> None:
+def _rebuilt_cell_facts(
+    extracted: list[ExtractedTable] | None,
+) -> tuple[set[int], dict[str, tuple[str, ...]]]:
+    """The rows that hold a grid-rebuilt cell (by ``id``) and the underlined runs by cell text.
+
+    Only underline marks words CAIE requires; bold is scheme structure ("NOTE", "AVP", headings).
+    A text printed in several cells keeps its runs only when every one of them prints the same
+    runs: a cell with no underline must not inherit another's.
+    """
+    grid_rows: set[int] = set()
+    seen: dict[str, tuple[str, ...] | None] = {}
+    for table in extracted or []:
+        grid_rows.update(id(table.rows[r]) for r, _ in table.grid_cells)
+        for r, per_cell in enumerate(table.underlined):
+            for c, runs in enumerate(per_cell):
+                text = (table.rows[r][c] or "").strip() if c < len(table.rows[r]) else ""
+                if text:
+                    seen[text] = runs if seen.get(text, runs) == runs else None
+    return grid_rows, {text: runs for text, runs in seen.items() if runs}
+
+
+def _spans_answer_columns(
+    source: list[str | None], normalised: list[str | None], layout: ColumnLayout
+) -> bool:
+    """True when a row's answer region holds the text of two or more printed cells.
+
+    The cells of an inner answer grid (a tick table, a two-column comparison) are extra columns
+    of the scheme table; ``normalise_row`` joins them with a space, so which cell was in which
+    column is lost. A question label that a sparse table prints one slot right of the Question
+    column is the question, not an answer cell (``normalised[0]`` is that label).
+    """
+    if layout.q_col < 0:
+        return False
+    filled = [
+        index
+        for index in range(layout.q_col + 1, min(layout.answer_col_end, len(source)))
+        if (source[index] or "").strip()
+    ]
+    label = (normalised[0] or "").strip()
+    if (
+        filled
+        and label
+        and filled[0] == layout.q_col + 1
+        and not (source[layout.q_col] or "").strip()
+        and (source[filled[0]] or "").strip() == label
+    ):
+        filled = filled[1:]
+    return len(filled) >= 2
+
+
+def _append_embedded_table(
+    rows: list[list[str | None]], table: list[list[str | None]], *, mark: bool = False
+) -> None:
     """Add an embedded answer table's text to the answer row it sits under.
+
+    With *mark*, the row is tagged as holding a table (``GRID_MARK``) so its leaf is refused.
 
     The table illustrates the answer above it and carries no marks of its own
     (`0610_w25_ms_51` prints a numbered key under 1(d)(ii)), so its lines must
@@ -358,11 +445,12 @@ def _append_embedded_table(rows: list[list[str | None]], table: list[list[str | 
     text = "\n".join(answer for _, answer, _, _ in table if answer)
     if not text:
         return
+    tag = GRID_MARK if mark else ""
     for row in reversed(rows):
         if row[0] or row[1]:
-            row[1] = f"{row[1]}\n{text}" if row[1] else text
+            row[1] = f"{row[1]}\n{text}{tag}" if row[1] else f"{text}{tag}"
             return
-    rows.append(["", text, "", ""])
+    rows.append(["", f"{text}{tag}", "", ""])
 
 
 # Question labels Cambridge misprinted, each checked against the question paper.
