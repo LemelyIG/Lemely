@@ -2077,3 +2077,48 @@ def test_a_graded_band_in_fractions_is_refused() -> None:
     caught = rejects_with(cell, whole_table("river sea lake pond", 2))
     assert caught.code == "reason_shape"
     assert "graded band" in caught.detail
+
+
+# --- fix round 4 (S2): a marker never reaches a credited alternative ------------------------------
+
+
+@pytest.mark.parametrize(
+    "guidance",
+    [
+        "R heat, condone warmth",
+        "R heat, condoned warmth",
+        "R heat, CON warmth",
+        "R heat, ecf warmth",
+        "R heat, ECF warmth",
+        "temperature [not heat] / warmth",
+        "temperature {not heat} / warmth",
+    ],
+)
+def test_condone_con_ecf_and_square_or_curly_brackets_end_the_reach_of_a_marker(
+    guidance: str,
+) -> None:
+    # Review 483d S2: each of these listed "warmth", a credited alternative, as a reject string.
+    caught = rejects_with(rows_cell(PLAIN_TEXT, guidance), rows_reply(reject=["warmth"]))
+    assert caught.code == "text_not_in_source", guidance
+    assert "does not follow" in caught.detail, guidance
+
+
+@pytest.mark.parametrize(
+    ("guidance", "listed"),
+    [
+        ("R heat, condone warmth", "heat"),
+        ("R heat, CON warmth", "heat"),
+        ("R heat, ecf warmth", "heat"),
+        ("temperature [not heat] / warmth", "heat"),
+        ("temperature {not heat} / warmth", "heat"),
+        ("do not condone heat", "heat"),
+        ("condone warmth, R heat", "heat"),
+        ("R con artist", "con artist"),
+        ("R [heat]", "heat"),
+    ],
+)
+def test_the_reject_before_or_inside_such_a_clause_is_still_listed(
+    guidance: str, listed: str
+) -> None:
+    question = check_reply(rows_cell(PLAIN_TEXT, guidance), json.dumps(rows_reply(reject=[listed])))
+    assert question.rejected_answers == [listed]
