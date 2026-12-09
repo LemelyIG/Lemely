@@ -49,6 +49,8 @@ COMPLETE: frozenset[str] = frozenset(
 
 #: Tables that are Cambridge-only or admin-owned by design, each with the reason.
 _ADMIN = "admin console: january lands with #460"
+_PEARSON = "Pearson's own series words (january, june, november): no Feb/Mar or specimen"
+_PEARSON_TIMETABLE = "Pearson's summer and November timetables only: it publishes no January one"
 EXEMPT: dict[str, str] = {
     "lemely/core/coverage_window.py::MONTH_OF_LABEL": "display labels; a specimen is no series",
     "lemely/core/coverage_window.py::NOT_PUBLIC_FROM": "a board's first restricted series",
@@ -67,6 +69,9 @@ EXEMPT: dict[str, str] = {
     "lemely/reference_admin/coverage.py::LETTERS": _ADMIN,
     "lemely/reference_admin/coverage.py::_TIMETABLED": _ADMIN,
     "lemely/reference_admin/sources/timetable.py::_WINDOWS": _ADMIN,
+    "lemely/reference_admin/sources/pearson_thresholds.py::SERIES_WORDS": _PEARSON,
+    "lemely/reference_admin/sources/pearson_timetable.py::_SERIES_BY_WORD": _PEARSON_TIMETABLE,
+    "lemely/reference_admin/sources/pearson_timetable.py::_WINDOWS": _PEARSON_TIMETABLE,
     "lemely/web/routers/admin_reference.py::_MONTHS": _ADMIN,
 }
 
