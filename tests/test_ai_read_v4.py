@@ -672,8 +672,10 @@ def test_a_band_with_an_arrow_is_held_to_one_point_worth_the_tariff() -> None:
 
 # --- recheck round 2 (S-a, S-b, S-c, S-d): the reject and ignore lists ---------------------------
 
+# A ";" ends the reach of a marker (fix round 3, S-h), so the marker and the credited wording it
+# would otherwise spill over onto are joined by a comma here.
 SPILL_ROWS = (
-    "not temperature ; volume of gas produced.\n"
+    "not temperature, volume of gas produced.\n"
     "the reaction is faster / rate increases ;\nmore collisions per second ;"
 )
 
@@ -694,7 +696,7 @@ def test_a_full_stop_on_a_reject_string_does_not_hide_a_credited_answer() -> Non
 
 
 def test_edge_punctuation_on_either_side_does_not_hide_a_credited_answer() -> None:
-    rows = "not temperature ; (volume of gas produced)\nthe reaction is faster ;\nmore ;"
+    rows = "not temperature, (volume of gas produced)\nthe reaction is faster ;\nmore ;"
     cell = rows_cell(rows)
     payload = reply(
         "3",
@@ -785,6 +787,73 @@ def test_a_credited_row_is_still_no_reject_string_with_a_guidance_column() -> No
     assert rejects_with(cell, rows_reply(reject=["volume of gas produced"])).code == (
         "text_not_in_source"
     )
+
+
+# --- fix round 3 (S-h): a marker never reaches a credited alternative on its own line ------------
+
+
+def single_cell(text: str) -> Any:
+    return cell_of(refusal(text, qid="3", marks=1, reason="other"))
+
+
+def single_reply(point: str, **extra: Any) -> dict[str, Any]:
+    return reply("3", 1, [point], sm(pt(1)), **extra)
+
+
+def test_a_marker_inside_a_bracket_does_not_reach_the_alternative_after_it() -> None:
+    cell = single_cell("temperature (not heat) / thermal energy ;")
+    caught = rejects_with(cell, single_reply("temperature", reject=["thermal energy"]))
+    assert caught.code == "text_not_in_source"
+    assert "does not follow" in caught.detail
+    # the string inside the bracket is the legitimate reject
+    question = check_reply(cell, json.dumps(single_reply("temperature", reject=["heat"])))
+    assert question.rejected_answers == ["heat"]
+
+
+def test_a_semicolon_ends_the_reach_of_a_marker() -> None:
+    cell = rows_cell(PLAIN_TEXT, "R heat ; thermal energy")
+    assert rejects_with(cell, rows_reply(reject=["thermal energy"])).code == "text_not_in_source"
+    assert check_reply(cell, json.dumps(rows_reply(reject=["heat"]))).rejected_answers == ["heat"]
+
+
+def test_a_credit_or_award_line_after_a_reject_is_not_a_reject_string() -> None:
+    for guidance in (
+        "do not credit heat ; credit thermal energy",
+        "R heat ; award thermal energy",
+        "R heat credit thermal energy",
+        "R heat awarded thermal energy",
+    ):
+        caught = rejects_with(
+            rows_cell(PLAIN_TEXT, guidance), rows_reply(reject=["thermal energy"])
+        )
+        assert caught.code == "text_not_in_source", guidance
+        assert "does not follow" in caught.detail, guidance
+
+
+@pytest.mark.parametrize(
+    ("guidance", "listed"),
+    [
+        ("do not credit heat", "heat"),
+        ("do not credit heat ; credit thermal energy", "heat"),
+        ("R heat / warmth", "warmth"),
+        ("R volumes", "volumes"),
+        ("do not allow steam", "steam"),
+    ],
+)
+def test_a_negated_credit_word_or_a_slash_list_still_lists_the_reject(
+    guidance: str, listed: str
+) -> None:
+    question = check_reply(rows_cell(PLAIN_TEXT, guidance), json.dumps(rows_reply(reject=[listed])))
+    assert question.rejected_answers == [listed]
+
+
+def test_the_a_of_vitamin_a_is_not_an_allow_token() -> None:
+    cell = rows_cell(PLAIN_TEXT, "R vitamin A deficiency")
+    question = check_reply(cell, json.dumps(rows_reply(reject=["vitamin A deficiency"])))
+    assert question.rejected_answers == ["vitamin A deficiency"]
+    # a real allow token still ends the reach
+    cell = rows_cell(PLAIN_TEXT, "R heat A thermal energy")
+    assert rejects_with(cell, rows_reply(reject=["thermal energy"])).code == "text_not_in_source"
 
 
 def two_repeats(cell: Any, first: dict[str, Any], second: dict[str, Any]) -> Any:

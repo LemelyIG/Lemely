@@ -484,9 +484,15 @@ _REJECT_MARKER = re.compile(
 )
 #: How far before a reject or ignore string its R / I / "not" marker may stand.
 _MARKER_REACH = 40
-#: What a cell prints in front of text it DOES credit: "A", "allow", "accept". Only an upper-case
-#: "A" is one (a lower-case "a" is the article), checked before the text is case-folded.
-_ALLOW_TOKEN = re.compile(r"(?<!\w)A(?!\w)|(?i:\b(?:allow(?:ed)?|accept(?:ed)?)\b)")
+#: What a cell prints in front of text it DOES credit: "A", "allow", "accept", "credit", "award".
+#: Only an upper-case "A" is one (a lower-case "a" is the article), checked before the text is
+#: case-folded, and not the "A" of "vitamin A" or "blood group A". A word that follows a negation
+#: ("do not credit heat") lists what is NOT credited and ends nothing.
+_ALLOW_TOKEN = re.compile(
+    r"(?<!\w)(?<![Vv]itamin )(?<![Gg]roup )(?<![Pp]oint )(?<![Tt]ype )(?<![Hh]epatitis )A(?!\w)"
+    r"|(?i:(?<!not )(?<!n't )(?<!\bno )(?<!never )\b"
+    r"(?:allow(?:ed)?|accept(?:ed)?|credit(?:ed)?|award(?:ed)?)\b)"
+)
 _EDGE = re.compile(r"^\W+|\W+$")
 
 
@@ -498,19 +504,48 @@ def _edge_stripped(folded: str) -> str:
     return _EDGE.sub("", folded) or folded
 
 
+def _clauses(line: str) -> list[str]:
+    """A printed line cut at every ";" and after every ")" that closes a "(" opened in the clause.
+
+    "R heat ; thermal energy" and "temperature (not heat) / thermal energy" are two clauses each:
+    an R / I / not marker never reaches over a ";" or out of the bracket that holds it. A ")" with
+    no "(" before it in the clause ("1) heat") cuts nothing.
+    """
+    clauses: list[str] = []
+    current: list[str] = []
+    depth = 0
+    for char in line:
+        if char == ";":
+            clauses.append("".join(current))
+            current, depth = [], 0
+            continue
+        current.append(char)
+        if char == "(":
+            depth += 1
+        elif char == ")" and depth:
+            depth -= 1
+            clauses.append("".join(current))
+            current, depth = [], 0
+    clauses.append("".join(current))
+    return clauses
+
+
 def _segments(text: str) -> list[str]:
     """The folded stretches of a cell's text in which an R / I / not marker may reach a string.
 
-    The text is split into its printed lines first, and each line again at every A / allow /
-    accept token, so a marker never reaches over a line end or past the word that starts a credited
-    wording. Hyphenated line breaks are joined, as :func:`_fold` joins them.
+    The text is split into its printed lines first, each line again at every ";" and at the ")"
+    that closes a bracket (:func:`_clauses`), and each clause again at every A / allow / accept /
+    credit / award token, so a marker never reaches over a line end, a ";", out of its bracket or
+    past the word that starts a credited wording. Hyphenated line breaks are joined, as
+    :func:`_fold` joins them.
     """
     raw = unicodedata.normalize("NFKC", text).translate(_QUOTES).translate(_DASHES)
     raw = re.sub(r"(?<=\w)-[ \t]*\n[ \t]*(?=\w)", "", raw)
     return [
         folded
         for line in raw.splitlines()
-        for part in _ALLOW_TOKEN.split(line)
+        for clause in _clauses(line)
+        for part in _ALLOW_TOKEN.split(clause)
         if (folded := _fold(part))
     ]
 
