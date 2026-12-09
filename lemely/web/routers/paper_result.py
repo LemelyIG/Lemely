@@ -185,7 +185,8 @@ def _dto(view: PaperResultView) -> PaperResultDTO:
         maxMarks=view.maximum,
         percentage=_percent(view.percentage),
         grade=view.grade or None,
-        boundaryEstimated=view.boundary_source != BoundarySource.exact,
+        # The estimate flag, for analytics: no screen words it. No source means no grade.
+        boundaryEstimated=view.boundary_source not in (None, BoundarySource.exact),
         nextGrade=next_grade,
         marksToNextGrade=marks_to_next,
         deltaVsLast=None if view.previous_awarded is None else view.awarded - view.previous_awarded,

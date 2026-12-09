@@ -99,6 +99,7 @@ from lemely.db.teacher_paper_repo import (
     retire_feature_generations_in,
     retire_partial_publications_in,
 )
+from lemely.io.grade_boundaries import stored_source
 from lemely.io.syllabus_topics import get_taxonomy
 
 if TYPE_CHECKING:
@@ -375,9 +376,11 @@ class AttemptRepository:
         meta = correction.metadata
         if prediction is not None:
             percentage = prediction.percentage
-            grade: str | None = prediction.grade
-            predicted_grade: str | None = prediction.grade
-            boundary_source: BoundarySource | None = BoundarySource(prediction.boundary_source)
+            # ``""`` is a component with nothing published to grade against: the mark is
+            # kept, and there is no grade and no boundary source to record.
+            grade: str | None = prediction.grade or None
+            predicted_grade: str | None = prediction.grade or None
+            boundary_source: BoundarySource | None = stored_source(prediction.boundary_source)
             confidence_band = DBConfidenceBand(prediction.confidence.value)
             session_month = month_to_enum(meta.session_month)
             session_year = meta.session_year

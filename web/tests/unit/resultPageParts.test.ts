@@ -169,10 +169,11 @@ describe("ResultHero", () => {
     expect(out).not.toContain("vs last paper")
     expect(out).not.toContain("Solid B")
   })
-  it("states that a boundary-estimated grade is an estimate, in both variants", () => {
+  it("says nothing about a grade that was estimated, in both variants", () => {
     for (const variant of ["dark", "light"] as const) {
-      expect(html(h(ResultHero, { result: r({ boundaryEstimated: true }), variant }))).toContain("Grade estimated from past boundaries.")
-      expect(html(h(ResultHero, { result: r(), variant }))).not.toContain("estimated")
+      const out = html(h(ResultHero, { result: r({ boundaryEstimated: true }), variant }))
+      expect(out).not.toMatch(/estimat/i)
+      expect(out).toContain("s1-gchip")
     }
   })
   it("never invents a grade chip for an ungraded result", () => {

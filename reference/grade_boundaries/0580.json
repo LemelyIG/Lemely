@@ -1,0 +1,1278 @@
+[
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2022,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/mathematics-0580/2022/0580_w22_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 1,
+    "thresholds": {
+      "C": 29,
+      "D": 23,
+      "E": 17,
+      "F": 11,
+      "G": 5
+    },
+    "maxMark": 56,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2022,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/mathematics-0580/2022/0580_w22_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 40,
+      "D": 33,
+      "E": 27,
+      "F": 21,
+      "G": 15
+    },
+    "maxMark": 56,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2022,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/mathematics-0580/2022/0580_w22_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 3,
+    "thresholds": {
+      "C": 27,
+      "D": 21,
+      "E": 16,
+      "F": 11,
+      "G": 6
+    },
+    "maxMark": 56,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2022,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/mathematics-0580/2022/0580_w22_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 51,
+      "B": 41,
+      "C": 32,
+      "D": 26,
+      "E": 20
+    },
+    "maxMark": 70,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2022,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/mathematics-0580/2022/0580_w22_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 50,
+      "B": 40,
+      "C": 31,
+      "D": 27,
+      "E": 23
+    },
+    "maxMark": 70,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2022,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/mathematics-0580/2022/0580_w22_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 41,
+      "B": 32,
+      "C": 24,
+      "D": 19,
+      "E": 14
+    },
+    "maxMark": 70,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2022,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/mathematics-0580/2022/0580_w22_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 1,
+    "thresholds": {
+      "C": 53,
+      "D": 42,
+      "E": 31,
+      "F": 21,
+      "G": 11
+    },
+    "maxMark": 104,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2022,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/mathematics-0580/2022/0580_w22_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 65,
+      "D": 53,
+      "E": 41,
+      "F": 29,
+      "G": 17
+    },
+    "maxMark": 104,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2022,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/mathematics-0580/2022/0580_w22_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 3,
+    "thresholds": {
+      "C": 58,
+      "D": 46,
+      "E": 34,
+      "F": 22,
+      "G": 10
+    },
+    "maxMark": 104,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2022,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/mathematics-0580/2022/0580_w22_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 76,
+      "B": 59,
+      "C": 42,
+      "D": 33,
+      "E": 25
+    },
+    "maxMark": 130,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2022,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/mathematics-0580/2022/0580_w22_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 90,
+      "B": 70,
+      "C": 49,
+      "D": 40,
+      "E": 31
+    },
+    "maxMark": 130,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2022,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/mathematics-0580/2022/0580_w22_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 80,
+      "B": 62,
+      "C": 43,
+      "D": 33,
+      "E": 23
+    },
+    "maxMark": 130,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2022,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/mathematics-0580/2022/0580_w22_gt.pdf",
+    "kind": "component",
+    "paperNumber": 5,
+    "paperVariant": 0,
+    "thresholds": {
+      "A": 67,
+      "B": 58,
+      "C": 49,
+      "D": 40,
+      "E": 31,
+      "F": 22,
+      "G": 13
+    },
+    "maxMark": 90,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2022,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/mathematics-0580/2022/0580_w22_gt.pdf",
+    "kind": "option",
+    "optionCode": "AX",
+    "componentNumbers": [
+      11,
+      31
+    ],
+    "thresholds": {
+      "C": 82,
+      "D": 65,
+      "E": 48,
+      "F": 32,
+      "G": 16
+    },
+    "maxMarkAfterWeighting": 160,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2022,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/mathematics-0580/2022/0580_w22_gt.pdf",
+    "kind": "option",
+    "optionCode": "AY",
+    "componentNumbers": [
+      12,
+      32
+    ],
+    "thresholds": {
+      "C": 105,
+      "D": 86,
+      "E": 68,
+      "F": 50,
+      "G": 32
+    },
+    "maxMarkAfterWeighting": 160,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2022,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/mathematics-0580/2022/0580_w22_gt.pdf",
+    "kind": "option",
+    "optionCode": "AZ",
+    "componentNumbers": [
+      13,
+      33
+    ],
+    "thresholds": {
+      "C": 85,
+      "D": 67,
+      "E": 50,
+      "F": 33,
+      "G": 16
+    },
+    "maxMarkAfterWeighting": 160,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2022,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/mathematics-0580/2022/0580_w22_gt.pdf",
+    "kind": "option",
+    "optionCode": "BX",
+    "componentNumbers": [
+      21,
+      41
+    ],
+    "thresholds": {
+      "A*": 154,
+      "A": 127,
+      "B": 100,
+      "C": 74,
+      "D": 59,
+      "E": 45
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2022,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/mathematics-0580/2022/0580_w22_gt.pdf",
+    "kind": "option",
+    "optionCode": "BY",
+    "componentNumbers": [
+      22,
+      42
+    ],
+    "thresholds": {
+      "A*": 170,
+      "A": 140,
+      "B": 110,
+      "C": 80,
+      "D": 67,
+      "E": 54
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2022,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/mathematics-0580/2022/0580_w22_gt.pdf",
+    "kind": "option",
+    "optionCode": "BZ",
+    "componentNumbers": [
+      23,
+      43
+    ],
+    "thresholds": {
+      "A*": 148,
+      "A": 121,
+      "B": 94,
+      "C": 67,
+      "D": 52,
+      "E": 37
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2023,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/mathematics-0580/2023/0580_m23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 32,
+      "D": 25,
+      "E": 18,
+      "F": 12,
+      "G": 6
+    },
+    "maxMark": 56,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2023,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/mathematics-0580/2023/0580_m23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 52,
+      "B": 42,
+      "C": 32,
+      "D": 24,
+      "E": 17
+    },
+    "maxMark": 70,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2023,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/mathematics-0580/2023/0580_m23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 65,
+      "D": 53,
+      "E": 42,
+      "F": 30,
+      "G": 18
+    },
+    "maxMark": 104,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2023,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/mathematics-0580/2023/0580_m23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 93,
+      "B": 72,
+      "C": 52,
+      "D": 39,
+      "E": 26
+    },
+    "maxMark": 130,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2023,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/mathematics-0580/2023/0580_m23_gt.pdf",
+    "kind": "option",
+    "optionCode": "AY",
+    "componentNumbers": [
+      12,
+      32
+    ],
+    "thresholds": {
+      "C": 97,
+      "D": 78,
+      "E": 60,
+      "F": 42,
+      "G": 24
+    },
+    "maxMarkAfterWeighting": 160,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2023,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/mathematics-0580/2023/0580_m23_gt.pdf",
+    "kind": "option",
+    "optionCode": "BY",
+    "componentNumbers": [
+      22,
+      42
+    ],
+    "thresholds": {
+      "A*": 172,
+      "A": 145,
+      "B": 114,
+      "C": 84,
+      "D": 63,
+      "E": 43
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2024,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/mathematics-0580/2024/0580_m24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 34,
+      "D": 28,
+      "E": 22,
+      "F": 16,
+      "G": 10
+    },
+    "maxMark": 56,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2024,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/mathematics-0580/2024/0580_m24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 60,
+      "B": 51,
+      "C": 43,
+      "D": 37,
+      "E": 32
+    },
+    "maxMark": 70,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2024,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/mathematics-0580/2024/0580_m24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 63,
+      "D": 51,
+      "E": 40,
+      "F": 29,
+      "G": 18
+    },
+    "maxMark": 104,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2024,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/mathematics-0580/2024/0580_m24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 102,
+      "B": 81,
+      "C": 60,
+      "D": 49,
+      "E": 38
+    },
+    "maxMark": 130,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2024,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/mathematics-0580/2024/0580_m24_gt.pdf",
+    "kind": "option",
+    "optionCode": "AY",
+    "componentNumbers": [
+      12,
+      32
+    ],
+    "thresholds": {
+      "C": 97,
+      "D": 79,
+      "E": 62,
+      "F": 45,
+      "G": 28
+    },
+    "maxMarkAfterWeighting": 160,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2024,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/mathematics-0580/2024/0580_m24_gt.pdf",
+    "kind": "option",
+    "optionCode": "BY",
+    "componentNumbers": [
+      22,
+      42
+    ],
+    "thresholds": {
+      "A*": 181,
+      "A": 162,
+      "B": 132,
+      "C": 103,
+      "D": 86,
+      "E": 70
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2025,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/mathematics-0580/2025/0580_m25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 51,
+      "D": 42,
+      "E": 33,
+      "F": 24,
+      "G": 15
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2025,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/mathematics-0580/2025/0580_m25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 78,
+      "B": 62,
+      "C": 46,
+      "D": 38,
+      "E": 31
+    },
+    "maxMark": 100,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2025,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/mathematics-0580/2025/0580_m25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 50,
+      "D": 41,
+      "E": 33,
+      "F": 24,
+      "G": 15
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2025,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/mathematics-0580/2025/0580_m25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 83,
+      "B": 66,
+      "C": 49,
+      "D": 40,
+      "E": 31
+    },
+    "maxMark": 100,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2025,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/mathematics-0580/2025/0580_m25_gt.pdf",
+    "kind": "option",
+    "optionCode": "AY",
+    "componentNumbers": [
+      12,
+      32
+    ],
+    "thresholds": {
+      "C": 101,
+      "D": 83,
+      "E": 66,
+      "F": 48,
+      "G": 30
+    },
+    "maxMarkAfterWeighting": 160,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2025,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/mathematics-0580/2025/0580_m25_gt.pdf",
+    "kind": "option",
+    "optionCode": "BY",
+    "componentNumbers": [
+      22,
+      42
+    ],
+    "thresholds": {
+      "A*": 180,
+      "A": 161,
+      "B": 128,
+      "C": 95,
+      "D": 78,
+      "E": 62
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Mathematics%20%280580%29/0580_m26_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 43,
+      "D": 35,
+      "E": 27,
+      "F": 19,
+      "G": 11
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Mathematics%20%280580%29/0580_m26_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 68,
+      "B": 53,
+      "C": 38,
+      "D": 30,
+      "E": 23
+    },
+    "maxMark": 100,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Mathematics%20%280580%29/0580_m26_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 44,
+      "D": 36,
+      "E": 29,
+      "F": 21,
+      "G": 13
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Mathematics%20%280580%29/0580_m26_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 69,
+      "B": 53,
+      "C": 38,
+      "D": 31,
+      "E": 24
+    },
+    "maxMark": 100,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Mathematics%20%280580%29/0580_m26_gt.pdf",
+    "kind": "option",
+    "optionCode": "12+32",
+    "componentNumbers": [
+      12,
+      32
+    ],
+    "thresholds": {
+      "C": 87,
+      "D": 71,
+      "E": 56,
+      "F": 40,
+      "G": 24
+    },
+    "maxMarkAfterWeighting": 160,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Mathematics%20%280580%29/0580_m26_gt.pdf",
+    "kind": "option",
+    "optionCode": "22+42",
+    "componentNumbers": [
+      22,
+      42
+    ],
+    "thresholds": {
+      "A*": 168,
+      "A": 137,
+      "B": 106,
+      "C": 76,
+      "D": 61,
+      "E": 47
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Mathematics%20%280580%29/0580_s26_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 1,
+    "thresholds": {
+      "C": 37,
+      "D": 30,
+      "E": 23,
+      "F": 16,
+      "G": 9
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Mathematics%20%280580%29/0580_s26_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 42,
+      "D": 34,
+      "E": 27,
+      "F": 19,
+      "G": 11
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Mathematics%20%280580%29/0580_s26_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 3,
+    "thresholds": {
+      "C": 38,
+      "D": 31,
+      "E": 24,
+      "F": 17,
+      "G": 10
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Mathematics%20%280580%29/0580_s26_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 64,
+      "B": 52,
+      "C": 40,
+      "D": 32,
+      "E": 24
+    },
+    "maxMark": 100,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Mathematics%20%280580%29/0580_s26_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 75,
+      "B": 58,
+      "C": 41,
+      "D": 32,
+      "E": 23
+    },
+    "maxMark": 100,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Mathematics%20%280580%29/0580_s26_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 79,
+      "B": 63,
+      "C": 47,
+      "D": 35,
+      "E": 24
+    },
+    "maxMark": 100,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Mathematics%20%280580%29/0580_s26_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 1,
+    "thresholds": {
+      "C": 45,
+      "D": 38,
+      "E": 32,
+      "F": 26,
+      "G": 20
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Mathematics%20%280580%29/0580_s26_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 41,
+      "D": 33,
+      "E": 25,
+      "F": 18,
+      "G": 11
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Mathematics%20%280580%29/0580_s26_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 3,
+    "thresholds": {
+      "C": 45,
+      "D": 38,
+      "E": 31,
+      "F": 25,
+      "G": 19
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Mathematics%20%280580%29/0580_s26_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 74,
+      "B": 62,
+      "C": 50,
+      "D": 41,
+      "E": 32
+    },
+    "maxMark": 100,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Mathematics%20%280580%29/0580_s26_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 79,
+      "B": 62,
+      "C": 46,
+      "D": 36,
+      "E": 26
+    },
+    "maxMark": 100,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Mathematics%20%280580%29/0580_s26_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 75,
+      "B": 61,
+      "C": 47,
+      "D": 36,
+      "E": 25
+    },
+    "maxMark": 100,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Mathematics%20%280580%29/0580_s26_gt.pdf",
+    "kind": "component",
+    "paperNumber": 5,
+    "paperVariant": 0,
+    "thresholds": {
+      "A": 75,
+      "B": 63,
+      "C": 52,
+      "D": 45,
+      "E": 39,
+      "F": 33,
+      "G": 27
+    },
+    "maxMark": 90,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Mathematics%20%280580%29/0580_s26_gt.pdf",
+    "kind": "option",
+    "optionCode": "11+31",
+    "componentNumbers": [
+      11,
+      31
+    ],
+    "thresholds": {
+      "C": 82,
+      "D": 68,
+      "E": 55,
+      "F": 42,
+      "G": 29
+    },
+    "maxMarkAfterWeighting": 160,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Mathematics%20%280580%29/0580_s26_gt.pdf",
+    "kind": "option",
+    "optionCode": "12+32",
+    "componentNumbers": [
+      12,
+      32
+    ],
+    "thresholds": {
+      "C": 83,
+      "D": 67,
+      "E": 52,
+      "F": 37,
+      "G": 22
+    },
+    "maxMarkAfterWeighting": 160,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Mathematics%20%280580%29/0580_s26_gt.pdf",
+    "kind": "option",
+    "optionCode": "13+33",
+    "componentNumbers": [
+      13,
+      33
+    ],
+    "thresholds": {
+      "C": 83,
+      "D": 69,
+      "E": 55,
+      "F": 42,
+      "G": 29
+    },
+    "maxMarkAfterWeighting": 160,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Mathematics%20%280580%29/0580_s26_gt.pdf",
+    "kind": "option",
+    "optionCode": "21+41",
+    "componentNumbers": [
+      21,
+      41
+    ],
+    "thresholds": {
+      "A*": 162,
+      "A": 138,
+      "B": 114,
+      "C": 90,
+      "D": 73,
+      "E": 56
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Mathematics%20%280580%29/0580_s26_gt.pdf",
+    "kind": "option",
+    "optionCode": "22+42",
+    "componentNumbers": [
+      22,
+      42
+    ],
+    "thresholds": {
+      "A*": 177,
+      "A": 154,
+      "B": 120,
+      "C": 87,
+      "D": 68,
+      "E": 49
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Mathematics%20%280580%29/0580_s26_gt.pdf",
+    "kind": "option",
+    "optionCode": "23+43",
+    "componentNumbers": [
+      23,
+      43
+    ],
+    "thresholds": {
+      "A*": 177,
+      "A": 154,
+      "B": 124,
+      "C": 94,
+      "D": 71,
+      "E": 49
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2026,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Mathematics%20%280580%29/0580_s26_gt.pdf",
+    "kind": "option",
+    "optionCode": "50",
+    "componentNumbers": [
+      50
+    ],
+    "thresholds": {
+      "A*": 82,
+      "A": 75,
+      "B": 63,
+      "C": 52,
+      "D": 45,
+      "E": 39,
+      "F": 33,
+      "G": 27
+    },
+    "maxMarkAfterWeighting": 90,
+    "parseIncomplete": false
+  }
+]
