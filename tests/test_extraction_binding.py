@@ -2263,6 +2263,33 @@ def test_an_all_multiple_choice_read_with_two_blanks_is_not_held(
     assert all(c.passed for c in extracted.binding.checks)
 
 
+def test_a_mostly_blank_all_multiple_choice_sheet_is_read_once_and_not_held(
+    tmp_path: Path, scan: Path
+) -> None:
+    # A student who did 8 of the 40 questions: the extractor returns an entry for every
+    # leaf, `""` for the 32 blanks. Every leaf was read, so G10 does not fire, there is no
+    # paid retry, and the sheet goes on to marking (it would loop forever if it were held:
+    # a re-upload gives the same blanks).
+    flat = _flat_scheme()
+    leaves = [q.id for q in flat.all_questions_flat() if not q.parts]
+    reply = _flat_answers(leaves)
+    for entry in reply["answers"][8:]:
+        entry["answer"] = ""
+    assert len(reply["answers"]) == 40
+    model = _Model(legacy=reply)
+    extracted = _extract(tmp_path, scan, flat, model)
+    assert model.made() == ["legacy"]  # one call: no retry
+    assert extracted.binding is not None
+    assert (extracted.binding.binder, extracted.binding.verdict, extracted.binding.retried) == (
+        "legacy",
+        "pass",
+        False,
+    )
+    assert {c.id for c in extracted.binding.checks} == {"G1", "G2", "G6", "G7", "G10"}
+    assert all(c.passed for c in extracted.binding.checks)
+    grading.ensure_binding_allows_marking(extracted)  # does not raise
+
+
 def test_an_all_multiple_choice_read_with_two_answers_missing_is_not_held(
     tmp_path: Path, scan: Path
 ) -> None:

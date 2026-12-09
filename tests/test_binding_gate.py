@@ -653,9 +653,25 @@ def test_g10_fails_a_paper_that_came_back_with_four_answers_of_forty() -> None:
     assert verdict([check], retried=True) == "hold"
 
 
-def test_g10_counts_a_blank_entry_as_unread_and_an_empty_reply_as_unread() -> None:
+def test_g10_passes_a_mostly_blank_sheet_the_extractor_returned_in_full() -> None:
+    # A student did 8 of the 40 questions and left 32 blank: the extractor returns an entry
+    # for every leaf, `""` for a blank. That is a read of the whole sheet, not a broken one,
+    # and re-reading it gives the same blanks, so holding it could never be cleared.
+    answers = [(str(i), "ABCD"[i % 4] if i <= 8 else "") for i in range(1, 41)]
+    check = check_answer_coverage(_extracted(answers), _mcq_paper(), DEFAULTS)
+    assert (check.id, check.scope, check.passed) == ("G10", "paper", True)
+    assert check.question_ids == []
+    assert verdict([check], retried=False) == "pass"
+
+
+def test_g10_passes_an_all_blank_sheet_because_that_is_out_of_scope_of_g10() -> None:
+    # 40 entries, every one `""`: every leaf was read and found blank. G10 only looks for
+    # leaves the reply has no entry for; a wrong file or an unreadable scan is not its job.
     blanks = [(str(i), "") for i in range(1, 41)]
-    assert not check_answer_coverage(_extracted(blanks), _mcq_paper(), DEFAULTS).passed
+    assert check_answer_coverage(_extracted(blanks), _mcq_paper(), DEFAULTS).passed
+
+
+def test_g10_fails_an_empty_reply() -> None:
     assert not check_answer_coverage(_extracted([]), _mcq_paper(), DEFAULTS).passed
 
 
@@ -668,15 +684,17 @@ def test_g10_leaves_a_normal_read_alone_and_has_a_boundary() -> None:
     nine = [(str(i), "A") for i in range(1, 10)]  # 31 of 40 unread: fails
     assert check_answer_coverage(_extracted(ten), paper, DEFAULTS).passed
     assert not check_answer_coverage(_extracted(nine), paper, DEFAULTS).passed
+    # A `""` entry is an entry: ten entries of which seven are blank still leave 30 missing.
+    ten_blanky = [(str(i), "A" if i <= 3 else "") for i in range(1, 11)]
+    assert check_answer_coverage(_extracted(ten_blanky), paper, DEFAULTS).passed
 
 
 def test_g10_needs_a_minimum_count() -> None:
     # 2 of 2 unread is 100%, but fewer than `unread_min_count`: a tiny paper is not judged.
     assert check_answer_coverage(_extracted([]), _mcq_paper(2), DEFAULTS).passed
-    three = replace(DEFAULTS, unread_min_count=3)
-    assert not check_answer_coverage(_extracted([]), _mcq_paper(3), three).passed
+    assert not check_answer_coverage(_extracted([]), _mcq_paper(3), DEFAULTS).passed
     assert check_answer_coverage(
-        _extracted([]), _mcq_paper(3), replace(three, unread_min_count=4)
+        _extracted([]), _mcq_paper(3), replace(DEFAULTS, unread_min_count=4)
     ).passed
 
 
