@@ -184,13 +184,18 @@ UNMAPPED_GLYPH = "\ufffd"
 TICK = "\u2713"
 CROSS = "\u2717"
 
-# Wingdings 2 and Wingdings, keyed by the low byte of the 0xF0xx codepoint. Only glyphs the
-# schemes print are listed; the rest stay unmapped (and so refused) rather than guessed.
+# Wingdings 2 and Wingdings, keyed by the low byte of the 0xF0xx codepoint (and, for a font with
+# a simple encoding, by the character code itself). Only glyphs the schemes print are listed; the
+# rest stay unmapped (and so refused) rather than guessed.
 _WINGDINGS2_MAP: dict[int, str] = {0x20: " ", 0x50: TICK, 0x4F: CROSS, 0x53: CROSS}
 # Wingdings 0xE0 is the reaction arrow in 5070_s20_ms_21 ("MnCO3 -> MnO + CO2") and
 # 0610_w20_ms_43 ("protein -> amino acids").
 _WINGDINGS_MAP: dict[int, str] = {0x20: " ", 0xFC: TICK, 0xFB: CROSS, 0xE0: "\u2192"}
 # Symbol 0xF8F7 sits where a division sign belongs in 0610_w19_ms_41 p8 ("575 / 320 = 1.797").
+# RISK: in Adobe's Symbol private-use mapping 0xF8F7 is "parenrightex", a piece of a tall bracket,
+# and this mapping is applied to every Symbol font. It occurs twice in the corpus, both times as
+# that division sign; a future scheme that draws a tall bracket in Symbol would read as a made-up
+# division sign. The glyph carries no context here that could tell the two apart.
 _SYMBOL_EXTRA: dict[int, str] = {0xF8F7: "\u00f7"}
 _ZAPF_DINGBATS_MAP: dict[int, str] = {0x20: " ", 0x33: TICK, 0x34: TICK, 0x37: CROSS, 0x38: CROSS}
 
@@ -198,15 +203,32 @@ _ZAPF_DINGBATS_MAP: dict[int, str] = {0x20: " ", 0x33: TICK, 0x34: TICK, 0x37: C
 # pdfminer prints a glyph whose font has no Unicode mapping as "(cid:N)", N being the glyph id.
 # Each entry below was read off the rendered page (the glyph is the tick or dots the scheme
 # shows there); every other "(cid:N)" stays unmapped.
+# RISK: a glyph id is only meaningful for the font build it was read from. The corpus has exactly
+# these three ids (Wingdings 57 x27, Wingdings 2 51 x17, Arial 171 x5) and no others; a future
+# font build where id 57 or 51 is another glyph would silently read as a tick. Re-check this
+# table whenever a new session's schemes are ingested (a "(cid:N)" with another N is unmapped).
 _CID_GLYPH = re.compile(r"\(cid:(\d+)\)")
 _WINGDINGS_CIDS: dict[int, str] = {57: TICK}  # 0610_s19_ms_33 p6, a tick beside "blood"
 _WINGDINGS2_CIDS: dict[int, str] = {51: TICK}  # 0610_m19_ms_32 p11, ticks in the process grid
 _ARIAL_CIDS: dict[int, str] = {171: "…"}  # 5070_w19_ms_42 p6, the dots of "titre……22.6 cm3"
 
 
+def _font_key(fontname: str) -> str:
+    """The font's name without its subset prefix, case, spaces, dashes and commas.
+
+    "ABCDEF+Wingdings-2" and "Wingdings 2" are the same key, "wingdings2".
+    """
+    return fontname.split("+")[-1].lower().replace(" ", "").replace("-", "").replace(",", "")
+
+
+def _is_dingbat_font(fontname: str) -> bool:
+    key = _font_key(fontname)
+    return "wingdings" in key or "dingbats" in key
+
+
 def _glyph_table(fontname: str) -> dict[int, str] | None:
     """The low-byte map for the font a glyph is printed in, or None for an unknown font."""
-    name = fontname.split("+")[-1].lower().replace(" ", "").replace("-", "").replace(",", "")
+    name = _font_key(fontname)
     if "symbol" in name:
         return SYMBOL_FONT_MAP
     if "wingdings2" in name:
@@ -221,12 +243,16 @@ def _glyph_table(fontname: str) -> dict[int, str] | None:
 def desymbolize_char(ch: str, fontname: str) -> str:
     """One character, with a private-use glyph read as the font it is printed in.
 
-    A character outside the private-use area comes back unchanged. A private-use glyph from an
-    unknown font, or one its font's table does not list, comes back as :data:`UNMAPPED_GLYPH`.
+    A character outside the private-use area comes back unchanged, except in a dingbat font
+    (Wingdings, Wingdings 2, ZapfDingbats): there every character below U+0100 is a glyph code
+    of a font with a simple encoding (a tick arrives as "ü" or "P"), so it is looked up in the
+    font's table and marked :data:`UNMAPPED_GLYPH` when the table does not list it. A private-use
+    glyph from an unknown font, or one its font's table does not list, comes back as
+    :data:`UNMAPPED_GLYPH` too.
     """
     cid = _CID_GLYPH.fullmatch(ch)
     if cid is not None:
-        name = fontname.split("+")[-1].lower().replace(" ", "")
+        name = _font_key(fontname)
         cids = (
             _WINGDINGS2_CIDS
             if "wingdings2" in name
@@ -238,6 +264,9 @@ def desymbolize_char(ch: str, fontname: str) -> str:
         )
         return cids.get(int(cid.group(1)), UNMAPPED_GLYPH)
     cp = ord(ch[0]) if ch else 0
+    if len(ch) == 1 and cp < 0x100 and not ch.isspace() and _is_dingbat_font(fontname):
+        table = _glyph_table(fontname)
+        return UNMAPPED_GLYPH if table is None else table.get(cp, UNMAPPED_GLYPH)
     if not 0xE000 <= cp <= 0xF8FF:
         return ch
     table = _glyph_table(fontname)

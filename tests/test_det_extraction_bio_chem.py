@@ -865,3 +865,51 @@ def test_real_pdf_subscripted_punctuation_stays_inline() -> None:
     assert "it is C11H(11 \u00d7 2) + 2" in joined
     joined = "\n".join(text for _, text in _cells("5070_s26_ms_21"))
     assert "ALLOW H2SO4/H3PO4/(concentrated)" in joined
+
+
+# --- review fixes: dingbat fonts with a simple encoding ----------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("glyph", "font", "expected"),
+    [
+        ("\u00fc", "ABCDEF+Wingdings", TICK),  # 0xFC as WinAnsi "u with diaeresis"
+        ("\u00fb", "ABCDEF+Wingdings", CROSS),
+        ("\u00e0", "ABCDEF+Wingdings", "\u2192"),
+        ("P", "ABCDEF+Wingdings2", TICK),
+        ("O", "ABCDEF+Wingdings2", CROSS),
+        ("S", "ABCDEF+Wingdings-2", CROSS),
+        ("3", "ABCDEF+ZapfDingbats", TICK),
+        ("\u2713", "ABCDEF+Wingdings-Regular", "\u2713"),  # a real Unicode tick is left alone
+        ("\u2192", "ABCDEF+Wingdings-Regular", "\u2192"),
+        ("\u00fc", "ABCDEF+Arial", "\u00fc"),  # the same code in an ordinary font is a letter
+        ("P", "ABCDEF+Arial", "P"),
+        (" ", "ABCDEF+Wingdings", " "),
+    ],
+)
+def test_a_dingbat_font_with_a_simple_encoding_is_read_by_code(
+    glyph: str, font: str, expected: str
+) -> None:
+    assert desymbolize_char(glyph, font) == expected
+
+
+@pytest.mark.parametrize(
+    ("glyph", "font"),
+    [
+        ("A", "ABCDEF+Wingdings"),  # a Wingdings code the schemes never print
+        ("a", "ABCDEF+Wingdings2"),
+        ("1", "ABCDEF+Wingdings3"),  # a dingbat font with no table at all
+        ("A", "ABCDEF+Wingdings-Regular"),
+    ],
+)
+def test_an_unlisted_code_in_a_dingbat_font_is_marked_not_passed_through(
+    glyph: str, font: str
+) -> None:
+    assert desymbolize_char(glyph, font) == UNMAPPED_GLYPH
+
+
+def test_a_font_name_with_a_dash_or_comma_picks_the_same_cid_map_as_the_glyph_table() -> None:
+    assert desymbolize_char("(cid:51)", "ABCDEF+Wingdings-2") == TICK
+    assert desymbolize_char("(cid:51)", "ABCDEF+Wingdings,2") == TICK
+    assert desymbolize_char("(cid:57)", "ABCDEF+Wingdings") == TICK
+    assert desymbolize_char("(cid:171)", "ABCDEF+Arial,Bold") == "\u2026"
