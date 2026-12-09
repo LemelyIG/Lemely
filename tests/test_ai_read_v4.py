@@ -198,7 +198,7 @@ def test_ai_read_3_is_the_frozen_text_that_was_measured() -> None:
 
 #: The sha256 of the system text of ``ai-read-4``. Until the first paid run reads with it this pin
 #: moves with the text; from then on the text never changes (a change is ``ai-read-5``).
-AI_READ_4_SHA256 = "5b6fd8a14324a51142453b2986ece1cda4f1f7929a82d6968d837e320b89ea23"
+AI_READ_4_SHA256 = "4c194fc25949c5fa3503620c390dec4f4e10d1216a65f3de20eb9e369375179a"
 
 
 def test_ai_read_4_text_is_pinned() -> None:
@@ -251,6 +251,12 @@ def test_ai_read_4_maps_each_additional_to_a_penalty_and_combination_to_best() -
     for phrase in ("not in combination", "only once"):
         assert phrase in flat
         assert "best" in flat.split(phrase, 1)[1][:400]
+
+
+def test_ai_read_4_reads_marks_printed_once_for_several_rows_as_one_mark_per_row() -> None:
+    flat = " ".join(v4_system().split())
+    assert "one 1-mark point per row" in flat
+    assert "one 1-mark point per row" not in " ".join(prompts().AI_READ_SYSTEM_V3.split())
 
 
 def test_ai_read_4_says_a_heading_cap_covers_the_lines_under_it() -> None:
