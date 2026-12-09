@@ -189,7 +189,7 @@ def test_guard_ignores_text_methods_but_not_a_split_field(tmp_path: Path) -> Non
     must still be flagged, including one that chains a text method after the field.
     """
     text_handling = {
-        "str_split_not_in": 'if label.split()[0] not in wanted:\n    skip()\n',
+        "str_split_not_in": "if label.split()[0] not in wanted:\n    skip()\n",
         "rsplit_eq": 'if name.rsplit(".", 1)[-1] == "test":\n    skip()\n',
         "splitext_in": 'if os.path.splitext(p)[1] in ("test", "x"):\n    skip()\n',
     }
