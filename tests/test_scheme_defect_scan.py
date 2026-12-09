@@ -1498,3 +1498,34 @@ def test_cli_exits_two_on_an_unreadable_baseline(
     baseline.write_text(content, encoding="utf-8")
     assert mod.main([str(tmp_path), "--baseline", str(baseline)]) == 2
     assert "--baseline" in capsys.readouterr().err
+
+
+# ---------------------------------------------------------------- nits from the recheck
+
+
+def test_ph_is_not_an_element_symbol_before_a_lone_digit() -> None:
+    assert _s4_details("optimum pH\n7") == []
+    assert _s4_details("The final pH\n2") == []
+    (detail,) = _s4_details("sulfuric acid / H SO\n4")  # a real formula still hits
+    assert "lone digit line" in detail
+    (detail,) = _s4_details("calcium chloride / CaCl\n2")
+    assert "lone digit line" in detail
+
+
+def test_stale_baseline_ignores_rules_that_did_not_run_on_the_scheme(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    src = tmp_path / "in"
+    src.mkdir()
+    _write(src, "0580_m19_ms_12", _scheme(REAL["0610_s24_ms_42:2b_iii"], subject="0580"))
+    launch_only = "0580_m19_ms_12:1:S4 residue:deadbeef"  # built with --all-subjects
+    always_on = "0580_m19_ms_12:1:S3 empty_point:deadbeef"
+    baseline = tmp_path / "baseline.json"
+    baseline.write_text(json.dumps([launch_only, always_on]), encoding="utf-8")
+    assert mod.main([str(src), "--baseline", str(baseline)]) == 0
+    err = capsys.readouterr().err
+    assert "1 stale baseline entries" in err
+    assert always_on in err
+    assert launch_only not in err  # S4 never ran on a 0580 scheme in this run
+    assert mod.main([str(src), "--baseline", str(baseline), "--all-subjects"]) == 0
+    assert "2 stale baseline entries" in capsys.readouterr().err

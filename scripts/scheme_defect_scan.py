@@ -10,12 +10,17 @@ Usage::
     python scripts/scheme_defect_scan.py PATH --rules S2,S3,S6      # only these rules
     python scripts/scheme_defect_scan.py --list-rules
 
-Prints one line per hit (``stem  question id  rule  detail``), then a summary, and exits 1 when any
-hit is left, 0 when clean. The gate fails closed: it exits 2, without a verdict, when it checked
-nothing (no scheme found, a path that is missing, with ``--require-pdf`` a scheme without its PDF)
-or was asked for a rule it does not have (a typo in ``--rules``). A hit is a leaf a reader must
-look at, not proof of a wrong scheme: a hit that is judged fine needs a recorded disposition
-(``--baseline`` takes those).
+Prints one line per hit (``stem  question id  rule  detail``), then a summary. Exit codes: 0 clean,
+1 hits left, 2 no verdict. The gate fails closed: it exits 2 when it checked nothing or could not
+finish: no scheme found, a path or ``--pdf-dir`` that is missing, a JSON file, PDF or baseline that
+cannot be read, a rule that crashes, a file with ``metadata`` but no question list, a scheme with no
+leaves when S12 is off, a rule code it does not have (a typo in ``--rules``), ``--rules`` that ran
+on no scheme, or with ``--require-pdf`` a scheme without its PDF. Any code other than 0 or 1 blocks.
+The gate run is ``PATH --pdf-dir <staged PDFs> --require-pdf``: S1 is the only check for lost
+Wingdings ticks, so a run without the PDFs is not the gate. A hit is a leaf a reader must look at,
+not proof of a wrong scheme: a hit that is judged fine needs a recorded disposition (``--baseline``
+takes those; S4 keeps one hit per point, so a baselined S4 point hides a second S4 shape on that
+point until the first is repaired).
 
 JSON-side rules (no PDF needed):
 
@@ -42,8 +47,9 @@ JSON-side rules (no PDF needed):
   ``no more than`` in text or notes with no penalty or cover node in the leaf's rule.
 * ``S11 unmarked_rows``: a multi-mark single point whose cell prints at least as many rows as
   marks but fewer per-row markers.
-* ``S12 structure``: duplicate question ids, a zero-mark leaf, leaf marks that do not add up to
-  ``maximum_mark`` (``paper_selection`` honoured), a rule that cannot reach the leaf marks.
+* ``S12 structure``: a scheme with no questions, duplicate question ids, a zero-mark leaf, leaf
+  marks that do not add up to ``maximum_mark`` (``paper_selection`` honoured), a rule that cannot
+  reach the leaf marks.
 * ``S12b empty_leaf``: a leaf with no answer points, level descriptors or other criteria.
 * ``C11 inline_mark``: an inline ``(n)`` mark count left in point text.
 
@@ -124,7 +130,8 @@ _LONE_DIGIT_LINE_RE = re.compile(r"\d[+\u2212\u2013]?")
 # ... after a line that ends in an element symbol or a charge sign ("NH +", "CH / AVP ;"). The
 # trailing ';' and inline "(n)" mark of the line are not part of the formula.
 _LINE_TAIL_RE = re.compile(r"(?:[\s;]|\(\d\))+$")
-_FORMULA_END_RE = re.compile(r"(?:[A-Z][a-z]?|[+\u2212\u2013])$")
+# (a lone "p" before the H is pH, not a formula)
+_FORMULA_END_RE = re.compile(r"(?:(?<!\bp)[A-Z][a-z]?|[+\u2212\u2013])$")
 _NOISE_RE = re.compile("[\\s;.,:\u03a0\u2713\u2717\u00d7\u2013_-]+")
 _LABELLED_RE = re.compile(r"^\s*[\w ./()+-]{1,40}:\s*\S")
 # A "best" node takes the better child and takes nothing off for extras, so it does not consume
@@ -688,19 +695,33 @@ _PDF_LABELS = ("S1 pua_glyph", "S12 cover_max", "S10 general_box")
 def _stale_baseline(
     baseline: set[str],
     hits: list[Hit],
-    scanned: set[str],
+    scanned: dict[str, str],
     wanted: frozenset[str] | None,
     *,
     with_pdf: bool,
+    all_subjects: bool,
 ) -> list[str]:
-    """Baseline entries for a scheme and a rule this run covered that no hit matches any more."""
-    ran = {r.label for r in RULES} | (set(_PDF_LABELS) if with_pdf else set())
-    ran = {label for label in ran if wanted is None or label.split()[0] in wanted}
+    """Baseline entries for a scheme and a rule this run covered that no hit matches any more.
+
+    ``scanned`` maps a scheme stem to its subject: a 0610/5070-only rule did not run on a 0580
+    scheme without ``--all-subjects``, so a baseline built with it is not stale for that scheme.
+    """
+    labels = {r.label: r for r in RULES}
     live = {h.key for h in hits}
     stale = []
     for key in sorted(baseline - live):
         stem, _, rest = key.partition(":")
-        if stem in scanned and rest.split(":")[1:2] and rest.split(":")[1] in ran:
+        label = rest.split(":")[1] if len(rest.split(":")) > 1 else ""
+        if stem not in scanned or (wanted is not None and label.split()[0] not in wanted):
+            continue
+        if label in _PDF_LABELS:
+            ran = with_pdf
+        elif label in labels:
+            rule = labels[label]
+            ran = all_subjects or not rule.launch_only or scanned[stem] in LAUNCH_SUBJECTS
+        else:
+            ran = False
+        if ran:
             stale.append(key)
     return stale
 
@@ -783,7 +804,7 @@ def main(argv: list[str] | None = None) -> int:
     leaves = 0
     skipped: list[str] = []
     no_pdf: list[str] = []
-    scanned: set[str] = set()
+    scanned: dict[str, str] = {}
     errors: list[str] = []
     n_scanned = 0
     ran_rules = False
@@ -816,7 +837,7 @@ def main(argv: list[str] | None = None) -> int:
         except Exception as error:  # a crash is exit 2, not a verdict (and not a traceback)
             errors.append(f"{file.name}: {type(error).__name__}: {error}")
             continue
-        scanned.add(file.stem)
+        scanned[file.stem] = scheme.subject
         n_scanned += 1
         leaves += count
         if not count and wanted is not None and "S12" not in wanted:
@@ -843,7 +864,14 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 2
     open_hits = [h for h in hits if h.key not in baseline]
-    stale = _stale_baseline(baseline, hits, scanned, wanted, with_pdf=args.pdf_dir is not None)
+    stale = _stale_baseline(
+        baseline,
+        hits,
+        scanned,
+        wanted,
+        with_pdf=args.pdf_dir is not None,
+        all_subjects=args.all_subjects,
+    )
     for hit in open_hits:
         print(f"{hit.stem}\t{hit.qid or '-'}\t{hit.rule}\t{hit.detail}")
     by_rule = Counter(h.rule for h in open_hits)
