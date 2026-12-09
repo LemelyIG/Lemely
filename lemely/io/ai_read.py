@@ -12,7 +12,8 @@ for either. A reply is rejected, with a reason code that is logged and never sho
 the first of these checks (the design's V1 to V7):
 
 - V1 the reply is JSON with no extra keys and the reply shape: ``invalid_reply``
-- V2 the question id and tariff equal the refusal's: ``identity``
+- V2 the question id (punctuation and case aside: ``1(b)(iii)`` is ``1b_iii``) and tariff equal
+  the refusal's: ``identity``
 - V3 the rule and points build a valid ``Question`` of a point-based type: ``rule_invalid``
   or ``type``
 - V4 every point's text is in the printed cell: ``text_not_in_source``
@@ -326,7 +327,8 @@ _QUOTES = str.maketrans({"\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": 
 _DASHES = str.maketrans(dict.fromkeys("\u2010\u2011\u2012\u2013\u2014\u2015\u2212", "-"))
 #: "AVP" (any valid point) is printed once per mark it is worth, so it may repeat as a point.
 _REPEATABLE_POINT = re.compile(r"avp|any other valid points?")
-_LEADING_MARK = re.compile(r"^(?:[mb]\d+|\d+)\b[\s.:)\-]*")
+#: A mark number before the text ("1 idea", "M2 idea"), not the start of a decimal ("4.00").
+_LEADING_MARK = re.compile(r"^(?:[mb]\d+|\d+)\b(?![.,]\d)[\s.:)\-]*")
 
 
 def _fold(text: str) -> str:
@@ -335,6 +337,16 @@ def _fold(text: str) -> str:
     folded = re.sub(r"(?<=\w)-[ \t]*\n[ \t]*(?=\w)", "", folded)
     folded = re.sub(r"(?<=\w)-[ \t]+(?=\w)", "", folded)
     return re.sub(r" ?/ ?", "/", " ".join(folded.replace(";", " ").split()))
+
+
+_ID_PUNCTUATION = re.compile(r"[^0-9a-z]")
+
+
+def _same_id(answered: str, expected: str) -> bool:
+    """Question ids are the same leaf when only their punctuation or case differs."""
+    return _ID_PUNCTUATION.sub("", answered.casefold()) == _ID_PUNCTUATION.sub(
+        "", expected.casefold()
+    )
 
 
 def _fold_point(text: str) -> str:
@@ -429,6 +441,7 @@ def _has_cap(rule: ScoringRule, cap: int) -> bool:
 # ---------------------------------------------------------------------------
 
 _EACH_SECTION = re.compile(rf"(?:{_N}\s+marks?\s+from\s+)?each\s+section", re.IGNORECASE)
+_CAP_LEAD = re.compile(r"\bmax(?:imum)?\.?(?:\s+of)?\s*$", re.IGNORECASE)
 _ANY_OTHER = re.compile(rf"any\s+other\s+{_N}\b", re.IGNORECASE)
 _MAX_N = re.compile(rf"\bmax(?:imum)?\.?(?:\s+of)?\s+{_N}\b", re.IGNORECASE)
 _ANY_N = re.compile(rf"\bany\s+{_N}\b", re.IGNORECASE)
@@ -436,19 +449,46 @@ _EITHER_LINE = re.compile(r"^\s*either\b", re.IGNORECASE | re.MULTILINE)
 _OR_LINE = re.compile(r"^\s*OR\b", re.MULTILINE)
 
 
-def _trigger_codes(text: str, rule: ScoringRule) -> str | None:
-    """V6: the first printed phrase whose node the rule lacks, as ``trigger_<n>``."""
-    if (section := _EACH_SECTION.search(text)) is not None:
-        each = _number(section[1]) if section[1] else 1
-        other = _ANY_OTHER.search(text)
-        extra = _number(other[1]) if other else None
-        covers = [n for n in _walk(rule.root) if isinstance(n, ScoringCover)]
-        if not any(c.each == each and (extra is None or c.extra == extra) for c in covers):
-            return "trigger_1"
-    caps = {_number(m[1]) for m in _MAX_N.finditer(text)} | {
+def _section_phrases(text: str) -> tuple[list[int], list[int]]:
+    """``(covers, caps)``: the counts printed with "each section", as coverage and as a cap.
+
+    "One mark from each section" must be met in every section (a cover). "Maximum two marks from
+    each section" only limits each section (a capped sum) and asks for no mark from any.
+    """
+    covers: list[int] = []
+    caps: list[int] = []
+    for phrase in _EACH_SECTION.finditer(text):
+        count = _number(phrase[1]) if phrase[1] else 1
+        (caps if _CAP_LEAD.search(text[: phrase.start()]) else covers).append(count)
+    return covers, caps
+
+
+def _stated_caps(text: str) -> set[int]:
+    """Every "max N" and "any N" count in the text."""
+    return {_number(m[1]) for m in _MAX_N.finditer(text)} | {
         _number(m[1]) for m in _ANY_N.finditer(text)
     }
-    if any(not _has_cap(rule, cap) for cap in caps):
+
+
+def _own_caps(text: str, marks: int) -> set[int]:
+    """The stated counts this leaf can be capped at.
+
+    The parser can hand a leaf the next part's first rows too ("viscosity" then "Any two from:"
+    for the part below): a count above the leaf's own tariff is not a cap on it.
+    """
+    return {cap for cap in _stated_caps(text) if cap <= marks}
+
+
+def _trigger_codes(text: str, rule: ScoringRule, marks: int) -> str | None:
+    """V6: the first printed phrase whose node the rule lacks, as ``trigger_<n>``."""
+    if covers := _section_phrases(text)[0]:
+        each = covers[0]
+        other = _ANY_OTHER.search(text)
+        extra = _number(other[1]) if other else None
+        nodes = [n for n in _walk(rule.root) if isinstance(n, ScoringCover)]
+        if not any(c.each == each and (extra is None or c.extra == extra) for c in nodes):
+            return "trigger_1"
+    if any(not _has_cap(rule, cap) for cap in _own_caps(text, marks)):
         return "trigger_2"
     if _EITHER_LINE.search(text) and _OR_LINE.search(text):
         best = _best_root(rule)
@@ -460,19 +500,30 @@ def _trigger_codes(text: str, rule: ScoringRule) -> str | None:
     return None
 
 
-def _reason_shape_ok(reason: str, rule: ScoringRule) -> bool:
+def _has_any_cap(rule: ScoringRule) -> bool:
+    return any(isinstance(n, ScoringSum) and n.cap is not None for n in _walk(rule.root))
+
+
+def _reason_shape_ok(reason: str, rule: ScoringRule, text: str, marks: int) -> bool:
     """V7: the node the refusal's reason names is in the rule."""
     if reason == "section_coverage":
-        return any(isinstance(n, ScoringCover) for n in _walk(rule.root))
+        if any(isinstance(n, ScoringCover) for n in _walk(rule.root)):
+            return True
+        # "Maximum two marks from each section" is filed here too; it is a cap in each section
+        covers, caps = _section_phrases(text)
+        return bool(caps) and not covers and _has_any_cap(rule)
     if reason == "planning_routes":
         best = _best_root(rule)
         if best is not None and all(isinstance(c, ScoringSum) for c in best.children):
             return True
         # det also files a multi-mark planning heading ("method ;;;") here; that is a pool with
         # a cap, not routes. Printed routes (an "either" line and an "OR" line) are trigger 3.
-        return any(isinstance(n, ScoringSum) and n.cap is not None for n in _walk(rule.root))
+        return _has_any_cap(rule)
     if reason == "local_max":
-        return any(isinstance(n, ScoringSum) and n.cap is not None for n in _walk(rule.root))
+        if _has_any_cap(rule):
+            return True
+        # a "max N" or "any N" above the leaf's tariff belongs to the part below it
+        return bool(_stated_caps(text)) and not _own_caps(text, marks)
     return True
 
 
@@ -484,7 +535,7 @@ def _reason_shape_ok(reason: str, rule: ScoringRule) -> bool:
 def validate(cell: AiReadCell, reply: AiReadReply) -> Question:
     """The reply as a ``Question`` for the refused leaf, or an :class:`AiReadRejected`."""
     refusal = cell.refusal
-    if reply.question_id != refusal.question_id or reply.marks != refusal.marks:
+    if not _same_id(reply.question_id, refusal.question_id) or reply.marks != refusal.marks:
         raise AiReadRejected(
             IDENTITY,
             f"reply is for {reply.question_id!r} ({reply.marks}), "
@@ -538,9 +589,9 @@ def validate(cell: AiReadCell, reply: AiReadReply) -> Question:
             POINTS_MISSING, f"{markers} printed mark markers, {covered} distinct points"
         )
 
-    if (code := _trigger_codes(refusal.text, rule)) is not None:
+    if (code := _trigger_codes(refusal.text, rule, refusal.marks)) is not None:
         raise AiReadRejected(code, "a printed phrase has no matching node in the rule")
-    if not _reason_shape_ok(refusal.reason, rule):
+    if not _reason_shape_ok(refusal.reason, rule, refusal.text, refusal.marks):
         raise AiReadRejected(REASON_SHAPE, f"the rule has no node for {refusal.reason}")
     return question
 

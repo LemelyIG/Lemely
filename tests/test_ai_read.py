@@ -1244,3 +1244,179 @@ def test_a_rule_that_only_adds_its_points_has_the_signature_of_a_flat_leaf() -> 
     payload = reply("1", 2, _THREE_TEXTS, sm(pt(1), pt(2), pt(3), cap=2))
     capped = structure_signature(check_reply(two_of_three, json.dumps(payload)))
     assert capped != structure_signature(_flat("1", 2))
+
+
+# --- the holdout's check defects (texts and replies are stored holdout cells) -------------------
+# Run 20261209T050004Z-3a6096f8 (prompt ai-read-3). Each cell below was a correct reply that the
+# checks refused; the points and rule trees are copied from the stored raw replies.
+
+_ORT_TEXT = "oral rehydration therapy ;\nintake of water containing, salt / ions, and sugar ;\nAVP ;;"
+_ORT_POINTS = [
+    "oral rehydration therapy",
+    "intake of water containing, salt / ions, and sugar",
+    "AVP",
+    "AVP",
+]
+
+
+def _ort_cell() -> AiReadCell:  # 0610_s19_ms_33, leaf 1b_iii
+    return cell_of(
+        refusal(_ORT_TEXT, qid="1b_iii", marks=2, reason="multi_mark_pool", parent="1b"),
+        stem="0610_s19_ms_33",
+    )
+
+
+def _ort_reply(question_id: str) -> dict[str, Any]:
+    return reply(question_id, 2, _ORT_POINTS, sm(pt(1), pt(2), pt(3), pt(4), cap=2))
+
+
+@pytest.mark.parametrize("answered", ["1(b)(iii)", "1b_iii", "1B(III)", " 1.b.iii "])
+def test_a_question_id_is_the_same_leaf_whatever_its_punctuation(answered: str) -> None:
+    question = check_reply(_ort_cell(), json.dumps(_ort_reply(answered)))
+    assert question.id == "1b_iii"  # the leaf keeps the refusal's id, not the reply's
+
+
+@pytest.mark.parametrize("answered", ["1(b)(ii)", "1(c)(iii)", "11b_iii", "1b_iii_i", ""])
+def test_a_question_id_of_another_leaf_is_still_an_identity_failure(answered: str) -> None:
+    assert rejected_code(_ort_cell(), _ort_reply(answered)) == "identity"
+
+
+def test_a_bracketed_id_for_a_nested_leaf_is_accepted_but_its_text_is_still_checked() -> None:
+    # 0610_w25_ms_62 leaf 3a_iii: the reply answered "3a(iii)". The id is no longer the failure.
+    one = "max two differences from:\nspines ;\nlight ;\nmax one similarity from:\nfive arms ;"
+    cell = cell_of(refusal(one, qid="3a_iii", marks=3, reason="local_max", parent="3a"))
+    texts = ["spines", "light", "five arms"]
+    root = sm(sm(pt(1), pt(2), cap=2), sm(pt(3), cap=1), cap=3)
+    assert check_reply(cell, json.dumps(reply("3a(iii)", 3, texts, root))).id == "3a_iii"
+    invented = ["spines", "light", "six arms"]
+    payload = reply("3a(iii)", 3, invented, root)
+    assert rejected_code(cell, payload) == "text_not_in_source"
+
+
+_TABLE_TEXT = (
+    "gas percentage in percentage in\ninspired air expired air\ncarbon dioxide 0.04 4.00 ;\n"
+    "oxygen 21.00 ; 16.00\nZ 1.00 2.00\nnitrogen 78.00 78.00"
+)
+
+
+def _table_cell() -> AiReadCell:  # 0610_s19_ms_33, leaf 5b_ii
+    return cell_of(
+        refusal(_TABLE_TEXT, qid="5b_ii", marks=2, reason="other", parent="5b"),
+        stem="0610_s19_ms_33",
+    )
+
+
+def test_two_decimal_points_are_two_points_not_one_after_the_leading_number_strip() -> None:
+    payload = reply("5b_ii", 2, ["4.00", "21.00"], sm(pt(1), pt(2)))
+    question = check_reply(_table_cell(), json.dumps(payload))
+    assert [p.point for p in question.answer_points] == ["4.00", "21.00"]
+    assert structure_signature(question) == structure_signature(_flat("5b_ii", 2))
+    # the same number twice is still one point counted twice
+    twice = reply("5b_ii", 2, ["4.00", "4.00"], sm(pt(1), pt(2)))
+    assert rejected_code(_table_cell(), twice) == "points_missing"
+    # and a number that is not printed is still not in the cell
+    invented = reply("5b_ii", 2, ["4.00", "22.00"], sm(pt(1), pt(2)))
+    assert rejected_code(_table_cell(), invented) == "text_not_in_source"
+
+
+def test_a_mark_number_before_the_text_is_still_stripped() -> None:
+    cell = cell_of(refusal("1 idea A ;\n2 idea B ;", qid="1", marks=2, reason="other"))
+    numbered = reply("1", 2, ["1 idea A", "idea A"], sm(pt(1), pt(2)))
+    assert rejected_code(cell, numbered) == "points_missing"
+    plain = reply("1", 2, ["1. idea A", "2 idea B"], sm(pt(1), pt(2)))
+    assert check_reply(cell, json.dumps(plain)).id == "1"
+
+
+_PER_SECTION_TEXT = (
+    "Maximum two marks from each section.\n"
+    "Apparatus\nM1 Uses a suitable named container for the reaction e.g. (conical) flask\n"
+    "M2 Uses suitable named, graduated equipment to collect the gas e.g. gas syringe\n"
+    "Method & measurements\nM3 measures the mass of carbonate\nM4 uses excess acid\n"
+    "M5 uses a bung / cork in the reaction container\nM6 measures volume (of gas) produced\n"
+    "Accuracy\nM7 describes a method for adding acid e.g. small tube on a string inside container\n"
+    "M8 Waits until no more effervescence / change in volume takes place\n"
+    "M9 repeat and take an average of the volume / repeat to test for reliability"
+)
+_PER_SECTION_POINTS = [
+    "Uses a suitable named container for the reaction e.g. (conical) flask",
+    "Uses suitable named, graduated equipment to collect the gas e.g. gas syringe",
+    "measures the mass of carbonate",
+    "uses excess acid",
+    "uses a bung / cork in the reaction container",
+    "measures volume (of gas) produced",
+    "describes a method for adding acid e.g. small tube on a string inside container",
+    "Waits until no more effervescence / change in volume takes place",
+    "repeat and take an average of the volume / repeat to test for reliability",
+]
+
+
+def _per_section_cell(text: str = _PER_SECTION_TEXT) -> AiReadCell:  # 5070_s24_ms_42, leaf 4
+    return cell_of(refusal(text), stem="5070_s24_ms_42")  # reason section_coverage, 6 marks
+
+
+def _per_section_root(*, section_cap: int | None = 2) -> dict[str, Any]:
+    return sm(
+        sm(pt(1), pt(2), cap=section_cap),
+        sm(pt(3), pt(4), pt(5), pt(6), cap=section_cap),
+        sm(pt(7), pt(8), pt(9), cap=section_cap),
+        cap=6,
+    )
+
+
+def test_a_maximum_per_section_is_a_cap_not_coverage() -> None:
+    payload = reply("4", 6, _PER_SECTION_POINTS, _per_section_root())
+    question = check_reply(_per_section_cell(), json.dumps(payload))
+    assert question.scoring_rule is not None
+    assert question.scoring_rule.root.kind == "sum"
+
+
+def test_a_maximum_per_section_still_needs_its_cap_in_every_section() -> None:
+    uncapped = reply("4", 6, _PER_SECTION_POINTS, _per_section_root(section_cap=None))
+    assert rejected_code(_per_section_cell(), uncapped) == "trigger_2"
+    flat = reply("4", 6, _PER_SECTION_POINTS, sm(*(pt(i) for i in range(1, 10)), cap=6))
+    assert rejected_code(_per_section_cell(), flat) == "trigger_2"
+
+
+def test_one_mark_from_each_section_is_coverage_even_beside_a_per_section_maximum() -> None:
+    both = _per_section_cell("One mark from each section.\n" + _PER_SECTION_TEXT)
+    payload = reply("4", 6, _PER_SECTION_POINTS, _per_section_root())
+    assert rejected_code(both, payload) == "trigger_1"
+
+
+def test_section_coverage_with_no_printed_section_phrase_still_needs_a_cover() -> None:
+    # det says section_coverage but the cell prints no section phrase: only a cover will do
+    text = "idea A ;\nidea B ;"
+    texts = ["idea A", "idea B"]
+    cell = cell_of(refusal(text, qid="1", marks=2, reason="section_coverage"))
+    assert rejected_code(cell, reply("1", 2, texts, sm(pt(1), pt(2), cap=2))) == "reason_shape"
+
+
+_SPILLED_TEXT = (
+    "viscosity\nAny two from:\nsimilar chemical properties (1)\nsame functional group (1)\n"
+    "(have a) general formula (1)\n(successive) members differ by CH (1)\n2"
+)
+
+
+def _spilled_cell(marks: int = 1) -> AiReadCell:  # 5070_w21_ms_22, leaf 4a_i
+    return cell_of(
+        refusal(_SPILLED_TEXT, qid="4a_i", marks=marks, reason="local_max", parent="4a"),
+        stem="5070_w21_ms_22",
+    )
+
+
+def test_an_any_two_printed_for_the_next_part_is_not_a_cap_on_a_one_mark_leaf() -> None:
+    # both stored repeats: a sum of one point, and a bare point
+    as_sum = reply("4a_i", 1, ["viscosity"], sm(pt(1)))
+    as_point = reply("4a_i", 1, ["viscosity"], pt(1))
+    first = check_reply(_spilled_cell(), json.dumps(as_sum))
+    second = check_reply(_spilled_cell(), json.dumps(as_point))
+    assert structure_signature(first) == structure_signature(second)
+    assert structure_signature(first) == structure_signature(_flat("4a_i", 1))
+
+
+def test_an_any_two_within_the_leafs_own_tariff_still_needs_its_cap() -> None:
+    texts = ["viscosity", "similar chemical properties"]
+    uncapped = reply("4a_i", 2, texts, sm(pt(1), pt(2)))
+    assert rejected_code(_spilled_cell(marks=2), uncapped) == "trigger_2"
+    capped = reply("4a_i", 2, texts, sm(pt(1), pt(2), cap=2))
+    assert check_reply(_spilled_cell(marks=2), json.dumps(capped)).id == "4a_i"
