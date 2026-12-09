@@ -946,12 +946,17 @@ def _reason_shape_ok(reason: str, rule: ScoringRule, text: str, marks: int) -> b
 
 
 #: A string that states a rule about marks, not an answer the cell does not credit: "each
-#: additional tick", "per extra answer", "not in combination with MP3", "only once", "max 2".
+#: additional tick", "additional ticks", "more than two ticks", "per extra answer", "not in
+#: combination with MP3", "only once", "max 2", "max2", "1 mark only".
 #: The marker is told not to credit a reject form, so such a string in "reject" would stop an extra
 #: tick from ever being awarded and the penalty or combination node that holds the rule from ever
 #: applying. The rule is a node of the rule tree; the printed guidance stays on the question.
 _MARK_RULE = re.compile(
     r"\b(?:each|any|every|per)\s+(?:additional|extra)\b|\bin\s+combination\b|\bonly\s+once\b"
+    r"|\b(?:additional|extra|excess|incorrect|wrong)\s+"
+    r"(?:ticks?|crosse?s?|answers?|responses?|box(?:es)?|lines?)\b"
+    r"|\bmore\s+than\s+\w+\s+(?:ticks?|answers?|box(?:es)?|crosse?s?)\b"
+    r"|\bin\s+excess\s+of\b|\bmax\.?\s*\d|\bmarks?\s+only\b"
 )
 
 

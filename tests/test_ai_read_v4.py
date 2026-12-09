@@ -2122,3 +2122,51 @@ def test_the_reject_before_or_inside_such_a_clause_is_still_listed(
 ) -> None:
     question = check_reply(rows_cell(PLAIN_TEXT, guidance), json.dumps(rows_reply(reject=[listed])))
     assert question.rejected_answers == [listed]
+
+
+# --- fix round 4 (S3): more ways to print a mark rule ---------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "rule",
+    [
+        "additional ticks",
+        "ADDITIONAL TICK",
+        "extra ticks",
+        "each incorrect tick",
+        "each wrong answer",
+        "incorrect responses",
+        "more than two ticks",
+        "more than 3 answers",
+        "ticks in excess of four",
+        "max2",
+        "max.2",
+        "1 mark only",
+        "marks only",
+    ],
+)
+def test_more_mark_rules_are_no_reject_or_ignore_string(rule: str) -> None:
+    for label, marker in (("reject", "R"), ("ignore", "IGNORE")):
+        cell = rows_cell(PLAIN_TEXT, f"{marker} {rule}")
+        caught = rejects_with(cell, rows_reply(**{label: [rule]}))
+        assert caught.code == "text_not_in_source", (label, rule)
+        assert "mark rule" in caught.detail, (label, rule)
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "incorrect spelling",
+        "wrong gas",
+        "more than one",
+        "excess air",
+        "maximum temperature",
+        "the mark scheme",
+        "extra layer",
+    ],
+)
+def test_a_reject_string_that_only_sounds_like_a_second_mark_rule_is_listed(answer: str) -> None:
+    question = check_reply(
+        rows_cell(PLAIN_TEXT, f"R {answer}"), json.dumps(rows_reply(reject=[answer]))
+    )
+    assert question.rejected_answers == [answer]
