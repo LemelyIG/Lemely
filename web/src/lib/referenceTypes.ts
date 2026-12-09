@@ -31,8 +31,8 @@ export interface CatalogueSubject {
   qualificationLevel: string | null
   papers: CataloguePaper[]
   topics: string[]
-  /** The sessions a student can pick for this subject, by its board (Cambridge's four; Pearson adds January). */
-  sessionMonths: LabelledValue[]
+  /** The sessions a student can pick for this subject, by its board (Cambridge's four; Pearson adds January). Absent from an API older than the page, so read it with `?.`. */
+  sessionMonths?: LabelledValue[]
 }
 
 /** The grades a student may aim for in one subject at one tier.

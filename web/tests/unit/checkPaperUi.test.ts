@@ -1,7 +1,7 @@
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
-import { ChangePaperForm, keepSheetOnListboxEscape, sessionMonthsFor, validYear } from "@/components/scan/ChangePaperSheet"
+import { ChangePaperForm, keepSheetOnListboxEscape, sessionMonthsFor, toSubjectOptions, validYear } from "@/components/scan/ChangePaperSheet"
 import { CheckPaper, shortSession } from "@/components/scan/CheckPaper"
 import { ThemedSelect, typeaheadIndex } from "@/components/scan/ThemedSelect"
 import { SharedFile } from "@/components/scan/SharedFile"
@@ -341,5 +341,26 @@ describe("sessionMonthsFor", () => {
     const html = form([cambridge], "January")
     expect(html).not.toContain("January")
     expect(html).toContain("May/June")
+  })
+})
+
+describe("toSubjectOptions", () => {
+  const subject = { code: "0580", name: "Mathematics", board: "caie", qualificationLevel: "igcse", papers: [{ number: 1, name: "Paper 1", tier: null, practical: false }], topics: [] }
+
+  it("reads each subject's session labels from the server list", () => {
+    const [option] = toSubjectOptions([{ ...subject, sessionMonths: [{ value: "may_june", label: "May/June" }, { value: "january", label: "January" }] }])
+    expect(option.sessionMonths).toEqual(["May/June", "January"])
+    expect(option.papers).toEqual([{ number: 1 }])
+  })
+
+  it("does not throw when an older server sends no sessionMonths, and the sheet falls back to Cambridge's four", () => {
+    // A new page can meet an old API during a rolling deploy: the field is simply absent.
+    const [option] = toSubjectOptions([subject] as never)
+    expect(option.sessionMonths).toBeUndefined()
+    expect(sessionMonthsFor(option)).toEqual(["May/June", "Oct/Nov", "Feb/Mar", "Specimen"])
+  })
+
+  it("is empty before the reference has loaded", () => {
+    expect(toSubjectOptions(undefined)).toEqual([])
   })
 })

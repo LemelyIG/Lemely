@@ -4,6 +4,7 @@ import { SkeletonBlock } from "@/components/ui/skeleton"
 import { Input } from "@/components/ui/input"
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet"
 import type { PaperChoice } from "@/lib/markingTypes"
+import type { CatalogueSubject } from "@/lib/referenceTypes"
 import { InlineAlert } from "./InlineAlert"
 import { ThemedSelect } from "./ThemedSelect"
 import { btnPrimary } from "./styles"
@@ -35,6 +36,11 @@ export interface SubjectOption {
   papers: { number: number }[]
   /** The session labels the server offers for this subject's board; Cambridge's four when absent. */
   sessionMonths?: readonly string[]
+}
+
+/** The sheet's subject list from `GET /api/reference`. A subject with no `sessionMonths` (a new page on an old API mid-deploy) gets Cambridge's four from `sessionMonthsFor`. */
+export function toSubjectOptions(subjects: readonly CatalogueSubject[] | undefined): SubjectOption[] {
+  return (subjects ?? []).map((s) => ({ code: s.code, name: s.name, papers: s.papers.map((p) => ({ number: p.number })), sessionMonths: s.sessionMonths?.map((m) => m.label) }))
 }
 
 /** The form body, apart from the sheet so it renders (and tests) without a portal. */
