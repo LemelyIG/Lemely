@@ -36,6 +36,7 @@ from lemely.db.models.academic import Subject
 from lemely.db.models.enums import BoundarySource as StoredBoundarySource
 from lemely.db.models.enums import ExamBoard, SessionMonth
 from lemely.db.models.thresholds import ComponentThreshold
+from lemely.db.pearson_paper import is_pearson_subject
 from lemely.db.session import get_sessionmaker
 from lemely.io.reference_version import VersionedCache
 from lemely.runtime.errors import EmptyGradeBoundaryStoreError
@@ -263,12 +264,16 @@ def build_reference(
     series with an empty ``exact`` entry and return a grade set of {} as ``"exact"``.
 
     A syllabus is tiered when its board is not Cambridge (``tiered_subjects`` names the
-    ones the catalogue says so about; a row's own board adds to them). Its rows stay out
-    of the global average, which would blend one tier into another.
+    ones the catalogue says so about; a row's own board adds to them) or when its code is
+    one of Pearson's (:func:`lemely.db.pearson_paper.is_pearson_subject`: the board column
+    defaults to Cambridge and a catalogue row can be missing, so the code decides too). Its
+    rows stay out of the global average, which would blend one tier into another.
     """
     kept = [row for row in rows if row.verified and row.thresholds]
     tiered = frozenset(tiered_subjects) | {
-        r.subject_code for r in kept if r.board != ExamBoard.caie
+        r.subject_code
+        for r in kept
+        if r.board != ExamBoard.caie or is_pearson_subject(r.subject_code)
     }
     exact: dict[str, dict[str, float]] = {}
     series: dict[tuple[str, int, int], list[PublishedSeries]] = {}
@@ -381,7 +386,7 @@ def lookup_boundaries(
     )
     if estimate:
         return estimate, "interpolated"
-    if subject_code in reference.tiered:
+    if subject_code in reference.tiered or is_pearson_subject(subject_code):
         return {}, "unavailable"
     sibling = _from_other_variants(
         reference, subject_code, paper_number, paper_variant, when, position

@@ -22,7 +22,9 @@ from lemely.io.grade_boundaries import (
     _SESSION_CODE_BY_MONTH,
     GradeBoundaryStore,
     _make_key,
+    build_reference,
     invalidate_reference_cache,
+    lookup_boundaries,
 )
 
 if TYPE_CHECKING:
@@ -347,3 +349,68 @@ def test_a_pearson_january_with_no_row_is_interpolated_between_its_own_neighbour
     assert source == "interpolated"
     assert boundaries == {"A*": pytest.approx(77.14, abs=0.01)}
 
+
+# --- a Pearson code is tiered whatever the catalogue and its rows say (PR #464 review S2) -------
+
+
+def _row(subject: str, variant: int, mark: int, board: ExamBoard) -> ComponentThreshold:
+    return ComponentThreshold(
+        board=board,
+        subject_code=subject,
+        session_month=SessionMonth.may_june,
+        session_year=2019,
+        paper_number=1,
+        paper_variant=variant,
+        max_mark=100,
+        thresholds={"C": mark},
+        verified=True,
+        source_url="https://example.invalid/fixture",
+    )
+
+
+@pytest.mark.parametrize("subject", ["4MA1", "4WM"])
+def test_a_pearson_code_with_no_catalogue_entry_and_no_rows_is_never_graded_on_cambridge(
+    subject: str,
+) -> None:
+    reference = build_reference([_row("0580", 1, 60, ExamBoard.caie)])
+
+    for variant in (1, 2, 3, 4):
+        assert lookup_boundaries(
+            reference,
+            subject_code=subject,
+            paper_number=1,
+            paper_variant=variant,
+            month=SessionMonth.may_june,
+            year=2020,
+        ) == ({}, "unavailable")
+
+
+def test_a_pearson_row_stored_under_the_default_board_stays_out_of_the_cambridge_average() -> None:
+    """The ``board`` column defaults to Cambridge; the code decides, not the column."""
+    reference = build_reference(
+        [_row("0580", 1, 60, ExamBoard.caie), _row("4MA1", 2, 10, ExamBoard.caie)]
+    )
+
+    assert reference.global_default == {"C": 60.0}
+    assert "4MA1" in reference.tiered
+
+
+def test_a_pearson_paper_nothing_answers_for_gets_no_grade_through_the_store(
+    migrated_sessionmaker: sessionmaker[Session],
+) -> None:
+    """Cambridge data only: a Pearson paper has no estimate, rather than borrowing A*-G."""
+    _add(
+        migrated_sessionmaker,
+        subject_code="0625",
+        month=SessionMonth.may_june,
+        year=2024,
+        paper=2,
+        variant=1,
+        max_mark=100,
+        thresholds={"A*": 80, "A": 70},
+    )
+    store = GradeBoundaryStore(sessionmaker=migrated_sessionmaker)
+
+    assert store.resolve(
+        _meta(subject_code="4MA1", session_year=2030, paper_number=2, paper_variant=2)
+    ) == ({}, "unavailable")
