@@ -1,9 +1,14 @@
-"""The either/or ladders of the 20 fin4 schemes of #461 carry ``exclusive``, as reviewed.
+"""The either/or ladders of the model-parsed (fin4) schemes carry ``exclusive``, as reviewed.
+
+Scope: every file a non-``det`` addition of ``corpus/manifest.json`` lists (the fin4 schemes of
+#461). The deterministic (det) schemes are covered by ``tests/test_corpus_compensation_ladders.py``.
 
 ``tests/fixtures/exclusive_flags_fin4.json`` is the reviewed selection: one entry per either/or
-group whose lower rows reach the group cap, flagged or left with the reason read off the printed
-mark scheme. A ``scoring_rule`` is never written here (fin4 data is model-parsed): groups whose lower
-rows really add are left as they were and named in the selection.
+group whose lower rows reach the group cap, keyed by ``(file, leaf, head point id)``, flagged or
+left with the reason read off the printed mark scheme. A ``scoring_rule`` is never written here
+(fin4 data is model-parsed and the AI-parse paths strip it): groups whose lower rows really add
+(``A4 / C3 / C1 / C1``, ``M1 + M1`` routes, steps that add to the head tariff) are left as they
+were and named in the selection with the reason.
 """
 
 from __future__ import annotations
@@ -31,32 +36,12 @@ SELECTION: list[dict[str, Any]] = json.loads(
 )
 FLAGGED = [entry for entry in SELECTION if entry["action"] == "flag"]
 LEFT = [entry for entry in SELECTION if entry["action"] == "leave"]
-#: The 20 schemes #461 added in ad0405276 (commit "add 20 fin4-parsed schemes").
-FILES = [
-    f"{stem}.json"
-    for stem in [
-        "0580_s19_ms_22",
-        "0580_s20_ms_12",
-        "0580_s22_ms_41",
-        "0580_s26_ms_43",
-        "0625_m23_ms_42",
-        "0625_s19_ms_41",
-        "0625_s21_ms_41",
-        "0625_s21_ms_42",
-        "0625_s21_ms_43",
-        "0625_s22_ms_32",
-        "0625_s23_ms_31",
-        "0625_s23_ms_41",
-        "0625_s26_ms_32",
-        "0625_s26_ms_33",
-        "0625_s26_ms_42",
-        "0625_w19_ms_43",
-        "0625_w20_ms_33",
-        "0625_w22_ms_42",
-        "0625_w24_ms_32",
-        "0625_w24_ms_43",
-    ]
-]
+FILES = sorted(
+    name
+    for addition in json.loads(MANIFEST.read_text(encoding="utf-8"))["additions"]
+    if addition["method"] != "det"
+    for name in addition["files"]
+)
 
 _SCRIPT = ROOT / "scripts" / "check_exclusive_flags.py"
 _SPEC = importlib.util.spec_from_file_location("check_exclusive_flags_fin4", _SCRIPT)
@@ -91,10 +76,18 @@ def _reach_groups(question: Question) -> Iterator[tuple[str, frozenset[int]]]:
             yield key.split(":")[0], frozenset(rows)
 
 
-def _subset_scores(question: Question, *, flagged: bool) -> dict[frozenset[int], int]:
-    """The leaf score of every awarded-point subset, with the flags kept or taken off."""
+def _head_id(question: Question, rows: frozenset[int]) -> str:
+    """The id of a group's head: its first row (the answer row the alternatives hang off)."""
+    return question.answer_points[min(rows)].id
+
+
+def _subset_scores(
+    question: Question, flagged_rows: frozenset[int] = frozenset()
+) -> dict[frozenset[int], int]:
+    """The leaf score of every awarded-point subset, with ``exclusive`` only on ``flagged_rows``."""
     points = [
-        p if flagged else p.model_copy(update={"exclusive": False}) for p in question.answer_points
+        p.model_copy(update={"exclusive": i in flagged_rows})
+        for i, p in enumerate(question.answer_points)
     ]
     assert len(points) <= 12
     keys = group_points(points, total=question.marks, select_count=question.select_count)
@@ -108,18 +101,23 @@ def _subset_scores(question: Question, *, flagged: bool) -> dict[frozenset[int],
 
 
 def test_the_selection_covers_the_expected_files_and_groups() -> None:
-    assert len(FILES) == 20
+    assert len(FILES) == 45
     assert {entry["file"] for entry in SELECTION} <= set(FILES)
-    assert len(FLAGGED) == 58
-    assert len(LEFT) == 19
+    assert len(SELECTION) == 166
+    assert len(FLAGGED) == 138
+    assert len(LEFT) == 28
     assert {entry["file"] for entry in LEFT} - {entry["file"] for entry in FLAGGED} == {
+        "0580_s20_ms_21.json",
         "0625_s19_ms_41.json",
-        "0625_s21_ms_41.json",
         "0625_s23_ms_41.json",
         "0625_s26_ms_42.json",
+        "0625_s26_ms_43.json",
         "0625_w22_ms_42.json",
+        "0625_s21_ms_41.json",
     }
     assert all(entry["reason"] for entry in SELECTION)
+    keys = [(entry["file"], entry["question"], entry["head"]) for entry in SELECTION]
+    assert len(keys) == len(set(keys))
 
 
 def test_every_selected_row_carries_the_flag() -> None:
@@ -159,27 +157,39 @@ def test_flagged_groups_are_best_groups_and_left_groups_stay_either_or() -> None
 
 
 def test_every_group_that_reaches_its_cap_has_a_recorded_decision() -> None:
-    reviewed = {
-        (entry["file"], entry["question"], frozenset(i for i, _pid, _marks in entry["members"]))
-        for entry in SELECTION
-    }
+    """Keyed per group, ``(file, leaf, head point id)``: a leaf that gains a second group fails."""
+    reviewed = {(e["file"], e["question"], e["head"]) for e in SELECTION}
     found = set()
     for name in FILES:
         for question in _leaves(name):
-            found |= {(name, question.id, rows) for _kind, rows in _reach_groups(question)}
+            found |= {
+                (name, question.id, _head_id(question, rows))
+                for _kind, rows in _reach_groups(question)
+            }
     assert found == reviewed
+
+
+def test_each_selection_entry_names_its_head_row() -> None:
+    for entry in SELECTION:
+        question = {q.id: q for q in _leaves(entry["file"])}[entry["question"]]
+        members = [index for index, _pid, _marks in entry["members"]]
+        assert question.answer_points[members[0]].id == entry["head"], entry
+        assert not question.answer_points[members[0]].is_alternative or members[0] == 0
 
 
 def test_a_flag_pays_the_best_row_and_never_costs_the_answer_row_its_mark() -> None:
     for entry in FLAGGED:
         question = {q.id: q for q in _leaves(entry["file"])}[entry["question"]]
-        before = _subset_scores(question, flagged=False)
-        after = _subset_scores(question, flagged=True)
-        head = entry["members"][0][0]
+        # One group at a time: a leaf can hold two groups (0625_m23_ms_42 1a), and each is judged
+        # alone, with the leaf's other groups left as they were.
+        before = _subset_scores(question)
+        after = _subset_scores(question, frozenset(index for index, _pid in entry["flagged"]))
+        top_tariff = max(marks for _i, _pid, marks in entry["members"])
+        tops = {index for index, _pid, marks in entry["members"] if marks == top_tariff}
         for subset, score in after.items():
             where = (entry["file"], entry["question"], sorted(subset))
             assert score <= before[subset], where  # a flag never raises a mark
-            if head in subset:
+            if tops & subset:
                 assert score == before[subset], where  # the answer row keeps the full mark
         assert any(after[s] < before[s] for s in after), (entry["file"], entry["question"])
 
@@ -216,7 +226,7 @@ def test_the_flag_check_script_finds_only_the_reviewed_repeated_tariffs(tmp_path
     assert repeats == {(e["file"], e["question"]) for e in FLAGGED if e["repeated_lower_tariff"]}
 
 
-def test_the_edited_files_still_match_their_manifest_digests() -> None:
+def test_every_fin4_file_still_matches_its_manifest_digest() -> None:
     manifest = load_manifest(MANIFEST)
     for name in FILES:
-        assert read_scheme(manifest, name).metadata.subject_code in {"0580", "0625"}
+        read_scheme(manifest, name)  # raises on a digest mismatch
