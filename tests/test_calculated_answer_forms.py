@@ -382,3 +382,57 @@ def test_an_exponent_is_not_read_again_as_a_coefficient(working: str, value: flo
 def test_a_coefficient_before_a_power_of_ten_is_still_read() -> None:
     assert _verify("see working", 2_000.0, "2 × 10^3") == []
     assert _verify("see working", 3e-5, "3 × 10^-5") == []
+
+
+# --- an SI prefix is read only on a unit the point expects (review of PR 472, S3) -
+
+
+@pytest.mark.parametrize(
+    ("answer", "working", "value", "unit"),
+    [
+        ("E = 50 J", "m = 5 kg", 5_000.0, None),  # given mass in working, unit unknown
+        ("E = 50 J", "m = 5 kg", 5_000.0, "J"),
+        ("E = 50 J", "m = 5 kg", 5_000.0, "N"),
+        ("see working", "count 4 Ms", 4e6, None),
+        ("see working", "3 Gs", 3e9, None),
+        ("see working", "5k(x+2)", 5_000.0, None),  # algebra, not a unit
+        ("see working", "5k(x+2)", 5_000.0, "J"),
+        ("see working", "5 kg", 5_000.0, "kg"),  # the scheme is in kg: 5 kg is 5, not 5000
+        ("1.7 MJ", None, 1.7e6, "W"),  # a prefix on a unit the point does not ask for
+        ("7.1 kW", None, 7_100.0, "J"),
+    ],
+)
+def test_si_prefix_is_not_read_on_a_unit_the_point_does_not_expect(
+    answer: str, working: str | None, value: float, unit: str | None
+) -> None:
+    assert _verify(answer, value, working, unit=unit) != []
+
+
+@pytest.mark.parametrize(
+    ("answer", "value", "unit"),
+    [
+        ("5 kg", 5_000.0, "g"),  # the scheme is in grams
+        ("7.1 kW", 7_100.0, "W"),
+        ("1.7 MJ", 1.7e6, "J"),
+        ("3 Ms", 3e6, "s"),
+        ("2.2 k(J)", 2_200.0, "J"),
+        ("2 km", 2_000.0, "m"),
+        ("2 km/s", 2_000.0, "m/s"),
+        ("14 000 kJ", 1.4e7, "J"),
+        ("1.7 MJ", 1.7e6, None),  # unit unknown: the SI units a prefix usually rides on
+        ("7.1 kW", 7_100.0, None),
+        ("2.2 k(J)", 2_200.0, None),
+        ("2 kPa", 2_000.0, None),
+    ],
+)
+def test_si_prefix_is_read_on_a_unit_the_point_expects(
+    answer: str, value: float, unit: str | None
+) -> None:
+    assert _verify(answer, value, unit=unit) == []
+
+
+def test_si_prefix_in_an_accept_value_follows_the_same_unit_rule() -> None:
+    # the scheme is in grams: "5 kg" printed in its accept list is 5000 g
+    assert _verify("5000 g", 1.0, accept=["5 kg"], unit="g") == []
+    # no unit named: a kilogram is not scaled, so the printed 5 is not 5000
+    assert _verify("5000 g", 1.0, accept=["5 kg"]) != []

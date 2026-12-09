@@ -1308,6 +1308,13 @@ _SUPERSCRIPT_RUN_RE = re.compile(r"[⁻⁺]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+")
 _SUPERSCRIPT_TABLE = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺", "0123456789-+")
 _GROUP_SEPARATORS_RE = re.compile(r"[ ,\u00a0\u202f\u2009]")
 _SI_PREFIX_FACTOR = {"k": 1e3, "M": 1e6, "G": 1e9}
+#: The unit symbols a ``k`` / ``M`` / ``G`` prefix may sit on in ``_NUMERIC_FORM_RE``.
+_SI_UNIT_PATTERN = r"W|J|N|Pa|Hz|V|A|\u03a9|eV|Bq|g|m|s|C"
+#: The prefixed units read when the point names no unit of its own. ``g`` and ``s`` are left
+#: out: ``5 kg`` in working is a given mass, not 5000, and ``4 Ms`` is not a quantity.
+_DEFAULT_PREFIX_UNITS = frozenset(
+    {"W", "J", "N", "Pa", "Hz", "V", "A", "\u03a9", "eV", "Bq", "m", "C"}
+)
 #: One numeric literal as a student or a mark scheme prints it. The branches of
 #: ``num`` are ordered most specific first: ``3,300,000`` must read as grouped
 #: thousands before ``3,3`` can read as a comma decimal mark.
@@ -1323,9 +1330,9 @@ _NUMERIC_FORM_RE = re.compile(
     (?:
         \s*(?:[\u00d7xX*\u00b7]|\\times)\s*10\s*(?:\^|\*\*)\s*\(?(?P<exp>[-+]?\d{1,3})\)?
       | \s*(?P<pct>%)
-      | \s*(?P<prefix>[kMG])(?=\(|W|J|N|Pa|Hz|V|A|\u03a9|eV|Bq|g|m|s|C)
+      | \s*(?P<prefix>[kMG])(?=\((?P<punit>@UNIT@)\)|(?P<unit>@UNIT@))   # kW, k(W): not k(x+2)
     )?
-    """,
+    """.replace("@UNIT@", _SI_UNIT_PATTERN),
     re.VERBOSE,
 )
 
@@ -1346,8 +1353,16 @@ def _in_bracket_or_list(m: re.Match[str]) -> bool:
     return before in _LIST_OPENERS or after in _LIST_CLOSERS
 
 
+def _prefix_units(unit: str | None) -> frozenset[str] | None:
+    """The unit symbols in a scheme unit string (``kg m / s`` -> kg, m, s), or ``None`` if blank."""
+    return frozenset(re.findall(r"[A-Za-z\u03a9\u00b5\u03bc]+", unit or "")) or None
+
+
 def _numeric_form_value(
-    m: re.Match[str], *, comma_decimal: bool = True
+    m: re.Match[str],
+    *,
+    comma_decimal: bool = True,
+    units: frozenset[str] | None = None,
 ) -> tuple[float, bool] | None:
     """The value of one ``_NUMERIC_FORM_RE`` match, and whether its form needed reading.
 
@@ -1355,7 +1370,10 @@ def _numeric_form_value(
     already yields exactly that number. ``None`` when the literal is not finite
     (``9 x 10^308``), or when a comma is read as a mark: a comma decimal only
     with ``comma_decimal``, and never inside brackets or a list (``(4,5)`` is
-    a coordinate pair, not 4.5).
+    a coordinate pair, not 4.5). An SI prefix scales the value only when the
+    unit it sits on is one the point names (``units``: the symbols of the
+    scheme unit), or, when the point names none, one of ``_DEFAULT_PREFIX_UNITS``;
+    otherwise the number is read as printed (``m = 5 kg`` is not 5000).
     """
     comma_form = m["comma"] is not None or (m["grouped"] is not None and "," in m["grouped"])
     if comma_form and ((m["comma"] is not None and not comma_decimal) or _in_bracket_or_list(m)):
@@ -1371,7 +1389,9 @@ def _numeric_form_value(
             value, normalised = value * 10.0 ** int(m["exp"]), True
         elif m["pct"] is not None:
             value, normalised = value / 100, True
-        elif m["prefix"] is not None:
+        elif m["prefix"] is not None and (m["unit"] or m["punit"]) in (
+            units or _DEFAULT_PREFIX_UNITS
+        ):
             value, normalised = value * _SI_PREFIX_FACTOR[m["prefix"]], True
     except (ValueError, OverflowError):
         return None
@@ -1383,7 +1403,9 @@ def _numeric_form_value(
     return value, normalised
 
 
-def _extract_normalised_numbers(text: str, *, comma_decimal: bool = True) -> list[float]:
+def _extract_normalised_numbers(
+    text: str, *, comma_decimal: bool = True, units: frozenset[str] | None = None
+) -> list[float]:
     """Numbers written in a printed-correct form ``_extract_decimals`` cannot read.
 
     Extra *candidates* for ``_verify_calculated_answers`` only; the plain
@@ -1398,11 +1420,12 @@ def _extract_normalised_numbers(text: str, *, comma_decimal: bool = True) -> lis
 
     A comma decimal is read only with ``comma_decimal`` (the student's final
     answer, not their working), and never inside brackets or a list: ``(4,5)``
-    and ``costs 2,50 and 3`` are not 4.5 and 2.5.
+    and ``costs 2,50 and 3`` are not 4.5 and 2.5. ``units`` is the point's own
+    unit symbols (see ``_numeric_form_value``).
     """
     out: list[float] = []
     for m in _NUMERIC_FORM_RE.finditer(_fold_superscripts(text)):
-        parsed = _numeric_form_value(m, comma_decimal=comma_decimal)
+        parsed = _numeric_form_value(m, comma_decimal=comma_decimal, units=units)
         if parsed is not None and parsed[1]:
             out.append(parsed[0])
     return out
@@ -1437,7 +1460,7 @@ _ACCEPT_OPTIONAL_DIGITS_RE = re.compile(r"(?<=\d)\((\.?\d+)\)")
 _ACCEPT_UNIT_TAIL_RE = re.compile(r"(?:[\s/()·.*^\-\d]|[A-Za-zµμΩ°]{1,3}(?![A-Za-zµμΩ°]))*")
 
 
-def _accept_side_values(side: str) -> list[float] | None:
+def _accept_side_values(side: str, units: frozenset[str] | None = None) -> list[float] | None:
     """The values one side of an accept entry prints, or ``None`` if it is not a clean value.
 
     A clean side is *a number with its unit*, optionally followed by
@@ -1462,13 +1485,15 @@ def _accept_side_values(side: str) -> list[float] | None:
         tail = folded[m.end() :] if m else ""
         if m is None or len(tail) > 40 or not _ACCEPT_UNIT_TAIL_RE.fullmatch(tail):
             continue
-        parsed = _numeric_form_value(m, comma_decimal=False)
+        parsed = _numeric_form_value(m, comma_decimal=False, units=units)
         if parsed is not None and parsed[0] not in values:
             values.append(parsed[0])
     return values or None
 
 
-def _extract_accepted_values(accept: Sequence[str]) -> list[float]:
+def _extract_accepted_values(
+    accept: Sequence[str], units: frozenset[str] | None = None
+) -> list[float]:
     """Values a point's own ``accept`` list prints as acceptable answers.
 
     An entry counts only if *every* side of it (split on ``OR`` / ``to``) is a
@@ -1487,7 +1512,7 @@ def _extract_accepted_values(accept: Sequence[str]) -> list[float]:
         entry = _ACCEPT_WHITESPACE_RUN_RE.sub("  ", raw)
         if len(entry) > _ACCEPT_MAX_ENTRY_CHARS:
             continue
-        sides = [_accept_side_values(side) for side in _ACCEPT_ALT_SPLIT_RE.split(entry)]
+        sides = [_accept_side_values(side, units) for side in _ACCEPT_ALT_SPLIT_RE.split(entry)]
         if any(values is None for values in sides):
             continue
         for values in sides:
@@ -1534,7 +1559,7 @@ def _accepted_value_present(point: AnswerPoint, candidates: list[float]) -> bool
         return False
     return any(
         _calculated_value_present(calc.model_copy(update={"value": value}), candidates)
-        for value in _extract_accepted_values(point.accept)
+        for value in _extract_accepted_values(point.accept, _prefix_units(calc.unit))
     )
 
 
@@ -1643,12 +1668,23 @@ def _verify_calculated_answers(
     Returns (adjusted_awarded_marks, adjusted_matched_point_ids, rejection_reasons).
     """
     points_by_id = {p.id: p for p in question.answer_points}
-    candidates = _extract_fraction_values(student_answer)
-    candidates += _extract_decimals(student_answer)
-    candidates += _extract_normalised_numbers(student_answer)
+    plain = _extract_fraction_values(student_answer) + _extract_decimals(student_answer)
     if student_working:
-        candidates += _extract_decimals(student_working)
-        candidates += _extract_normalised_numbers(student_working, comma_decimal=False)
+        plain += _extract_decimals(student_working)
+    # The normalised forms depend on the unit a point names (an SI prefix), so they are
+    # read once per distinct unit, not once per paper.
+    candidates_by_units: dict[frozenset[str] | None, list[float]] = {}
+
+    def candidates_for(point: AnswerPoint) -> list[float]:
+        units = _prefix_units(point.calculated_answer.unit if point.calculated_answer else None)
+        if units not in candidates_by_units:
+            read = _extract_normalised_numbers(student_answer, units=units)
+            if student_working:
+                read += _extract_normalised_numbers(
+                    student_working, comma_decimal=False, units=units
+                )
+            candidates_by_units[units] = plain + read
+        return candidates_by_units[units]
 
     awarded = starting_awarded
     matched: list[str] = []
@@ -1659,8 +1695,8 @@ def _verify_calculated_answers(
             point is not None
             and point.calculated_answer is not None
             and point.calculated_answer.value is not None
-            and not _calculated_value_present(point.calculated_answer, candidates)
-            and not _accepted_value_present(point, candidates)
+            and not _calculated_value_present(point.calculated_answer, candidates_for(point))
+            and not _accepted_value_present(point, candidates_for(point))
         ):
             reason = (
                 f"{point_id}: expected value {point.calculated_answer.value!r} not found "
