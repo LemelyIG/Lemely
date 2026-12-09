@@ -1681,3 +1681,49 @@ def test_a_negation_guard_reaches_the_accept_strings_too() -> None:
     assert check_reply(allowed["cell"], json.dumps(allowed["payload"])).id == "1"
     refused = accepted("DO NOT ALLOW idea B")
     assert rejected_code(refused["cell"], refused["payload"]) == "text_not_in_source"
+
+
+# --- review fix S1: "maximum N from each section" caps every section ----------------------------
+
+
+def _per_section_payload(root: dict[str, Any]) -> dict[str, Any]:
+    return reply("4", 6, _PER_SECTION_POINTS, root)
+
+
+def test_a_per_section_maximum_with_one_section_capped_is_not_enough() -> None:
+    cell = _per_section_cell()
+    only_first = sm(  # review probe: cap the first section only
+        sm(pt(1), pt(2), cap=2), sm(pt(3), pt(4), pt(5), pt(6)), sm(pt(7), pt(8), pt(9)), cap=6
+    )
+    assert rejected_code(cell, _per_section_payload(only_first)) == "trigger_2"
+    last_open = sm(
+        sm(pt(1), pt(2), cap=2),
+        sm(pt(3), pt(4), pt(5), pt(6), cap=2),
+        sm(pt(7), pt(8), pt(9)),
+        cap=6,
+    )
+    assert rejected_code(cell, _per_section_payload(last_open)) == "trigger_2"
+
+
+def test_a_section_that_cannot_reach_the_maximum_needs_no_cap_but_every_other_does() -> None:
+    cell = _per_section_cell()
+    # the first section holds two points, so its cap of two never binds
+    skipped = sm(
+        sm(pt(1), pt(2)),
+        sm(pt(3), pt(4), pt(5), pt(6), cap=2),
+        sm(pt(7), pt(8), pt(9), cap=2),
+        cap=6,
+    )
+    assert check_reply(cell, json.dumps(_per_section_payload(skipped))).id == "4"
+
+
+def test_every_point_must_sit_in_a_capped_section() -> None:
+    cell = _per_section_cell()
+    stray = sm(  # the third section's points sit beside the capped sections, uncapped
+        sm(sm(pt(1), pt(2), cap=2), sm(pt(3), pt(4), pt(5), pt(6), cap=2)),
+        pt(7),
+        pt(8),
+        pt(9),
+        cap=6,
+    )
+    assert rejected_code(cell, _per_section_payload(stray)) == "trigger_2"

@@ -528,6 +528,27 @@ def _has_cap(rule: ScoringRule, cap: int) -> bool:
     return any(isinstance(n, ScoringSum) and n.cap == cap for n in _walk(rule.root))
 
 
+def _sections_capped(rule: ScoringRule, cap: int, point_marks: Mapping[str, int]) -> bool:
+    """A printed maximum of ``cap`` marks from each section holds: one sum holds every point.
+
+    Each section is a sum capped at ``cap``, or a sum whose points cannot add up to more than
+    ``cap`` (its cap would never bind). A section left uncapped, or points left outside the
+    sections, would let a student score more than ``cap`` from one section.
+    """
+    every = {n.point_id for n in _walk(rule.root) if isinstance(n, ScoringPoint)}
+    for node in _walk(rule.root):
+        sections = _below(node)
+        if not isinstance(node, ScoringSum) or len(sections) < 2:
+            continue
+        if all(
+            isinstance(section, ScoringSum)
+            and (section.cap == cap or _attainable(_shape(section, point_marks)) <= cap)
+            for section in sections
+        ) and every == {n.point_id for n in _walk(node) if isinstance(n, ScoringPoint)}:
+            return True
+    return False
+
+
 # ---------------------------------------------------------------------------
 # V6/V7: triggers
 # ---------------------------------------------------------------------------
@@ -571,7 +592,9 @@ def _own_caps(text: str, marks: int) -> set[int]:
     return {cap for cap in _stated_caps(text) if cap <= marks}
 
 
-def _trigger_codes(text: str, rule: ScoringRule, marks: int) -> str | None:
+def _trigger_codes(
+    text: str, rule: ScoringRule, marks: int, point_marks: Mapping[str, int]
+) -> str | None:
     """V6: the first printed phrase whose node the rule lacks, as ``trigger_<n>``."""
     if covers := _section_phrases(text)[0]:
         each = covers[0]
@@ -581,6 +604,9 @@ def _trigger_codes(text: str, rule: ScoringRule, marks: int) -> str | None:
         if not any(c.each == each and (extra is None or c.extra == extra) for c in nodes):
             return "trigger_1"
     if any(not _has_cap(rule, cap) for cap in _own_caps(text, marks)):
+        return "trigger_2"
+    per_section = [cap for cap in _section_phrases(text)[1] if cap <= marks]
+    if any(not _sections_capped(rule, cap, point_marks) for cap in per_section):
         return "trigger_2"
     if _EITHER_LINE.search(text) and _OR_LINE.search(text):
         best = _best_root(rule)
@@ -707,7 +733,8 @@ def validate(cell: AiReadCell, reply: AiReadReply) -> Question:
             POINTS_MISSING, f"{markers} printed mark markers, {covered} distinct points"
         )
 
-    if (code := _trigger_codes(refusal.text, rule, refusal.marks)) is not None:
+    point_marks = {point.id: point.marks for point in reply.points}
+    if (code := _trigger_codes(refusal.text, rule, refusal.marks, point_marks)) is not None:
         raise AiReadRejected(code, "a printed phrase has no matching node in the rule")
     if not _reason_shape_ok(refusal.reason, rule, refusal.text, refusal.marks):
         raise AiReadRejected(REASON_SHAPE, f"the rule has no node for {refusal.reason}")
