@@ -52,7 +52,7 @@ from lemely.io.det.refusals import (
     UNMARKED_ROWS,
     StructureRefusal,
 )
-from lemely.io.det.tables import required_words_in
+from lemely.io.det.tables import required_words_in, strip_trailing_mark_marker
 from lemely.runtime.errors import ParseError, SchemeStructureRefused
 
 if TYPE_CHECKING:
@@ -606,6 +606,11 @@ def build_questions(
                 leaf.marks = primary_total
         if strict_shapes:
             _refuse_unencodable_guidance(leaf, printed_points)
+        if strict_shapes:
+            leaf.answer_points = [
+                p.model_copy(update={"point": strip_trailing_mark_marker(p.point)})
+                for p in leaf.answer_points
+            ]
         if leaf_runs:
             leaf.answer_points = [_with_required_words(p, leaf_runs) for p in leaf.answer_points]
 

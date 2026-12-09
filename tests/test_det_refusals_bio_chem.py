@@ -375,3 +375,14 @@ def test_only_the_emphasised_words_of_an_answer_are_required() -> None:
     )
     [point] = _leaf(questions, "1").answer_points
     assert point.underlined_required == ["active site", "denatures"]
+
+
+def test_the_printed_mark_marker_is_not_part_of_the_point_text() -> None:
+    """5070_w25_ms_22 4a_i: "M1 random (arrangement) (1)" reads "M1 random (arrangement)"."""
+    cell = "M1 random (arrangement) (1)\nM2 (molecules are spread) far apart (1)"
+    questions, refusals = _parse([["1", cell, "2"]], strict=True)
+    assert refusals == []
+    texts = [p.point for p in _leaf(questions, "1").answer_points]
+    assert texts == ["M1 random (arrangement)", "M2 (molecules are spread) far apart"]
+    plain, _ = _parse([["1", cell, "2"]], strict=False)
+    assert _leaf(plain, "1").answer_points[0].point.endswith("(1)")
