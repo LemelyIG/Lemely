@@ -1507,9 +1507,9 @@ def _accept_leading_number(text: str, units: frozenset[str] | None) -> tuple[flo
         if denominator == 0:
             return None, ""
         value = int(fraction["num"]) / denominator
-        return (-value if fraction["sign"] in ("-", "\u2212", "\u2013") else value), text[
-            fraction.end() :
-        ]
+        if fraction["sign"] in ("-", "\u2212", "\u2013"):
+            value = -value
+        return value, text[fraction.end() :]
     m = _NUMERIC_FORM_RE.match(text)
     if m is None:
         return None, ""
