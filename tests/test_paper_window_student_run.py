@@ -12,8 +12,8 @@ import pytest
 from lemely.core import coverage_window as cw
 from lemely.core.schemas import ExamMetadata
 from lemely.db.models.enums import UploadStatus
-from lemely.web.usage import get_usage_meter
 from lemely.web.routers import student
+from lemely.web.usage import get_usage_meter
 from tests.sandbox_fixtures import in_process_sandbox  # noqa: F401
 from tests.test_inactive_subject_upload import (
     _correct,

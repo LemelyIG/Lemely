@@ -390,7 +390,9 @@ class CatalogueDataset(TableDataset):
         # A rollback puts back a subject that was live, whatever its window now lacks: it must
         # always work, or students stay locked out of a subject an admin switched off by mistake.
         issues: list[Issue] = (
-            [] if restoring else self._switch_on_issues(session, parsed, live, context, drafts=False)
+            []
+            if restoring
+            else self._switch_on_issues(session, parsed, live, context, drafts=False)
         )
         upserts = [(i, c) for i, _, c, _model in parsed if c.op == "upsert"]
         deletes = [(i, c) for i, _, c, _model in parsed if c.op == "delete"]
