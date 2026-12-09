@@ -25,7 +25,7 @@ from lemely.core.loose_schemas import (
     SchemeFormat,
 )
 from lemely.core.loose_schemas import SessionMonth as LooseSessionMonth
-from lemely.core.scoring_rules import ScoringRule, evaluate_scoring_rule
+from lemely.core.scoring_rules import ScoringPoint, ScoringRule, evaluate_scoring_rule
 from lemely.io import ai_read
 from lemely.io.ai_read import (
     ACCEPTED,
@@ -241,6 +241,34 @@ def test_a_rule_that_omits_a_point_with_marks_is_rejected() -> None:
 def test_a_rule_that_cannot_reach_the_tariff_is_rejected() -> None:
     root = cover(sm(pt(1)), sm(pt(2), pt(3), pt(4), pt(5)), sm(pt(6), pt(7)), sm(pt(8)), extra=1)
     assert rejected_code(section_cell(), section_reply(root=root)) == "rule_invalid"
+
+
+_THREE = "idea A ;\nidea B ;\nidea C ;"
+_THREE_TEXTS = ["idea A", "idea B", "idea C"]
+
+
+def _three_cell() -> AiReadCell:
+    return cell_of(refusal(_THREE, qid="1", marks=3, reason="other"))
+
+
+@pytest.mark.parametrize(
+    "root",
+    [
+        sm(pt(1), pt(2), pt(9)),  # an unknown point
+        sm(pt(1), pt(2), pt(3), pt(1)),  # a repeated point
+        sm(pt(1), pt(2)),  # a point with marks left out
+        sm(pt(1), pt(2), pt(3), cap=2),  # cannot reach the tariff
+    ],
+)
+def test_a_bad_rule_is_rejected_by_the_rule_check_not_by_the_points_total(
+    root: dict[str, Any],
+) -> None:
+    # the points add up to the tariff, so only the rule can be what rejects the reply
+    assert rejected_code(_three_cell(), reply("1", 3, _THREE_TEXTS, root)) == "rule_invalid"
+    good = check_reply(
+        _three_cell(), json.dumps(reply("1", 3, _THREE_TEXTS, sm(pt(1), pt(2), pt(3))))
+    )
+    assert good.scoring_rule is not None
 
 
 def test_the_section_reply_is_accepted() -> None:
@@ -507,6 +535,8 @@ def test_one_repeat_rejected_disagrees_and_both_rejected_is_rejected() -> None:
     good = reply("1", 2, _FOUR_TEXTS, sm(pt(1), pt(2), pt(3), pt(4), cap=2))
     bad = good | {"marks": 9}
     assert _verdict(good, bad).status == DISAGREE
+    assert _verdict(good, bad).reason == "repeat_rejected"
+    assert _verdict(bad, good).reason == "repeat_rejected"
     assert _verdict(bad, bad).status == REJECTED
 
 
@@ -540,6 +570,14 @@ def test_signature_drops_a_cap_equal_to_the_total_and_sees_routes_and_covers() -
     assert routes != _signature(sm(sm(pt(1), pt(2)), sm(pt(3), pt(4))))
     covered = _signature(cover(sm(pt(1), pt(2)), sm(pt(3), pt(4)), extra=0))
     assert covered != _signature(cover(sm(pt(1), pt(2)), sm(pt(3), pt(4)), extra=1))
+
+
+def test_signature_ignores_the_order_of_children_that_differ_in_shape() -> None:
+    # children of different shape (a point beside a capped sum), so a sort that is skipped shows
+    mixed = _signature(sm(sm(pt(1), pt(2), cap=1), pt(3), pt(4), cap=2))
+    assert _signature(sm(pt(3), sm(pt(2), pt(1), cap=1), pt(4), cap=2)) == mixed
+    routes = _signature(best(sm(pt(1), pt(2)), sm(pt(3), pt(4), cap=1)))
+    assert _signature(best(sm(pt(4), pt(3), cap=1), sm(pt(2), pt(1)))) == routes
 
 
 # --- 14: the penalty node -------------------------------------------------------------------
@@ -625,6 +663,21 @@ def test_a_penalty_rule_counts_its_points_on_each_route() -> None:
     two_routes = best(penalty_node(sm(pt(1), pt(2)), 3, 4), sm(pt(1), pt(2)))
     # pt(1) and pt(2) twice in one rule is a repeated point, a rule error, never a crash
     assert rejected_code(penalty_cell(), penalty_reply(two_routes)) == "rule_invalid"
+
+
+def test_a_penalty_node_puts_its_extras_on_its_own_route() -> None:
+    root = best(penalty_node(sm(pt(1), pt(2)), 3, 4), sm(pt(5), pt(6)))
+    rule = ScoringRule.model_validate({"version": 1, "root": root})
+    assert ai_read._route_paths(rule) == {
+        "p1": (0,),
+        "p2": (0,),
+        "p3": (0,),
+        "p4": (0,),
+        "p5": (1,),
+        "p6": (1,),
+    }
+    seen = {n.point_id for n in ai_read._walk(rule.root) if isinstance(n, ScoringPoint)}
+    assert seen == {"p1", "p2", "p3", "p4", "p5", "p6"}
 
 
 def test_the_precheck_tree_names_a_penalty_node() -> None:
