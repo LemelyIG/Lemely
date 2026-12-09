@@ -319,7 +319,7 @@ def test_accept_parser_is_fast_on_hostile_entries(entry: str) -> None:
 
 
 def test_oversized_or_empty_accept_entries_print_nothing() -> None:
-    assert _extract_accepted_values([" " * 20_000, "5 or " * 5_000, "1" * 100_000]) == []
+    assert _extract_accepted_values([" " * 20_000, "5 or " * 5_000 + "5", "1" * 100_000]) == []
 
 
 def test_accept_parser_still_reads_a_value_set_in_a_long_run_of_spaces() -> None:
