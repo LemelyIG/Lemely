@@ -62,7 +62,9 @@ def _resolve(
     *,
     fallback_enabled: bool,
     metadata: object | None,
+    stored_fallback: bool = True,
 ) -> MarkScheme | None:
+    """The student path (the stored-scheme fallback on) unless *stored_fallback* is False."""
     settings = Settings(gemini={"mark_scheme_fallback_enabled": fallback_enabled})
     return student.resolve_mark_scheme(
         Path("scheme.pdf"),
@@ -70,6 +72,7 @@ def _resolve(
         settings,
         MagicMock(),
         metadata=metadata,  # type: ignore[arg-type]
+        fall_back_to_stored=stored_fallback,
     )
 
 
@@ -189,6 +192,45 @@ def test_a_busy_worker_reaches_the_resolver_as_the_fixed_error_and_still_falls_b
     stored = _stored()
     result = _resolve(_corpus(stored), fallback_enabled=fallback_enabled, metadata=object())
     assert result is stored
+
+
+@pytest.mark.parametrize(
+    ("fallback_enabled", "error", "fallback"),
+    [
+        (False, ParseError("cannot parse"), None),
+        (True, SchemeStructureRefused("Question 4: planning methods cannot be scored"), None),
+        (True, ParseError("cannot parse"), SchemeFallbackFailed("invalid_reply")),
+        (False, _read_failed(SandboxBusy()), None),
+        (True, _read_failed(SandboxBusy()), None),
+    ],
+    ids=["off-parse-error", "on-refused", "on-fin4-failed", "off-busy", "on-busy"],
+)
+def test_the_teacher_path_does_not_fall_back_to_the_stored_scheme(
+    monkeypatch: pytest.MonkeyPatch,
+    fallback_enabled: bool,
+    error: Exception,
+    fallback: Exception | None,
+) -> None:
+    """The fallback is the student path's: a teacher's attached scheme is never swapped silently."""
+    _wire(monkeypatch, error, fallback)
+    corpus = _corpus(_stored())
+    with capture_logs() as logs, pytest.raises(SchemeReadFailedError) as caught:
+        _resolve(
+            corpus, fallback_enabled=fallback_enabled, metadata=object(), stored_fallback=False
+        )
+    assert str(caught.value) == "Could not read this mark scheme"
+    corpus.find_for.assert_not_called()
+    assert not [e for e in logs if e["event"] == "sibling_scheme_replaced_by_stored"]
+
+
+def test_the_teacher_call_leaves_the_fallback_off_and_the_student_call_turns_it_on() -> None:
+    """Pins the two call sites: the resolver defaults off, only the student upload asks for it."""
+    import inspect
+
+    from lemely.web.routers import teacher
+
+    assert "fall_back_to_stored" not in inspect.getsource(teacher)
+    assert "fall_back_to_stored=True" in inspect.getsource(student.student_correct)
 
 
 @pytest.mark.parametrize("fallback_enabled", [False, True])

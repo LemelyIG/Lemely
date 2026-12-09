@@ -971,6 +971,7 @@ def resolve_mark_scheme(
     *,
     metadata: ExamMetadata | None,
     request_deadline: float | None = None,
+    fall_back_to_stored: bool = False,
 ) -> MarkScheme | None:
     """Resolve a mark scheme: sibling PDF first, then the corpus by detected metadata.
 
@@ -986,11 +987,13 @@ def resolve_mark_scheme(
        ``time.monotonic()`` time the caller's request ends, so the fin4 parse can
        stop in time; without it the parse has its own wall budget. A scheme handed to this call
        explicitly always wins over the corpus, whatever the corpus holds for
-       the same paper, while it can be read: one that cannot (a structure refused
-       by the deterministic parser, no accepted fin4 read, or a worker failure
-       such as a busy worker: any :class:`SchemeReadFailedError`) gives way to the
-       corpus scheme of the detected paper when there is one, and fails with the
-       fixed error only when there is none.
+       the same paper, while it can be read. With ``fall_back_to_stored`` (the student
+       upload only) one that cannot (a structure refused by the deterministic parser,
+       no accepted fin4 read, or a worker failure such as a busy worker: any
+       :class:`SchemeReadFailedError`) gives way to the corpus scheme of the detected
+       paper when there is one, and fails with the fixed error only when there is none.
+       Without it (the default, and the teacher portal) it fails with the fixed error:
+       a teacher's attached scheme is never swapped silently for a stored one.
     2. Otherwise, when ``metadata`` was detected, the parsed scheme corpus
        (:meth:`SchemeCorpusRepository.find_for`) — a query keyed on the exact
        detected paper identity, never a free-text/fuzzy match, so a near-miss
@@ -1014,10 +1017,14 @@ def resolve_mark_scheme(
                 return primary(sibling_scheme)
             except ParseError as exc:
                 log.warning("scheme_fallback_off", reason="deterministic_parse_failed")
-                return _stored_scheme_or_read_error(corpus, metadata, exc)
+                return _stored_scheme_or_read_error(
+                    corpus, metadata, exc, fall_back=fall_back_to_stored
+                )
             except SchemeReadFailedError as exc:
                 # The worker could not parse it (busy, timed out, crashed, out of memory).
-                return _stored_scheme_or_read_error(corpus, metadata, exc)
+                return _stored_scheme_or_read_error(
+                    corpus, metadata, exc, fall_back=fall_back_to_stored
+                )
         parser = ChainedMarkSchemeParser(
             primary,
             Fin4MarkSchemeParser(gemini_client, settings, request_deadline=request_deadline),
@@ -1028,31 +1035,39 @@ def resolve_mark_scheme(
             # A structure only a scoring rule can express is never read by the AI parser at
             # upload: the same fixed error as with the fallback off, with the reason in the log.
             log.warning("scheme_structure_refused", reason=str(exc))
-            return _stored_scheme_or_read_error(corpus, metadata, exc)
+            return _stored_scheme_or_read_error(
+                corpus, metadata, exc, fall_back=fall_back_to_stored
+            )
         except SchemeReadFailedError as exc:
             # Every other way the read fails: the worker could not parse it (busy, timed out,
             # crashed, out of memory), the AI parser read nothing it could accept, or its input
             # was unreadable. A lost run claim and a cost-ceiling breach are not read failures
             # and still stop the run.
-            return _stored_scheme_or_read_error(corpus, metadata, exc)
+            return _stored_scheme_or_read_error(
+                corpus, metadata, exc, fall_back=fall_back_to_stored
+            )
     if metadata is None:
         return None
     return corpus.find_for(metadata)
 
 
 def _stored_scheme_or_read_error(
-    corpus: SchemeCorpusRepository, metadata: ExamMetadata | None, cause: Exception
+    corpus: SchemeCorpusRepository,
+    metadata: ExamMetadata | None,
+    cause: Exception,
+    *,
+    fall_back: bool,
 ) -> MarkScheme:
     """The detected paper's stored scheme when an uploaded scheme could not be read.
 
-    A student whose paper has a stored scheme never meets a read error because of the PDF they
-    uploaded: the lookup is the one a scan with no scheme would have made (exact detected
-    identity, never a fuzzy match). Without detected metadata, or with no stored scheme, it
-    raises the fixed :class:`SchemeReadFailedError`: *cause* itself when it is one (a worker or
-    AI-parser failure keeps its own chain and details), else a new one with *cause* as its
-    ``__cause__``.
+    With *fall_back* on (the student upload only), a student whose paper has a stored scheme
+    never meets a read error because of the PDF they uploaded: the lookup is the one a scan
+    with no scheme would have made (exact detected identity, never a fuzzy match). Without
+    *fall_back*, without detected metadata, or with no stored scheme, it raises the fixed
+    :class:`SchemeReadFailedError`: *cause* itself when it is one (a worker or AI-parser
+    failure keeps its own chain and details), else a new one with *cause* as its ``__cause__``.
     """
-    if metadata is not None and (stored := corpus.find_for(metadata)) is not None:
+    if fall_back and metadata is not None and (stored := corpus.find_for(metadata)) is not None:
         log.warning(
             "sibling_scheme_replaced_by_stored",
             reason=type(cause.__cause__ or cause).__name__,
@@ -1523,6 +1538,7 @@ def student_correct(
                         request_deadline=(
                             request_started + settings.gemini.mark_scheme_request_seconds
                         ),
+                        fall_back_to_stored=True,
                     )
                     owns_run()
                     if mark_scheme is None:
