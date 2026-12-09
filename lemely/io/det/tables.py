@@ -31,7 +31,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from operator import itemgetter
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 from pdfplumber.utils.clustering import cluster_objects
 from pdfplumber.utils.text import extract_text, extract_words
@@ -40,7 +40,7 @@ from lemely.io.det.marks import is_marks_column, parse_marks_cell
 from lemely.io.det.symbols import CROSS, TICK, desymbolize, desymbolize_char
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
 
 # Keywords that strongly indicate a row is a mark-scheme column header.
 _MS_HEADER_TOKENS: frozenset[str] = frozenset({"question", "answer", "marks", "guidance", "notes"})
@@ -286,17 +286,32 @@ def select_tables_with_pages(
 
 @dataclass(frozen=True)
 class ExtractedTable:
-    """A mark-scheme table read from the page's characters rather than pdfplumber's cell text."""
+    """A mark-scheme table read from the page's characters rather than pdfplumber's cell text.
+
+    ``underlined`` and ``bold`` are the two emphasis channels, parallel to ``rows`` (same
+    ``[r][c]`` shape, each run a verbatim substring of ``rows[r][c]``). Only the underline channel
+    marks words CAIE requires (a stem such as "diffus", a term such as "active site"); bold is
+    mostly scheme structure ("NOTE", "AVP", "PQ", "2 MARKS", headings) and must never be turned
+    into required words. ``emphasis`` is the two channels merged and is DEPRECATED: it offers
+    bold scheme markers ("8 AVP") as if they were required words. Read ``underlined``.
+    """
 
     #: 1-based page number.
     page: int
     #: The rows, in the shape :func:`select_tables_with_pages` returns.
     rows: list[list[str | None]]
-    #: ``emphasis[r][c]``: the underlined or bold runs printed in that cell, in printed order,
-    #: each a verbatim substring of ``rows[r][c]``.
+    #: DEPRECATED, use ``underlined``. ``emphasis[r][c]``: the underlined or bold runs printed in
+    #: that cell, in printed order (adjacent underlined and bold words form one run).
     emphasis: list[list[tuple[str, ...]]] = field(default_factory=list)
     #: ``(r, c)`` of every cell whose text was rebuilt from an inner answer grid.
     grid_cells: frozenset[tuple[int, int]] = frozenset()
+    #: ``underlined[r][c]``: the underlined runs printed in that cell, in printed order. This is
+    #: the only channel to build required words from.
+    underlined: list[list[tuple[str, ...]]] = field(default_factory=list)
+    #: ``bold[r][c]``: the bold runs printed in that cell with the common scheme structure (NOTE,
+    #: AVP, MARKS, max, owtte, ora, ecf, dep, cao, roman numerals, bare numbers, runs made only of
+    #: capital letters) filtered out. Still noisy (headings, sentences): never required words.
+    bold: list[list[tuple[str, ...]]] = field(default_factory=list)
 
 
 def select_tables_with_emphasis(
@@ -457,7 +472,11 @@ def _cell_text(chars: list[_Char]) -> tuple[str, list[Line]]:
     """
     if not chars:
         return "", []
-    seated = _seat_scripts(_read_glyphs(chars))
+    return _text_and_lines(_seat_scripts(_read_glyphs(chars)))
+
+
+def _text_and_lines(seated: list[_Char]) -> tuple[str, list[Line]]:
+    """:func:`_cell_text` for characters whose glyphs are already read and scripts seated."""
     text = extract_text(seated, x_tolerance=3, y_tolerance=3)
     printed = cluster_objects([c for c in seated if not c["text"].isspace()], itemgetter("top"), 3)
     wanted = text.splitlines()
@@ -542,10 +561,15 @@ def _rebuilt_page_tables(page: Any, number: int, max_mark: int) -> list[Extracte
             where: [found[i] for i, w in inner.items() if w == (index, *where)]
             for where in {w[1:] for w in inner.values() if w[0] == index}
         }
-        rows, emphasis, grid_cells = _rebuilt_rows(page, table, grids, max_mark)
+        built = _rebuilt_rows(page, table, grids, max_mark)
         result.append(
             ExtractedTable(
-                page=number, rows=rows, emphasis=emphasis, grid_cells=frozenset(grid_cells)
+                page=number,
+                rows=built.rows,
+                emphasis=built.emphasis,
+                grid_cells=frozenset(built.grid_cells),
+                underlined=built.underlined,
+                bold=built.bold,
             )
         )
     return result
@@ -595,33 +619,44 @@ def _chars_in(chars: list[_Char], bbox: Any) -> list[_Char]:
     ]
 
 
+@dataclass
+class _Rebuilt:
+    """What :func:`_rebuilt_rows` hands back: the rows and everything parallel to them."""
+
+    rows: list[list[str | None]] = field(default_factory=list)
+    emphasis: list[list[tuple[str, ...]]] = field(default_factory=list)
+    underlined: list[list[tuple[str, ...]]] = field(default_factory=list)
+    bold: list[list[tuple[str, ...]]] = field(default_factory=list)
+    grid_cells: list[tuple[int, int]] = field(default_factory=list)
+
+
 def _rebuilt_rows(
     page: Any,
     table: Any,
     grids: dict[tuple[int, int], list[Any]],
     max_mark: int,
-) -> tuple[list[list[str | None]], list[list[tuple[str, ...]]], list[tuple[int, int]]]:
+) -> _Rebuilt:
     """The rows of ``table`` as pdfplumber extracts them, with each cell rebuilt from characters."""
-    rows: list[list[str | None]] = []
-    emphasis: list[list[tuple[str, ...]]] = []
-    grid_cells: list[tuple[int, int]] = []
+    built = _Rebuilt()
     rects = _underline_rects(page)
     for r, row in enumerate(table.rows):
         row_chars = _chars_in(page.chars, row.bbox)
         cells: list[list[Line]] = []
         texts: list[str | None] = []
-        runs: list[tuple[str, ...]] = []
+        runs: list[_Channels] = []
+        grid_columns: list[int] = []
         for c, bbox in enumerate(row.cells):
             if bbox is None:
                 texts.append(None)
                 cells.append([])
-                runs.append(())
+                runs.append(_NO_RUNS)
                 continue
             chars = _chars_in(row_chars, bbox)
-            text, lines = _cell_text(chars)
-            runs.append(_emphasised_runs(_seat_scripts(_read_glyphs(chars)), bbox, rects))
+            seated = _seat_scripts(_read_glyphs(chars))
+            text, lines = _text_and_lines(seated) if seated else ("", [])
+            runs.append(_emphasis_channels(seated, bbox, rects))
             if (r, c) in grids:
-                grid_cells.append((len(rows), c))
+                grid_columns.append(c)
                 text, lines = _cell_with_grids(page, chars, grids[(r, c)])
             texts.append(text)
             cells.append(lines)
@@ -630,18 +665,25 @@ def _rebuilt_rows(
             lines or not text for text, lines in zip(texts, cells, strict=True)
         ):
             split = split_row_at_mark_lines(cells, max_mark)
-        if split is None:
-            rows.append(texts)
-            emphasis.append(
-                [_kept(cell_runs, text) for cell_runs, text in zip(runs, texts, strict=True)]
-            )
-        else:
-            for part in split:
-                rows.append([cell or None for cell in part])
-                emphasis.append(
-                    [_kept(cell_runs, cell) for cell_runs, cell in zip(runs, part, strict=True)]
-                )
-    return rows, emphasis, grid_cells
+        parts: list[list[str | None]] = (
+            [texts] if split is None else [[cell or None for cell in part] for part in split]
+        )
+        for part in parts:
+            built.grid_cells.extend((len(built.rows), c) for c in grid_columns)
+            built.rows.append(part)
+            kept = [
+                _kept_channels(cell_runs, cell) for cell_runs, cell in zip(runs, part, strict=True)
+            ]
+            built.emphasis.append([k.combined for k in kept])
+            built.underlined.append([k.underlined for k in kept])
+            built.bold.append([k.bold for k in kept])
+    return built
+
+
+def _kept_channels(runs: _Channels, text: str | None) -> _Channels:
+    return _Channels(
+        _kept(runs.combined, text), _kept(runs.underlined, text), _kept(runs.bold, text)
+    )
 
 
 def _kept(runs: tuple[str, ...], text: str | None) -> tuple[str, ...]:
@@ -913,18 +955,61 @@ _BOLD_JOINERS = frozenset("-/'\u2019")
 _STRUCTURAL_WORDS = frozenset(
     {"and", "or", "ora", "aw", "ecf", "allow", "ignore", "reject", "accept", "not", "if", "then"}
 )
-_STRUCTURAL_LABEL = re.compile(r"(?:mp|m|a|b|c|p)\d+", re.IGNORECASE)
+# More structure that appears in bold in the 0610 / 5070 schemes (NOTE, AVP, "2 MARKS", "max 2").
+_BOLD_STRUCTURAL_WORDS = frozenset(
+    {"note", "avp", "mark", "marks", "max", "owtte", "dep", "cao", "ora", "ecf", "aw"}
+)
+# CAUTION: also matches real names such as B12 or C6 and P4; it is used on bold runs only, which
+# are never turned into required words.
+_STRUCTURAL_LABEL = re.compile(r"(?:mp|m|a|b|c|p|s)\d+", re.IGNORECASE)
 _ANY_FROM = re.compile(r"(?:any|total of)\b.*\bfrom:?", re.IGNORECASE)
+_ROMAN_NUMERAL = re.compile(r"(?:x{0,3})(?:ix|iv|v?i{0,3})")
+_BARE_NUMBER = re.compile(r"\d+(?:[.,]\d+)?%?")
 
 
 def _carries_emphasis(run: str) -> bool:
-    """False for a bold run that is scheme structure, or a single letter (a bold row label)."""
+    """False for a bold run that is scheme structure, or a single letter (a bold row label).
+
+    The filter of the underline channel and of the deprecated combined field. Bold runs go
+    through the stricter :func:`_carries_bold`.
+    """
     if len(run) < 2 or _ANY_FROM.fullmatch(run):
         return False
     return not all(
         word.lower().strip(".,:;()") in _STRUCTURAL_WORDS or _STRUCTURAL_LABEL.fullmatch(word)
         for word in run.split()
     )
+
+
+def _is_scheme_marker(word: str) -> bool:
+    """True for a bold word that is scheme structure: a keyword, label, numeral, number, acronym."""
+    bare = word.strip(".,:;()[]/")
+    lower = bare.lower()
+    return (
+        not bare
+        or lower in _STRUCTURAL_WORDS
+        or lower in _BOLD_STRUCTURAL_WORDS
+        or _STRUCTURAL_LABEL.fullmatch(bare) is not None
+        or (_ROMAN_NUMERAL.fullmatch(lower) is not None)
+        or _BARE_NUMBER.fullmatch(bare) is not None
+        or (bare.isalpha() and bare.isupper())
+    )
+
+
+def _carries_bold(run: str) -> bool:
+    """False for a bold run made only of scheme structure (see :func:`_is_scheme_marker`)."""
+    return _carries_emphasis(run) and not all(_is_scheme_marker(word) for word in run.split())
+
+
+class _Channels(NamedTuple):
+    """The emphasis runs of one cell: merged (deprecated), underline only, bold only."""
+
+    combined: tuple[str, ...]
+    underlined: tuple[str, ...]
+    bold: tuple[str, ...]
+
+
+_NO_RUNS = _Channels((), (), ())
 
 
 def _underline_rects(page: Any) -> list[Any]:
@@ -948,15 +1033,20 @@ def _is_bold(char: _Char) -> bool:
 
 
 def _emphasised_runs(chars: list[_Char], bbox: Any, rects: list[Any]) -> tuple[str, ...]:
-    """The underlined or bold runs of one cell, verbatim, in printed order.
+    """The underlined or bold runs of one cell merged (the deprecated ``emphasis`` field)."""
+    return _emphasis_channels(chars, bbox, rects).combined
+
+
+def _emphasis_channels(chars: list[_Char], bbox: Any, rects: list[Any]) -> _Channels:
+    """The emphasised runs of one cell, verbatim, in printed order, per channel.
 
     An underline counts only when it lies inside the cell and is shorter than the cell is wide
     (a rule across the whole cell is a table border) and sits against the foot of the
-    characters it runs under.
+    characters it runs under. Bold characters count unless the whole cell is bold.
     """
     glyphs = [c for c in chars if not c["text"].isspace()]
     if not glyphs:
-        return ()
+        return _NO_RUNS
     x0, top, x1, bottom = bbox
     inside = [
         r
@@ -978,21 +1068,28 @@ def _emphasised_runs(chars: list[_Char], bbox: Any, rects: list[Any]) -> tuple[s
     alnum = [c for c in glyphs if c["text"].isalnum()]
     # A cell printed wholly in bold (a column heading, a mark) singles out no word.
     whole_bold = bool(alnum) and all(_is_bold(c) for c in alnum)
-    marked = [
-        {
-            **c,
-            "emph": (not c["text"].isspace())
-            and ((_is_bold(c) and not whole_bold) or underlined(c)),
-        }
-        for c in chars
-    ]
-    if not any(c["emph"] for c in marked):
+    marked = []
+    for c in chars:
+        printed = not c["text"].isspace()
+        ul = printed and underlined(c)
+        bd = printed and _is_bold(c) and not whole_bold
+        marked.append({**c, "ul": ul, "bd": bd, "emph": ul or bd})
+    return _Channels(
+        _runs_of(marked, "emph", _carries_emphasis),
+        _runs_of(marked, "ul", _carries_emphasis),
+        _runs_of(marked, "bd", _carries_bold),
+    )
+
+
+def _runs_of(marked: list[_Char], key: str, keep: Callable[[str], bool]) -> tuple[str, ...]:
+    """The runs of consecutive words whose characters carry ``key``, those ``keep`` accepts."""
+    if not any(c[key] for c in marked):
         return ()
-    words = extract_words(marked, x_tolerance=3, y_tolerance=3, extra_attrs=["emph"])
+    words = extract_words(marked, x_tolerance=3, y_tolerance=3, extra_attrs=[key])
     runs: list[str] = []
     line_top: float | None = None
     for word in words:
-        if not word["emph"]:
+        if not word[key]:
             line_top = None
             continue
         if line_top is not None and abs(float(word["top"]) - line_top) <= 3 and runs:
@@ -1000,4 +1097,4 @@ def _emphasised_runs(chars: list[_Char], bbox: Any, rects: list[Any]) -> tuple[s
         else:
             runs.append(word["text"])
         line_top = float(word["top"])
-    return tuple(run for run in runs if _carries_emphasis(run))
+    return tuple(run for run in runs if keep(run))
