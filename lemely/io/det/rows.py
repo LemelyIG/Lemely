@@ -318,9 +318,21 @@ def split_multi_idea_points(
     return [p.model_copy(update={"id": f"p{n}"}) for n, p in enumerate(out, start=1)]
 
 
+# Printed in bold or underline as scheme notation, not as words the answer must contain.
+_EMPHASIS_NOTATION = frozenset(
+    {"and", "or", "ora", "aw", "avp", "ecf", "owtte", "cao", "not", "ignore", "reject", "allow"}
+)
+
+
+def _is_required_word(run: str) -> bool:
+    """True when an emphasised run is a word; a label ("M1", "E", "3") or notation ("OR") is not."""
+    letters = sum(c.isalpha() for c in run)
+    return letters >= 3 and run.strip().lower() not in _EMPHASIS_NOTATION
+
+
 def _with_required_words(point: AnswerPoint, runs: list[str]) -> AnswerPoint:
     """*point* with the emphasised runs of its cell that it prints as ``underlined_required``."""
-    words = required_words_in(point.point, tuple(runs))
+    words = [w for w in required_words_in(point.point, tuple(runs)) if _is_required_word(w)]
     return point.model_copy(update={"underlined_required": words}) if words else point
 
 
