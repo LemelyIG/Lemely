@@ -29,11 +29,13 @@ way).
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from operator import itemgetter
 from typing import Any
 
 from pdfplumber.utils.clustering import cluster_objects
+from pdfplumber.utils.text import extract_text, extract_words
 
 from lemely.io.det.marks import is_marks_column, parse_marks_cell
 from lemely.io.det.symbols import CROSS, TICK, desymbolize, desymbolize_char
@@ -331,11 +333,11 @@ _SCRIPT_GAP = 2.0
 #: Its centre must be this fraction of the body size above (superscript) or below (subscript) the
 #: centre of that base character; closer than that is just small text.
 _SCRIPT_OFFSET = 0.1
-_SUPERSCRIPT_FROM = "0123456789+-−–=()abcdefghijklmnoprstuvwxyzABDEGHIJKLMNOPRTUVW"
+_SUPERSCRIPT_FROM = "0123456789+-\u2212\u2013=()abcdefghijklmnoprstuvwxyzABDEGHIJKLMNOPRTUVW"
 _SUPERSCRIPT_TO = "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁻⁻⁼⁽⁾ᵃᵇᶜᵈᵉᶠᵍʰⁱʲᵏˡᵐⁿᵒᵖʳˢᵗᵘᵛʷˣʸᶻᴬᴮᴰᴱᴳᴴᴵᴶᴷᴸᴹᴺᴼᴾᴿᵀᵁⱽᵂ"
 _SUPERSCRIPT = str.maketrans(_SUPERSCRIPT_FROM, _SUPERSCRIPT_TO)
-#: A lone raised "o" is the degree sign (5070_s20_ms_22 prints "115 – 130 (oC)" that way).
-_DEGREE_SIGNS = frozenset({"o", "ο", "°"})
+#: A lone raised "o" is the degree sign (5070_s20_ms_22 prints "115 to 130 (oC)" that way).
+_DEGREE_SIGNS = frozenset({"o", "\u03bf", "\u00b0"})
 _Char = dict[str, Any]
 
 
@@ -451,8 +453,6 @@ def _cell_text(chars: list[_Char]) -> tuple[str, list[Line]]:
     The lines are empty when they cannot be matched one to one with the text's own lines, which
     only costs the stacked-marks split on that cell, as in :func:`_cell_lines`.
     """
-    from pdfplumber.utils import extract_text
-
     if not chars:
         return "", []
     seated = _seat_scripts(_read_glyphs(chars))
@@ -470,7 +470,7 @@ def _clean(cell: str | None) -> str:
     return " ".join((cell or "").split())
 
 
-def render_answer_grid(rows: list[list[str | None]], header: list[str | None]) -> str:
+def render_answer_grid(rows: Sequence[Sequence[str | None]], header: Sequence[str | None]) -> str:
     """An answer grid as one line per printed row, so no cell loses its row or column.
 
     Each line reads ``<row label>: <what the row ticks or holds>``. A tick cell contributes its
@@ -540,13 +540,10 @@ def _rebuilt_page_tables(page: Any, number: int, max_mark: int) -> list[Extracte
             where: [found[i] for i, w in inner.items() if w == (index, *where)]
             for where in {w[1:] for w in inner.values() if w[0] == index}
         }
-        rows, grid_cells = _rebuilt_rows(page, table, grids, max_mark)
+        rows, emphasis, grid_cells = _rebuilt_rows(page, table, grids, max_mark)
         result.append(
             ExtractedTable(
-                page=number,
-                rows=rows,
-                emphasis=[[() for _ in row] for row in rows],
-                grid_cells=frozenset(grid_cells),
+                page=number, rows=rows, emphasis=emphasis, grid_cells=frozenset(grid_cells)
             )
         )
     return result
@@ -601,21 +598,26 @@ def _rebuilt_rows(
     table: Any,
     grids: dict[tuple[int, int], list[Any]],
     max_mark: int,
-) -> tuple[list[list[str | None]], list[tuple[int, int]]]:
+) -> tuple[list[list[str | None]], list[list[tuple[str, ...]]], list[tuple[int, int]]]:
     """The rows of ``table`` as pdfplumber extracts them, with each cell rebuilt from characters."""
     rows: list[list[str | None]] = []
+    emphasis: list[list[tuple[str, ...]]] = []
     grid_cells: list[tuple[int, int]] = []
+    rects = _underline_rects(page)
     for r, row in enumerate(table.rows):
         row_chars = _chars_in(page.chars, row.bbox)
         cells: list[list[Line]] = []
         texts: list[str | None] = []
+        runs: list[tuple[str, ...]] = []
         for c, bbox in enumerate(row.cells):
             if bbox is None:
                 texts.append(None)
                 cells.append([])
+                runs.append(())
                 continue
             chars = _chars_in(row_chars, bbox)
             text, lines = _cell_text(chars)
+            runs.append(_emphasised_runs(_seat_scripts(_read_glyphs(chars)), bbox, rects))
             if (r, c) in grids:
                 grid_cells.append((len(rows), c))
                 text, lines = _cell_with_grids(page, chars, grids[(r, c)])
@@ -628,9 +630,21 @@ def _rebuilt_rows(
             split = split_row_at_mark_lines(cells, max_mark)
         if split is None:
             rows.append(texts)
+            emphasis.append(
+                [_kept(cell_runs, text) for cell_runs, text in zip(runs, texts, strict=True)]
+            )
         else:
-            rows.extend([[cell or None for cell in part] for part in split])
-    return rows, grid_cells
+            for part in split:
+                rows.append([cell or None for cell in part])
+                emphasis.append(
+                    [_kept(cell_runs, cell) for cell_runs, cell in zip(runs, part, strict=True)]
+                )
+    return rows, emphasis, grid_cells
+
+
+def _kept(runs: tuple[str, ...], text: str | None) -> tuple[str, ...]:
+    """The emphasised runs still found verbatim in the (possibly re-rendered) cell text."""
+    return tuple(run for run in runs if run in (text or ""))
 
 
 def _row_is_stacked(row: list[str | None], max_mark: int) -> bool:
@@ -725,7 +739,6 @@ def _render_inner_grid(page: Any, grid: Any) -> str | None:
 
 
 def _render_tick_grid(page: Any, bbox: Any, chars: list[_Char], glyphs: list[_Char]) -> str | None:
-    from pdfplumber.utils import extract_words
 
     bounds = _column_bounds(page, bbox)
     if len(bounds) < 3:
@@ -739,7 +752,6 @@ def _render_tick_grid(page: Any, bbox: Any, chars: list[_Char], glyphs: list[_Ch
     columns = len(bounds) - 1
     headers: list[list[dict[str, Any]]] = [[] for _ in range(columns)]
     labels: list[dict[str, Any]] = []
-    cells: dict[tuple[int, int], list[dict[str, Any]]] = {}
     data_words: list[dict[str, Any]] = []
     for word in words:
         col = _column_of(bounds, (float(word["x0"]) + float(word["x1"])) / 2)
@@ -805,7 +817,7 @@ def _label_blocks(words: list[dict[str, Any]], body: float) -> list[dict[str, An
 
 
 def _header_text(words: list[dict[str, Any]], bounds: list[float]) -> str:
-    """A column's header: its own words top to bottom, without a heading spanning several columns."""
+    """A column's header: its own words top to bottom, minus any heading spanning columns."""
     lines: list[list[dict[str, Any]]] = []
     for word in sorted(words, key=lambda w: (float(w["top"]), float(w["x0"]))):
         if lines and abs(float(word["top"]) - float(lines[-1][0]["top"])) <= 3:
@@ -841,8 +853,6 @@ def _render_text_grid(page: Any, bbox: Any, chars: list[_Char], glyphs: list[_Ch
     row is the header. Anything that does not come out as a header and rows each with a label
     is left unread (None).
     """
-    from pdfplumber.utils import extract_words
-
     bounds = _column_bounds(page, bbox)
     if len(bounds) < 3:
         return None
@@ -881,3 +891,82 @@ def _render_text_grid(page: Any, bbox: Any, chars: list[_Char], glyphs: list[_Ch
     if not all(row[0] for row in rows):
         return None
     return render_answer_grid(rows, header)
+
+
+# --- emphasis: underlined and bold words ------------------------------------------------------
+
+#: An underline is a filled rectangle this thin (or a line this flat) just under a character.
+_UNDERLINE_HEIGHT = 1.6
+#: How far (points) an underline's top may sit from the bottom of the character it underlines.
+_UNDERLINE_NEAR = (-2.0, 0.5)
+#: Bold characters that carry emphasis: letters, digits and the joiners inside a word. The bold
+#: ";" that closes each mark, and bold stops and commas, do not.
+_BOLD_JOINERS = frozenset("-/'\u2019")
+
+
+def _underline_rects(page: Any) -> list[Any]:
+    """The page's underline candidates: very thin, short horizontal rules."""
+    rects = [
+        r for r in page.rects if float(r["height"]) < _UNDERLINE_HEIGHT and float(r["width"]) > 3
+    ]
+    flat = [
+        line
+        for line in page.lines
+        if abs(float(line["top"]) - float(line["bottom"])) < 1.0
+        and float(line["x1"]) - float(line["x0"]) > 3
+    ]
+    return rects + flat
+
+
+def _is_bold(char: _Char) -> bool:
+    name = str(char.get("fontname", "")).lower()
+    text = char["text"]
+    return "bold" in name and (text.isalnum() or text in _BOLD_JOINERS)
+
+
+def _emphasised_runs(chars: list[_Char], bbox: Any, rects: list[Any]) -> tuple[str, ...]:
+    """The underlined or bold runs of one cell, verbatim, in printed order.
+
+    An underline counts only when it lies inside the cell and is shorter than the cell is wide
+    (a rule across the whole cell is a table border) and sits against the foot of the
+    characters it runs under.
+    """
+    glyphs = [c for c in chars if not c["text"].isspace()]
+    if not glyphs:
+        return ()
+    x0, top, x1, bottom = bbox
+    inside = [
+        r
+        for r in rects
+        if x0 - 0.5 <= float(r["x0"])
+        and float(r["x1"]) <= x1 + 0.5
+        and top - 0.5 <= float(r["top"]) <= bottom + 0.5
+        and float(r["x1"]) - float(r["x0"]) < 0.95 * float(x1 - x0)
+    ]
+
+    def underlined(char: _Char) -> bool:
+        centre = (float(char["x0"]) + float(char["x1"])) / 2
+        return any(
+            float(r["x0"]) - 1 <= centre <= float(r["x1"]) + 1
+            and _UNDERLINE_NEAR[0] <= float(r["top"]) - float(char["bottom"]) <= _UNDERLINE_NEAR[1]
+            for r in inside
+        )
+
+    marked = [
+        {**c, "emph": (not c["text"].isspace()) and (_is_bold(c) or underlined(c))} for c in chars
+    ]
+    if not any(c["emph"] for c in marked):
+        return ()
+    words = extract_words(marked, x_tolerance=3, y_tolerance=3, extra_attrs=["emph"])
+    runs: list[str] = []
+    line_top: float | None = None
+    for word in words:
+        if not word["emph"]:
+            line_top = None
+            continue
+        if line_top is not None and abs(float(word["top"]) - line_top) <= 3 and runs:
+            runs[-1] = f"{runs[-1]} {word['text']}"
+        else:
+            runs.append(word["text"])
+        line_top = float(word["top"])
+    return tuple(runs)

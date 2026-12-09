@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pdfplumber
 import pytest
+from pdfplumber.pdf import PDF
 
 from lemely.io.det.symbols import (
     CROSS,
@@ -32,7 +33,7 @@ from lemely.io.det.tables import (
 MS_IN = Path(os.environ.get("LEMELY_L8_MS_IN", "/home/sico/.cache/lemely-synth/scratch/l8/ms-in"))
 
 
-def _pdf(stem: str) -> pdfplumber.PDF:
+def _pdf(stem: str) -> PDF:
     path = MS_IN / f"{stem}.pdf"
     if not path.exists():
         pytest.skip(f"{path} not staged")
@@ -182,13 +183,13 @@ def test_real_pdf_equation_subscripts_stay_inline() -> None:
 
 
 def test_real_pdf_formula_subscript_in_5070_answer() -> None:
-    # 5070_s24_ms_22 8e: "E – CO" with the 2 pushed into the next point.
+    # 5070_s24_ms_22 8e: "E, CO" with the 2 pushed into the next point.
     joined = "\n".join(text for _, text in _cells("5070_s24_ms_22"))
     assert "CO2" in joined
 
 
 def test_real_pdf_power_of_ten_is_a_superscript() -> None:
-    # 5070_w25_ms_21 6b: "3.01 × 1021" is 3.01 × 10^21.
+    # 5070_w25_ms_21 6b: "3.01 x 1021" is 3.01 x 10^21.
     joined = "\n".join(text for _, text in _cells("5070_w25_ms_21"))
     assert "10²¹" in joined
 
