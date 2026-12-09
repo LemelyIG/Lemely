@@ -12,6 +12,7 @@ import pytest
 
 from lemely.core.loose_schemas import PaperType
 from lemely.io.det.metadata import extract_metadata, read_paper_identity
+from lemely.io.det.pearson import read_cover as read_pearson_cover
 from lemely.io.det.profiles import exam_label, get_profile
 from lemely.runtime.errors import ParseError
 
@@ -98,19 +99,23 @@ def test_caie_profiles_are_untouched() -> None:
 
 
 @pytest.mark.parametrize(
-    ("cover", "expected"),
+    "cover",
     [
-        (QP_1F, ("4MA1", 1)),
-        (MS_2H, ("4MA1", 2)),
-        (MS_JAN_1FR, ("4MA1", 1)),
-        (
-            "Pearson Edexcel International GCSE\nPaper reference 4WM2H/01R\nMathematics A\n",
-            ("4WM", 2),
-        ),
+        QP_1F,
+        MS_2H,
+        MS_JAN_1FR,
+        "Pearson Edexcel International GCSE\nPaper reference 4WM2H/01R\nMathematics A\n",
     ],
 )
-def test_a_pearson_cover_names_its_paper(cover: str, expected: tuple[str, int]) -> None:
-    assert read_paper_identity(_pdf(cover), Path("scan.pdf")) == expected
+def test_the_scheme_gate_names_no_paper_for_a_pearson_cover(cover: str) -> None:
+    """No catalogue row holds 4MA1 or 4WM, so a named Pearson scheme would reach the paid parse.
+
+    ``None`` stops it for free as a paper nothing names (the route-level tests in
+    tests/test_inactive_subject_upload.py and tests/test_inactive_subject_teacher.py). The cover
+    itself is still read by ``lemely.io.det.pearson.read_cover`` (tests/test_pearson_cover.py).
+    """
+    assert read_pearson_cover(cover) is not None
+    assert read_paper_identity(_pdf(cover), Path("scan.pdf")) is None
 
 
 def test_a_caie_cover_is_read_exactly_as_before() -> None:

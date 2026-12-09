@@ -23,7 +23,7 @@ from lemely.web.routers import student, teacher
 from lemely.web.services import grading
 from lemely.web.usage import get_usage_meter
 from tests.bulk_upload_fixtures import FakeExtractor
-from tests.fakes_scheme_pdfs import cover_only_scheme_pdf
+from tests.fakes_scheme_pdfs import cover_only_scheme_pdf, pearson_scheme_pdf
 from tests.sandbox_fixtures import in_process_sandbox  # noqa: F401
 from tests.scheme_work_spies import SchemeWork, spy_on_scheme_work
 from tests.test_inactive_subject_upload import _credits, _meta, _seed_paper, _seed_subject
@@ -377,6 +377,37 @@ def test_a_paper_nothing_names_is_stopped_before_any_parse(
     detail = client.get(f"/api/papers/{row.id}").json()
     assert PAPER_UNIDENTIFIED_MESSAGE in str(detail)
     assert "Grading failed" not in str(detail)
+
+
+@pytest.mark.parametrize("off", [False, True])
+def test_an_uncatalogued_pearson_scheme_is_stopped_free_before_any_parse(
+    client: TestClient,
+    paper_repo: TeacherPaperRepository,
+    teacher_user: uuid.UUID,
+    pg_sessionmaker: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+    scheme_work: SchemeWork,
+    off: bool,
+) -> None:
+    """A Pearson 4MA1 scheme beside an unreadable scan is stopped as a paper nothing names.
+
+    No catalogue row holds 4MA1 yet, so no refusal can name it, and the deterministic parser
+    hands on to the model parser, which cannot store a Pearson code: that would be paid spend
+    for a subject that is not launched. The scheme gate treats the cover as unidentified, as
+    for any cover it cannot place: no parse of either kind, nothing charged.
+    """
+    _enforce_billing(client, teacher_user, pg_sessionmaker)
+    _unreadable_scan(monkeypatch, client, pg_sessionmaker, off=off)
+    ran = _forbid_marking_calls(monkeypatch)
+
+    row = _settle(paper_repo, _upload_with_scheme(client, pearson_scheme_pdf()))
+
+    assert scheme_work.identity_reads == 1
+    assert scheme_work.parses == []
+    assert ran == []
+    assert (row.status, row.error) == (UploadStatus.failed, PAPER_UNIDENTIFIED_MESSAGE)
+    _hold_was_released_uncharged(pg_sessionmaker, teacher_user)
+    assert _credits(pg_sessionmaker, teacher_user) == 10_000
 
 
 def _grading_succeeds(monkeypatch: pytest.MonkeyPatch) -> None:

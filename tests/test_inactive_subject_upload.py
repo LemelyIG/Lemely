@@ -32,7 +32,7 @@ from lemely.db.usage_ledger_repo import UsageLedger
 from lemely.web.deps import get_catalogue_service
 from lemely.web.routers import student
 from lemely.web.usage import get_usage_meter
-from tests.fakes_scheme_pdfs import cover_only_scheme_pdf
+from tests.fakes_scheme_pdfs import cover_only_scheme_pdf, pearson_scheme_pdf
 from tests.sandbox_fixtures import in_process_sandbox  # noqa: F401
 from tests.scheme_work_spies import SchemeWork, spy_on_scheme_work
 from tests.test_student_correct import (  # noqa: F401
@@ -438,6 +438,46 @@ def test_a_paper_nothing_names_is_stopped_before_any_parse(
     assert all(j.status is UsageJobStatus.released and j.charged == 0 for j in jobs)
     assert_nothing_held_or_charged(pg_sessionmaker)
     # The student's balance is exactly what it was: nothing held, nothing spent.
+    assert _credits(pg_sessionmaker, actor) == 10_000
+
+
+@pytest.mark.parametrize("detection", ["fails", "off"])
+def test_an_uncatalogued_pearson_scheme_is_stopped_free_before_any_parse(
+    client: tuple[TestClient, str, StudentUploadRepository],
+    pg_sessionmaker: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+    scheme_work: SchemeWork,
+    detection: str,
+) -> None:
+    """A Pearson 4MA1 scheme beside an unreadable scan is stopped as a paper nothing names.
+
+    No catalogue row holds 4MA1 yet, so no refusal can name it, and the deterministic parser
+    hands on to the model parser, which cannot store a Pearson code: that would be paid spend
+    for a subject that is not launched. So the scheme gate must treat the cover as unidentified,
+    exactly as for any cover it cannot place: no parse of either kind, nothing charged.
+    """
+    actor = _enforce_billing(client, pg_sessionmaker)
+    ran = _forbid_marking_calls(monkeypatch)
+
+    body, pid, _repo = _correct(
+        client,
+        monkeypatch,
+        None,
+        pg_sessionmaker,
+        scheme_pdf=pearson_scheme_pdf(),
+        detection_fails=detection == "fails",
+        detection_off=detection == "off",
+    )
+
+    assert scheme_work.identity_reads == 1
+    assert scheme_work.parses == []
+    assert ran == []
+    assert PAPER_UNIDENTIFIED_MESSAGE in body
+    assert _status(pg_sessionmaker, pid) == UploadStatus.failed
+    assert _progress(pg_sessionmaker, pid) == ("refused", PAPER_UNIDENTIFIED_MESSAGE)
+    jobs = jobs_for(pg_sessionmaker, actor)
+    assert all(j.status is UsageJobStatus.released and j.charged == 0 for j in jobs)
+    assert_nothing_held_or_charged(pg_sessionmaker)
     assert _credits(pg_sessionmaker, actor) == 10_000
 
 
