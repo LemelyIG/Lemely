@@ -1,7 +1,7 @@
 """Storage for the missing-pages feature (design v17 §6.1, D1-G2).
 
 Revision ID: 0077_missing_pages_storage
-Revises: 0075_paper_retry_state
+Revises: 0076_teacher_upload_idempotency
 
 Five new tables and no change to any existing one: ``feature_switches`` (both rows seeded off,
 epoch 0), ``upload_scheme_versions``, ``marking_generations``, ``result_publications`` and
@@ -18,8 +18,9 @@ feature on. The pipeline checks the ``postgres`` default privileges before this 
 still holds a privilege on a new table, so nothing is left half-applied.
 
 Locks. ``CREATE TABLE ... REFERENCES`` takes ``SHARE ROW EXCLUSIVE`` on ``users``,
-``uploads``, ``teacher_papers`` and ``attempts`` for the length of the DDL, which blocks their
-writes. ``SET LOCAL lock_timeout`` makes a held lock fail the migration, and with it the
+``uploads``, ``teacher_papers`` and ``attempts``, which blocks their writes. The locks are held
+until the upgrade transaction commits (``env.py`` runs the whole invocation in one), not only
+for the statement. ``SET LOCAL lock_timeout`` makes a held lock fail the migration, and with it the
 transaction, in five seconds instead of queueing every writer behind it; re-running is safe.
 Both directions ``RESET lock_timeout`` at the end, because ``env.py`` shares one transaction
 across the migrations of an invocation.
@@ -35,7 +36,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision: str = "0077_missing_pages_storage"
-down_revision: str | Sequence[str] | None = "0075_paper_retry_state"
+down_revision: str | Sequence[str] | None = "0076_teacher_upload_idempotency"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

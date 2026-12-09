@@ -50,7 +50,7 @@ if TYPE_CHECKING:
 import_all_models()
 
 REVISION = "0077_missing_pages_storage"
-DOWN_REVISION = "0075_paper_retry_state"
+DOWN_REVISION = "0076_teacher_upload_idempotency"
 TABLES = (
     "feature_switches",
     "upload_scheme_versions",
