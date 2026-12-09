@@ -32,6 +32,7 @@ from lemely.io.det.columns import (
 )
 from lemely.io.det.marks import parse_marks_cell
 from lemely.io.det.mcq import MCQParseDiagnostics, parse_mcq_tables
+from lemely.io.det.profiles import get_profile
 from lemely.io.det.refusals import StructureRefusal, locate_pages
 from lemely.io.det.rows import build_questions
 from lemely.io.det.tables import select_tables_with_pages
@@ -203,7 +204,12 @@ class DeterministicMarkSchemeParser:
             table_count=len(all_tables),
         )
         questions = self._parse_theory_tables(
-            all_tables, source=metadata.source_document or "", refusals=refusals
+            all_tables,
+            source=metadata.source_document or "",
+            refusals=refusals,
+            keep_multi_idea_points_whole=get_profile(
+                metadata.subject_code
+            ).keeps_multi_idea_points_whole,
         )
         if refusals is not None:
             refusals[:] = [replace(r, pages=locate_pages(r.text, paged)) for r in refusals]
@@ -214,6 +220,7 @@ class DeterministicMarkSchemeParser:
         tables: list[list[list[str | None]]],
         source: str = "",
         refusals: list[StructureRefusal] | None = None,
+        keep_multi_idea_points_whole: bool = False,
     ) -> list[Question]:
         cfg = self._cfg
 
@@ -274,6 +281,7 @@ class DeterministicMarkSchemeParser:
                 marks_column_known=True,
                 emit_scoring_rules=cfg.emit_scoring_rules,
                 refusals=refusals,
+                keep_multi_idea_points_whole=keep_multi_idea_points_whole,
             )
 
         # No table prints a Question/Marks header: infer one layout from the data.
@@ -292,6 +300,7 @@ class DeterministicMarkSchemeParser:
             max_mark=cfg.max_mark_per_point,
             header_keywords=cfg.header_keywords,
             refusals=refusals,
+            keep_multi_idea_points_whole=keep_multi_idea_points_whole,
         )
 
     def _table_layouts(

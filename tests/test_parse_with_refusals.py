@@ -40,7 +40,7 @@ EACH_SECTION = "\n".join(
     ]
 )
 PLANNING = (
-    "either – reducing sugar method\ntime to colour change\nBenedict's solution\n"
+    "either \u2013 reducing sugar method\ntime to colour change\nBenedict's solution\n"
     "OR disappearance of starch method\ntime for iodine colour\niodine solution"
 )
 
@@ -136,7 +136,11 @@ def test_guidance_is_kept_with_the_refusal() -> None:
 
 
 def test_a_failure_that_is_not_about_structure_still_raises() -> None:
-    rows = [["1(a)", "white precipitate", "4"], ["", "dissolves in excess", ""], ["1(b)", "blue", "1"]]
+    rows = [
+        ["1(a)", "white precipitate", "4"],
+        ["", "dissolves in excess", ""],
+        ["1(b)", "blue", "1"],
+    ]
     with pytest.raises(ParseError) as caught:
         _parse(rows)
     assert not isinstance(caught.value, SchemeStructureRefused)
@@ -189,7 +193,10 @@ def test_locate_pages_finds_a_leaf_whose_lines_sit_in_separate_rows() -> None:
 
 
 def test_locate_pages_names_one_page_for_a_leaf_inside_one_cell() -> None:
-    tables = [(3, _cells("first answer here")), (6, _cells("one mark from each\nsection and the rest"))]
+    tables = [
+        (3, _cells("first answer here")),
+        (6, _cells("one mark from each\nsection and the rest")),
+    ]
     assert locate_pages("one mark from each\nsection and the rest", tables) == (6,)
 
 
@@ -203,10 +210,12 @@ def test_locate_pages_ignores_a_line_that_was_rewritten_and_gives_up_when_none_i
 # --- the public function --------------------------------------------------
 
 
-def _scheme_pdf(monkeypatch: pytest.MonkeyPatch, pages: list[MagicMock]) -> Path:
+def _scheme_pdf(
+    monkeypatch: pytest.MonkeyPatch, pages: list[MagicMock], subject_code: str = "5070"
+) -> Path:
     metadata = MarkSchemeMetadata(
         subject="Chemistry",
-        subject_code="5070",
+        subject_code=subject_code,
         paper_number=4,
         paper_variant=1,
         session_month=LooseSessionMonth.MAY_JUNE,
@@ -248,7 +257,13 @@ def test_parse_with_refusals_does_not_reconcile_the_total(monkeypatch: pytest.Mo
         _fake_page(),
         _fake_page(),
         _fake_page(
-            tables=[_table(["1", "first idea ;", "1"], ["2", "second idea ;", "1"], ["4", EACH_SECTION, "6"])]
+            tables=[
+                _table(
+                    ["1", "first idea ;", "1"],
+                    ["2", "second idea ;", "1"],
+                    ["4", EACH_SECTION, "6"],
+                )
+            ]
         ),
     ]
     path = _scheme_pdf(monkeypatch, pages)
@@ -257,7 +272,9 @@ def test_parse_with_refusals_does_not_reconcile_the_total(monkeypatch: pytest.Mo
     assert [r.question_id for r in refusals] == ["4"]
 
 
-def test_the_ordinary_parser_still_refuses_the_whole_scheme(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_ordinary_parser_still_refuses_the_whole_scheme(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     pages = [
         _fake_page(),
         _fake_page(),
