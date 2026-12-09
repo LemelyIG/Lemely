@@ -12,7 +12,7 @@ from lemely.core.exam_codes import SessionMonthLabel
 from lemely.web.schemas import ApiModel
 
 TileStateLiteral = Literal["waiting", "done", "missing", "stopped"]
-StageLiteral = Literal["queued", "scheme", "extract", "mark", "done", "no_scheme"]
+StageLiteral = Literal["queued", "scheme", "extract", "mark", "done", "no_scheme", "refused"]
 SessionMonthLiteral = SessionMonthLabel
 
 #: The most pages one saved set of crops may describe; a crop's ``page`` is 1..this.
@@ -75,6 +75,7 @@ class MarkingProgressDTO(BaseModel):
     error: str | None
     missingPages: list[int]
     link: LinkDTO | None = None  # the uploader's own batch paper only
+    attemptId: str | None = None  # a student's finished run: the result it opened
 
 
 class DetectResultDTO(BaseModel):
@@ -129,7 +130,7 @@ class RecentUploadDTO(BaseModel):
     code: str | None
     uploadedAt: datetime
     papers: int
-    kind: Literal["queued", "marking", "marked", "stopped", "no_scheme"]
+    kind: Literal["queued", "marking", "marked", "stopped", "no_scheme", "refused"]
     done: int | None
     total: int | None
     toReview: int | None

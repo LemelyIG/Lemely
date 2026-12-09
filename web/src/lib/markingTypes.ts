@@ -28,7 +28,7 @@ export interface DetectResult {
   schemeSource: SchemeSource
 }
 
-export type ProgressStage = "queued" | "scheme" | "extract" | "mark" | "done" | "no_scheme"
+export type ProgressStage = "queued" | "scheme" | "extract" | "mark" | "done" | "no_scheme" | "refused"
 
 export interface MarkingProgress {
   paperId: string
@@ -44,6 +44,8 @@ export interface MarkingProgress {
   missingPages: number[]
   /** The uploader's own batch paper only. */
   link?: PaperLink | null
+  /** A student's finished run: the attempt its result opens by (the upload id is not a result address). */
+  attemptId?: string | null
 }
 
 export type MarkingStreamFrame = { type: "progress"; progress: MarkingProgress } | { type: "reconnect" }
@@ -149,7 +151,7 @@ export interface RecentUpload {
   code: string | null
   uploadedAt: string
   papers: number
-  kind: "queued" | "marking" | "marked" | "stopped" | "no_scheme"
+  kind: "queued" | "marking" | "marked" | "stopped" | "no_scheme" | "refused"
   done: number | null
   total: number | null
   toReview: number | null

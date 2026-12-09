@@ -34,6 +34,7 @@ import structlog
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
 
 from lemely.core.metered_actions import MeteredAction
+from lemely.db.catalogue_repo import INACTIVE_SUBJECT_MESSAGE, CatalogueService
 from lemely.db.flashcard_repo import (
     FlashcardError,
     FlashcardGenerationUnavailableError,
@@ -42,6 +43,7 @@ from lemely.db.flashcard_repo import (
     FlashcardQueueFullError,
     FlashcardService,
     FlashcardUnavailableError,
+    FlashcardValidationError,
 )
 from lemely.db.models.enums import Role, XpSource
 from lemely.db.models.flashcards import DeckGenerationStatus, DeckOrigin, ReviewGrade
@@ -50,6 +52,7 @@ from lemely.runtime.config import Settings
 from lemely.web.cron_auth import require_cron_secret, require_scheduler_oidc
 from lemely.web.deps import (
     AuthContext,
+    get_catalogue_service,
     get_flashcard_service,
     get_settings,
     get_task_enqueuer,
@@ -446,6 +449,7 @@ def retry_generation(
     service: Annotated[FlashcardService, Depends(get_flashcard_service)],
     meter: Annotated[UsageMeter, Depends(get_usage_meter)],
     enqueuer: Annotated[TaskEnqueuer, Depends(get_task_enqueuer)],
+    catalogue: Annotated[CatalogueService, Depends(get_catalogue_service)],
 ) -> GenerationStatusDTO:
     """Queue another attempt for a failed deck."""
     job = None
@@ -453,6 +457,9 @@ def retry_generation(
         if meter.enforcing:
             deck = service.deck_summary(auth.user_id, deck_id)
             if deck.generation_status == DeckGenerationStatus.failed:
+                # A retired subject is refused before the hold; the service re-checks it.
+                if not catalogue.is_active(deck.subject_code):
+                    raise FlashcardValidationError(INACTIVE_SUBJECT_MESSAGE)
                 job = meter.reserve(
                     meter.authorize(
                         request_from_auth(

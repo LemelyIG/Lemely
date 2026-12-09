@@ -88,6 +88,7 @@ def get_reference(
             )
             for s in catalogue.subjects()
         ],
+        retiredSubjectCodes=catalogue.retired_codes(),
         targetGradeVocabularies=[
             TargetGradeVocabularyDTO(
                 subjectCode=v.subject_code,

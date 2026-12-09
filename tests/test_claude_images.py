@@ -80,7 +80,9 @@ class FitOnTheWireTests(_Base):
         for media_type, data in sent:
             self.assertEqual(media_type, "image/png")
             with Image.open(io.BytesIO(data)) as img:
-                self.assertEqual(max(img.size), 2200)
+                # Held to 2000 px (flow C1): the API counts a larger page at the same 2000 px
+                # cost, and the 2200 px step was 91k tokens for 19 pages.
+                self.assertEqual(max(img.size), 2000)
 
     def test_inline_bytes_over_the_limit_at_the_floor_are_refused(self) -> None:
         client, fake = self._client(_message(_VALID_MARK))

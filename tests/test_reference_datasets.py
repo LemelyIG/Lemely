@@ -417,6 +417,78 @@ def test_unique_violation_becomes_rows_changed(sm: sessionmaker[Session]) -> Non
     assert live.row["maxMark"] == 90
 
 
+def test_unique_violation_in_a_batch_still_becomes_rows_changed(
+    sm: sessionmaker[Session],
+) -> None:
+    """A batched insert that loses the race falls back to row by row and names the row."""
+    ds = _ds("grade_boundaries")
+    calm, raced = component(paperVariant=1), component(paperVariant=2)
+    with sm() as s, s.begin():
+        cs = _changeset(s)
+        assert ds.state(s, [ds.key(calm), ds.key(raced)], lock=True) == {}
+        with sm.begin() as other:
+            ds.apply(other, [_upsert("grade_boundaries", raced | {"maxMark": 90})], owner=None)
+        with pytest.raises(ReferenceConflict) as caught:
+            ds.apply(
+                s,
+                [_upsert("grade_boundaries", calm), _upsert("grade_boundaries", raced)],
+                owner=cs,
+            )
+    assert caught.value.code == "rows_changed"
+    assert caught.value.rows == [ds.key(raced)]
+
+
+def _release_sized(n: int, **over: Any) -> list[dict[str, Any]]:
+    return [
+        component(
+            sessionYear=2000 + i // 81, paperNumber=1 + (i // 9) % 9, paperVariant=1 + i % 9, **over
+        )
+        for i in range(n)
+    ]
+
+
+def test_a_release_sized_apply_takes_few_statements_and_writes_what_row_by_row_did(
+    sm: sessionmaker[Session], engine: sa.Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """1,000 updates and 1,000 inserts: a few statements, not thousands (a release's budget)."""
+    from sqlalchemy import event
+
+    from lemely.reference_admin.datasets import _table
+
+    ds = _ds("grade_boundaries")
+    old = _release_sized(1000)
+    with sm.begin() as s:
+        ds.apply(s, [_upsert("grade_boundaries", r) for r in old], owner=None)
+    rows = [r | {"maxMark": 90} for r in old] + _release_sized(2000)[1000:]
+    changes = [_upsert("grade_boundaries", r) for r in rows]
+
+    def written(batched: bool) -> tuple[list[tuple[Any, ...]], int]:
+        statements: list[str] = []
+
+        def count(*args: Any) -> None:
+            statements.append(args[2])
+
+        if not batched:
+            monkeypatch.setattr(_table, "_batchable", lambda kind: False)
+        with sm() as s:  # rolled back on close: both runs start from the same rows
+            cs = _changeset(s)
+            ds.state(s, [c.key for c in changes], lock=True)
+            event.listen(engine, "before_cursor_execute", count)
+            try:
+                done = ds.apply(s, changes, owner=cs)
+            finally:
+                event.remove(engine, "before_cursor_execute", count)
+        monkeypatch.undo()
+        owner_free = [(r.key, r.before, None if r.after is None else r.after.row) for r in done]
+        return owner_free, len(statements)
+
+    one_by_one, many = written(batched=False)
+    batched, few = written(batched=True)
+    assert batched == one_by_one
+    assert many >= 2000
+    assert few <= 20, few
+
+
 # ---------------------------------------------------------------------------
 # Shape.
 # ---------------------------------------------------------------------------
@@ -783,7 +855,7 @@ def _ingest_thresholds(sm: sessionmaker[Session], monkeypatch: pytest.MonkeyPatc
     monkeypatch.setattr(
         ingest_thresholds,
         "fetch_rows",
-        lambda _code: [
+        lambda _code, *, qualification=None: [
             ComponentRow(
                 subject_code="0606",
                 session_month=SessionMonth.may_june,

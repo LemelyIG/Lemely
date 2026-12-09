@@ -141,6 +141,39 @@ describe("followProgress", () => {
     expect(isTerminal(p("processing", 0, true))).toBe(true)
     expect(isTerminal(p("processing"))).toBe(false)
   })
+
+  it("treats a refused paper as terminal, even before its status is written", () => {
+    expect(isTerminal({ ...p("processing"), stage: "refused" })).toBe(true)
+    expect(isTerminal({ ...p("failed"), stage: "refused" })).toBe(true)
+  })
+
+  it("stops on a refused frame without reconnecting, polling or reporting an error", async () => {
+    let opened = 0
+    const poll = vi.fn().mockRejectedValue(new Error("polled after a refusal"))
+    const onError = vi.fn()
+    const seen: (string | null)[] = []
+    const refused: MarkingProgress = { ...p("processing"), stage: "refused", error: "Not marked here." }
+    const out = await followProgress(
+      {
+        stream: () => {
+          opened += 1
+          // A follower that did not stop would come back here; fail it fast instead of looping.
+          if (opened > 1) throw new Error("reconnected after a refusal")
+          return frames([progressFrame(refused), { type: "reconnect" }])
+        },
+        poll,
+        sleep: noSleep,
+        onProgress: (x) => seen.push(x.stage),
+        onError,
+      },
+      new AbortController().signal,
+    )
+    expect(out).toBe("terminal")
+    expect(opened).toBe(1)
+    expect(poll).not.toHaveBeenCalled()
+    expect(onError).not.toHaveBeenCalled()
+    expect(seen).toEqual(["refused"])
+  })
 })
 
 // ---------------------------------------------------------------------------------------

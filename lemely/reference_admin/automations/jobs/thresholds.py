@@ -1,6 +1,7 @@
 """The grade-thresholds automation (phase 4 plan, Task 5): ciegt rows checked against Cambridge.
 
-A run lists each active CAIE IGCSE subject on ciegt, one subject a step. A listing that is
+A run lists each active CAIE IGCSE and O Level subject on ciegt (O Level under ciegt's
+``olevel`` route), one subject a step. A listing that is
 newly empty, or under half the rows the subject's last listing had, stages nothing for that
 subject this run: it is logged ``source_shrank`` for review (a high alert, raised by the runner)
 once, and its count becomes the baseline the next run compares with. Unreadable listings are
@@ -37,7 +38,7 @@ import sqlalchemy as sa
 
 from lemely.db.models import ComponentThreshold, ReferenceDraft, Subject
 from lemely.db.models.enums import ExamBoard, QualificationLevel, SessionMonth
-from lemely.io.ciegt import ComponentRow, fetch_rows, gt_pdf_url
+from lemely.io.ciegt import ComponentRow, ciegt_qualification, fetch_rows, gt_pdf_url
 from lemely.io.safe_fetch import FetchFailed, FetchRefused
 from lemely.io.threshold_pdf import ParsedComponent, ParsedOption
 from lemely.reference_admin import limits
@@ -139,7 +140,7 @@ def _subjects(session: Session) -> list[str]:
         .where(
             Subject.active.is_(True),
             Subject.board == ExamBoard.caie,
-            Subject.qualification_level == QualificationLevel.igcse,
+            Subject.qualification_level.in_([QualificationLevel.igcse, QualificationLevel.o_level]),
         )
         .order_by(Subject.code)
     )
@@ -221,7 +222,7 @@ class ThresholdsJob:
             )
 
         try:
-            rows = fetch_rows(subject, fetch=get)
+            rows = fetch_rows(subject, qualification=ciegt_qualification(subject), fetch=get)
         except _LISTING_ERRORS as exc:
             code = exc.code if isinstance(exc, FetchFailed) else type(exc).__name__
             line = LogLine("warning", "listing_failed", f"{subject}: ciegt unreadable ({code})")

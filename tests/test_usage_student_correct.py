@@ -449,6 +449,49 @@ def test_a_pipeline_failure_releases_and_charges_nothing(
     assert _upload_status(pg_sessionmaker, paper_id) is UploadStatus.failed
 
 
+def test_a_paper_the_binding_gate_holds_releases_and_charges_nothing(
+    api: TestClient,
+    student_id: uuid.UUID,
+    pg_sessionmaker: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """G9's paper-scope "nothing read" failure holds the paper: the scan read is paid for by
+    nobody, and the student is told to upload again, not shown 0 marks."""
+    from lemely.core.binding import BindingCheck, BindingReport
+    from lemely.web.services.grading import BINDING_HELD_MESSAGE
+
+    g9 = BindingCheck(
+        id="G9",
+        passed=False,
+        scope="paper",
+        question_ids=["1", "2"],
+        detail="Neither reading of the scan holds an answer for 2 of 2 questions: 1, 2.",
+    )
+    held = _student_correct._extracted_with(
+        BindingReport(binder="label", verdict="hold", retried=True, checks=[g9])
+    )
+
+    def _held_extract(*_a: object, **_k: object) -> object:
+        record_llm_cost(EXTRACT_USD)
+        return held
+
+    monkeypatch.setattr(student, "extract_answers", _held_extract)
+    give(pg_sessionmaker, student_id, units=1000)
+    paper_id = _upload(api)
+    resp = api.post("/api/student/correct", json={"paperId": paper_id})
+    assert resp.status_code == 200
+    (error,) = _errors(resp.text)
+    assert "code" not in error
+    assert error["message"] == BINDING_HELD_MESSAGE
+    assert '"phase": "complete"' not in resp.text
+    (job,) = jobs_for(pg_sessionmaker, student_id)
+    assert job.status is UsageJobStatus.released
+    assert (job.charged, job.debt_created) == (0, 0)
+    assert _available(pg_sessionmaker, _own(student_id, GrantScope.CREDITS)) == 1000
+    assert _upload_status(pg_sessionmaker, paper_id) is UploadStatus.failed
+    assert _attempts(pg_sessionmaker, student_id) == 0
+
+
 def test_no_mark_scheme_abandons_the_job_and_charges_nothing(
     api: TestClient,
     student_id: uuid.UUID,
@@ -604,8 +647,10 @@ def test_a_paper_check_then_marking_pays_the_detection_once(
 
     monkeypatch.setattr(marking, "ScanMetadataExtractor", _Check)
     monkeypatch.setattr(marking, "llm_key_configured", lambda *_a, **_k: True)
+    # `subjects` names the paper for the paper check; `marking_refusal` is the run's own check
+    # before any scheme work, and `None` is its answer for a paper Lemely marks.
     cast("FastAPI", api.app).dependency_overrides[get_catalogue_service] = lambda: SimpleNamespace(
-        subjects=lambda: []
+        subjects=lambda: [], marking_refusal=lambda _code, _paper: None
     )
     give(pg_sessionmaker, student_id, units=1000)
     paper_id = _upload(api)

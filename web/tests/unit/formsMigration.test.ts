@@ -120,8 +120,8 @@ const ALLOWLIST: { file: string; type: string; count: number; reason: string }[]
   {
     file: "src/portals/teacher/screens/upload/MarkPapers.tsx",
     type: "file",
-    count: 1,
-    reason: "Mark scheme picker, triggered by the drop zone's Button; the papers input lives in DropZone.",
+    count: 3,
+    reason: "Mark scheme picker, plus the files and photos pickers that the camera screen's Choose a file and Add page click in the same tap; all hidden, all triggered by Buttons.",
   },
   {
     file: "src/portals/student/screens/MarkingPaper.tsx",

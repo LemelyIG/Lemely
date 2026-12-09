@@ -18,7 +18,7 @@ import { useHandedThumbs } from "@/lib/scan/useHandedThumbs"
 import { driveRun } from "@/lib/marking/runDriver"
 import { useAttachMarkScheme, useMarkingProgress } from "@/lib/hooks/useMarkingApi"
 import { fetchMarkingPdf } from "@/lib/markingApi"
-import { pagesLabel, selectMarkingView, subtitleFor } from "@/lib/marking/viewModel"
+import { finishedRunPath, pagesLabel, selectMarkingView, subtitleFor } from "@/lib/marking/viewModel"
 import { advanceStage, annotateActiveStage, failActiveStage, frameProgress } from "@/lib/pipelineStages"
 import type { QuestionResult, Result, StudentCorrectFrame } from "@/lib/studentTypes"
 
@@ -90,7 +90,7 @@ export function MarkingPaper() {
         setStages((s) => failActiveStage(s, outcome.message))
         setRunError(outcome.message)
       } else if (outcome.kind === "complete") {
-        navigate(`/student/result/${paperId}`, { state: assembleResult(outcome.frame), replace: true })
+        navigate(`/student/result/${outcome.frame.attempt_id ?? paperId}`, { state: assembleResult(outcome.frame), replace: true })
       }
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") return // K31
@@ -120,14 +120,14 @@ export function MarkingPaper() {
 
   const view = selectMarkingView({ local: null, progress: live.progress, progressError: Boolean(live.error), cameBack: Boolean(state.cameBack) })
 
-  // K36: a run that finished while followed (or recovered) opens its result.
+  // K36: a run that finished while followed (or recovered) opens its result, by attempt id.
   useEffect(() => {
-    if (view.kind === "complete" && !running) navigate(`/student/result/${paperId}`, { replace: true })
-  }, [view.kind, running, paperId, navigate])
+    if (view.kind === "complete" && !running) navigate(finishedRunPath(live.progress), { replace: true })
+  }, [view.kind, running, live.progress, navigate])
 
   const active = stages.find((s) => s.status === "active")
   const liveText = runError ?? (active ? `${active.label}${active.detail ? `, ${active.detail}` : ""}` : "")
-  const shownView = runError && view.kind !== "stopped" && view.kind !== "no_scheme" && live.progress?.status === "failed"
+  const shownView = runError && view.kind !== "stopped" && view.kind !== "no_scheme" && view.kind !== "refused" && live.progress?.status === "failed"
     ? { kind: "stopped" as const, sent: true, tiles: [], message: runError }
     : view
 

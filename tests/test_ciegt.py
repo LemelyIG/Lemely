@@ -111,3 +111,30 @@ def test_source_url_points_at_the_official_document() -> None:
         r for r in rows if r.session_year == 2024 and r.session_month is SessionMonth.may_june
     )
     assert row.source_url.endswith("0625_s24_gt.pdf")
+
+
+def test_fetch_rows_5070_o_level(monkeypatch: pytest.MonkeyPatch) -> None:
+    import io
+
+    from lemely.io import ciegt
+
+    seen: list[str] = []
+
+    def fake_urlopen(request: object, timeout: float) -> io.BytesIO:
+        seen.append(request.full_url)  # type: ignore[attr-defined]
+        return io.BytesIO((Path(__file__).parent / "fixtures" / "ciegt_5070.json").read_bytes())
+
+    monkeypatch.setattr(ciegt.urllib.request, "urlopen", fake_urlopen)
+    rows = ciegt.fetch_rows("5070")
+    assert seen == ["https://ciegt.pooruli.com/olevel/5070/__data.json"]
+    assert rows
+    grades = {g for r in rows for g in r.thresholds}
+    assert {"A", "B", "C", "D", "E"} <= grades
+    assert not ({"F", "G"} & grades)
+
+
+def test_qualification_slug_follows_profile_level() -> None:
+    from lemely.io.ciegt import ciegt_qualification
+
+    assert ciegt_qualification("5070") == "olevel"
+    assert ciegt_qualification("0625") == "igcse"

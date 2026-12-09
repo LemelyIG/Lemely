@@ -43,6 +43,15 @@ def slow_scheme_parse(data: bytes, filename: str, cfg: object) -> object:
     return parse_scheme_pdf(data, filename, cfg)  # type: ignore[arg-type]
 
 
+def slow_scheme_identity(data: bytes, filename: str) -> object:
+    """:func:`lemely.io.scheme_parse.read_scheme_identity` after a 3 s stall: a read that
+    outlasts a short ``scheme_parse_timeout_seconds``, as the slow parse above does."""
+    time.sleep(3.0)
+    from lemely.io.scheme_parse import read_scheme_identity
+
+    return read_scheme_identity(data, filename)
+
+
 def allocate(n_bytes: int) -> int:
     """Allocate and touch ``n_bytes``; a negative size is a ``ValueError``."""
     block = bytearray(n_bytes)

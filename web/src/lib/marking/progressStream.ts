@@ -70,7 +70,9 @@ const DEFAULT_HEARTBEAT_TIMEOUT_MS = 45_000
 const POLL_BACKOFF = 1.5
 
 export function isTerminal(progress: MarkingProgress): boolean {
-  return progress.status === "complete" || progress.status === "failed" || progress.lost
+  // A refused paper is over the moment it is refused, even if its status is not written yet: the
+  // follower must stop there, never reconnect, poll on or spin.
+  return progress.status === "complete" || progress.status === "failed" || progress.lost || progress.stage === "refused"
 }
 
 function isAbort(error: unknown): boolean {
