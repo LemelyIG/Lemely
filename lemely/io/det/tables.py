@@ -28,13 +28,15 @@ way).
 
 from __future__ import annotations
 
+import re
+from dataclasses import dataclass, field
 from operator import itemgetter
 from typing import Any
 
 from pdfplumber.utils.clustering import cluster_objects
 
 from lemely.io.det.marks import is_marks_column, parse_marks_cell
-from lemely.io.det.symbols import desymbolize
+from lemely.io.det.symbols import CROSS, TICK, desymbolize
 
 # Keywords that strongly indicate a row is a mark-scheme column header.
 _MS_HEADER_TOKENS: frozenset[str] = frozenset({"question", "answer", "marks", "guidance", "notes"})
@@ -243,8 +245,21 @@ def select_tables_with_pages(
     pdf: Any,
     page_start: int,
     max_mark: int = 40,
+    *,
+    rebuild_cells: bool = False,
 ) -> list[tuple[int, list[list[str | None]]]]:
-    """:func:`select_tables`, each table paired with its 1-based page number."""
+    """:func:`select_tables`, each table paired with its 1-based page number.
+
+    ``rebuild_cells`` (off by default, so every subject that does not ask for it reads exactly
+    as before) rebuilds each cell from the page's characters: font-aware tick and cross glyphs,
+    inline sub- and superscripts, inner answer grids one line per row. See
+    :func:`select_tables_with_emphasis`.
+    """
+    if rebuild_cells:
+        return [
+            (table.page, table.rows)
+            for table in select_tables_with_emphasis(pdf, page_start, max_mark)
+        ]
     pages = pdf.pages
 
     for start in (page_start, max(0, page_start - 1)):
@@ -258,3 +273,102 @@ def select_tables_with_pages(
             return all_tables
 
     return []
+
+
+# ---------------------------------------------------------------------------------------------
+# 0610 / 5070 extraction: cells rebuilt from the page's characters (opt-in, see the callers)
+# ---------------------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class ExtractedTable:
+    """A mark-scheme table read from the page's characters rather than pdfplumber's cell text."""
+
+    #: 1-based page number.
+    page: int
+    #: The rows, in the shape :func:`select_tables_with_pages` returns.
+    rows: list[list[str | None]]
+    #: ``emphasis[r][c]``: the underlined or bold runs printed in that cell, in printed order,
+    #: each a verbatim substring of ``rows[r][c]``.
+    emphasis: list[list[tuple[str, ...]]] = field(default_factory=list)
+    #: ``(r, c)`` of every cell whose text was rebuilt from an inner answer grid.
+    grid_cells: frozenset[tuple[int, int]] = frozenset()
+
+
+def select_tables_with_emphasis(
+    pdf: Any,
+    page_start: int,
+    max_mark: int = 40,
+) -> list[ExtractedTable]:
+    """:func:`select_tables_with_pages` for 0610 and 5070, cells rebuilt from the characters.
+
+    Text contract: subscripts are plain digits ("CO2"), superscripts are Unicode ("10²¹",
+    "Fe³⁺"), ticks and crosses are "✓" and "✗", any other glyph that cannot be read is
+    ``symbols.UNMAPPED_GLYPH``, and an inner answer grid is one line per printed row.
+    """
+    return [
+        ExtractedTable(
+            page=number,
+            rows=table,
+            emphasis=[[() for _ in row] for row in table],
+        )
+        for number, table in select_tables_with_pages(pdf, page_start, max_mark)
+    ]
+
+
+def _clean(cell: str | None) -> str:
+    return " ".join((cell or "").split())
+
+
+def render_answer_grid(rows: list[list[str | None]], header: list[str | None]) -> str:
+    """An answer grid as one line per printed row, so no cell loses its row or column.
+
+    Each line reads ``<row label>: <what the row ticks or holds>``. A tick cell contributes its
+    column header, a cross cell the header marked "✗", a text cell the header then the text. The
+    cells of one row are joined with ", ": a ";" belongs to the scheme's own mark markers and
+    must not appear here. The row label is the first cell; rows with no cell content are
+    skipped.
+    """
+    heads = [_clean(cell) for cell in header]
+    lines: list[str] = []
+    for row in rows:
+        cells = [_clean(cell) for cell in row]
+        label = cells[0] if cells else ""
+        parts: list[str] = []
+        for index, cell in enumerate(cells[1:], start=1):
+            if not cell:
+                continue
+            head = heads[index] if index < len(heads) else ""
+            marks = set(cell.replace(" ", ""))
+            if marks and marks <= {TICK}:
+                parts.append(head or TICK)
+            elif marks and marks <= {TICK, CROSS}:
+                parts.append(f"{CROSS} {head}".strip() if CROSS in marks else head or TICK)
+            else:
+                parts.append(f"{head} {cell}".strip())
+        if not parts and not (label and len(cells) == 1):
+            continue
+        body = ", ".join(parts)
+        lines.append(f"{label}: {body}" if label and body else label or body)
+    return "\n".join(lines)
+
+
+_MARK_MARKER_RE = re.compile(r"(?<=\S)[^\S\n]+\(\d{1,2}\)[^\S\n]*$", re.MULTILINE)
+
+
+def strip_trailing_mark_marker(text: str) -> str:
+    """Drop the "(n)" Cambridge 5070 prints at the end of a point's line ("... shell (1)").
+
+    Only a final bracketed number that follows other text on its line goes; a "(n)" inside a
+    line, or a line that is nothing but "(n)", stays.
+    """
+    return _MARK_MARKER_RE.sub("", text)
+
+
+def required_words_in(point_text: str, emphasis: tuple[str, ...]) -> list[str]:
+    """The emphasised (underlined or bold) runs of a cell that occur inside one point's text."""
+    found: list[str] = []
+    for run in emphasis:
+        if run and run in point_text and run not in found:
+            found.append(run)
+    return found
