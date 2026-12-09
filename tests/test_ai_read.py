@@ -356,6 +356,19 @@ def test_a_dash_the_minus_sign_and_slash_spacing_do_not_change_a_text() -> None:
     assert rejected_code(cell, reply("6b", 2, invented, sm(pt(1), pt(2)))) == "text_not_in_source"
 
 
+def test_table_rows_joined_with_a_slash_still_match_but_an_invented_value_does_not() -> None:
+    printed = "1 2 3\n26.8 38.4 39.1\n0.0 12.4 12.3\n(3)\naverage = 26.8 (cm3) (1)"
+    cell = cell_of(refusal(printed, qid="4f", marks=4, reason="other"))
+    texts = ["26.8 38.4 39.1 / 0.0 12.4 12.3", "average = 26.8 (cm3)"]
+    root = sm(pt(1), pt(2))
+    assert check_reply(cell, json.dumps(reply("4f", 4, texts, root, point_marks={1: 3}))).id == "4f"
+    invented = ["26.8 38.4 39.1 / 0.0 12.4 12.5", "average = 26.8 (cm3)"]
+    assert (
+        rejected_code(cell, reply("4f", 4, invented, root, point_marks={1: 3}))
+        == "text_not_in_source"
+    )
+
+
 _AVP_TEXT = "any two from:\n1 idea A ;\n2 idea B ;\n3&4 AVP ;;"
 
 

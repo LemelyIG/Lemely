@@ -346,7 +346,12 @@ def _in_source(point: str, source: str) -> bool:
         return False
     if point in source:
         return True
-    return point.replace("-", "") in source.replace("-", "")
+    return _squash(point) in _squash(source)
+
+
+def _squash(text: str) -> str:
+    """Drop hyphens, read ``/`` as a space (a model may join table rows or alternatives with it)."""
+    return " ".join(text.replace("-", "").replace("/", " ").split())
 
 
 _NUMBER_WORDS: Final = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6}
