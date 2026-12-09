@@ -3627,20 +3627,17 @@ def correct_paper(
         # not place (all below) must not take it away, and nothing is read or marked.
         if q.discounted:
             cq = credit_discounted_question(q, student_answer, extraction_confidence)
-            corrected.append(cq)
-            prior_results_accumulated[q.id] = cq.awarded_marks
+            results[index - 1] = cq
+            prior_accumulated[q.id] = cq.awarded_marks
             corrected_by_id[q.id] = cq
-            bus.publish(
-                EventType.MARKING_PROGRESS,
+            _publish_progress(
                 question_id=q.id,
                 marker_source="deterministic",
                 confidence=1.0,
                 awarded=cq.awarded_marks,
                 max_marks=q.marks,
-                index=index,  # enumerate position, not an emitted-frame count
-                total=total_leaves,
             )
-            continue
+            return
 
         # US-031 review MUST-FIX 7 (stronger fix): a dropped answer must be
         # distinguishable from a genuine student blank BEFORE dispatching to

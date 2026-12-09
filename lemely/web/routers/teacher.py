@@ -1237,6 +1237,7 @@ async def _start_run_a_failed_upload_left_unstarted(
     gemini_client: GeminiClient,
     corpus: SchemeCorpusRepository,
     meter: UsageMeter,
+    catalogue: CatalogueService,
 ) -> None:
     """Start the run of a paper an earlier request committed but never began marking.
 
@@ -1267,6 +1268,7 @@ async def _start_run_a_failed_upload_left_unstarted(
             history_store,
             gemini_client,
             corpus,
+            catalogue=catalogue,
             job=job,
             first_run_only=True,
         )
@@ -1342,7 +1344,16 @@ async def upload_paper(
         )
         if first is not None:
             await _start_run_a_failed_upload_left_unstarted(
-                first, actor, settings, repo, storage, history_store, gemini_client, corpus, meter
+                first,
+                actor,
+                settings,
+                repo,
+                storage,
+                history_store,
+                gemini_client,
+                corpus,
+                meter,
+                catalogue,
             )
             return UploadResponseDTO(jobId=str(first), paperId=str(first), detected=[])
     batch: BatchRow | None = None
