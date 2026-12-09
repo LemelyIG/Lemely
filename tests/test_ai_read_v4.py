@@ -2170,3 +2170,83 @@ def test_a_reject_string_that_only_sounds_like_a_second_mark_rule_is_listed(answ
         rows_cell(PLAIN_TEXT, f"R {answer}"), json.dumps(rows_reply(reject=[answer]))
     )
     assert question.rejected_answers == [answer]
+
+
+# --- fix round 5 (B1'): a lower mark refuses a one-point read whether or not _BAND saw a band -----
+
+
+@pytest.mark.parametrize(
+    "printed",
+    [
+        "all four correctly labelled = 2 marks; two or three correctly labelled = 1 mark",
+        "all four labelled correctly = 2 marks; 2 or 3 = 1 mark",
+        "two marks for all four; one mark for two or three",
+        "all four in the correct order = 2 marks; three = 1 mark",
+        "4 ticks in the correct boxes = 2 marks; 3 ticks = 1 mark",
+        "all four rows complete = 2 marks; 3 rows = 1 mark",
+        "4 = 2 marks; 2-3 = 1 mark",
+        "all four correct 2; two or three correct 1",
+        "2 if all four correct; 1 if 2 or 3 correct",
+        "all correct [2]; 3 correct [1]",
+        "B2 all four correct; B1 two or three correct",
+        "all four matched correctly 2 marks; two matched correctly 1 mark",
+        "all four correct = 2 marks / one error = 1 / two or more errors = 0",
+        "all four correct = 2 marks; one error = 1/more errors = 0",
+        "all four correct = 2 marks; one error = 1m",
+        "all four correct = 2 marks; one error = 1mk",
+        "all four correct (2m); one error (1m)",
+        "all four correct = 2 marks; max 1 if one error",
+        "all four correct = 2 marks; one error, max 1",
+        "all four correct = 2 marks; one error: deduct 1",
+        "all four correct = 2 marks; deduct one per error",
+        "all four correct = 2 marks; -1 per error",
+        "all four correct = 2 marks; one error loses one",
+        "all four correct = 2 marks; otherwise = 0 or 1 if one error",
+        "all four correct = 2 marks; one error = 0/1",
+        "all four correct = 2 marks; else 0; one error 1",
+        "all four correct = 2 marks; one error [1]",
+        "all four correct = 2 marks; one error scores 1",
+        "all four correct = 2 marks; one error = one",
+        "all four correct = 2 marks; one error = half",
+        "all four correct = 2 marks; B1 for two correct",
+    ],
+)
+def test_a_lower_mark_beside_a_one_point_read_is_refused_band_or_not(printed: str) -> None:
+    # Review 483f B1': _BAND sees no band in most of these, so no lower-mark check ran and one
+    # point worth the tariff was accepted: a partial answer scored 0 where the scheme gives marks.
+    for reason in ("other", "table_cells"):
+        cell = band_cell(FOUR_ROWS, 2, guidance=printed, reason=reason)
+        caught = rejects_with(cell, whole_table(" ".join(FOUR_TEXTS), 2))
+        assert caught.code == "reason_shape", (reason, printed)
+        assert "graded band" in caught.detail, (reason, printed)
+
+
+@pytest.mark.parametrize(
+    ("printed", "tariff"),
+    [
+        ("all four correct = 2 marks", 2),
+        ("all four correctly labelled = 2 marks", 2),
+        ("both correct = 2 marks", 2),
+        ("all 4 correct (2)", 2),
+        ("all four correct = 2 marks, otherwise = 0", 2),
+        ("all four correct = 2 marks; otherwise 0", 2),
+        ("all four correct = 1 mark; one error = 0", 1),
+        ("both needed for the mark", 1),
+        ("2 marks for all four", 2),
+        ("max 2", 2),
+        ("all four correct = 3 marks", 3),
+    ],
+)
+def test_a_one_point_read_with_no_lower_mark_printed_is_still_accepted(
+    printed: str, tariff: int
+) -> None:
+    cell = band_cell(FOUR_ROWS, tariff, guidance=printed, reason="other")
+    question = check_reply(cell, json.dumps(whole_table(" ".join(FOUR_TEXTS), tariff)))
+    assert [p.marks for p in question.answer_points] == [tariff]
+
+
+def test_a_lower_mark_does_not_refuse_a_read_that_is_not_one_point_worth_the_tariff() -> None:
+    # two 1-mark points on a tariff 2: the printed "1 mark" is the per-point mark, not a band
+    cell = band_cell("river\nsea", 2, guidance="1 mark for each", reason="other")
+    question = check_reply(cell, json.dumps(per_row(["river", "sea"], 2)))
+    assert [p.marks for p in question.answer_points] == [1, 1]

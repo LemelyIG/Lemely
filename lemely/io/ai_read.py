@@ -715,12 +715,30 @@ _MARK_WORDS: Final = {
     "nine": 9,
     "ten": 10,
 }
-#: A mark count a cell prints: after "=", an arrow, ":" or "(" ("= 1", "(1)"; not a fraction such
-#: as "3/4"), or before "mark(s)" ("one mark", "1 mark", "the mark", "0.5 marks").
+_MARK_NUM = r"\d+(?:[.,]\d+)?"
+_MARK_WORD = r"half|one|two|three|four|five|six|seven|eight|nine|ten"
+#: A mark count a cell prints (folded text), in any of the forms a scheme prints one: after "=", an
+#: arrow, ":", "(" or "[" ("= 1", "(1)", "[1]", "= -1", not a fraction such as "3/4" but "= 1/more
+#: errors" is a mark); "= 0 or 1", "= 0/1"; "= one", "= half"; before "mark(s)", "mk" or "m" ("one
+#: mark", "the mark", "0.5 marks", "1mk", "(1m)"); "max 1"; "deduct 1", "loses one", "-1 per
+#: error"; "scores 1", "worth 1"; "one error 1"; a mark code ("B1"); "1 if two correct", "1 for
+#: two correct"; "all four correct 2; two correct 1".
 _MARK_COUNT = re.compile(
-    r"(?:=>|\u21d2|->|\u2192|=|:|\()\s*(?P<after>\d+(?:[.,]\d+)?)(?![\d.,]*\s*/)\b"
-    r"|\b(?P<before>\d+(?:[.,]\d+)?|half|one|two|three|four|five|six|seven|eight|nine|ten|a|the)"
-    r"\s+marks?\b"
+    rf"(?:=>|\u21d2|->|\u2192|=|:|\(|\[)\s*(?:0\s*(?:/|or|to)\s*(?P<zero>{_MARK_NUM})\b"
+    rf"|-?\s*(?P<after>{_MARK_NUM})(?!\s*/\s*\d)\b)"
+    rf"|(?:=>|\u21d2|->|\u2192|=)\s*(?P<word>{_MARK_WORD})\b"
+    rf"|\b(?P<before>{_MARK_NUM}|{_MARK_WORD}|a|the)(?:\s+marks?\b|\s*mks?\b|(?<=\d)m\b)"
+    rf"|\b0\s*(?:/|or|to)\s*(?P<zero_or>{_MARK_NUM})\b"
+    rf"|\bmax(?:imum)?\.?\s*(?:of\s+)?(?P<max>{_MARK_NUM}|{_MARK_WORD})\b"
+    rf"|\b(?:deduct(?:s|ed|ion)?|lose[sd]?|minus|penalty)\s*(?:of\s+)?"
+    rf"(?P<deduct>{_MARK_NUM}|{_MARK_WORD})\b"
+    rf"|-\s*(?P<minus>{_MARK_NUM})\s+(?:per|for\s+each|each)\b"
+    rf"|\b(?:scores?|earns?|gets?|gains?|receives?|gives?|awards?|worth)\s+(?P<award>{_MARK_NUM})\b"
+    rf"|\b(?:errors?|mistakes?|omissions?)\s+(?P<error>{_MARK_NUM})\b"
+    rf"|\b[bma](?P<code>1)\b"
+    rf"|\b(?P<lead>{_MARK_NUM})\s+(?:if|for)\s+(?:all|both|any|each|every|one|two|three|four|five"
+    r"|six|\d)\b"
+    rf"|\b(?:correct|right|correctly)\s+(?P<correct>{_MARK_NUM})\b(?!\s*/\s*\d)"
 )
 
 
@@ -734,7 +752,8 @@ def _lower_mark(source: str, tariff: int) -> str | None:
     0 ("otherwise = 0") is what one point already says, so it refuses nothing.
     """
     for found in _MARK_COUNT.finditer(source):
-        token = (found["after"] or found["before"]).replace(",", ".")
+        token = next(value for value in found.groupdict().values() if value is not None)
+        token = token.replace(",", ".")
         value = _MARK_WORDS[token] if token in _MARK_WORDS else float(token)
         if 0 < value < tariff:
             return found.group()
@@ -1041,17 +1060,27 @@ def _check_unmarked_table(
     some rows count once).
     """
     banded = _BAND.search(source) is not None
-    if refusal.reason != _UNMARKED_ROWS and not banded:
-        return
     tariff = refusal.marks
+    worth = {point.id: point.marks for point in reply.points if point.marks > 0}
+    one_point = len(worth) == 1 and next(iter(worth.values())) == tariff
     if banded and (graded := _graded_band(source, tariff)) is not None:
         raise AiReadRejected(
             REASON_SHAPE,
             f"a graded band cannot be read: {graded}. One point worth the tariff scores nothing "
             "for a partial answer that the scheme gives a mark, and the rule has no band node",
         )
-    worth = {point.id: point.marks for point in reply.points if point.marks > 0}
-    one_point = len(worth) == 1 and next(iter(worth.values())) == tariff
+    # A band `_BAND` does not recognise ("two marks for all four; one mark for two or three") is
+    # read as one all-or-nothing point too (the prompt says so), so a lower mark printed anywhere
+    # beside one point worth the tariff refuses the leaf, band found or not.
+    if one_point and tariff >= 2 and (lower := _lower_mark(source, tariff)) is not None:
+        raise AiReadRejected(
+            REASON_SHAPE,
+            f"a graded band cannot be read: a lower mark ('{lower}') is printed beside one point "
+            f"worth the tariff {tariff}. One point scores nothing for a partial answer that the "
+            "scheme gives a mark, and the rule has no band node",
+        )
+    if refusal.reason != _UNMARKED_ROWS and not banded:
+        return
     rows = sum(1 for line in refusal.text.splitlines() if _fold(line))
     per_row = (
         len(worth) == tariff and all(marks == 1 for marks in worth.values()) and rows == tariff
