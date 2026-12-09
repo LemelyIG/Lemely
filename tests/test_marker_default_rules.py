@@ -101,9 +101,9 @@ def _prompts_sent(scheme: MarkScheme) -> list[str]:
 # --- which paper gets the default -----------------------------------------------------
 
 
-def test_the_science_syllabuses_are_the_three_the_published_text_names() -> None:
-    """Biology, chemistry and physics at IGCSE. Mathematics is not among them."""
-    assert frozenset({"0610", "0620", "0625"}) == SCIENCE_SYLLABUS_CODES
+def test_the_science_syllabuses_are_the_published_three_plus_o_level_chemistry() -> None:
+    """Biology, chemistry and physics at IGCSE, plus O Level chemistry. Not mathematics."""
+    assert frozenset({"0610", "0620", "0625", "5070"}) == SCIENCE_SYLLABUS_CODES
     assert not (SCIENCE_SYLLABUS_CODES & _MATHS_CODES)
 
 

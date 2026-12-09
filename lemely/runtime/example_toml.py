@@ -85,19 +85,36 @@ def render_example_toml() -> str:
     lines.append(f'model = "{s.gemini.model}"')
     lines.append("")
     lines.append("# Per-task model overrides (omit a key to use the global `model` above).")
-    lines.append("# Sub-project C: every tag but mark_scheme defaults to claude-haiku-5-5 (needs")
     lines.append(
-        "# ANTHROPIC_API_KEY); mark_scheme stays on gemini-2.5-flash (Haiku's parse failed"
+        "# Every tag defaults to claude-haiku-5-5 (needs ANTHROPIC_API_KEY). mark_scheme is"
     )
-    lines.append("# parity with the deterministic parser). These are commented out here purely as")
-    lines.append("# documentation of what you are overriding if you uncomment one. A gemini- model")
-    lines.append("# needs GEMINI_API_KEY. Run `lemely doctor` to see what")
-    lines.append("# model_for() actually resolves for every tag.")
+    lines.append(
+        "# Claude-only: a gemini- value for it fails startup. The other tags may be given a"
+    )
+    lines.append(
+        "# gemini- model (it needs GEMINI_API_KEY). These are commented out here purely as"
+    )
+    lines.append("# documentation of what you are overriding if you uncomment one. Run")
+    lines.append("# `lemely doctor` to see what model_for() actually resolves for every tag.")
     lines.append(f'# mark_scheme_model    = "{s.gemini.mark_scheme_model}"')
     lines.append(f'# extraction_model     = "{s.gemini.extraction_model}"')
     lines.append(f'# correction_model     = "{s.gemini.correction_model}"')
     lines.append(f'# generation_model     = "{s.gemini.generation_model}"')
     lines.append(f'# scan_metadata_model  = "{s.gemini.scan_metadata_model}"')
+    lines.append("")
+    lines.append(
+        "# The LLM mark-scheme fallback (the fin4 parse): used when the deterministic parser"
+    )
+    lines.append("# cannot read a scheme. Off until you switch it on, in every environment")
+    lines.append("# (LEMELY_GEMINI__MARK_SCHEME_FALLBACK_ENABLED). A local run reaches Claude only")
+    lines.append("# through the gateway your local wrapper provides: export ANTHROPIC_BASE_URL and")
+    lines.append("# ANTHROPIC_API_KEY (or the LEMELY_ prefixed names); the call is sent as")
+    lines.append("# claude/<model>. Deployed (staging, production) it goes to the API directly.")
+    lines.append("# The most one scheme parse may spend across all its calls is the budget below.")
+    lines.append(
+        f"# mark_scheme_fallback_enabled = {_toml_bool(s.gemini.mark_scheme_fallback_enabled)}"
+    )
+    lines.append(f"# mark_scheme_budget_usd = {s.gemini.mark_scheme_budget_usd}")
     lines.append("")
     lines.append("# Escalation: re-mark with a stronger/thinking-harder model when confidence <")
     lines.append("# threshold. Reachable even when escalation_model == correction_model (F1):")
@@ -153,6 +170,13 @@ def render_example_toml() -> str:
     lines.append("# price tier), never below the floor in pixels.")
     lines.append(f"# claude_image_token_budget = {s.gemini.claude_image_token_budget}")
     lines.append(f"# claude_image_floor_px = {s.gemini.claude_image_floor_px}")
+    lines.append("# No claude- request is sent above this many estimated input tokens, text and")
+    lines.append("# pages together (Haiku 5.5 bills 5x past 100k): pages are stepped down to fit,")
+    lines.append("# and a script that cannot fit at the floor size is read in chunks.")
+    lines.append(f"# claude_request_token_ceiling = {s.gemini.claude_request_token_ceiling}")
+    lines.append("# No page is sent with a long edge above this many pixels (a larger one costs no")
+    lines.append("# less to read: the API holds a page to about 2000 px).")
+    lines.append(f"# claude_image_max_px = {s.gemini.claude_image_max_px}")
     lines.append("# Page images for claude- calls go through Claude's Files API (1 h expiry,")
     lines.append("# deleted at job end; not ZDR-eligible: use a dedicated workspace key).")
     lines.append(f"# claude_files_api = {_toml_bool(s.gemini.claude_files_api)}")

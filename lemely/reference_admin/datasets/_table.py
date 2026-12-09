@@ -672,6 +672,49 @@ def _sort_key(value: JsonValue) -> tuple[int, float, bytes]:
     return (0, float(value), b"")
 
 
+#: The bind name of the primary key in a batched UPDATE (no column has this name).
+_PK_PARAM: Final = "_lemely_pk"
+
+
+@dataclasses.dataclass(frozen=True, slots=True)
+class _Pending:
+    """An upsert :meth:`TableDataset.apply` queued for a batched write."""
+
+    kind: Kind
+    key: JsonDict
+    live: Live | None
+    state: RowState
+
+
+def _batchable(kind: Kind) -> bool:
+    """Whether ``kind``'s rows may be written many per statement.
+
+    Only a kind that maps a row to its own columns alone, and writes it with the
+    plain INSERT or UPDATE, is batched. A kind that looks up other rows (a
+    topic's parent may be queued in the same batch) or writes elsewhere too is
+    written row by row.
+    """
+    cls = type(kind)
+    return cls.values is Kind.values and cls.insert is Kind.insert and cls.update is Kind.update
+
+
+def _row_values(session: Session, kind: Kind, state: RowState) -> dict[str, object]:
+    """The columns that make the row equal ``state``, owner included.
+
+    Raises :class:`ReferenceInvalid` for a row ``kind`` cannot map.
+    """
+    try:
+        values = kind.values(session, state.row)
+    except (KeyError, TypeError, ValueError) as exc:  # ValidationError included
+        # The text may quote stored values: log the type, answer a fixed message.
+        _log.warning("reference row not writable: %s", type(exc).__name__)
+        field = _unwritable_field(exc)
+        raise ReferenceInvalid("This row cannot be written.", field=field) from exc
+    if kind.owner_column is not None:
+        values[kind.owner_column] = kind.owner_value(state.owner)
+    return values
+
+
 class TableDataset:
     """The :class:`~lemely.reference_admin.types.Dataset` of one or more kinds."""
 
@@ -1107,15 +1150,7 @@ class TableDataset:
                 raise blocked
             statement: Literal["delete", "insert", "update"] = "delete"
         else:
-            try:
-                values = kind.values(session, state.row)
-            except (KeyError, TypeError, ValueError) as exc:  # ValidationError included
-                # The text may quote stored values: log the type, answer a fixed message.
-                _log.warning("reference row not writable: %s", type(exc).__name__)
-                field = _unwritable_field(exc)
-                raise ReferenceInvalid("This row cannot be written.", field=field) from exc
-            if kind.owner_column is not None:
-                values[kind.owner_column] = kind.owner_value(state.owner)
+            values = _row_values(session, kind, state)
             statement = "insert" if live is None else "update"
         try:
             if statement == "delete":
@@ -1135,6 +1170,7 @@ class TableDataset:
         self, session: Session, changes: Sequence[Change], *, owner: str | None
     ) -> builtins.list[ChangeRow]:
         done: list[tuple[JsonDict, RowState | None]] = []
+        pending: list[_Pending] = []
         for change in self.order(session, changes):
             kind = self._kind(change.key)
             kind.guard(change)
@@ -1149,9 +1185,63 @@ class TableDataset:
                     msg = "the payload names a different row than the key"
                     raise ValueError(msg)
                 target = RowState(row=kind.target(model), owner=kind.owner_for(owner))
-            self._write(session, kind, change.key, live, target)
+            if target is not None and _batchable(kind):
+                pending.append(_Pending(kind, change.key, live, target))
+            else:
+                # A delete, or a kind whose write reads or writes more than its row:
+                # what is queued goes first, so rows are still written in order.
+                self._write_batched(session, pending)
+                pending = []
+                self._write(session, kind, change.key, live, target)
             done.append((change.key, None if live is None else live.state))
+        self._write_batched(session, pending)
         return self._change_rows(session, done)
+
+    def _write_batched(self, session: Session, pending: Sequence[_Pending]) -> None:
+        """Write ``pending`` upserts with one statement per kind, column set and kind of write.
+
+        A release writes thousands of rows; one statement each does not fit its
+        time budget. The batch runs in a savepoint. When it fails, the savepoint
+        is rolled back and the rows are written one by one, in order, so the
+        error is the one :meth:`_write` gives for the row at fault.
+        """
+        if not pending:
+            return
+        if len(pending) == 1:
+            only = pending[0]
+            self._write(session, only.kind, only.key, only.live, only.state)
+            return
+        groups: dict[tuple[int, str, tuple[str, ...]], list[dict[str, object]]] = {}
+        for item in pending:
+            # A row that cannot be written fails the whole write, as row by row it would.
+            values = _row_values(session, item.kind, item.state)
+            if item.live is None:
+                group = (id(item.kind), "insert", tuple(values))
+            else:
+                values = {**values, _PK_PARAM: item.live.id}
+                group = (id(item.kind), "update", tuple(values))
+            groups.setdefault(group, []).append(values)
+        kinds = {id(item.kind): item.kind for item in pending}
+        try:
+            with session.begin_nested():
+                # Updates first: a batch never inserts a row a queued update still holds a
+                # unique value of. Any other clash falls back to the row-by-row order.
+                for (kind_id, statement, _columns), rows in sorted(
+                    groups.items(), key=lambda item: item[0][1] != "update"
+                ):
+                    kind = kinds[kind_id]
+                    if statement == "insert":
+                        session.execute(sa.insert(kind.table), rows)
+                    else:
+                        session.execute(
+                            sa.update(kind.table).where(kind.pk == sa.bindparam(_PK_PARAM)),
+                            rows,
+                        )
+        except (IntegrityError, DataError):
+            # Row by row raises the error of the row at fault, or succeeds when only
+            # the batch's order clashed.
+            for item in pending:
+                self._write(session, item.kind, item.key, item.live, item.state)
 
     def _change_rows(
         self, session: Session, done: Sequence[tuple[JsonDict, RowState | None]]

@@ -467,10 +467,19 @@ export async function request<T>(
  * the screen still showing a stale-session failure after every other panel had
  * quietly recovered.
  */
-export async function fetchBlobUrl(
+export async function fetchBlobUrl(path: string, init: ApiRequestInit = {}): Promise<string> {
+  return URL.createObjectURL(await fetchBlob(path, init))
+}
+
+/**
+ * The authenticated response body as a Blob, with `fetchBlobUrl`'s refresh and
+ * refusal handling. For code that wants the bytes themselves: fetching a
+ * `blob:` URL back is refused by the CSP (`connect-src` does not list `blob:`).
+ */
+export async function fetchBlob(
   path: string,
   { env: requestedEnv, asSelf, ...init }: ApiRequestInit = {},
-): Promise<string> {
+): Promise<Blob> {
   const bound = bind(requestedEnv)
   const { env } = bound
   // A paper's scan and a review crop are adopted routes: for an assistant they must come from
@@ -492,7 +501,7 @@ export async function fetchBlobUrl(
     reportRefusal(bound, res.status, parsed.detail, parsed.body)
     throw failure(res.status, parsed, undefined, lead)
   }
-  return URL.createObjectURL(await res.blob())
+  return res.blob()
 }
 
 /**

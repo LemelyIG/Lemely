@@ -20,12 +20,12 @@ from typing import TYPE_CHECKING
 
 import structlog
 from pydantic import ValidationError
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import Interval, func, literal, or_, select, update
 from sqlalchemy.exc import IntegrityError
 
 from lemely.core.schemas import ExamMetadata
 from lemely.db.history_repo import parse_user_id
-from lemely.db.models.attempts import Upload
+from lemely.db.models.attempts import Attempt, Upload
 from lemely.db.models.enums import UploadStatus
 from lemely.runtime.errors import RunStopError
 
@@ -40,6 +40,9 @@ log = structlog.get_logger(__name__)
 #: above ``ux_uploads_user_idempotency`` (migration 0036), which has no time
 #: bound of its own — see :meth:`StudentUploadRepository.create_upload`.
 IDEMPOTENCY_KEY_WINDOW = timedelta(hours=24)
+
+#: The least a hand-off moves a run token: the new token is never equal to the old one.
+_ONE_MICROSECOND = timedelta(microseconds=1)
 
 
 #: The message of a lost claim: fixed and plain, because it can reach a student's screen
@@ -351,6 +354,28 @@ class StudentUploadRepository:
                 updated_at=upload.updated_at,
             )
 
+    def get_result_attempt_id(self, *, user_id: str, upload_id: str) -> uuid.UUID | None:
+        """The caller's newest live attempt on this upload, or ``None``.
+
+        This is the address a finished run's result opens by. A paper marked again after a
+        mark scheme was attached has several attempts on one upload; the newest is the one the
+        student just watched finish. ``None`` when the upload is foreign, malformed, or has no
+        live attempt (the student deleted it): the same uniform answer the sibling reads give.
+        """
+        owner = parse_user_id(user_id)
+        try:
+            target = uuid.UUID(upload_id)
+        except (ValueError, AttributeError, TypeError):
+            return None
+        stmt = (
+            select(Attempt.id)
+            .where(Attempt.upload_id == target, Attempt.user_id == owner)
+            .order_by(Attempt.recorded_at.desc(), Attempt.created_at.desc(), Attempt.id.desc())
+            .limit(1)
+        )
+        with self._sm() as session:
+            return session.scalars(stmt).first()
+
     def get_run(self, *, user_id: str, upload_id: str) -> UploadRun | None:
         """Return the caller-owned upload's *run state*, or ``None`` if foreign.
 
@@ -429,6 +454,50 @@ class StudentUploadRepository:
             .values(
                 status=UploadStatus.processing,
                 run_started_at=func.now(),
+                updated_at=func.now(),
+            )
+            .returning(Upload.run_started_at)
+            .execution_options(synchronize_session=False)
+        )
+        with self._sm.begin() as session:
+            return session.execute(stmt).scalar_one_or_none()
+
+    def hand_off_run(self, upload_id: uuid.UUID, token: datetime) -> datetime | None:
+        """Swap a queued run's claim token for the worker's own; the new token, or ``None``.
+
+        A run sent to the worker queue already holds the claim (:meth:`claim_run`, taken in the
+        request), so its delivery cannot claim again. It swaps the queued token for a fresh one
+        in one conditional ``UPDATE`` (the student twin of the quiz's ``hand_off_claim``):
+
+        * Exactly one delivery wins. The winner changes ``run_started_at``, so every other
+          delivery (Cloud Tasks may deliver twice, or again after a crash or a timeout) no
+          longer matches and gets ``None``. A ``None`` caller makes no paid call.
+        * A task for a paper that was claimed again (a re-POST after the stale window), that
+          is no longer ``processing`` (finished, failed, deleted) or that was soft-deleted
+          matches nothing either.
+        * The new token is always later than the one it replaces, even if the clock stepped
+          back (``greatest`` with one microsecond past the old token), so a hand-off can never
+          land on the value it replaces and a late write of the queued run is fenced out.
+          ``clock_timestamp()`` rather than ``now()``: the moment of the swap, not the start
+          of the transaction. The stamp also restarts the stale clock (``updated_at``).
+
+        Every later write of the run is conditional on the returned token, exactly as for a
+        token from :meth:`claim_run`. A database error propagates: nothing was spent yet, so
+        the caller may let the delivery be retried.
+        """
+        stmt = (
+            update(Upload)
+            .where(
+                Upload.id == upload_id,
+                Upload.run_started_at == token,
+                Upload.status == UploadStatus.processing,
+                Upload.deleted_at.is_(None),
+            )
+            .values(
+                run_started_at=func.greatest(
+                    func.clock_timestamp(),
+                    Upload.run_started_at + literal(_ONE_MICROSECOND, Interval()),
+                ),
                 updated_at=func.now(),
             )
             .returning(Upload.run_started_at)

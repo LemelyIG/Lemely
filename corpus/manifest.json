@@ -23,7 +23,8 @@
     "289 parsed, up from the 250 of census-2026-08-24-a, because #93 (cover text outranks the paper-number map, plus B7's 0625 p3 constant) unblocked 39 0625 paper-2 schemes that previously raised ParseError.",
     "190 PDFs still fail to parse. That is the det failure set #45's census classified and #88 items 1-2 target; it is NOT narrowed or hidden here.",
     "file_sha256 lets a later reader prove no scheme was edited after generation.",
-    "Digests are computed AFTER pre-commit's end-of-file-fixer normalised trailing newlines, so they match the committed bytes exactly."
+    "Digests are computed AFTER pre-commit's end-of-file-fixer normalised trailing newlines, so they match the committed bytes exactly.",
+    "0580_w23_ms_43.json was corrected by hand after generation: the parser merged the official scheme's 6(b) (3 marks) and the row it prints as '6c' (2 marks, no brackets) into one 5-mark 6b, so the node is split back into 6b and 6c; its digest is the corrected file's."
   ],
   "file_sha256": {
     "0580_m19_ms_12.json": "e56a13640c5b3d67d3b6dc5e12901c6c53ca72bc2217b662ff2eaf0d52b68a89",
@@ -144,7 +145,7 @@
     "0580_w23_ms_33.json": "9b68f9fca108ca51276ee52a8c37f7e2fe04b11ed3054ff556314da9d77202ed",
     "0580_w23_ms_41.json": "327656a18c7f2af6077e981ddc2fc423ba25edb035831a4f4bd1132a291e33f6",
     "0580_w23_ms_42.json": "c4ca527b9a734b5970c27791f04dc0c705c6029243f287a6f53eac612c75426f",
-    "0580_w23_ms_43.json": "ada6953de470ef0f00f2c190c766a0a25b46f830190a737762f557b4b394b8cc",
+    "0580_w23_ms_43.json": "6af705b7450060eeef94c2ef7f792afe42369fc49b2d2f1c3b553b5bff306f97",
     "0580_w24_ms_11.json": "e7c3ca3c58c5b4c7259fcc8ab6913c943f19a91d4f118339d4f6965aefee9ee9",
     "0580_w24_ms_12.json": "eb94f561319174ce2043633b16e613a55bbe473af394cbb50fd0a81f792d8c40",
     "0580_w24_ms_13.json": "c3cf5b5cebabc71234a850bd2b22514eadd981f46c89313bb3db5b5e403ff1c9",

@@ -184,7 +184,7 @@ _DRAWING_ANSWER_HEADER = (
 #: physics scheme that gives rules for chemical equations and takes its spelling examples
 #: from chemistry and biology. No other syllabus is listed because no scheme of another was
 #: read. Mathematics prints different rules and must never be added here.
-SCIENCE_SYLLABUS_CODES: frozenset[str] = frozenset({"0610", "0620", "0625"})
+SCIENCE_SYLLABUS_CODES: frozenset[str] = frozenset({"0610", "0620", "0625", "5070"})
 
 #: The marking rules Cambridge publishes for its science papers, restated in this project's
 #: own words from the "Science-Specific Marking Principles" of the scheme named above. Sent

@@ -30,6 +30,7 @@ from typing import TYPE_CHECKING, Annotated, NoReturn
 from fastapi import APIRouter, Depends, HTTPException
 
 from lemely.core.metered_actions import MeteredAction
+from lemely.db.catalogue_repo import InactiveSubjectError
 from lemely.db.models.enums import Role, XpSource
 from lemely.db.models.study_plan import StudyPlanActivityType
 from lemely.db.student_profile_repo import StudentProfileService
@@ -204,8 +205,11 @@ def create_study_plan(
     usage = meter.authorize(
         request_from_auth(auth, MeteredAction.STUDY_PLAN, subject_code=body.subjectCode)
     )
-    with meter.job(usage):
-        plan = service.generate(auth.user_id, body.subjectCode, next_week=body.week == "next")
+    try:
+        with meter.job(usage):
+            plan = service.generate(auth.user_id, body.subjectCode, next_week=body.week == "next")
+    except InactiveSubjectError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     return _plan_to_dto(plan)
 
 

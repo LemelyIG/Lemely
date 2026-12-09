@@ -1238,6 +1238,36 @@ class TeacherPaperRepository:
         with self._sm.begin() as session:
             return _rowcount(session.execute(stmt)) == 1
 
+    def refuse(self, paper_id: uuid.UUID, reason: str, *, run_token: datetime | None) -> bool:
+        """End a run the catalogue refused; ``True`` iff it was written.
+
+        A paper with a saved grade stays ``complete`` with that grade (and its review
+        queue) untouched, showing ``reason`` beside it; one with none is ``failed``.
+        Same superseded-run and deleted-paper conditions as :meth:`fail`.
+        """
+        stmt = (
+            sa.update(TeacherPaper)
+            .where(
+                TeacherPaper.id == paper_id,
+                TeacherPaper.deleted_at.is_(None),
+                TeacherPaper.run_started_at.is_not_distinct_from(run_token),
+            )
+            .values(
+                status=sa.cast(
+                    sa.case(
+                        (TeacherPaper.report_json.is_not(None), UploadStatus.complete.value),
+                        else_=UploadStatus.failed.value,
+                    ),
+                    TeacherPaper.status.type,
+                ),
+                error=reason,
+                progress_index=None,
+                progress_total=None,
+            )
+        )
+        with self._sm.begin() as session:
+            return _rowcount(session.execute(stmt)) == 1
+
     # -- helpers --------------------------------------------------------------
 
     def _update(self, paper_id: uuid.UUID, **values: object) -> None:

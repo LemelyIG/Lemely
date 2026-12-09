@@ -427,9 +427,9 @@ class _Base(unittest.TestCase):
         ]
 
 
-# Two pages is over the many-images threshold, so the fit holds the long edge to 2576.
-_FITTED = (1820, 2576)
-# [777, 660, 1554, 1100] and [150, 200, 300, 260] px (x_min, y_min, x_max, y_max) on 1820 x 2576.
+# The fit holds the long edge to 2000 px (claude_image_max_px), the size the API charges a page at.
+_FITTED = (1413, 2000)
+# [603, 512, 1207, 854] and [116, 156, 233, 202] px (x_min, y_min, x_max, y_max) on 1413 x 2000.
 _ANSWER_BOX = [256, 427, 427, 854]
 _LABEL_BOX = [78, 82, 101, 165]
 
@@ -437,11 +437,11 @@ _LABEL_BOX = [78, 82, 101, 165]
 # Real-size pages: the fit scales these down, so the label size is not the page size.
 _SIZES = [(2430, 3439), (2430, 3439)]
 _ITEMS: list[dict[str, Any]] = [
-    {"type": "label", "page": 0, "box": [150, 200, 300, 260], "text": "1", "kind": "printed"},
+    {"type": "label", "page": 0, "box": [116, 156, 233, 202], "text": "1", "kind": "printed"},
     {
         "type": "answer",
         "page": 1,
-        "box": [777, 660, 1554, 1100],
+        "box": [603, 512, 1207, 854],
         "answer": "x",
         "confidence": 0.9,
         "placed_by": "position",
@@ -535,7 +535,7 @@ class ClaudeReadTests(_Base):
             LabelBinder(client).read(
                 pages, _scheme(), uploads=uploads, model=_HAIKU, extra_cache_key="k"
             )
-        self.assertEqual(self._labels(fake), ["Page index 0 (1655 x 2339 px):"])
+        self.assertEqual(self._labels(fake), ["Page index 0 (1415 x 2000 px):"])
 
 
 class ChunkedReadTests(unittest.TestCase):

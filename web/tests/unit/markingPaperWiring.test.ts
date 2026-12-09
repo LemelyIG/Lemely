@@ -14,6 +14,13 @@ describe("MarkingPaper run controls", () => {
     expect(start).toContain("restartFollower: live.retry")
   })
 
+  it("opens a finished run's result by its attempt id; the upload id is not a result address", () => {
+    const effect = board.slice(board.indexOf("K36"), board.indexOf("const active"))
+    expect(effect).toContain("navigate(finishedRunPath(live.progress), { replace: true })")
+    expect(board).not.toContain("navigate(`/student/result/${paperId}`")
+    expect(board).toContain("navigate(`/student/result/${outcome.frame.attempt_id ?? paperId}`")
+  })
+
   it("sends Add page, Change paper and Scan a new paper to a fresh flow (Upload mark scheme attaches in place)", () => {
     expect(board.match(/navigate\("\/student\/correct", \{ state: \{ fresh: true \} \}\)/g)).toHaveLength(3)
   })
