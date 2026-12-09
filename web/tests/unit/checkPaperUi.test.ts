@@ -78,6 +78,13 @@ describe("CheckPaper outside the subject's window", () => {
     expect(html).not.toContain("Yes, mark it")
   })
 
+  it("shows no refusal while a new read is under way, even if an earlier one is held", () => {
+    const html = check({ detect: { schemeSource: "official", paper: PAPER.paper, refusal: TOO_OLD }, detecting: true })
+    expect(html).toContain("Finding your paper")
+    expect(html).not.toContain("Try a more recent paper")
+    expect(html).not.toContain("No, change paper")
+  })
+
   it("shows no refusal for a paper inside the window", () => {
     const html = check({ detect: { ...PAPER, refusal: null } })
     expect(html).toContain("Yes, mark it")

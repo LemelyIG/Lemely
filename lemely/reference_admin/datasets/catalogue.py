@@ -45,7 +45,8 @@ _GAP_DATASET = {
     "corpus_files": "Question papers",
 }
 _GAPS_SHOWN = 6  # sessions named per dataset before "and N more"
-# Admin copy, awaiting owner approval: shown when a subject with no catalogue papers is switched on.
+# Admin copy, approved (owner decision 135b): shown when a subject with no catalogue papers is
+# switched on.
 _NO_CATALOGUE = "Load this subject's catalogue first."
 
 

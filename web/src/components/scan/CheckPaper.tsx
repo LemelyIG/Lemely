@@ -44,7 +44,8 @@ export function CheckPaper({ detect, detecting, detectFailed, detectError, billi
   onDownload: () => void
 }) {
   const paper = detect?.paper ?? null
-  const refusal = detect?.refusal ?? null
+  // A held earlier result must not show its refusal while a fresh read is under way.
+  const refusal = detecting ? null : (detect?.refusal ?? null)
   const noScheme = detect?.schemeSource === "none"
   const canConfirm = Boolean(paper) || detect?.schemeSource === "own"
   const detectBlock = detecting ? null : parseUsageBlock(detectError)
