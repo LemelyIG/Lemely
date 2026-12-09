@@ -491,14 +491,22 @@ def _clean(cell: str | None) -> str:
     return " ".join((cell or "").split())
 
 
-def render_answer_grid(rows: Sequence[Sequence[str | None]], header: Sequence[str | None]) -> str:
+def render_answer_grid(
+    rows: Sequence[Sequence[str | None]],
+    header: Sequence[str | None],
+    *,
+    empty_as_none: bool = True,
+) -> str:
     """An answer grid as one line per printed row, so no cell loses its row or column.
 
     Each line reads ``<row label>: <what the row ticks or holds>``. A tick cell contributes its
     column header, a cross cell the header marked "✗", a text cell the header then the text. The
     cells of one row are joined with ", ": a ";" belongs to the scheme's own mark markers and
-    must not appear here. The row label is the first cell; rows with no cell content are
-    skipped.
+    must not appear here. The row label is the first cell. A row with a label and nothing
+    ticked or written reads ``<label>: (none)`` (a statement that stays unticked is part of the
+    answer, so it is never dropped); with ``empty_as_none=False`` (a grid of text, where an empty
+    row is a wrapped label or a heading, not an answer) it reads as the bare label. A row with
+    neither label nor content is skipped.
     """
     heads = [_clean(cell) for cell in header]
     lines: list[str] = []
@@ -517,7 +525,10 @@ def render_answer_grid(rows: Sequence[Sequence[str | None]], header: Sequence[st
                 parts.append(f"{CROSS} {head}".strip() if CROSS in marks else head or TICK)
             else:
                 parts.append(f"{head} {cell}".strip())
-        if not parts and not (label and len(cells) == 1):
+        if not parts and not label:
+            continue
+        if not parts and len(cells) > 1 and empty_as_none:
+            lines.append(f"{label}: (none)")
             continue
         body = ", ".join(parts)
         lines.append(f"{label}: {body}" if label and body else label or body)
@@ -668,8 +679,10 @@ def _rebuilt_rows(
         parts: list[list[str | None]] = (
             [texts] if split is None else [[cell or None for cell in part] for part in split]
         )
+        built.grid_cells.extend(
+            _grid_cell_positions(len(built.rows), parts, grid_columns, split=split is not None)
+        )
         for part in parts:
-            built.grid_cells.extend((len(built.rows), c) for c in grid_columns)
             built.rows.append(part)
             kept = [
                 _kept_channels(cell_runs, cell) for cell_runs, cell in zip(runs, part, strict=True)
@@ -678,6 +691,20 @@ def _rebuilt_rows(
             built.underlined.append([k.underlined for k in kept])
             built.bold.append([k.bold for k in kept])
     return built
+
+
+def _grid_cell_positions(
+    first_row: int, parts: list[list[str | None]], columns: list[int], *, split: bool
+) -> list[tuple[int, int]]:
+    """``(row, column)`` of each cell of ``parts`` (rows from ``first_row``) that holds grid text.
+
+    A row that was not split holds its grid in every column of ``columns``. A row split at its
+    stacked marks sends the grid's lines to any of its parts, so every part with text in such a
+    column is flagged (not only the first).
+    """
+    if not split:
+        return [(first_row, c) for c in columns]
+    return [(first_row + i, c) for i, part in enumerate(parts) for c in columns if part[c]]
 
 
 def _kept_channels(runs: _Channels, text: str | None) -> _Channels:
@@ -712,7 +739,9 @@ def _cell_with_grids(page: Any, chars: list[_Char], grids: list[Any]) -> tuple[s
         top = float(grid.bbox[1])
         lines.extend((top + 0.001 * k, line) for k, line in enumerate(rendered.splitlines()))
     _, rest_lines = _cell_text(rest)
-    if rest and not rest_lines:
+    # Spaces left beside a grid are not text: only printed glyphs that cannot be placed force the
+    # whole-cell fallback (the grids rendered above are then thrown away).
+    if any(not c["text"].isspace() for c in rest) and not rest_lines:
         return _cell_text(chars)
     lines.extend(rest_lines)
     lines.sort(key=itemgetter(0))
@@ -811,6 +840,10 @@ def _render_tick_grid(page: Any, bbox: Any, chars: list[_Char], glyphs: list[_Ch
             labels.append(word)
         else:
             data_words.append(word)
+    if not any(headers[1:]):
+        # No column has a heading, so the first column has no heading row either: what stands
+        # above the first tick is statements that stay unticked, not a heading.
+        labels.extend(headers[0])
     blocks = _label_blocks(labels, body)
     if not blocks:
         return None
@@ -936,7 +969,7 @@ def _render_text_grid(page: Any, bbox: Any, chars: list[_Char], glyphs: list[_Ch
     rows = [read(band) for band in bands[1:]]
     if not all(row[0] for row in rows):
         return None
-    return render_answer_grid(rows, header)
+    return render_answer_grid(rows, header, empty_as_none=False)
 
 
 # --- emphasis: underlined and bold words ------------------------------------------------------
