@@ -542,7 +542,6 @@ def test_prefix_percent_and_grouped_forms_are_not_read_from_working(
     ("answer", "working", "value", "unit"),
     [
         ("5 km", None, 5_000.0, "m"),  # the same forms in the answer field are read
-        ("5 km = 500 m", None, 5_000.0, "m"),  # a known limit: the restated given is in the answer
         ("12.5 %", None, 0.125, None),
         ("x = 9", "E = 1.7 × 10⁶ J", 1_700_000.0, None),  # standard form in working still counts
         ("x = 9", "2.2 x 10^-18", 2.2e-18, None),
@@ -606,4 +605,72 @@ def test_reading_a_300k_character_answer_and_working_stays_fast(text: str) -> No
     started = time.process_time()
     _extract_normalised_numbers(text)
     _extract_normalised_numbers(text, comma_decimal=False, standard_form_only=True)
+    assert time.process_time() - started < 1.0
+
+
+# --- the left side of an equation in the answer is a restated given, not the answer (review of PR 472, S2)
+
+
+@pytest.mark.parametrize(
+    ("answer", "value", "unit"),
+    [
+        ("5 km = 500 m", 5_000.0, "m"),  # a wrong conversion: only the right side is the answer
+        ("x = 5 km = 500 m", 5_000.0, "m"),
+        ("2.5 kg = 250 g", 2_500.0, "g"),
+        ("3.2 MJ = 3200 J", 3.2e6, "J"),
+        ("7.1 kW = 710 W", 7_100.0, "W"),
+        ("3.2 k(J) = 320 J", 3_200.0, "J"),
+        ("35% = 3.5", 0.35, None),
+        ("35% = 0.035", 0.35, None),
+        ("5 \u00d7 10^3 = 500", 5_000.0, None),
+        ("5 \u00d7 10^3 m = about 500 m", 5_000.0, "m"),
+    ],
+)
+def test_a_wrong_right_side_is_not_rescued_by_the_given_on_the_left(
+    answer: str, value: float, unit: str | None
+) -> None:
+    assert _verify(answer, value, unit=unit) != []
+
+
+@pytest.mark.parametrize(
+    ("answer", "value", "unit"),
+    [
+        ("5 km", 5_000.0, "m"),
+        ("x = 500 m", 500.0, "m"),  # a variable on the left reads as before
+        ("500 m = 0.5 km", 500.0, "m"),
+        ("F = 2.5 N", 2.5, "N"),
+        ("E = 1.7 MJ", 1.7e6, "J"),
+        ("1.7 MJ = 1 700 000 J", 1.7e6, "J"),
+        ("1.7 MJ = 1.7 \u00d7 10^6 J", 1.7e6, "J"),
+        ("5 km = 5000 m", 5_000.0, "m"),
+        ("7.1 kW = 7100 W", 7_100.0, "W"),
+        ("12.5% = 0.125", 0.125, None),
+        ("12.5% = 1/8", 0.125, None),
+        ("35% = 35 \u00f7 100 = 0.35", 0.35, None),
+        ("3.3 \u00d7 10^6 = 3 300 000", 3.3e6, None),
+        ("3.3 \u00d7 10^6 m/s = 3 300 000 m/s", 3.3e6, None),
+        ("5 km = x", 5_000.0, "m"),  # no number on the right: the left side is the answer
+        ("5 km =", 5_000.0, "m"),
+    ],
+)
+def test_an_equation_keeps_a_right_answer_on_either_side(
+    answer: str, value: float, unit: str | None
+) -> None:
+    assert _verify(answer, value, unit=unit) == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "5 km = " * 43_000,
+        "5 % = " * 50_000,
+        "2 \u00d7 10^3 m s^-1 = " * 20_000,
+        "5 k" + " " * 100_000 + "m" + " " * 100_000 + "= 5",
+        "1 \u00d7 10^3 " + "m" * 100_000 + " = 4",
+    ],
+    ids=["kilometres", "percentages", "standard-form-units", "space-runs", "letter-run"],
+)
+def test_the_equation_check_stays_linear_on_a_long_answer(text: str) -> None:
+    started = time.process_time()
+    _extract_normalised_numbers(text)
     assert time.process_time() - started < 1.0

@@ -1353,6 +1353,28 @@ def _in_bracket_or_list(m: re.Match[str]) -> bool:
     return before in _LIST_OPENERS or after in _LIST_CLOSERS
 
 
+#: What follows the left side of an equation: an optional unit, ``=``, and a number on the same
+#: line (``5 km = 500 m``, ``35% = 3.5``). Every part is bounded, so a long run of spaces or
+#: letters costs a fixed amount per literal.
+_EQUATION_LHS_RE = re.compile(
+    r"(?:[ \t]{0,3}[A-Za-z\u03a9\u00b5\u00b0/\u00b2\u00b3\u00b7^()-]{1,12})?[ \t]{0,8}=[^\n\d]{0,16}\d"
+)
+
+
+def _is_equation_lhs(m: re.Match[str]) -> bool:
+    """True if the literal is the left side of ``<literal> <unit> = <number>``.
+
+    ``5 km = 500 m`` restates a given and then converts it: the answer is the right side.
+    """
+    if m["unit"] is not None:
+        end = m.end("unit")
+    elif m["punit"] is not None:
+        end = m.end("punit") + 1  # the closing bracket of k(W)
+    else:
+        end = m.end()
+    return _EQUATION_LHS_RE.match(m.string, end) is not None
+
+
 def _prefix_units(unit: str | None) -> frozenset[str] | None:
     """The unit symbols in a scheme unit string (``kg m / s`` -> kg, m, s), or ``None`` if blank."""
     return frozenset(re.findall(r"[A-Za-z\u03a9\u00b5\u03bc]+", unit or "")) or None
@@ -1431,11 +1453,21 @@ def _extract_normalised_numbers(
     times a power of ten counts. A prefix or a percentage there is usually the
     restated given of a conversion (``5 km x 100`` for 5000 m), and a spaced
     group of digits (``2 100 times``) is two numbers; neither is the answer.
+
+    In the answer, a standard form, a percentage or a prefixed literal that is the left side of
+    an equation with a number on its right (``5 km = 500 m``) is not read: the student restates
+    a given and converts it, and the right side is the answer.
     """
     out: list[float] = []
     for m in _NUMERIC_FORM_RE.finditer(_fold_superscripts(text)):
         if standard_form_only and (
             m["exp"] is None or m["grouped"] is not None or m["comma"] is not None
+        ):
+            continue
+        if (
+            not standard_form_only
+            and (m["exp"] is not None or m["pct"] is not None or m["prefix"] is not None)
+            and _is_equation_lhs(m)
         ):
             continue
         parsed = _numeric_form_value(m, comma_decimal=comma_decimal, units=units)
