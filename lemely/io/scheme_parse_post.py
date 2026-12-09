@@ -6,7 +6,8 @@ total, picks a retry candidate, runs the verifier or writes the cache. Order, as
 haiku-iter experiment (``scripts/canon.py``) but hardened as the plan asks:
 
 0. :func:`without_untrusted_fields` removes the fields no model may write (a question's
-   ``scoring_rule`` and ``discounted`` flag, and the scheme's ``paper_selection``), and
+   ``scoring_rule`` and ``discounted`` flag, an answer point's ``exclusive`` flag, and the
+   scheme's ``paper_selection``), and
    :func:`require_answer_text` refuses
    a candidate with an answer point that has no answer text. Every AI scheme parser applies both
    to what it returns, and :func:`normalize_scheme` applies them first, so a fin4 candidate never
@@ -129,6 +130,8 @@ class SchemeNormalizationError(LemelyError):
 def _without_rules(question: JsonObject) -> None:
     question.pop("scoring_rule", None)
     question.pop("discounted", None)
+    for point in question.get("answer_points") or []:
+        point.pop("exclusive", None)
     for part in question.get("parts") or []:
         _without_rules(part)
 
@@ -136,10 +139,12 @@ def _without_rules(question: JsonObject) -> None:
 def without_untrusted_fields(scheme: MarkScheme) -> MarkScheme:
     """The scheme without any untrusted field a model wrote.
 
-    The fields are a question's ``scoring_rule`` and ``discounted`` flag and the scheme's
-    ``paper_selection``. A question's scoring rule is its arithmetic, a paper selection says
-    which questions count, and a discounted flag credits every candidate a mark without marking
-    anything. None of them is in the reply schema or taught by an AI scheme-parse prompt, and
+    The fields are a question's ``scoring_rule`` and ``discounted`` flag, an answer point's
+    ``exclusive`` flag and the scheme's ``paper_selection``. A question's scoring rule is its
+    arithmetic, a paper selection says which questions count, a discounted flag credits every
+    candidate a mark without marking anything, and an exclusive flag turns an either/or group
+    into a best-of one, so a wrong one on an additive group (``C1 + C1``) silently pays less.
+    None of them is in the reply schema or taught by an AI scheme-parse prompt, and
     one that validates is still one the parser did not read from the printed scheme, so a model
     that writes one anyway is not trusted with it. Only the deterministic parser and a
     human-checked read set them. The scheme is validated again without them: its
@@ -148,7 +153,9 @@ def without_untrusted_fields(scheme: MarkScheme) -> MarkScheme:
     :class:`SchemeNormalizationError`. A scheme carrying none is returned as it came.
     """
     if scheme.paper_selection is None and all(
-        question.scoring_rule is None and not question.discounted
+        question.scoring_rule is None
+        and not question.discounted
+        and not any(point.exclusive for point in question.answer_points)
         for question in scheme.all_questions_flat()
     ):
         return scheme
