@@ -13,9 +13,9 @@ grows. It refuses when:
 
 Existing digests and every other manifest key stay byte-identical. Each run that adds files
 appends one record to ``additions``, with the parser state, the method (``det`` or
-``fin4-offline``) and the file list. The top-level ``parser_sha`` still describes the original
-run, so read ``additions`` for a newer file's provenance. A run with nothing new changes
-nothing.
+``fin4-offline``), any ``--postprocess`` steps and the file list. The top-level ``parser_sha``
+still describes the original run, so read ``additions`` for a newer file's provenance. A run
+with nothing new changes nothing.
 
 Example::
 
@@ -76,7 +76,14 @@ def _new_file_problem(path: Path) -> str | None:
     return None if got == want else f"metadata {got} does not match the filename {want}"
 
 
-def sync(corpus_dir: Path, *, parser_sha: str, method: str, added_on: str) -> list[str]:
+def sync(
+    corpus_dir: Path,
+    *,
+    parser_sha: str,
+    method: str,
+    added_on: str,
+    postprocess: Sequence[str] = (),
+) -> list[str]:
     """Add the unlisted files; returns their names (empty when there is nothing to add)."""
     manifest_path = corpus_dir / "manifest.json"
     schemes = corpus_dir / "mark-schemes"
@@ -110,6 +117,7 @@ def sync(corpus_dir: Path, *, parser_sha: str, method: str, added_on: str) -> li
             "method": method,
             "count": len(new),
             "paper_type_counts": dict(sorted(kinds.items())),
+            **({"postprocess": list(postprocess)} if postprocess else {}),
             "files": new,
         }
     )
@@ -125,10 +133,21 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--parser-sha", required=True, help="the parser state that wrote the files")
     ap.add_argument("--method", choices=METHODS, required=True)
     ap.add_argument("--date", default=datetime.now(UTC).date().isoformat())
+    ap.add_argument(
+        "--postprocess",
+        action="append",
+        default=[],
+        metavar="STEP",
+        help="a step applied to the files after the parse, e.g. strip_printed_principles",
+    )
     args = ap.parse_args(argv)
     try:
         added = sync(
-            args.corpus_dir, parser_sha=args.parser_sha, method=args.method, added_on=args.date
+            args.corpus_dir,
+            parser_sha=args.parser_sha,
+            method=args.method,
+            added_on=args.date,
+            postprocess=args.postprocess,
         )
     except (OSError, ValueError) as exc:
         print(f"sync_scheme_manifest: {exc}", file=sys.stderr)

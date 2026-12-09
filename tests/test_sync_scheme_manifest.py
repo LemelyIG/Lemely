@@ -119,3 +119,20 @@ def test_cli_reports_a_refusal_with_exit_2(tmp_path: Path) -> None:
     (corpus / "mark-schemes" / "0580_m19_ms_12.json").unlink()
     argv = ["--corpus-dir", str(corpus), "--parser-sha", SHA, "--method", "det"]
     assert main(argv) == 2
+
+
+def test_postprocess_steps_are_recorded_only_when_given(tmp_path: Path) -> None:
+    corpus = build_corpus(tmp_path, march_2019())
+    add_new_scheme(corpus, "s19", 1, 1)
+    run(corpus)
+    add_new_scheme(corpus, "s19", 2, 1)
+    sync(
+        corpus,
+        parser_sha=SHA,
+        method="fin4-offline",
+        added_on="2026-12-09",
+        postprocess=["strip_printed_principles"],
+    )
+    first, second = json.loads((corpus / "manifest.json").read_text())["additions"]
+    assert "postprocess" not in first
+    assert second["postprocess"] == ["strip_printed_principles"]

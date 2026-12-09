@@ -11,8 +11,10 @@ A component is covered when all of these hold:
 
 * ``corpus/manifest.json`` lists ``<code>_<series>_ms_<pv>.json``, the file's SHA-256
   matches, it loads as a ``MarkScheme`` (the same ``load_manifest`` / ``read_scheme`` the
-  mark-schemes automation uses), and its metadata names the same subject, paper, variant,
-  session and year as the filename;
+  mark-schemes automation uses), its metadata names the same subject, paper, variant,
+  session and year as the filename, and its question ids form a hierarchy (every part's id
+  extends its parent's by one piece, so no container is missing and no part is an unprinted
+  numbered piece);
 * ``corpus/question-papers/manifest.json`` has the question paper's PDF entry;
 * ``lemely/data/question_paper_pages.json`` has the paper's page count.
 
@@ -33,6 +35,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -45,7 +48,7 @@ from lemely.reference_admin.sources.scheme_corpus import load_manifest, read_sch
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from lemely.core.loose_schemas import MarkScheme
+    from lemely.core.loose_schemas import MarkScheme, Question
 
 REPO_ROOT: Final = Path(__file__).resolve().parent.parent
 DEFAULT_PAPERS: Final = (1, 2, 3, 4)
@@ -151,6 +154,59 @@ def _scheme_problem(scheme: MarkScheme, c: Component) -> str | None:
     return None
 
 
+# A CAIE question id is a bare number, then one lowercase piece per level: ``1`` -> ``1a`` ->
+# ``1a_i`` -> ``1a_i_a``. Every committed scheme follows this, and the answer binders (label
+# binder, label sequence) rely on it: a part whose id breaks it cannot be matched to the label
+# the student's paper prints.
+_LETTER_PIECE: Final = re.compile(r"_?[a-z]+")
+_NUMBER_PIECE: Final = re.compile(r"_?\d+")
+MAX_HIERARCHY_LISTED: Final = 3
+
+
+def hierarchy_problems(questions: Sequence[Question]) -> list[str]:
+    """Every part whose id does not follow from its parent's, one sentence each.
+
+    Three faults, all seen in an LLM parse whose leaf totals were right:
+
+    * the id does not extend its parent's (``3`` filed under ``2``, ``7b_i`` under ``7a``);
+    * a container is missing (``17a_i`` directly under ``17`` with no ``17a``);
+    * the part is an unprinted numbered piece (``2b_i_1`` and ``2b_i_2`` under ``2b_i``).
+
+    A deliberate ``_cont`` row is a letter piece and passes.
+    """
+    found: list[str] = []
+    stack = [(None, question) for question in reversed(questions)]
+    while stack:
+        parent, question = stack.pop()
+        stack.extend((question, part) for part in reversed(question.parts))
+        if parent is None:
+            continue
+        if not question.id.startswith(parent.id) or len(question.id) == len(parent.id):
+            found.append(f"'{question.id}' under '{parent.id}' does not extend its id")
+            continue
+        piece = question.id[len(parent.id) :]
+        if _LETTER_PIECE.fullmatch(piece):
+            continue
+        if _NUMBER_PIECE.fullmatch(piece):
+            found.append(f"'{question.id}' under '{parent.id}' is an unprinted numbered piece")
+        else:
+            found.append(f"'{question.id}' under '{parent.id}' skips a container ('{piece}')")
+    return found
+
+
+def _hierarchy_summary(scheme: MarkScheme) -> str | None:
+    found = hierarchy_problems(scheme.questions)
+    if not found:
+        return None
+    listed = "; ".join(found[:MAX_HIERARCHY_LISTED])
+    more = (
+        f"; and {len(found) - MAX_HIERARCHY_LISTED} more"
+        if len(found) > MAX_HIERARCHY_LISTED
+        else ""
+    )
+    return f"ms hierarchy: {len(found)} bad part(s): {listed}{more}"
+
+
 def check(
     components: Sequence[Component],
     corpus_dir: Path,
@@ -176,7 +232,8 @@ def check(
             problems.append("ms: not in corpus/manifest.json")
         else:
             try:
-                problem = _scheme_problem(read_scheme(manifest, c.ms_file), c)
+                scheme = read_scheme(manifest, c.ms_file)
+                problem = _scheme_problem(scheme, c) or _hierarchy_summary(scheme)
             except (OSError, ValueError, ValidationError) as exc:
                 problem = f"ms: unreadable ({str(exc).splitlines()[0][:80]})"
             if problem:

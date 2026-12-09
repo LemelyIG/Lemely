@@ -8,8 +8,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from lemely.core.loose_schemas import MarkScheme
 from scripts import corpus_coverage as cov
-from tests.corpus_fixtures import build_corpus, march_2019
+from tests.corpus_fixtures import build_corpus, march_2019, replace_scheme, scheme_bytes
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -147,3 +148,61 @@ def test_the_grid_marks_each_component(tmp_path: Path, capsys: pytest.CaptureFix
     (corpus / "mark-schemes" / "0580_m19_ms_32.json").unlink()
     run(corpus, "--grid")
     assert "0580 m19  12. 22. 32x 42." in capsys.readouterr().out
+
+
+def problems_of(tree: dict[str, object]) -> list[str]:
+    scheme = MarkScheme.model_validate_json(scheme_bytes("0580", "m19", 1, 2, tree))
+    return cov.hierarchy_problems(scheme.questions)
+
+
+def test_a_well_formed_hierarchy_has_no_problem() -> None:
+    tree = {
+        "1": {"1a": {"1a_i": None, "1a_ii": {"1a_ii_a": None}}, "1b": {"1b_cont": None}},
+        "10": {"10a": None},
+        "2": None,
+    }
+    assert problems_of(tree) == []
+
+
+@pytest.mark.parametrize(
+    ("tree", "expected"),
+    [
+        # A question filed under the wrong parent: "3" does not extend "2".
+        ({"2": {"2a": None, "3": None}}, "'3' under '2' does not extend its id"),
+        # "10" is a sibling of "1", not a part of it, even though it starts with it.
+        ({"1": {"10": None}}, "'10' under '1' is an unprinted numbered piece"),
+        # The same id as its parent is not a part of it.
+        ({"2": {"2": None}}, "'2' under '2' does not extend its id"),
+        # A part of another part: "7b_i" under "7a".
+        ({"7": {"7a": {"7b_i": None}}}, "'7b_i' under '7a' does not extend its id"),
+        # A missing container: "17a_i" straight under "17", no "17a".
+        ({"17": {"17a_i": None}}, "'17a_i' under '17' skips a container ('a_i')"),
+        # An unprinted numbered piece of a part.
+        ({"2": {"2b": {"2b_1": None, "2b_2": None}}}, "'2b_1' under '2b' is an unprinted numbered"),
+    ],
+)
+def test_each_hierarchy_fault_is_named(tree: dict[str, object], expected: str) -> None:
+    assert any(expected in problem for problem in problems_of(tree))
+
+
+def test_every_bad_part_is_counted_not_only_the_first() -> None:
+    assert len(problems_of({"2": {"3": None, "4": None, "5": None}})) == 3
+
+
+def test_a_broken_hierarchy_turns_the_component_red(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    corpus = build_corpus(tmp_path, march_2019())
+    broken = {"1": {"1a_i": None}, "2": {"3": None}}
+    replace_scheme(corpus, "0580_m19_ms_22.json", scheme_bytes("0580", "m19", 2, 2, broken))
+    assert run(corpus) == 1
+    out = capsys.readouterr().out
+    assert "RED 0580_m19_*_22: ms hierarchy: 2 bad part(s)" in out
+    assert "3 covered, 0 excepted, 1 red" in out
+
+
+def test_a_clean_nested_scheme_stays_green(tmp_path: Path) -> None:
+    corpus = build_corpus(tmp_path, march_2019())
+    clean = {"1": {"1a": {"1a_i": None}, "1b": None}, "2": None}
+    replace_scheme(corpus, "0580_m19_ms_22.json", scheme_bytes("0580", "m19", 2, 2, clean))
+    assert run(corpus) == 0

@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -15,9 +15,34 @@ TEMPLATE = REPO_ROOT / "corpus" / "mark-schemes" / "0580_m19_ms_12.json"
 SESSION = {"m": "Feb/Mar", "s": "May/June", "w": "Oct/Nov"}
 
 
-def scheme_bytes(code: str, series: str, paper: int, variant: int) -> bytes:
+def question_tree(tree: dict[str, Any]) -> list[dict[str, Any]]:
+    """Question nodes for ``{id: subtree or None}``: a leaf scores 1, a container nothing."""
+    leaf = json.loads(TEMPLATE.read_text())["questions"][0]
+
+    def node(
+        question_id: str, children: dict[str, Any] | None, parent: str | None
+    ) -> dict[str, Any]:
+        out = json.loads(json.dumps(leaf))
+        out.update(id=question_id, parent_id=parent)
+        if children is not None:
+            out.update(marks=0, answer_points=[])
+            out["parts"] = [node(k, v, question_id) for k, v in children.items()]
+        return out
+
+    return [node(k, v, None) for k, v in tree.items()]
+
+
+def scheme_bytes(
+    code: str,
+    series: str,
+    paper: int,
+    variant: int,
+    tree: dict[str, Any] | None = None,
+) -> bytes:
     """A valid scheme file naming the given paper, with the single trailing newline."""
     body = json.loads(TEMPLATE.read_text())
+    if tree is not None:
+        body["questions"] = question_tree(tree)
     body["metadata"].update(
         subject_code=code,
         paper_number=paper,
@@ -102,3 +127,12 @@ def build_corpus(
 def march_2019() -> list[tuple[str, str, int, int]]:
     """The four Feb/Mar 2019 papers of 0580 (variant 2 only)."""
     return [("0580", "m19", paper, 2) for paper in (1, 2, 3, 4)]
+
+
+def replace_scheme(corpus: Path, name: str, data: bytes) -> None:
+    """Swap one scheme file and keep its manifest digest right."""
+    (corpus / "mark-schemes" / name).write_bytes(data)
+    manifest = corpus / "manifest.json"
+    body = json.loads(manifest.read_text())
+    body["file_sha256"][name] = hashlib.sha256(data).hexdigest()
+    manifest.write_text(json.dumps(body) + "\n")
