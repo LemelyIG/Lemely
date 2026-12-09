@@ -15,6 +15,8 @@ import {
   poolHeader,
   primaryActionLabel,
   resolveBody,
+  RULE_SCORED_NOTE,
+  scoredByRule,
   stepDown,
   stepUp,
   toggleTick,
@@ -382,4 +384,43 @@ it("caps breakdown contributions within each mark group", () => {
   const points = markPointsFrom([wire({ markPointId: "a", markType: "M", tariff: 2, groupKey: "pool:1", groupMaxMarks: 2 }), wire({ markPointId: "b", markType: "A", tariff: 2, groupKey: "pool:1", groupMaxMarks: 2 })])
   const result = breakdownOf(points, { ticked: ["a", "b"], touched: true, raw: 0, anchored: false })
   expect((result?.methodMarks ?? 0) + (result?.accuracyMarks ?? 0) + (result?.otherMarks ?? 0)).toBe(2)
+})
+
+describe("a question scored by a scoring rule", () => {
+  // Nested caps and exclusive routes are not in the group columns: the ticks
+  // cannot total the mark, so the teacher sets the number and the ticks are read-only.
+  const rule = (id: string, awarded: boolean, ordinal: number) =>
+    wire({ markPointId: id, awarded, ordinal, groupKey: "rule", groupMaxMarks: null })
+  const points = markPointsFrom([rule("a", true, 0), rule("b", true, 1), rule("c", true, 2)])
+
+  it("tells the teacher in the owner's words (decision 128)", () => {
+    expect(RULE_SCORED_NOTE).toBe("This question has mark limits. Set the mark with − and +.")
+  })
+
+  it("is recognised", () => {
+    expect(scoredByRule(points)).toBe(true)
+    expect(scoredByRule(markPointsFrom([wire({ markPointId: "a" })]))).toBe(false)
+  })
+
+  it("keeps Lemely's mark and never totals the ticks", () => {
+    const s = initialMarkState(points, 2, 2)
+    expect(s.ticked).toEqual([])
+    expect(totalOf(points, s, 2)).toBe(2)
+    const down = stepDown(points, s, 2)
+    expect(totalOf(points, down, 2)).toBe(1)
+    expect(totalOf(points, stepUp(points, down, 2), 2)).toBe(2)
+    expect(canStep(points, s, 2)).toEqual({ down: true, up: false })
+  })
+
+  it("blocks every tick", () => {
+    const s = initialMarkState(points, 1, 2)
+    expect(isBlocked(points, s, "a", 2)).toBe(true)
+    expect(toggleTick(points, s, "a", 2)).toBe(s)
+  })
+
+  it("sends the number with no tick-derived breakdown", () => {
+    const s = stepDown(points, initialMarkState(points, 2, 2), 2)
+    expect(breakdownOf(points, s)).toBeUndefined()
+    expect(resolveBody({ points, state: s, max: 2, lemely: 2, note: "", canAdjust: true })).toEqual({ overrideMarks: 1 })
+  })
 })

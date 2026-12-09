@@ -1240,6 +1240,7 @@ NOT_OBJECT_COLUMNS = {
     ("admin_alerts", "dedupe_key"),
     ("admin_alert_emails", "idempotency_key"),  # hash of alert IDs and severities for retries
     ("uploads", "idempotency_key"),  # a client-supplied dedupe token
+    ("teacher_papers", "idempotency_key"),  # the client's per-upload Idempotency-Key, not a path
     ("question_result_points", "group_key"),
     ("auth_cooldowns", "key_hash"),
     ("subject_topics", "keywords"),

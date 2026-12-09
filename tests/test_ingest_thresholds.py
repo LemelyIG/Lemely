@@ -37,7 +37,7 @@ from lemely.db.models.thresholds import ComponentThreshold, OptionThreshold
 from lemely.io.ciegt import ComponentRow, ciegt_page_url, gt_pdf_url
 from lemely.io.threshold_pdf import ParsedComponent, ParsedOption
 from lemely.runtime.config import DatabaseSettings
-from scripts.ingest_thresholds import ingest, verify_row
+from scripts.ingest_thresholds import DEFAULT_SUBJECTS, ingest, verify_row
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -229,7 +229,7 @@ def _one_row_one_option(
 ) -> tuple[Callable[[str], list[ComponentRow]], Callable[[str], bytes | None]]:
     row = _row({"A": 53, "B": 38})
 
-    def fake_fetch_rows(subject_code: str) -> list[ComponentRow]:
+    def fake_fetch_rows(subject_code: str, *, qualification: str) -> list[ComponentRow]:
         assert subject_code == "0606"
         return [row]
 
@@ -353,7 +353,7 @@ def test_source_url_names_the_document_actually_read(
         source_url=gt_pdf_url(subject_code, month, year),
     )
 
-    def fake_fetch_rows(code: str) -> list[ComponentRow]:
+    def fake_fetch_rows(code: str, *, qualification: str) -> list[ComponentRow]:
         assert code == subject_code
         return [verified_row, unverified_row]
 
@@ -457,7 +457,7 @@ def test_ingest_skips_admin_row_and_updates_the_rest(
         _row({"A": 53, "B": 38}),
         dataclasses.replace(_row({"A": 54, "B": 39}), paper_number=2),
     ]
-    monkeypatch.setattr("scripts.ingest_thresholds.fetch_rows", lambda _code: rows)
+    monkeypatch.setattr("scripts.ingest_thresholds.fetch_rows", lambda _code, **_kw: rows)
     monkeypatch.setattr(
         "scripts.ingest_thresholds.parse_threshold_pdf",
         lambda _pdf: (
@@ -503,3 +503,21 @@ def test_ingest_skips_admin_row_and_updates_the_rest(
     assert (report.options_written, report.options_protected) == (1, 1)
     assert components == {1: {"A": 70}, 2: {"A": 54, "B": 39}}
     assert options == {"AX": {"A": 70}, "AY": {"A": 60}}
+
+
+def test_ingest_default_subjects_are_launch_set() -> None:
+    """The subjects live today (0606 included); 0610/5070 are switched off until the release."""
+    assert DEFAULT_SUBJECTS == ("0580", "0606", "0625")
+
+
+def test_ingest_passes_qualification(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[tuple[str, str]] = []
+
+    def fake_fetch_rows(code: str, *, qualification: str) -> list[ComponentRow]:
+        calls.append((code, qualification))
+        return []
+
+    monkeypatch.setattr("scripts.ingest_thresholds.fetch_rows", fake_fetch_rows)
+    monkeypatch.setattr("scripts.ingest_thresholds.time.sleep", lambda _s: None)
+    ingest(["5070", "0625"], session_factory=lambda: None, fetch_pdf=lambda _u: None)
+    assert calls == [("5070", "olevel"), ("0625", "igcse")]

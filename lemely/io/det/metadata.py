@@ -48,15 +48,43 @@ _SESSION_PATTERNS: list[tuple[re.Pattern[str], SessionMonth]] = [
     (re.compile(r"Specimen", re.IGNORECASE), SessionMonth.SPECIMEN),
 ]
 
+# Mark-scheme cover errata verified against the matching question papers.
+_MAX_MARK_ERRATA: dict[str, tuple[str, int, int]] = {
+    "0610_w20_ms_43": ("0610/43", 40, 80),
+    "5070_s22_ms_22": ("5070/22", 40, 75),
+}
+
 # Lines on the cover page that are definitely NOT the subject name
 _SKIP_LINE_TOKENS = frozenset(
-    ["cambridge", "igcse", "mark scheme", "©", "maximum", "published", "confidential"]
+    ["cambridge", "igcse", "o level", "mark scheme", "©", "maximum", "published", "confidential"]
 )
 
 
 # ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
+
+
+def read_paper_identity(pdf: Any, pdf_path: Path) -> tuple[str, int] | None:
+    """The subject code and paper number a scheme names, or ``None`` when it names none.
+
+    Reads the same two places, in the same order, as :func:`extract_metadata` (the CAIE
+    filename, then the cover page's ``0580/22`` code), and nothing else: the requirements the
+    parse adds after that (a maximum mark, a variant, a session) do not decide which paper it
+    is, so a scheme the parser will hand on to a model is still placed first. The caller
+    decides what to do with the answer before any parse; this reads one page of text only.
+    """
+    try:
+        named = parse_caie_filename_metadata(pdf_path)
+    except ValueError:
+        pass
+    else:
+        return named.subject_code, named.paper_number
+    cover_text = (pdf.pages[0].extract_text() or "") if pdf.pages else ""
+    match = _PAPER_CODE_RE.search(cover_text)
+    if match is None:
+        return None
+    return match.group(1), int(match.group(2))
 
 
 def extract_metadata(
@@ -115,9 +143,15 @@ def extract_metadata(
 
     # --- Maximum mark (required) ---
     m3 = _MAX_MARK_RE.search(cover_text)
-    if not m3:
+    printed_maximum = int(m3.group(1)) if m3 else None
+    # An erratum applies only to the exact document it was verified against:
+    # same file stem, same paper code on the page, same misprinted value.
+    erratum = _MAX_MARK_ERRATA.get(pdf_path.stem)
+    if erratum is not None and erratum[0] in cover_text and erratum[1] == printed_maximum:
+        printed_maximum = erratum[2]
+    if printed_maximum is None:
         raise ParseError(f"Cannot extract maximum_mark from cover page of {pdf_path.name}")
-    maximum_mark = int(m3.group(1))
+    maximum_mark = printed_maximum
 
     # --- Subject profile (drives name + paper_type) ---
     profile = get_profile(subject_code)

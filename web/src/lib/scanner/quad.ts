@@ -83,3 +83,28 @@ export function orderQuad(points: readonly Point[]): Quad {
 
   return [tl, tr, br, bl]
 }
+
+export interface Region {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+/**
+ * The rectangle a TL/TR/BR/BL quad covers when it is axis-aligned (each side within `tolerance`
+ * pixels of level or plumb), else null. `findDocumentQuad` only ever finds such a quad, and for one
+ * the perspective warp is a plain crop that the canvas does in hardware, where the per-pixel warp
+ * costs seconds at camera resolution.
+ */
+export function alignedRegion(quad: Quad, tolerance = 0.5): Region | null {
+  const [tl, tr, br, bl] = quad
+  const level = Math.abs(tl.y - tr.y) <= tolerance && Math.abs(bl.y - br.y) <= tolerance
+  const plumb = Math.abs(tl.x - bl.x) <= tolerance && Math.abs(tr.x - br.x) <= tolerance
+  if (!level || !plumb) return null
+  const x = (tl.x + bl.x) / 2
+  const y = (tl.y + tr.y) / 2
+  const width = (tr.x + br.x) / 2 - x
+  const height = (bl.y + br.y) / 2 - y
+  return width >= 1 && height >= 1 && [x, y, width, height].every(Number.isFinite) ? { x, y, width, height } : null
+}

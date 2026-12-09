@@ -108,6 +108,8 @@ export type MarkingView =
   | { kind: "marking"; done: number; total: number; eta: string | null; tiles: BoardTile[]; alert: string | null }
   | { kind: "stopped"; sent: boolean; tiles: BoardTile[]; message: string | null }
   | { kind: "no_scheme" }
+  /** A practical test or a retired subject: refused before any charge, in the server's own words. */
+  | { kind: "refused"; message: string | null }
   | { kind: "complete" }
   | { kind: "status_error" }
 
@@ -142,6 +144,7 @@ export function selectMarkingView(input: MarkingViewInput): MarkingView {
   if (!progress) return input.progressError ? { kind: "status_error" } : { kind: "loading" }
   if (progress.status === "complete") return { kind: "complete" }
   if (progress.stage === "no_scheme") return { kind: "no_scheme" }
+  if (progress.stage === "refused") return { kind: "refused", message: progress.error }
   if (progress.status === "failed" || progress.lost) {
     return { kind: "stopped", sent: true, tiles: groupTiles(progress.questions, { running: false }), message: progress.error }
   }
@@ -174,6 +177,15 @@ export function binnyFor(view: MarkingView, role: "student" | "teacher"): { mood
     default:
       return null
   }
+}
+
+/**
+ * Where a student's finished, followed run opens. The result is addressed by its attempt: the
+ * upload id the board holds is not a position in the student's history, so it opens nothing.
+ * Without an attempt (the student deleted it) there is no result to open, so go home.
+ */
+export function finishedRunPath(progress: MarkingProgress | undefined): string {
+  return progress?.attemptId ? `/student/result/${encodeURIComponent(progress.attemptId)}` : "/student"
 }
 
 export const SAFE_TO_LEAVE = "Safe to leave. We’ll let you know when it’s ready."
@@ -374,12 +386,13 @@ export function recentRowFromUpload(upload: RecentUpload, now: Date = new Date()
   const base = (sub: string, over: Partial<RecentRow> = {}) => ({
     key: upload.paperId, title, sub, paperId: upload.paperId, ...(upload.batchId != null ? batchBase : {}), ...over,
   })
-  const row = (sub: string, status: RecentRow["status"], action: RecentRowAction | null, over: Partial<RecentRow> = {}): RecentRow => ({
-    ...base(sub, over),
-    status,
-    action,
-    ...(action?.kind === "open" ? { openTo: openTarget(upload) } : {}),
-  })
+  const row = (sub: string, status: RecentRow["status"], action: RecentRowAction | null, over: Partial<RecentRow> = {}): RecentRow => {
+    // Open goes to the paper's results. A row with none would land on the review queue, which is not a view of
+    // this paper (owner decision 9): it offers no Open until there is a results page to open.
+    const openTo = action?.kind === "open" ? openTarget(upload) : undefined
+    const offered = openTo === REVIEW_QUEUE ? null : action
+    return { ...base(sub, over), status, action: offered, ...(offered?.kind === "open" ? { openTo } : {}) }
+  }
 
   if (!own) {
     if (upload.namesNeedYou && upload.namesNeedYou > 0) {
@@ -446,6 +459,8 @@ function legacyRow(
       return row(sub, { text: "Marking stopped", tone: "bad" }, { kind: "regrade", label: "Start again", tone: "tonal" })
     case "no_scheme":
       return row(sub, { text: "No mark scheme", tone: "bad" }, { kind: "add_scheme", label: "Add scheme", tone: "tonal" })
+    case "refused":
+      return row(sub, { text: "Not marked", tone: "muted" }, null)
     default:
       return row(sub, { text: "Next in line", tone: "muted" }, null)
   }

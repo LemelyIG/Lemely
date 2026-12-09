@@ -1438,6 +1438,10 @@ class TeacherPaperDeletionService:
                 _lock_generations(session, paper_id=parsed_id) if switches is not None else []
             )
             paper.deleted_at = None
+            # The delete freed the upload's Idempotency-Key and a retry may have taken it, so the
+            # partial unique index would refuse this flush. The dedupe window of a paper being
+            # restored is long over: it gives the key up whether or not anyone holds it now.
+            paper.idempotency_key = None
             try:
                 session.flush()
             except IntegrityError as exc:

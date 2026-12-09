@@ -13,6 +13,7 @@ import anyio
 import structlog
 from pydantic import TypeAdapter, ValidationError
 
+from lemely.db.catalogue_repo import PAPER_REFUSAL_MESSAGES
 from lemely.db.marking_progress_repo import MarkingProgressRepository
 from lemely.db.models.enums import UploadStatus
 from lemely.db.session import get_sessionmaker
@@ -67,6 +68,19 @@ def estimate_eta_seconds(
 def get_marking_progress_repo() -> MarkingProgressRepository:
     """FastAPI dependency: the progress repository on the app's database."""
     return MarkingProgressRepository(get_sessionmaker(get_settings()))
+
+
+def _blank_flag(event: Event) -> bool | None:
+    """Whether the question this frame reports was a written answer left blank.
+
+    The frame's ``marker_source`` is the one signal for it: ``correct_paper`` gives a written
+    leaf nothing was written for ``"blank"`` (no model call, an unflagged zero), and nothing
+    else. An unanswered MCQ is ``"deterministic"`` and stays in review, because an unread
+    bubble can look empty (owner decision 53), so it is not blank here. A frame that names no
+    source says nothing, so the flag stays unknown (``None``).
+    """
+    source = event.payload.get("marker_source")
+    return source == "blank" if isinstance(source, str) else None
 
 
 class ProgressRecorder:
@@ -180,7 +194,7 @@ class ProgressRecorder:
             question_id = event.payload.get("question_id")
             if isinstance(question_id, str) and question_id:
                 self._repo.mark_question(
-                    self._paper_id, question_id, blank=None, attempt=self._attempt
+                    self._paper_id, question_id, blank=_blank_flag(event), attempt=self._attempt
                 )
                 self._stage = "mark"
 
@@ -270,7 +284,7 @@ async def progress_event_stream(
         if body != last_body:
             yield f'data: {{"type": "progress", "progress": {body}}}\n\n'
             last_body, last_write = body, clock()
-        if dto.status in ("complete", "failed") or dto.lost:
+        if dto.status in ("complete", "failed") or dto.lost or dto.stage == "refused":
             yield SSE_DONE_FRAME
             return
         now = clock()
@@ -434,7 +448,13 @@ def recent_upload_dto(
         kind = "marked"
         to_review = open_review_items
     elif row.stale or row.status is UploadStatus.failed:
-        kind = "no_scheme" if row.error == NO_SCHEME_MESSAGE else "stopped"
+        kind = (
+            "no_scheme"
+            if row.error == NO_SCHEME_MESSAGE
+            else "refused"
+            if row.error in PAPER_REFUSAL_MESSAGES
+            else "stopped"
+        )
     elif row.status is UploadStatus.processing and row.stage != _QUEUED_STAGE:
         kind = "marking"
         if row.progress is not None:

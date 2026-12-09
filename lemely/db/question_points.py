@@ -30,6 +30,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from lemely.core.point_groups import RULE_GROUP_KEY
 from lemely.core.point_groups import group_points as _group_points
 from lemely.core.schemas import dedupe_point_verdicts
 
@@ -93,18 +94,24 @@ def derive_point_rows(
         seen_ids.add(point.id)
         kept.append(point)
 
-    groups = _group_points(
-        kept,
-        # ``Question.marks == 0`` is the scheme's "container" convention; the
-        # marker's maximum is the next-best statement of the question's worth.
-        # When both are 0 this still yields 0, collapsing every cap to 0. That
-        # is no longer advisory: ``_settle_groups`` enforces these caps against
-        # a student's self-mark, so a 0/0 container silently makes every grant
-        # on that question worth nothing. Under-crediting rather than
-        # over-crediting, but it is a real answer a student sees, not a
-        # bookkeeping detail.
-        total=question.marks or cq.maximum_marks,
-        select_count=question.select_count,
+    groups = (
+        # A rule's caps do not fit the flag-derived groups: mark the rows as
+        # rule-scored and leave the cap out, so nothing settles them flat.
+        [(RULE_GROUP_KEY, None)] * len(kept)
+        if question.scoring_rule is not None
+        else _group_points(
+            kept,
+            # ``Question.marks == 0`` is the scheme's "container" convention; the
+            # marker's maximum is the next-best statement of the question's worth.
+            # When both are 0 this still yields 0, collapsing every cap to 0. That
+            # is no longer advisory: ``_settle_groups`` enforces these caps against
+            # a student's self-mark, so a 0/0 container silently makes every grant
+            # on that question worth nothing. Under-crediting rather than
+            # over-crediting, but it is a real answer a student sees, not a
+            # bookkeeping detail.
+            total=question.marks or cq.maximum_marks,
+            select_count=question.select_count,
+        )
     )
     rows: list[dict[str, object]] = []
     for ordinal, (point, (group_key, group_max_marks)) in enumerate(zip(kept, groups, strict=True)):

@@ -123,6 +123,15 @@ describe("MarkingStates", () => {
     expect(html).toContain("Upload mark scheme")
     expect(html).toContain("No, change paper")
   })
+  it("a refused paper says why in the server's words, never that something went wrong", () => {
+    const message = "Lemely marks theory and multiple-choice papers; practical tests are assessed in the lab."
+    const html = screen({ kind: "refused", message }, { onScanNew: noop, onChangePaper: noop })
+    expect(html).toContain("practical tests are assessed in the lab")
+    expect(html).toContain("Scan a new paper")
+    expect(html).toContain("No, change paper")
+    expect(html).not.toMatch(/went wrong|Marking stopped|mark scheme|Start marking again/i)
+    expect(html).not.toContain("bg-error-container")
+  })
   it("a mark scheme being added disables its button and says so", () => {
     const html = screen({ kind: "no_scheme" }, { onUploadScheme: noop, schemePending: true })
     expect(html).toMatch(/<button[^>]*\sdisabled=""[^>]*>Adding your mark scheme…/)
