@@ -34,7 +34,7 @@ from lemely.io.det.marks import parse_marks_cell
 from lemely.io.det.mcq import MCQParseDiagnostics, parse_mcq_tables
 from lemely.io.det.profiles import get_profile
 from lemely.io.det.refusals import StructureRefusal, locate_pages
-from lemely.io.det.rows import build_questions
+from lemely.io.det.rows import GRID_MARK, build_questions
 from lemely.io.det.tables import select_tables_with_pages
 from lemely.runtime.config import DetParserSettings
 from lemely.runtime.errors import ParseError
@@ -204,13 +204,13 @@ class DeterministicMarkSchemeParser:
             source=metadata.source_document,
             table_count=len(all_tables),
         )
+        profile = get_profile(metadata.subject_code)
         questions = self._parse_theory_tables(
             all_tables,
             source=metadata.source_document or "",
             refusals=refusals,
-            keep_multi_idea_points_whole=get_profile(
-                metadata.subject_code
-            ).keeps_multi_idea_points_whole,
+            keep_multi_idea_points_whole=profile.keeps_multi_idea_points_whole,
+            strict_shapes=profile.strict_science_shapes,
         )
         if refusals is not None:
             refusals[:] = [replace(r, pages=locate_pages(r.text, paged)) for r in refusals]
@@ -222,6 +222,7 @@ class DeterministicMarkSchemeParser:
         source: str = "",
         refusals: list[StructureRefusal] | None = None,
         keep_multi_idea_points_whole: bool = False,
+        strict_shapes: bool = False,
     ) -> list[Question]:
         cfg = self._cfg
 
@@ -261,8 +262,12 @@ class DeterministicMarkSchemeParser:
             rows: list[list[str | None]] = []
             for body, layout in zip(bodies, layouts, strict=True):
                 normalised = [normalise_row(row, layout) for row in body]
+                if strict_shapes and layout is not EMBEDDED_LAYOUT:
+                    for source_row, row in zip(body, normalised, strict=True):
+                        if _spans_answer_columns(source_row, layout):
+                            row[1] = f"{row[1]}{GRID_MARK}" if row[1] else row[1]
                 if layout is EMBEDDED_LAYOUT:
-                    _append_embedded_table(rows, normalised)
+                    _append_embedded_table(rows, normalised, mark=strict_shapes)
                 else:
                     rows.extend(normalised)
             _apply_errata(rows, source)
@@ -283,6 +288,7 @@ class DeterministicMarkSchemeParser:
                 emit_scoring_rules=cfg.emit_scoring_rules,
                 refusals=refusals,
                 keep_multi_idea_points_whole=keep_multi_idea_points_whole,
+                strict_shapes=strict_shapes,
             )
 
         # No table prints a Question/Marks header: infer one layout from the data.
@@ -302,6 +308,7 @@ class DeterministicMarkSchemeParser:
             header_keywords=cfg.header_keywords,
             refusals=refusals,
             keep_multi_idea_points_whole=keep_multi_idea_points_whole,
+            strict_shapes=strict_shapes,
         )
 
     def _table_layouts(
@@ -348,8 +355,29 @@ def _revalidate_ruled_leaves(questions: list[Question]) -> None:
             Question.model_validate(question.model_dump(mode="json"))
 
 
-def _append_embedded_table(rows: list[list[str | None]], table: list[list[str | None]]) -> None:
+def _spans_answer_columns(source: list[str | None], layout: ColumnLayout) -> bool:
+    """True when a row's answer region holds the text of two or more printed cells.
+
+    The cells of an inner answer grid (a tick table, a two-column comparison) are extra columns
+    of the scheme table; ``normalise_row`` joins them with a space, so which cell was in which
+    column is lost.
+    """
+    if layout.q_col < 0:
+        return False
+    filled = sum(
+        1
+        for index in range(layout.q_col + 1, min(layout.answer_col_end, len(source)))
+        if (source[index] or "").strip()
+    )
+    return filled >= 2
+
+
+def _append_embedded_table(
+    rows: list[list[str | None]], table: list[list[str | None]], *, mark: bool = False
+) -> None:
     """Add an embedded answer table's text to the answer row it sits under.
+
+    With *mark*, the row is tagged as holding a table (``GRID_MARK``) so its leaf is refused.
 
     The table illustrates the answer above it and carries no marks of its own
     (`0610_w25_ms_51` prints a numbered key under 1(d)(ii)), so its lines must
@@ -358,11 +386,12 @@ def _append_embedded_table(rows: list[list[str | None]], table: list[list[str | 
     text = "\n".join(answer for _, answer, _, _ in table if answer)
     if not text:
         return
+    tag = GRID_MARK if mark else ""
     for row in reversed(rows):
         if row[0] or row[1]:
-            row[1] = f"{row[1]}\n{text}" if row[1] else text
+            row[1] = f"{row[1]}\n{text}{tag}" if row[1] else f"{text}{tag}"
             return
-    rows.append(["", text, "", ""])
+    rows.append(["", f"{text}{tag}", "", ""])
 
 
 # Question labels Cambridge misprinted, each checked against the question paper.

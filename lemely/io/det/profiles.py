@@ -54,6 +54,13 @@ class SubjectProfile:
     #: instead of refusing the leaf. The published 0580 and 0625 schemes read that way (owner
     #: decision 129); a newer subject is refused until its keys are read with a rule.
     keeps_multi_idea_points_whole: bool = False
+    #: Refuse, rather than parse, a leaf whose printed shape the parser reads silently wrong: an
+    #: answer grid or tick table, a cap or a penalty stated beside the points, one tariff over
+    #: several unmarked rows, a heading sliding into the next idea. Also reads each leaf's
+    #: guidance from every row and the glyphs, sub/superscripts and emphasis of the science
+    #: tables with the font-aware readers. Set for 0610 and 5070 only (L8 repair, class C1-C11),
+    #: so the other subjects' output cannot change.
+    strict_science_shapes: bool = False
     level: Literal["igcse", "o_level", "pearson"] = "igcse"
     #: Reads the paper type off the cover in place of the Cambridge keyword rules.
     cover_paper_type: Callable[[str], PaperType | None] | None = None
@@ -171,6 +178,7 @@ _ADDITIONAL_MATHEMATICS_PROFILE = SubjectProfile(
 _BIOLOGY_PROFILE = SubjectProfile(
     code="0610",
     name="Biology",
+    strict_science_shapes=True,
     paper_type_by_number={
         1: PaperType.MCQ,
         2: PaperType.MCQ,
@@ -185,6 +193,7 @@ _CHEMISTRY_O_LEVEL_PROFILE = SubjectProfile(
     code="5070",
     name="Chemistry",
     level="o_level",
+    strict_science_shapes=True,
     paper_type_by_number={
         1: PaperType.MCQ,
         2: PaperType.THEORY_EXTENDED,

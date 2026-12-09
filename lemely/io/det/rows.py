@@ -43,7 +43,15 @@ from lemely.io.det.ideas import (
     split_sections,
 )
 from lemely.io.det.marks import extract_trailing_mark_code, parse_marks_cell
-from lemely.io.det.refusals import LOCAL_MAX, OTHER, PLANNING_ROUTES, StructureRefusal
+from lemely.io.det.refusals import (
+    GUIDANCE_RULE,
+    LOCAL_MAX,
+    OTHER,
+    PLANNING_ROUTES,
+    TABLE_CELLS,
+    UNMARKED_ROWS,
+    StructureRefusal,
+)
 from lemely.runtime.errors import ParseError, SchemeStructureRefused
 
 if TYPE_CHECKING:
@@ -63,6 +71,22 @@ _COMPOUND_Q_RE = re.compile(r"^([1-9]\d*)((?:\([a-z]+\))*)$")
 _LEVEL_DESCRIPTOR_Q_RE = re.compile(r"^[Ll]evel\s+\d+$")
 _BAND_LANGUAGE_RE = re.compile(r"descriptors|marks\s+available|AO\d", re.IGNORECASE)
 _INDICATIVE_CONTENT_RE = re.compile(r"indicative\s+content", re.IGNORECASE)
+
+#: Ends the answer cell of a row whose answer spans several printed columns (an answer grid) or
+#: that continues an embedded answer table. Control characters never occur in extracted text.
+#: Only ``strict_science_shapes`` subjects add it, and ``build_questions`` strips it again.
+GRID_MARK = "\x1fgrid\x1f"
+
+# A tick, a cross, or a glyph the font map could not read, inside answer text (class C1).
+_TICK_GLYPH_RE = re.compile("[\u2713\u2714\u2717\u2718\u03a0\u039f\u03a1\ue000-\uf8ff\ufffd]")
+# Guidance that states a penalty or an exclusion; det never emits those nodes (class C5).
+_GUIDANCE_RULE_RE = re.compile(
+    r"\beach\s+additional\b|\bnot\s+(?:awarded\s+)?in\s+combination\b|\bonly\s+once\b"
+    r"|\bno\s+more\s+than\b",
+    re.IGNORECASE,
+)
+# A line that is only a sub/superscript or a stray number, not a printed row (class C7).
+_LONE_NUMBER_LINE_RE = re.compile(r"[\d\s+\-\u2013\u2212^()]{1,3}")
 
 
 def make_id(labels: list[str]) -> str:
@@ -190,6 +214,7 @@ def split_multi_idea_points(
     *,
     sections: bool = False,
     keep_whole: bool = False,
+    strict: bool = False,
 ) -> list[AnswerPoint]:
     """Replace each multi-idea point with one point per creditable idea.
 
@@ -215,19 +240,25 @@ def split_multi_idea_points(
     With *keep_whole*, a point that cannot be split stays one point of its tariff, and so does
     every point of a leaf whose pools cannot be capped together, instead of refusing the leaf
     (the way the published 0580 and 0625 schemes read; see ``SubjectProfile``).
+
+    With *strict* (``strict_science_shapes``), a bare multi-mark point over as many printed rows
+    as marks and no marker per row is refused as ``unmarked_rows``, a refusal in place of the
+    ParseError of a tariff over several rows, and :func:`split_ideas` also refuses the shapes it
+    would otherwise split wrong (a cap stated twice, a heading read as an idea).
     """
     out: list[AnswerPoint] = []
     pools = 0
     for index, point in enumerate(points):
         ideas = None
-        if (
+        splittable = (
             point.marks > 1
             and point.math_mark_type is None
             and not point.marks_defaulted
             and not point.is_alternative
-        ):
+        )
+        if splittable:
             try:
-                ideas = split_ideas(point.point, point.marks)
+                ideas = split_ideas(point.point, point.marks, strict=strict)
             except Ambiguous as exc:
                 if sections and len(points) == 1:
                     sectioned = _split_sectioned_point(question, point)
@@ -241,9 +272,21 @@ def split_multi_idea_points(
                     ) from exc
         if ideas is None:
             if index in folded:
+                if strict:
+                    raise SchemeStructureRefused(
+                        f"Question {question.id}: a {point.marks}-mark tariff covers several "
+                        "rows with no mark printed beside any idea",
+                        reason=UNMARKED_ROWS,
+                    )
                 raise ParseError(
                     f"Question {question.id}: a {point.marks}-mark tariff covers several "
                     "rows with no mark printed beside any idea"
+                )
+            if strict and splittable and _printed_rows(point.point) >= point.marks:
+                raise SchemeStructureRefused(
+                    f"Question {question.id}: a {point.marks}-mark point over "
+                    f"{_printed_rows(point.point)} printed rows with no mark beside any row",
+                    reason=UNMARKED_ROWS,
                 )
             out.append(point)
             continue
@@ -269,6 +312,45 @@ def split_multi_idea_points(
                 )
             out = list(points)
     return [p.model_copy(update={"id": f"p{n}"}) for n, p in enumerate(out, start=1)]
+
+
+def _refuse_unreadable_shapes(leaf: Question, points: list[AnswerPoint], *, grid: bool) -> None:
+    """Refuse a leaf whose cells sit in a grid or carry a tick (classes C1 and C2)."""
+    if grid:
+        raise SchemeStructureRefused(
+            f"Question {leaf.id}: the answer is a grid or table whose cells sit in rows and columns",
+            reason=TABLE_CELLS,
+        )
+    if any(_TICK_GLYPH_RE.search(p.point) for p in points):
+        raise SchemeStructureRefused(
+            f"Question {leaf.id}: the answer holds a tick, a cross or a glyph read from a table",
+            reason=TABLE_CELLS,
+        )
+
+
+def _refuse_unencodable_guidance(leaf: Question, points: list[AnswerPoint]) -> None:
+    """Refuse a leaf whose points or guidance state a penalty or an exclusion (class C5).
+
+    The parser never emits a penalty or an exclusion node, so the statement would be text only.
+    A "no more than" is left alone when the leaf has a rule: that is how a cap reads.
+    """
+    text = "\n".join([*(p.point for p in points), leaf.notes or ""])
+    for found in _GUIDANCE_RULE_RE.finditer(text):
+        if leaf.scoring_rule is not None and found.group(0).lower().startswith("no more"):
+            continue
+        raise SchemeStructureRefused(
+            f'Question {leaf.id}: the guidance states a penalty or an exclusion ("{found.group(0)}")',
+            reason=GUIDANCE_RULE,
+        )
+
+
+def _printed_rows(text: str) -> int:
+    """How many printed rows or lines *text* holds, not counting a stray sub/superscript line."""
+    return sum(
+        1
+        for line in text.splitlines()
+        if line.strip() and not _LONE_NUMBER_LINE_RE.fullmatch(line.strip())
+    )
 
 
 def _split_sectioned_point(question: Question, point: AnswerPoint) -> list[AnswerPoint] | None:
@@ -342,6 +424,7 @@ def build_questions(
     emit_scoring_rules: bool = False,
     refusals: list[StructureRefusal] | None = None,
     keep_multi_idea_points_whole: bool = False,
+    strict_shapes: bool = False,
 ) -> list[Question]:
     """Row-by-row state machine that builds nested :class:`Question` objects.
 
@@ -382,6 +465,9 @@ def build_questions(
         keep_multi_idea_points_whole: A multi-mark point that cannot be split into
             creditable ideas stays one point of its tariff instead of being refused
             (:func:`split_multi_idea_points`); set from the subject profile.
+        strict_shapes: Refuse a leaf whose shape is read silently wrong (see
+            ``SubjectProfile.strict_science_shapes``) and read the guidance printed beside
+            every row of a leaf, not only beside its label.
     """
     _hkw = header_keywords or frozenset(
         {"question", "answer", "marks", "guidance", "notes", "input", "output"}
@@ -400,6 +486,8 @@ def build_questions(
     pending: dict[int, SchemeStructureRefused] = {}  # refused, rest of the leaf still being read
     kept_roots: set[str] = set()  # top-level parents of the leaves left out
     kinds: list[str] = []  # per point: how its mark was printed (see routes)
+    pending_grid = False  # the row being read is part of an answer grid (strict_shapes)
+    leaf_grid = False  # a row of the open leaf is part of an answer grid (strict_shapes)
     route_starts: list[_routes.RouteStart] = []
     has_a_mark = False  # True once an A-type (final answer) point has been seen for
     # the current leaf question. Per CAIE's own Generic Marking Principles ("C mark:
@@ -423,6 +511,7 @@ def build_questions(
 
     def flush() -> None:
         nonlocal point_idx, in_alt_branch, q_row_had_answer, has_a_mark, whole_answer_tariff
+        nonlocal leaf_grid
         if stack and current_points:
             leaf = stack[-1]
             printed_points = list(current_points)
@@ -445,9 +534,12 @@ def build_questions(
         q_row_had_answer = False
         has_a_mark = False
         whole_answer_tariff = False
+        leaf_grid = False
 
     def settle(leaf: Question, printed_points: list[AnswerPoint]) -> None:
         """Give *leaf* its points, rule and tariff; raises when its structure is refused."""
+        if strict_shapes:
+            _refuse_unreadable_shapes(leaf, printed_points, grid=leaf_grid)
         if marks_column_known:
             current_points[:] = split_multi_idea_points(
                 leaf,
@@ -455,6 +547,7 @@ def build_questions(
                 folded,
                 sections=emit_scoring_rules and not route_starts,
                 keep_whole=keep_multi_idea_points_whole,
+                strict=strict_shapes,
             )
         leaf.answer_points = list(current_points)
         ruled = (
@@ -478,6 +571,8 @@ def build_questions(
             primary_total = sum(p.marks for p in current_points if p.marks and not p.is_alternative)
             if primary_total > 0:
                 leaf.marks = primary_total
+        if strict_shapes:
+            _refuse_unencodable_guidance(leaf, printed_points)
 
     def refuse(leaf: Question, failure: SchemeStructureRefused, points: list[AnswerPoint]) -> None:
         """Leave *leaf* out of the tree and describe it in ``refusals`` (the first reason wins)."""
@@ -559,8 +654,9 @@ def build_questions(
         )
         stack.append(q)
         if is_leaf:
-            nonlocal whole_answer_tariff
+            nonlocal whole_answer_tariff, leaf_grid
             whole_answer_tariff = marks_column_known and math_type is None and (marks_int or 0) > 1
+            leaf_grid = pending_grid
 
     def make_point(
         text: str,
@@ -615,6 +711,15 @@ def build_questions(
             return True
         return False
 
+    def note_guidance(text: str | None) -> None:
+        """Add the guidance printed beside a continuation row to the open leaf's notes."""
+        if not text or not stack or stack[-1].parts:
+            return
+        leaf = stack[-1]
+        if text in (leaf.notes or ""):
+            return  # the same guidance reprinted across a page break
+        leaf.notes = f"{leaf.notes}\n{text}" if leaf.notes else text
+
     # -----------------------------------------------------------------------
     # Main loop
     # -----------------------------------------------------------------------
@@ -636,6 +741,17 @@ def build_questions(
         guidance_cell: str | None = None
         if guidance_col is not None and len(row) > guidance_col:
             guidance_cell = (row[guidance_col] or "").strip() or None
+
+        pending_grid = False
+        if strict_shapes:
+            # A mark added by the parser to a row of an answer grid or an embedded table.
+            pending_grid = (
+                len(answer_parts) >= 2
+                or GRID_MARK in answer_cell
+                or GRID_MARK in (guidance_cell or "")
+            )
+            answer_cell = answer_cell.replace(GRID_MARK, "").strip()
+            guidance_cell = (guidance_cell or "").replace(GRID_MARK, "").strip() or None
 
         marks_raw = ((row[marks_col] if len(row) > marks_col else None) or "").strip()
         parsed_mark = parse_marks_cell(marks_raw, max_mark)
@@ -744,6 +860,9 @@ def build_questions(
             # (`0625_s20_ms_61` 3(b)(iii)) and stays a duplicate for reconcile.
             reprinted_leaf = len(components) > 1 and components == labels and marks_int is None
             if reprinted_leaf or (len(components) == 1 and labels and components[0] == labels[0]):
+                if strict_shapes:
+                    leaf_grid = leaf_grid or pending_grid
+                    note_guidance(guidance_cell)
                 if answer_cell and continue_previous_point(answer_cell, marks_int):
                     continue
                 if answer_cell:
@@ -824,6 +943,9 @@ def build_questions(
         else:
             # Continuation row — add an AnswerPoint to the deepest question.
             sticky_reset = False
+            if strict_shapes:
+                leaf_grid = leaf_grid or pending_grid
+                note_guidance(guidance_cell)
 
             # #136 mechanism (A) / DA21: a row carrying a real mark but no
             # answer text. pdfplumber merges some layouts (matching tables,
