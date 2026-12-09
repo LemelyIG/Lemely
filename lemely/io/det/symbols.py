@@ -9,6 +9,8 @@ live here rather than being duplicated or imported sideways.
 
 from __future__ import annotations
 
+import re
+
 # CAIE PDFs embed a "Symbol" subset font for Greek letters and a handful of
 # math operators. pdfplumber/PyPDF surface each glyph as whatever codepoint
 # the PDF's (missing or trivial) ToUnicode CMap gives it — for these fonts
@@ -165,3 +167,81 @@ def desymbolize(text: str) -> tuple[str, bool]:
         else:
             out.append(ch)
     return "".join(out), unmapped
+
+
+# --- Font-aware glyph recovery (0610 / 5070 mark schemes) ------------------------------------
+#
+# `desymbolize` above reads every 0xF0xx glyph as the Symbol font, which is right for the
+# Greek letters and operators CAIE prints in Symbol but wrong for the tick and cross glyphs
+# the biology and chemistry schemes print in Wingdings / Wingdings 2: Wingdings 2 0xF050 is a
+# tick and would come out as the Greek capital pi, and Wingdings 0xF0FC (also a tick) is not in
+# the Symbol table at all, so it vanished. The font-aware path below reads the glyph's own
+# font. It is used only for the subjects whose profile asks for it.
+
+#: What the font-aware path leaves in the text for a private-use glyph it cannot map. Never
+#: dropped silently: a caller refuses the leaf instead of scoring text with a hole in it.
+UNMAPPED_GLYPH = "\ufffd"
+TICK = "\u2713"
+CROSS = "\u2717"
+
+# Wingdings 2 and Wingdings, keyed by the low byte of the 0xF0xx codepoint. Only glyphs the
+# schemes print are listed; the rest stay unmapped (and so refused) rather than guessed.
+_WINGDINGS2_MAP: dict[int, str] = {0x20: " ", 0x50: TICK, 0x4F: CROSS, 0x53: CROSS}
+_WINGDINGS_MAP: dict[int, str] = {0x20: " ", 0xFC: TICK, 0xFB: CROSS}
+_ZAPF_DINGBATS_MAP: dict[int, str] = {0x20: " ", 0x33: TICK, 0x34: TICK, 0x37: CROSS, 0x38: CROSS}
+
+
+# pdfminer prints a glyph whose font has no Unicode mapping as "(cid:N)", N being the glyph id.
+# Each entry below was read off the rendered page (the glyph is the tick or dots the scheme
+# shows there); every other "(cid:N)" stays unmapped.
+_CID_GLYPH = re.compile(r"\(cid:(\d+)\)")
+_WINGDINGS_CIDS: dict[int, str] = {57: TICK}  # 0610_s19_ms_33 p6, a tick beside "blood"
+_WINGDINGS2_CIDS: dict[int, str] = {51: TICK}  # 0610_m19_ms_32 p11, ticks in the process grid
+_ARIAL_CIDS: dict[int, str] = {171: "…"}  # 5070_w19_ms_42 p6, the dots of "titre……22.6 cm3"
+
+
+def _glyph_table(fontname: str) -> dict[int, str] | None:
+    """The low-byte map for the font a glyph is printed in, or None for an unknown font."""
+    name = fontname.split("+")[-1].lower().replace(" ", "").replace("-", "").replace(",", "")
+    if "symbol" in name:
+        return SYMBOL_FONT_MAP
+    if "wingdings2" in name:
+        return _WINGDINGS2_MAP
+    if "wingdings" in name and "3" not in name:
+        return _WINGDINGS_MAP
+    if "dingbats" in name:
+        return _ZAPF_DINGBATS_MAP
+    return None
+
+
+def desymbolize_char(ch: str, fontname: str) -> str:
+    """One character, with a private-use glyph read as the font it is printed in.
+
+    A character outside the private-use area comes back unchanged. A private-use glyph from an
+    unknown font, or one its font's table does not list, comes back as :data:`UNMAPPED_GLYPH`.
+    """
+    cid = _CID_GLYPH.fullmatch(ch)
+    if cid is not None:
+        name = fontname.split("+")[-1].lower().replace(" ", "")
+        cids = (
+            _WINGDINGS2_CIDS
+            if "wingdings2" in name
+            else _WINGDINGS_CIDS
+            if "wingdings" in name
+            else _ARIAL_CIDS
+            if name.startswith("arial")
+            else {}
+        )
+        return cids.get(int(cid.group(1)), UNMAPPED_GLYPH)
+    cp = ord(ch[0]) if ch else 0
+    if not 0xE000 <= cp <= 0xF8FF:
+        return ch
+    table = _glyph_table(fontname)
+    if table is None or not 0xF000 <= cp <= 0xF0FF:
+        return UNMAPPED_GLYPH
+    return table.get(cp - 0xF000, UNMAPPED_GLYPH)
+
+
+def contains_unmapped_glyph(text: str) -> bool:
+    """True when ``text`` holds a glyph the font-aware path could not read."""
+    return UNMAPPED_GLYPH in text
