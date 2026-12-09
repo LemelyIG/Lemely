@@ -67,6 +67,8 @@ _ANY_N_RE = re.compile(r"\b(?:any|total\s+of)\s+" + _NUMBER + r"\b" + _QUANTITY,
 _TRAILING_HEADING_RE = re.compile(r"(?:\(\d\)|;)[^\S\n]*\n[^\S\n]*[A-Za-z][A-Za-z ]{0,25}$")
 # An idea that is only a bracketed note: "(needed to penetrate egg)".
 _NOTE_ONLY_RE = re.compile(r"\([^()]*\)")
+# A line that opens with an operator: the middle line of a stacked fraction ("x 100 OR 21%").
+_OPERATOR_LINE_RE = re.compile(r"[\u00d7\u00f7=+]|x\s")
 # "or" printed in lower case on a line of its own: CAIE writes the alternative marker both ways.
 _LOWER_OR_LINE_RE = re.compile(r"^([^\S\n]*)or([^\S\n]*)$", re.MULTILINE)
 _EACH_SECTION_RE = re.compile(r"\bfrom each section\b", re.IGNORECASE)
@@ -272,6 +274,18 @@ def _refuse_misplaced_text(ideas: list[Idea]) -> None:
             raise Ambiguous("an idea that starts mid-phrase or is only a note", LABEL_SLIDE)
         if index + 1 < len(ideas) and _TRAILING_HEADING_RE.search(body):
             raise Ambiguous("an idea that ends in the heading of the next", LABEL_SLIDE)
+        first, _, rest = body.partition("\n")
+        # A lone number line on top of an operator line is the numerator of that idea's own
+        # fraction ("28 / x 100"); on top of anything else it is the denominator or subscript
+        # of the idea before, printed below the line that ended it ("132 / 21.2").
+        if (
+            index
+            and rest.strip()
+            and len(first) <= 12
+            and _RESIDUE_RE.fullmatch(first.strip())
+            and not _OPERATOR_LINE_RE.match(rest.lstrip())
+        ):
+            raise Ambiguous("an idea that starts with the tail of the one before", LABEL_SLIDE)
 
 
 def _split_ideas(text: str, marks: int) -> list[Idea] | None:

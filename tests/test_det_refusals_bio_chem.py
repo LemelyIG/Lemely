@@ -257,11 +257,23 @@ def test_c8_a_clean_numbered_cell_is_unchanged() -> None:
 
 
 def test_c8_a_fraction_numerator_that_starts_an_idea_is_not_a_slid_label() -> None:
-    """5070_w22_ms_22 4c: "28 / 132" is printed over two lines; the 28 belongs to its idea."""
-    cell = "relative molecular mass = 132 (1)\n28\n\u00d7 100 OR 21% (1)\n132\n21.2 (1)"
-    questions, refusals = _parse([["1", cell, "3"]], strict=True)
+    """5070_w22_ms_22 4c: the 28 on top of "x 100" belongs to its idea."""
+    cell = "relative molecular mass = 132 (1)\n28\n\u00d7 100 OR 21% (1)"
+    questions, refusals = _parse([["1", cell, "2"]], strict=True)
     assert refusals == []
-    assert [p.marks for p in _leaf(questions, "1").answer_points] == [1, 1, 1]
+    assert [p.marks for p in _leaf(questions, "1").answer_points] == [1, 1]
+
+
+def test_c8_a_denominator_that_slid_into_the_next_idea_is_refused() -> None:
+    """5070_w22_ms_22 4c: the 132 under the fraction opens the idea of 21.2."""
+    cell = "relative molecular mass = 132 (1)\n28\n\u00d7 100 OR 21% (1)\n132\n21.2 (1)"
+    _refused_with([["1", cell, "3"]], "label_slide")
+
+
+def test_c8_a_subscript_line_that_started_the_next_idea_is_refused() -> None:
+    """5070_s24_ms_22 8e: 'E - CO (1)' lost its 2 to the start of the next idea."""
+    cell = "E \u2013 CO (1)\n2\nF \u2013 H O (1)\n2"
+    _refused_with([["1", cell, "2"]], "label_slide")
 
 
 def test_c4_a_lower_case_or_line_between_pairs_is_a_bare_or() -> None:
