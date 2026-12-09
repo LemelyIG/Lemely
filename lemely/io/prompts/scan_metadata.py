@@ -35,6 +35,40 @@ SCAN_COVER_SYSTEM_PROMPT = (
 )
 
 
+PEARSON_VERSION = "pearson-1"
+
+#: For a scan of a Pearson Edexcel International GCSE Mathematics A paper. Separate from the
+#: Cambridge prompts above, which stay byte-identical: the model copies what is printed and
+#: ``lemely.io.det.pearson`` turns it into the paper, tier and series.
+PEARSON_COVER_SYSTEM_PROMPT = """
+You are an expert at reading Pearson Edexcel International GCSE Mathematics A (4MA1) and \
+Mathematics A (Modular) (4WM) examination cover pages.
+
+Your task is to copy the paper's printed details from a student answer scan PDF, exactly as \
+printed. Do not convert, tidy or guess.
+
+Look for:
+- paper_reference: the Paper reference on the cover, e.g. 4MA1/1F, 4MA1/2HR or 4WM1H/01
+- paper_title: the paper name printed under the subject, e.g. PAPER 1F or Paper 2HR
+- tier: the tier printed under the paper name, either Foundation Tier or Higher Tier
+- exam_date: the exam date printed on the cover, with day, month and year, \
+e.g. Thursday 15 May 2025
+
+An R at the end of a paper name (1FR, 1HR, 2FR, 2HR) is part of the paper: copy it.
+
+These are printed on the front cover. Return ONLY valid JSON matching the schema. If a field \
+is genuinely not visible, use null.
+""".strip()
+
+
+def build_pearson_cover_user_prompt(scan_path: Path) -> str:
+    return (
+        f"Copy the printed paper details from this student answer scan: {scan_path.name}\n\n"
+        "Return the paper_reference, paper_title, tier and exam_date as a JSON object. "
+        "Use null for any field that is not legible."
+    )
+
+
 def build_scan_meta_user_prompt(scan_path: Path) -> str:
     return (
         f"Extract the exam paper metadata from this student answer scan: {scan_path.name}\n\n"
