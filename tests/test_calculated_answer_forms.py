@@ -513,3 +513,43 @@ def test_a_fraction_in_the_accept_list_keeps_a_matching_answer() -> None:
     assert _verify("0.083", 9.0, accept=["1/12"]) == []
     assert _verify("0.0833", 9.0, accept=["0.0833 or 1/12"]) == []
     assert _verify("0.17", 9.0, accept=["1/12"]) != []
+
+
+# --- a prefix or % is read from the answer, never from the working (review of PR 472, B5) ---
+
+
+@pytest.mark.parametrize(
+    ("answer", "working", "value", "unit"),
+    [
+        ("500", "5 km × 100", 5_000.0, "m"),  # the classic ×100 for ×1000
+        ("250", "2.5 kg × 100", 2_500.0, "g"),
+        ("3200 J", "3.2 MJ × 1000", 3.2e6, "J"),
+        ("3.5", "35% = 35 ÷ 10", 0.35, None),
+        ("see working", "P = 7.1 kW", 7_100.0, "W"),  # an intermediate in working is not the answer
+        ("see working", "12.5 %", 0.125, None),
+        ("x = 9", "14 000 kJ", 1.4e7, "J"),
+        ("x = 9", "3,300,000", 3_300_000.0, None),  # grouped: answer only
+        ("x = 9", "2 100 times", 2_100.0, None),
+    ],
+)
+def test_prefix_percent_and_grouped_forms_are_not_read_from_working(
+    answer: str, working: str, value: float, unit: str | None
+) -> None:
+    assert _verify(answer, value, working, unit=unit) != []
+
+
+@pytest.mark.parametrize(
+    ("answer", "working", "value", "unit"),
+    [
+        ("5 km", None, 5_000.0, "m"),  # the same forms in the answer field are read
+        ("5 km = 500 m", None, 5_000.0, "m"),  # a known limit: the restated given is in the answer
+        ("12.5 %", None, 0.125, None),
+        ("x = 9", "E = 1.7 × 10⁶ J", 1_700_000.0, None),  # standard form in working still counts
+        ("x = 9", "2.2 x 10^-18", 2.2e-18, None),
+        ("x = 9", "AC = 28.89", 28.89, None),  # plain numbers in working, as on develop
+    ],
+)
+def test_forms_read_from_the_answer_and_standard_form_in_working_still_count(
+    answer: str, working: str | None, value: float, unit: str | None
+) -> None:
+    assert _verify(answer, value, working, unit=unit) == []

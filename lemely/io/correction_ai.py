@@ -1404,7 +1404,11 @@ def _numeric_form_value(
 
 
 def _extract_normalised_numbers(
-    text: str, *, comma_decimal: bool = True, units: frozenset[str] | None = None
+    text: str,
+    *,
+    comma_decimal: bool = True,
+    units: frozenset[str] | None = None,
+    standard_form_only: bool = False,
 ) -> list[float]:
     """Numbers written in a printed-correct form ``_extract_decimals`` cannot read.
 
@@ -1422,9 +1426,18 @@ def _extract_normalised_numbers(
     answer, not their working), and never inside brackets or a list: ``(4,5)``
     and ``costs 2,50 and 3`` are not 4.5 and 2.5. ``units`` is the point's own
     unit symbols (see ``_numeric_form_value``).
+
+    ``standard_form_only`` is for the student's working: only a plain coefficient
+    times a power of ten counts. A prefix or a percentage there is usually the
+    restated given of a conversion (``5 km x 100`` for 5000 m), and a spaced
+    group of digits (``2 100 times``) is two numbers; neither is the answer.
     """
     out: list[float] = []
     for m in _NUMERIC_FORM_RE.finditer(_fold_superscripts(text)):
+        if standard_form_only and (
+            m["exp"] is None or m["grouped"] is not None or m["comma"] is not None
+        ):
+            continue
         parsed = _numeric_form_value(m, comma_decimal=comma_decimal, units=units)
         if parsed is not None and parsed[1]:
             out.append(parsed[0])
@@ -1720,7 +1733,7 @@ def _verify_calculated_answers(
             read = _extract_normalised_numbers(student_answer, units=units)
             if student_working:
                 read += _extract_normalised_numbers(
-                    student_working, comma_decimal=False, units=units
+                    student_working, comma_decimal=False, units=units, standard_form_only=True
                 )
             candidates_by_units[units] = plain + read
         return candidates_by_units[units]
