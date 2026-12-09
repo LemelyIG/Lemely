@@ -15,6 +15,7 @@ import {
   poolHeader,
   primaryActionLabel,
   resolveBody,
+  RULE_SCORED_NOTE,
   scoredByRule,
   stepDown,
   stepUp,
@@ -391,6 +392,10 @@ describe("a question scored by a scoring rule", () => {
   const rule = (id: string, awarded: boolean, ordinal: number) =>
     wire({ markPointId: id, awarded, ordinal, groupKey: "rule", groupMaxMarks: null })
   const points = markPointsFrom([rule("a", true, 0), rule("b", true, 1), rule("c", true, 2)])
+
+  it("tells the teacher in the owner's words (decision 128)", () => {
+    expect(RULE_SCORED_NOTE).toBe("This question has mark limits. Set the mark with − and +.")
+  })
 
   it("is recognised", () => {
     expect(scoredByRule(points)).toBe(true)

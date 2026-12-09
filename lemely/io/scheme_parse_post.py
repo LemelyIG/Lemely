@@ -18,6 +18,10 @@ haiku-iter experiment (``scripts/canon.py``) but hardened as the plan asks:
    deliberately not ported: on ``0606_w24_22`` it discarded a flat 9a/9b whose points the targeted
    retry had changed (5 to 6 and 4 to 6 points, other SC conditions), and its tariff gain does not
    validate that change.
+   Then :func:`require_hierarchy`, a separate step (normalisation alone leaves an unsafe id as
+   written), rejects a candidate whose ids do not form a hierarchy the label binders can follow: a
+   row not under the parent its id names, a missing container, or a numbered piece the paper does
+   not print. Such a scheme can have the right total and the wrong tree.
 2. :func:`scheme_total` and :func:`leaf_marks` read the leaf marks with the measured semantics: a
    leaf is a row whose id is no other row's parent (by nesting or by ``parent_id``), continuation
    rows (``1a_cont``) add to their base leaf, and a container's own marks are never counted.
@@ -68,6 +72,7 @@ __all__ = [
     "printed_maximum_from_text",
     "question_key",
     "require_answer_text",
+    "require_hierarchy",
     "scheme_total",
     "verifier_user_prompt",
     "without_untrusted_fields",
@@ -81,6 +86,9 @@ _CONTINUATION = re.compile(r"_cont\d*$")
 _FIRST_SEGMENT = re.compile(r"^(\d+)([a-z]?)([ivx]*)$")
 _ROMANS = ("viii", "vii", "iii", "ix", "iv", "vi", "ii", "i", "v", "x")
 _BARE_NUMBER = re.compile(r"\d+")
+#: An id that follows the question-number scheme: a number, then letters, then ``_`` segments.
+_NUMBERED_ID = re.compile(r"\d+[a-z]*(?:_[a-z0-9]+)*")
+_LETTERED = re.compile(r"(\d+)[a-z]+")
 
 #: A JSON object as the model wrote it (what normalisation rewrites in place). The one explicit
 #: ``Any``.
@@ -97,9 +105,10 @@ class SchemeNormalizationError(LemelyError):
     marking content), ``id_collision`` (an id that appears more than once in any other way),
     ``dangling_reference`` (the transform left a ``parent_id`` pointing nowhere that it did not
     before), ``invalid_after_transform``, ``invalid_without_untrusted_fields`` (the candidate
-    does not validate once the fields a model may not write are removed) or ``blank_answer_text``
-    (an answer point with no text). ``ids`` are the question ids involved, as the model wrote
-    them. The text carries the reason only: no marking content,
+    does not validate once the fields a model may not write are removed), ``blank_answer_text``
+    (an answer point with no text) or ``broken_hierarchy`` (a row not under the parent its id
+    names, a missing container, or a numbered piece the paper does not print). ``ids`` are the
+    question ids involved, as the model wrote them. The text carries the reason only: no marking content,
     no ids.
     """
 
@@ -428,6 +437,56 @@ def _drop_duplicates(questions: list[JsonObject]) -> int:
                 del ref.holder[index]
                 break
     return len(drops)
+
+
+def _id_parent(key: str) -> str | None:
+    """The key a numbered id says it is a part of; ``None`` for a bare question number.
+
+    ``17a_i`` is part of ``17a``, ``17a`` of ``17``, ``5a_i_a`` of ``5a_i``.
+    """
+    head, separator, _ = key.rpartition("_")
+    if separator:
+        return head
+    lettered = _LETTERED.fullmatch(key)
+    return lettered.group(1) if lettered else None
+
+
+def _broken_hierarchy(refs: list[_Ref]) -> list[str]:
+    """The ids of rows whose place in the tree is not the one their id gives them.
+
+    A row sits under the row its id names (``17a_i`` under ``17a``), whether by nesting or by
+    ``parent_id``; where both are given they must agree. The container must exist, so a part
+    that skips its container, a question nested in the previous question, and a flat part with
+    no row for its question are all broken. A numbered segment after the question number
+    (``2b_i_1``) is a piece the paper does not print: CAIE and Pearson label parts with letters
+    and roman numerals only. A row whose id is not a question number is not judged.
+    """
+    broken: list[str] = []
+    for ref in refs:
+        key = leaf_key(ref.node["id"])
+        if not _NUMBERED_ID.fullmatch(key):
+            continue
+        placed: list[str] = []
+        if ref.container is not None:
+            placed.append(question_key(ref.container.node["id"]))
+        if ref.node.get("parent_id"):
+            placed.append(question_key(ref.node["parent_id"]))
+        expected = _id_parent(key)
+        numbered = any(segment.isdigit() for segment in key.split("_")[1:])
+        if numbered or any(parent != expected for parent in placed) or (not placed and expected):
+            broken.append(str(ref.node["id"]))
+    return broken
+
+
+def require_hierarchy(scheme: MarkScheme) -> MarkScheme:
+    """``scheme``, or :class:`SchemeNormalizationError` (``broken_hierarchy``) for a broken tree.
+
+    Run on a normalised candidate: the roman-group rename has already made ``1ii`` into ``1_ii``.
+    """
+    questions: list[JsonObject] = scheme.model_dump(mode="json")["questions"]
+    if broken := _broken_hierarchy(_refs(questions)):
+        raise SchemeNormalizationError("broken_hierarchy", broken)
+    return scheme
 
 
 def _dangling(refs: list[_Ref]) -> set[str]:

@@ -228,6 +228,17 @@ def _replay_run(
     return parser(_pdf(tmp_path)), client, data, parser
 
 
+@pytest.fixture
+def replies_that_predate_the_hierarchy_check(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The stored real replies of 0625_m22_32 (its targeted merge) and 0625_s25_43 skip containers.
+
+    ``tests/test_fin4_hierarchy.py`` proves the hierarchy check rejects them. The tests that use
+    this fixture exercise the retry and redo flow on those replies, not the tree.
+    """
+    monkeypatch.setattr(fsp, "require_hierarchy", lambda scheme: scheme)
+
+
+@pytest.mark.usefixtures("replies_that_predate_the_hierarchy_check")
 def test_the_junction_targeted_redo_retry_rescue_is_four_calls(tmp_path: Path) -> None:
     """0625_m22_32: a closed-early root, one targeted fix, a strict redo, its schema retry."""
     scheme, client, data, parser = _replay_run(tmp_path, "0625_m22_32")
@@ -247,6 +258,7 @@ def test_a_prose_reply_is_resent_then_corrected(tmp_path: Path) -> None:
     assert client.requests[1].user == client.requests[0].user  # the same request, resent
 
 
+@pytest.mark.usefixtures("replies_that_predate_the_hierarchy_check")
 def test_a_schema_error_is_corrected_with_the_error_quoted(tmp_path: Path) -> None:
     """0625_s25_43: typed validation failed; the retry quotes the error and returns valid JSON."""
     scheme, client, data, _ = _replay_run(tmp_path, "0625_s25_43")
@@ -255,6 +267,7 @@ def test_a_schema_error_is_corrected_with_the_error_quoted(tmp_path: Path) -> No
     assert "failed validation for MarkScheme" in client.requests[1].user
 
 
+@pytest.mark.usefixtures("replies_that_predate_the_hierarchy_check")
 def test_every_request_carries_the_fin4_prompt_and_the_page_input(tmp_path: Path) -> None:
     from lemely.io.prompts.mark_scheme_parsing import scheme_request_texts
 

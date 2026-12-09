@@ -43,6 +43,7 @@ from lemely.io.det.ideas import (
     split_sections,
 )
 from lemely.io.det.marks import extract_trailing_mark_code, parse_marks_cell
+from lemely.io.det.refusals import LOCAL_MAX, OTHER, PLANNING_ROUTES, StructureRefusal
 from lemely.runtime.errors import ParseError, SchemeStructureRefused
 
 if TYPE_CHECKING:
@@ -146,7 +147,9 @@ def split_on_alternative_marker(text: str) -> tuple[str, str, str] | None:
     return text[: m.start()].strip(), text[m.end() :].strip(), m.group(1).upper()
 
 
-def _prune_phantom_leaves(questions: list[Question]) -> list[Question]:
+def _prune_phantom_leaves(
+    questions: list[Question], keep: frozenset[str] = frozenset()
+) -> list[Question]:
     """Drop TOP-LEVEL leaf questions carrying neither marks nor answer points (#110).
 
     A data-table line beginning with a number — a stem-and-leaf row, a frequency
@@ -171,8 +174,13 @@ def _prune_phantom_leaves(questions: list[Question]) -> list[Question]:
     * **Both conditions required.** A question whose tariff was read off the
       page is real even if its answer text failed to parse; dropping it would
       silently shrink the paper.
+
+    A question named in *keep* stays: it is the parent of a leaf that was refused and
+    left out, and the leaf is spliced back under it.
     """
-    return [q for q in questions if q.parts or (q.marks or 0) or (q.answer_points or [])]
+    return [
+        q for q in questions if q.id in keep or q.parts or (q.marks or 0) or (q.answer_points or [])
+    ]
 
 
 def split_multi_idea_points(
@@ -181,6 +189,7 @@ def split_multi_idea_points(
     folded: set[int],
     *,
     sections: bool = False,
+    keep_whole: bool = False,
 ) -> list[AnswerPoint]:
     """Replace each multi-idea point with one point per creditable idea.
 
@@ -202,6 +211,10 @@ def split_multi_idea_points(
     a cell of capped sections, graded ladders or a numbered planning scheme
     gets its ideas as points and a ``scoring_rule`` (see
     :func:`_split_sectioned_point`). A cell that splits plainly carries no rule.
+
+    With *keep_whole*, a point that cannot be split stays one point of its tariff, and so does
+    every point of a leaf whose pools cannot be capped together, instead of refusing the leaf
+    (the way the published 0580 and 0625 schemes read; see ``SubjectProfile``).
     """
     out: list[AnswerPoint] = []
     pools = 0
@@ -220,10 +233,12 @@ def split_multi_idea_points(
                     sectioned = _split_sectioned_point(question, point)
                     if sectioned is not None:
                         return sectioned
-                raise SchemeStructureRefused(
-                    f"Question {question.id}: a {point.marks}-mark point lists several "
-                    f"creditable ideas that cannot be marked separately ({exc})"
-                ) from exc
+                if not keep_whole:
+                    raise SchemeStructureRefused(
+                        f"Question {question.id}: a {point.marks}-mark point lists several "
+                        f"creditable ideas that cannot be marked separately ({exc})",
+                        reason=exc.reason,
+                    ) from exc
         if ideas is None:
             if index in folded:
                 raise ParseError(
@@ -246,10 +261,13 @@ def split_multi_idea_points(
             or any(p.is_alternative for p in points)
             or (question.marks or printed) != printed
         ):
-            raise SchemeStructureRefused(
-                f'Question {question.id}: an "any N from" pool beside another pool, an '
-                "alternative or an unmatched tariff cannot be capped correctly"
-            )
+            if not keep_whole:
+                raise SchemeStructureRefused(
+                    f'Question {question.id}: an "any N from" pool beside another pool, an '
+                    "alternative or an unmatched tariff cannot be capped correctly",
+                    reason=LOCAL_MAX,
+                )
+            out = list(points)
     return [p.model_copy(update={"id": f"p{n}"}) for n, p in enumerate(out, start=1)]
 
 
@@ -308,7 +326,8 @@ def _split_sectioned_point(question: Question, point: AnswerPoint) -> list[Answe
         validate_scoring_rule(rule, point_marks, maximum_marks=point.marks)
     except ValueError as exc:
         raise SchemeStructureRefused(
-            f"Question {question.id}: capped sections or graded steps cannot be scored ({exc})"
+            f"Question {question.id}: capped sections or graded steps cannot be scored ({exc})",
+            reason=OTHER,
         ) from exc
     question.scoring_rule = rule
     return out
@@ -321,6 +340,8 @@ def build_questions(
     header_keywords: frozenset[str] | None = None,
     marks_column_known: bool = False,
     emit_scoring_rules: bool = False,
+    refusals: list[StructureRefusal] | None = None,
+    keep_multi_idea_points_whole: bool = False,
 ) -> list[Question]:
     """Row-by-row state machine that builds nested :class:`Question` objects.
 
@@ -354,6 +375,13 @@ def build_questions(
             compensation ladder, an alternative route) an explicit
             ``scoring_rule``; see :mod:`lemely.io.det.routes`. Off, such a
             leaf is parsed as before.
+        refusals: Collects a leaf refused for its structure instead of raising
+            :class:`~lemely.runtime.errors.SchemeStructureRefused`. The leaf is left
+            out of the tree (its parent stays) and described once here; the rest of
+            its rows are read as its text, never as questions. ``None`` raises.
+        keep_multi_idea_points_whole: A multi-mark point that cannot be split into
+            creditable ideas stays one point of its tariff instead of being refused
+            (:func:`split_multi_idea_points`); set from the subject profile.
     """
     _hkw = header_keywords or frozenset(
         {"question", "answer", "marks", "guidance", "notes", "input", "output"}
@@ -368,6 +396,9 @@ def build_questions(
     in_alt_branch = False  # True after a standalone OR until the next question
     whole_answer_tariff = False  # see ``marks_column_known``
     folded: set[int] = set()  # indexes of points that absorbed unmarked rows
+    refused: dict[int, Question] = {}  # leaves left out of the tree (held so id() stays theirs)
+    pending: dict[int, SchemeStructureRefused] = {}  # refused, rest of the leaf still being read
+    kept_roots: set[str] = set()  # top-level parents of the leaves left out
     kinds: list[str] = []  # per point: how its mark was printed (see routes)
     route_starts: list[_routes.RouteStart] = []
     has_a_mark = False  # True once an A-type (final answer) point has been seen for
@@ -393,30 +424,18 @@ def build_questions(
     def flush() -> None:
         nonlocal point_idx, in_alt_branch, q_row_had_answer, has_a_mark, whole_answer_tariff
         if stack and current_points:
+            leaf = stack[-1]
             printed_points = list(current_points)
-            if marks_column_known:
-                current_points[:] = split_multi_idea_points(
-                    stack[-1],
-                    printed_points,
-                    folded,
-                    sections=emit_scoring_rules and not route_starts,
-                )
-            stack[-1].answer_points = list(current_points)
-            ruled = (
-                emit_scoring_rules
-                and marks_column_known
-                and apply_scoring_rule(stack[-1], len(printed_points))
-            )
-            current_points[:] = printed_points  # the tariff below is the printed one
-            if q_row_had_answer and not ruled:
-                # Sum only the PRIMARY branch (non-alternative points).
-                # This correctly handles EITHER/OR: the alternative branch is
-                # excluded, so the question's marks reflect only one method.
-                primary_total = sum(
-                    p.marks for p in current_points if p.marks and not p.is_alternative
-                )
-                if primary_total > 0:
-                    stack[-1].marks = primary_total
+            failure = pending.pop(id(leaf), None)
+            if failure is None:
+                try:
+                    settle(leaf, printed_points)
+                except SchemeStructureRefused as exc:
+                    if refusals is None:
+                        raise
+                    failure = exc
+            if failure is not None:
+                refuse(leaf, failure, printed_points)
         current_points.clear()
         folded.clear()
         kinds.clear()
@@ -426,6 +445,50 @@ def build_questions(
         q_row_had_answer = False
         has_a_mark = False
         whole_answer_tariff = False
+
+    def settle(leaf: Question, printed_points: list[AnswerPoint]) -> None:
+        """Give *leaf* its points, rule and tariff; raises when its structure is refused."""
+        if marks_column_known:
+            current_points[:] = split_multi_idea_points(
+                leaf,
+                printed_points,
+                folded,
+                sections=emit_scoring_rules and not route_starts,
+                keep_whole=keep_multi_idea_points_whole,
+            )
+        leaf.answer_points = list(current_points)
+        ruled = (
+            emit_scoring_rules
+            and marks_column_known
+            and apply_scoring_rule(leaf, len(printed_points))
+        )
+        current_points[:] = printed_points  # the tariff below is the printed one
+        if q_row_had_answer and not ruled:
+            # Sum only the PRIMARY branch (non-alternative points).
+            # This correctly handles EITHER/OR: the alternative branch is
+            # excluded, so the question's marks reflect only one method.
+            primary_total = sum(p.marks for p in current_points if p.marks and not p.is_alternative)
+            if primary_total > 0:
+                leaf.marks = primary_total
+
+    def refuse(leaf: Question, failure: SchemeStructureRefused, points: list[AnswerPoint]) -> None:
+        """Leave *leaf* out of the tree and describe it in ``refusals`` (the first reason wins)."""
+        if refusals is None or id(leaf) in refused:
+            return
+        refused[id(leaf)] = leaf
+        if len(labels) > 1:
+            kept_roots.add(make_id(labels[:1]))
+        refusals.append(
+            StructureRefusal(
+                question_id=leaf.id,
+                parent_id=leaf.parent_id,
+                marks=leaf.marks or sum(p.marks for p in points if not p.is_alternative),
+                question_type=leaf.type,
+                text="\n".join(p.point for p in points),
+                guidance=leaf.notes,
+                reason=failure.reason,
+            )
+        )
 
     def apply_scoring_rule(question: Question, printed: int) -> bool:
         """Give *question* the rule its ladders and routes need; False when none."""
@@ -451,7 +514,8 @@ def build_questions(
             validate_scoring_rule(rule, point_marks, maximum_marks=marks)
         except ValueError as exc:
             raise SchemeStructureRefused(
-                f"Question {question.id}: an alternative route cannot be scored ({exc})"
+                f"Question {question.id}: an alternative route cannot be scored ({exc})",
+                reason=PLANNING_ROUTES,
             ) from exc
         question.answer_points = [p.model_copy(update={"is_alternative": False}) for p in points]
         question.marks = marks
@@ -465,6 +529,8 @@ def build_questions(
         while len(stack) > target_depth:
             popped = stack.pop()
             labels.pop()
+            if id(popped) in refused:
+                continue
             if stack:
                 stack[-1].parts.append(popped)
             else:
@@ -811,7 +877,17 @@ def build_questions(
                     try:
                         note_route("heading", _routes.heading_scope(first_line))
                     except _routes.UnprovenRouteError as exc:
-                        raise SchemeStructureRefused(f"Question {stack[-1].id}: {exc}") from exc
+                        failure = SchemeStructureRefused(
+                            f"Question {stack[-1].id}: {exc}", reason=PLANNING_ROUTES
+                        )
+                        if refusals is None:
+                            raise failure from exc
+                        # The leaf is read whole: its rows to the next question are its text.
+                        pending.setdefault(id(stack[-1]), failure)
+                        current_points.append(
+                            make_point(answer_cell, marks_int, math_type, mark_is_alternative)
+                        )
+                        continue
                     answer_cell = below.strip()
                     if not answer_cell:
                         continue
@@ -926,9 +1002,9 @@ def build_questions(
     flush()
     unwind_to(0)
 
-    top_level = _prune_phantom_leaves(top_level)
+    top_level = _prune_phantom_leaves(top_level, frozenset(kept_roots))
 
-    if not top_level:
+    if not top_level and not refused:
         raise ParseError("Theory table contained no questions after parsing")
 
     return top_level

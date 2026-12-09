@@ -38,6 +38,12 @@ from lemely.core.scoring_rules import ScoringRule, validate_scoring_rule
 # `.fullmatch()` has no such trailing-newline exception.
 _SUBJECT_CODE_RE = re.compile(r"\d{4}")
 
+#: What a stored mark scheme may carry: Cambridge's four digits, or exactly one of the
+#: Pearson codes (International GCSE Mathematics A, ``4MA1`` linear and ``4WM`` modular).
+#: Kept equal to ``PEARSON_SUBJECT_CODES`` in ``lemely.core.exam_codes`` (the Pearson schema
+#: lane); the stricter models keep ``_SUBJECT_CODE_RE`` until that lands.
+_MARK_SCHEME_SUBJECT_CODE_RE = re.compile(r"4MA1|4WM|\d{4}")
+
 # ---------------------------------------------------------------------------
 # Shared enumerations
 # ---------------------------------------------------------------------------
@@ -623,8 +629,11 @@ class MarkSchemeMetadata(BaseModel):
         # F1: moved off `Field(pattern=...)` — see lemely.core.schemas._SUBJECT_CODE_RE.
         # 3.x models reject the JSON-Schema `pattern` keyword outright, so the
         # shape check now lives here instead of in `model_json_schema()`.
-        if not _SUBJECT_CODE_RE.fullmatch(v):
-            raise ValueError(f"subject_code must be a four-digit CAIE syllabus code, got {v!r}.")
+        if not _MARK_SCHEME_SUBJECT_CODE_RE.fullmatch(v):
+            raise ValueError(
+                "subject_code must be a four-digit CAIE syllabus code or a Pearson code "
+                f"(4MA1, 4WM), got {v!r}."
+            )
         return v
 
     @model_validator(mode="after")

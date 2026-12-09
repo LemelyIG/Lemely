@@ -110,11 +110,14 @@ def test_no_rule_or_route_refusal_in_the_row_builder_is_a_plain_parse_error() ->
             continue
         for raised in ast.walk(node):
             if isinstance(raised, ast.Raise) and isinstance(raised.exc, ast.Call):
-                name = getattr(raised.exc.func, "id", "")
-                if name == "ParseError":
+                if getattr(raised.exc.func, "id", "") == "ParseError":
                     plain.append(raised.lineno)
-                elif name == "SchemeStructureRefused":
-                    tagged += 1
+            # The tag may be built and raised later (``failure = SchemeStructureRefused(...)``
+            # when a collector is given), so a call counts as much as a raise.
+            if isinstance(raised, ast.Call) and getattr(raised.func, "id", "") == (
+                "SchemeStructureRefused"
+            ):
+                tagged += 1
     assert not plain, f"rows.py raises a plain ParseError for a structure refusal at lines {plain}"
     assert tagged >= 4
 

@@ -236,15 +236,24 @@ def select_tables(
 
     Returns a flat list of tables (each table is a list of rows).
     """
+    return [table for _, table in select_tables_with_pages(pdf, page_start, max_mark)]
+
+
+def select_tables_with_pages(
+    pdf: Any,
+    page_start: int,
+    max_mark: int = 40,
+) -> list[tuple[int, list[list[str | None]]]]:
+    """:func:`select_tables`, each table paired with its 1-based page number."""
     pages = pdf.pages
 
     for start in (page_start, max(0, page_start - 1)):
-        all_tables: list[list[list[str | None]]] = []
-        for page in pages[start:]:
+        all_tables: list[tuple[int, list[list[str | None]]]] = []
+        for number, page in enumerate(pages[start:], start=start + 1):
             page_tables = _split_stacked_marks(page, page.extract_tables(), max_mark)
             for tbl in page_tables:
                 if qualifies_as_mark_scheme_table(tbl, max_mark):
-                    all_tables.append(_desymbolize_table(tbl))
+                    all_tables.append((number, _desymbolize_table(tbl)))
         if all_tables:
             return all_tables
 

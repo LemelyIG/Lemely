@@ -10,7 +10,8 @@ accepts a scheme only when it passes, in this order:
    then the narrow structural repairs, then the targeted or full schema correction);
 2. :func:`~lemely.io.scheme_parse_post.normalize_scheme` on every full candidate and on every
    candidate reassembled from a targeted retry, so a conflicting duplicate never gets as far as a
-   leaf total;
+   leaf total, and a candidate whose ids do not form a hierarchy (a part under the wrong parent, a
+   missing container, a numbered piece the paper does not print) is rejected like one;
 3. the printed-maximum rules: a repaired reply needs a known maximum and a matching leaf total
    (:func:`~lemely.io.scheme_parse_repair.recovery_trusted`), a reply below 80 percent of the
    maximum or a repaired one that does not match earns one strict redo, kept only when it lands
@@ -83,6 +84,7 @@ from lemely.io.scheme_parse_post import (
     diagnose_totals,
     leaf_marks,
     normalize_scheme,
+    require_hierarchy,
     scheme_total,
     verifier_user_prompt,
     without_untrusted_fields,
@@ -138,6 +140,20 @@ _VARIANT = "fin4"
 _INFERENCE = (
     f"thinking=adaptive|effort={SCHEME_EFFORT}|max_tokens={SCHEME_MAX_OUTPUT_TOKENS}|images=on"
 )
+_REPEATED_ROW_NOTE = (
+    "The corrected JSON repeated a row, flat and nested, with different marking "
+    "content. Return every row exactly once."
+)
+_HIERARCHY_NOTE = (
+    "The corrected JSON gave a row an id that does not extend its parent's id, left out a "
+    "container, or numbered a piece the paper does not print. Put every part inside its own "
+    "question, include each printed container, and use only the labels printed on the page."
+)
+
+
+def rejection_note(reason: str | None) -> str:
+    """What to tell the model when the candidate reassembled from targeted fixes was rejected."""
+    return _HIERARCHY_NOTE if reason == "broken_hierarchy" else _REPEATED_ROW_NOTE
 
 
 class SchemeClient(Protocol):
@@ -382,7 +398,7 @@ class _Run:
         if check.scheme is None:
             return None
         try:
-            scheme = normalize_scheme(check.scheme)
+            scheme = require_hierarchy(normalize_scheme(check.scheme))
         except SchemeNormalizationError as exc:
             self.rejected = exc.reason
             log.warning("fin4_scheme_rejected", reason=exc.reason, rows=len(exc.ids))
@@ -418,10 +434,7 @@ class _Run:
             if candidate is not None:
                 return candidate
             # The reassembled candidate was rejected: a clean full reply may still follow.
-            error = (
-                "The corrected JSON repeated a row, flat and nested, with different marking "
-                "content. Return every row exactly once."
-            )
+            error = rejection_note(self.rejected)
         self.rejected = None  # the full correction replaces whatever was rejected before it
         retry = self.send(f"{prefix}retry", correction_user_text(user, error))
         again = self._read(retry, structural=structural)
@@ -574,7 +587,7 @@ def _read_cached(path: Path, key: str) -> MarkScheme | None:
         scheme = MarkScheme.model_validate(entry["scheme"])
         # The stored scheme must still pass the post-processing, and a hit never carries a rule.
         scheme = without_untrusted_fields(scheme)
-        normalize_scheme(scheme)
+        require_hierarchy(normalize_scheme(scheme))
     except (OSError, ValueError, KeyError, ValidationError, SchemeNormalizationError):
         return None
     return scheme

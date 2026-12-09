@@ -44,9 +44,8 @@ export function scoredByRule(points: readonly MarkPoint[]): boolean {
 }
 
 /** Shown above the ticks of a rule-scored question.
- * COPY AWAITING OWNER APPROVAL (launch PR-B): keep the wording here, nowhere else. */
-export const RULE_SCORED_NOTE =
-  "This question has mark limits the points below cannot add up on their own. The ticks show what Lemely found; set the mark with − and +."
+ * Owner-approved wording (decision 128): keep it here, nowhere else. */
+export const RULE_SCORED_NOTE = "This question has mark limits. Set the mark with − and +."
 
 /** The points the ticks can total: none for a rule-scored question, whose mark is the number alone. */
 const tickable = (points: readonly MarkPoint[]): readonly MarkPoint[] => (scoredByRule(points) ? [] : points)
