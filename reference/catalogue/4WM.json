@@ -1,7 +1,7 @@
 [
   {
     "kind": "subject",
-    "code": "4XMA1",
+    "code": "4WM",
     "name": "Mathematics A (modular)",
     "board": "edexcel",
     "active": false,
@@ -12,7 +12,7 @@
   {
     "kind": "paper",
     "board": "edexcel",
-    "subjectCode": "4XMA1",
+    "subjectCode": "4WM",
     "paperNumber": 1,
     "name": "Unit 1 (Foundation or Higher)",
     "tier": null,
@@ -26,7 +26,7 @@
   {
     "kind": "paper",
     "board": "edexcel",
-    "subjectCode": "4XMA1",
+    "subjectCode": "4WM",
     "paperNumber": 2,
     "name": "Unit 2 (Foundation or Higher)",
     "tier": null,
@@ -40,7 +40,7 @@
   {
     "kind": "topic",
     "board": "edexcel",
-    "subjectCode": "4XMA1",
+    "subjectCode": "4WM",
     "code": "1",
     "name": "Numbers and the number system",
     "parentCode": null,
@@ -50,7 +50,7 @@
   {
     "kind": "topic",
     "board": "edexcel",
-    "subjectCode": "4XMA1",
+    "subjectCode": "4WM",
     "code": "1.1",
     "name": "Integers",
     "parentCode": "1",
@@ -73,7 +73,7 @@
   {
     "kind": "topic",
     "board": "edexcel",
-    "subjectCode": "4XMA1",
+    "subjectCode": "4WM",
     "code": "1.2",
     "name": "Fractions",
     "parentCode": "1",
@@ -96,7 +96,7 @@
   {
     "kind": "topic",
     "board": "edexcel",
-    "subjectCode": "4XMA1",
+    "subjectCode": "4WM",
     "code": "1.3",
     "name": "Decimals",
     "parentCode": "1",
@@ -116,7 +116,7 @@
   {
     "kind": "topic",
     "board": "edexcel",
-    "subjectCode": "4XMA1",
+    "subjectCode": "4WM",
     "code": "1.4",
     "name": "Powers and roots",
     "parentCode": "1",
@@ -140,7 +140,7 @@
   {
     "kind": "topic",
     "board": "edexcel",
-    "subjectCode": "4XMA1",
+    "subjectCode": "4WM",
     "code": "1.5",
     "name": "Set language and notation",
     "parentCode": "1",
@@ -162,7 +162,7 @@
   {
     "kind": "topic",
     "board": "edexcel",
-    "subjectCode": "4XMA1",
+    "subjectCode": "4WM",
     "code": "1.6",
     "name": "Percentages",
     "parentCode": "1",
@@ -186,7 +186,7 @@
   {
     "kind": "topic",
     "board": "edexcel",
-    "subjectCode": "4XMA1",
+    "subjectCode": "4WM",
     "code": "1.7",
     "name": "Ratio and proportion",
     "parentCode": "1",
@@ -209,7 +209,7 @@
   {
     "kind": "topic",
     "board": "edexcel",
-    "subjectCode": "4XMA1",
+    "subjectCode": "4WM",
     "code": "1.8",
     "name": "Degree of accuracy",
     "parentCode": "1",
@@ -232,7 +232,7 @@
   {
     "kind": "topic",
     "board": "edexcel",
-    "subjectCode": "4XMA1",
+    "subjectCode": "4WM",
     "code": "1.9",
     "name": "Standard form",
     "parentCode": "1",
@@ -252,7 +252,7 @@
   {
     "kind": "topic",
     "board": "edexcel",
-    "subjectCode": "4XMA1",
+    "subjectCode": "4WM",
     "code": "1.10",
     "name": "Applying number",
     "parentCode": "1",
@@ -274,7 +274,7 @@
   {
     "kind": "topic",
     "board": "edexcel",
-    "subjectCode": "4XMA1",
+    "subjectCode": "4WM",
     "code": "1.11",
     "name": "Electronic calculators",
     "parentCode": "1",
@@ -291,7 +291,7 @@
   {
     "kind": "topic",
     "board": "edexcel",
-    "subjectCode": "4XMA1",
+    "subjectCode": "4WM",
     "code": "2",
     "name": "Equations, formulae and identities",
     "parentCode": null,
@@ -301,7 +301,7 @@
   {
     "kind": "topic",
     "board": "edexcel",
-    "subjectCode": "4XMA1",
+    "subjectCode": "4WM",
     "code": "2.1",
     "name": "Use of symbols",
     "parentCode": "2",
@@ -322,7 +322,7 @@
   {
     "kind": "topic",
     "board": "edexcel",
-    "subjectCode": "4XMA1",
+    "subjectCode": "4WM",
     "code": "2.2",
     "name": "Algebraic manipulation",
     "parentCode": "2",
@@ -346,7 +346,7 @@
   {
     "kind": "topic",
     "board": "edexcel",
-    "subjectCode": "4XMA1",
+    "subjectCode": "4WM",
     "code": "2.3",
     "name": "Expressions and formulae",
     "parentCode": "2",
@@ -367,7 +367,7 @@
   {
     "kind": "topic",
     "board": "edexcel",
-    "subjectCode": "4XMA1",
+    "subjectCode": "4WM",
     "code": "2.4",
     "name": "Linear equations",
     "parentCode": "2",
@@ -389,7 +389,7 @@
   {
     "kind": "topic",
     "board": "edexcel",
-    "subjectCode": "4XMA1",
+    "subjectCode": "4WM",
     "code": "2.5",
     "name": "Proportion",
     "parentCode": "2",
@@ -411,7 +411,7 @@
   {
     "kind": "topic",
     "board": "edexcel",
-    "subjectCode": "4XMA1",
+    "subjectCode": "4WM",
     "code": "2.6",
     "name": "Simultaneous linear equations",
     "parentCode": "2",
@@ -432,7 +432,7 @@
   {
     "kind": "topic",
     "board": "edexcel",
-    "subjectCode": "4XMA1",
+    "subjectCode": "4WM",
     "code": "2.7",
     "name": "Quadratic equations",
     "parentCode": "2",
@@ -454,7 +454,7 @@
   {
     "kind": "topic",
     "board": "edexcel",
-    "subjectCode": "4XMA1",
+    "subjectCode": "4WM",
     "code": "2.8",
     "name": "Inequalities",
     "parentCode": "2",
@@ -476,7 +476,7 @@
   {
     "kind": "topic",
     "board": "edexcel",
-    "subjectCode": "4XMA1",
+    "subjectCode": "4WM",
     "code": "3",
     "name": "Sequences, functions and graphs",
     "parentCode": null,
@@ -486,7 +486,7 @@
   {
     "kind": "topic",
     "board": "edexcel",
-    "subjectCode": "4XMA1",
+    "subjectCode": "4WM",
     "code": "3.1",
     "name": "Sequences",
     "parentCode": "3",
@@ -509,7 +509,7 @@
   {
     "kind": "topic",
     "board": "edexcel",
-    "subjectCode": "4XMA1",
+    "subjectCode": "4WM",
     "code": "3.2",
     "name": "Function notation",
     "parentCode": "3",
@@ -531,7 +531,7 @@
   {
     "kind": "topic",
     "board": "edexcel",
-    "subjectCode": "4XMA1",
+    "subjectCode": "4WM",
     "code": "3.3",
     "name": "Graphs",
     "parentCode": "3",
@@ -555,7 +555,7 @@
   {
     "kind": "topic",
     "board": "edexcel",
-    "subjectCode": "4XMA1",
+    "subjectCode": "4WM",
     "code": "3.4",
     "name": "Calculus",
     "parentCode": "3",
@@ -579,7 +579,7 @@
   {
     "kind": "topic",
     "board": "edexcel",
-    "subjectCode": "4XMA1",
+    "subjectCode": "4WM",
     "code": "4",
     "name": "Geometry",
     "parentCode": null,
@@ -589,7 +589,7 @@
   {
     "kind": "topic",
     "board": "edexcel",
-    "subjectCode": "4XMA1",
+    "subjectCode": "4WM",
     "code": "4.1",
     "name": "Angles, lines and triangles",
     "parentCode": "4",
@@ -612,7 +612,7 @@
   {
     "kind": "topic",
     "board": "edexcel",
-    "subjectCode": "4XMA1",
+    "subjectCode": "4WM",
     "code": "4.2",
     "name": "Polygons",
     "parentCode": "4",
@@ -635,7 +635,7 @@
   {
     "kind": "topic",
     "board": "edexcel",
-    "subjectCode": "4XMA1",
+    "subjectCode": "4WM",
     "code": "4.3",
     "name": "Symmetry",
     "parentCode": "4",
@@ -654,7 +654,7 @@
   {
     "kind": "topic",
     "board": "edexcel",
-    "subjectCode": "4XMA1",
+    "subjectCode": "4WM",
     "code": "4.4",
     "name": "Measures",
     "parentCode": "4",
@@ -676,7 +676,7 @@
   {
     "kind": "topic",
     "board": "edexcel",
-    "subjectCode": "4XMA1",
+    "subjectCode": "4WM",
     "code": "4.5",
     "name": "Construction",
     "parentCode": "4",
@@ -698,7 +698,7 @@
   {
     "kind": "topic",
     "board": "edexcel",
-    "subjectCode": "4XMA1",
+    "subjectCode": "4WM",
     "code": "4.6",
     "name": "Circle properties",
     "parentCode": "4",
@@ -722,7 +722,7 @@
   {
     "kind": "topic",
     "board": "edexcel",
-    "subjectCode": "4XMA1",
+    "subjectCode": "4WM",
     "code": "4.7",
     "name": "Geometrical reasoning",
     "parentCode": "4",
@@ -742,7 +742,7 @@
   {
     "kind": "topic",
     "board": "edexcel",
-    "subjectCode": "4XMA1",
+    "subjectCode": "4WM",
     "code": "4.8",
     "name": "Trigonometry and Pythagoras' theorem",
     "parentCode": "4",
@@ -763,7 +763,7 @@
   {
     "kind": "topic",
     "board": "edexcel",
-    "subjectCode": "4XMA1",
+    "subjectCode": "4WM",
     "code": "4.9",
     "name": "Mensuration of 2D shapes",
     "parentCode": "4",
@@ -787,7 +787,7 @@
   {
     "kind": "topic",
     "board": "edexcel",
-    "subjectCode": "4XMA1",
+    "subjectCode": "4WM",
     "code": "4.10",
     "name": "3D shapes and volume",
     "parentCode": "4",
@@ -810,7 +810,7 @@
   {
     "kind": "topic",
     "board": "edexcel",
-    "subjectCode": "4XMA1",
+    "subjectCode": "4WM",
     "code": "4.11",
     "name": "Similarity",
     "parentCode": "4",
@@ -831,7 +831,7 @@
   {
     "kind": "topic",
     "board": "edexcel",
-    "subjectCode": "4XMA1",
+    "subjectCode": "4WM",
     "code": "5",
     "name": "Vectors and transformation geometry",
     "parentCode": null,
@@ -841,7 +841,7 @@
   {
     "kind": "topic",
     "board": "edexcel",
-    "subjectCode": "4XMA1",
+    "subjectCode": "4WM",
     "code": "5.1",
     "name": "Vectors",
     "parentCode": "5",
@@ -863,7 +863,7 @@
   {
     "kind": "topic",
     "board": "edexcel",
-    "subjectCode": "4XMA1",
+    "subjectCode": "4WM",
     "code": "5.2",
     "name": "Transformation geometry",
     "parentCode": "5",
@@ -887,7 +887,7 @@
   {
     "kind": "topic",
     "board": "edexcel",
-    "subjectCode": "4XMA1",
+    "subjectCode": "4WM",
     "code": "6",
     "name": "Statistics and probability",
     "parentCode": null,
@@ -897,7 +897,7 @@
   {
     "kind": "topic",
     "board": "edexcel",
-    "subjectCode": "4XMA1",
+    "subjectCode": "4WM",
     "code": "6.1",
     "name": "Graphical representation of data",
     "parentCode": "6",
@@ -919,7 +919,7 @@
   {
     "kind": "topic",
     "board": "edexcel",
-    "subjectCode": "4XMA1",
+    "subjectCode": "4WM",
     "code": "6.2",
     "name": "Statistical measures",
     "parentCode": "6",
@@ -943,7 +943,7 @@
   {
     "kind": "topic",
     "board": "edexcel",
-    "subjectCode": "4XMA1",
+    "subjectCode": "4WM",
     "code": "6.3",
     "name": "Probability",
     "parentCode": "6",

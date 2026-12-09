@@ -1,4 +1,4 @@
-"""The 4XMA1 (Pearson Edexcel International GCSE Mathematics A, modular) catalogue import file.
+"""The 4WM (Pearson Edexcel International GCSE Mathematics A, modular) catalogue import file.
 
 It must pass the admin console's own preview, and its shape must match the specification:
 two units (each sat at Foundation or Higher), and the 4MA1 content tree, because the modular
@@ -18,7 +18,7 @@ from lemely.reference_admin.imports import preview_import
 from tests.reference_admin_db import engine, sm  # noqa: F401 -- pytest fixtures, imported by name
 
 CATALOGUE = Path(__file__).resolve().parents[1] / "reference" / "catalogue"
-FILE = CATALOGUE / "4XMA1.json"
+FILE = CATALOGUE / "4WM.json"
 LINEAR_FILE = CATALOGUE / "4MA1.json"
 
 SPEC_HOST = "https://qualifications.pearson.com/"
@@ -44,7 +44,7 @@ def _of(kind: str) -> list[dict[str, Any]]:
 
 def test_subject_row() -> None:
     (subject,) = _of("subject")
-    assert subject["code"] == "4XMA1"
+    assert subject["code"] == "4WM"
     assert subject["name"] == "Mathematics A (modular)"
     assert subject["board"] == "edexcel"
     assert subject["active"] is False  # an admin switches a subject on, never an import
@@ -59,7 +59,7 @@ def test_two_units_each_two_hours_and_one_hundred_marks() -> None:
     assert sorted(by_number) == [1, 2]
     for paper in papers:
         assert paper["board"] == "edexcel"
-        assert paper["subjectCode"] == "4XMA1"
+        assert paper["subjectCode"] == "4WM"
         assert paper["durationMinutes"] == 120
         assert paper["totalMarks"] == 100
         assert paper["practical"] is False
@@ -83,7 +83,7 @@ def test_topic_tree_is_closed_and_complete() -> None:
     assert parents <= code_set
     for t in topics:
         assert t["board"] == "edexcel"
-        assert t["subjectCode"] == "4XMA1"
+        assert t["subjectCode"] == "4WM"
         assert t["name"].strip()
         if "." in t["code"]:
             assert t["parentCode"] == t["code"].split(".")[0]
@@ -100,7 +100,7 @@ def test_topic_rows_match_the_linear_4ma1_rows() -> None:
     """The modular content is selected from 4MA1, so its topic rows are 4MA1's, re-keyed."""
     linear = [r for r in _load(LINEAR_FILE) if r["kind"] == "topic"]
     modular = _of("topic")
-    assert modular == [{**r, "subjectCode": "4XMA1"} for r in linear]
+    assert modular == [{**r, "subjectCode": "4WM"} for r in linear]
 
 
 def test_leaves_have_matching_vocabulary_and_parents_have_none() -> None:
