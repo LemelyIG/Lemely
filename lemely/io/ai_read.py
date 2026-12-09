@@ -96,6 +96,7 @@ __all__ = [
     "call_tag",
     "check_reply",
     "merge_prechecks",
+    "outcome_from_reply",
     "parse_reply",
     "read_cell",
     "require_claude_scheme_model",
@@ -1006,6 +1007,57 @@ def read_cell(
     )
 
 
+def outcome_from_reply(
+    cell: AiReadCell,
+    text: str,
+    *,
+    repeat: int = 1,
+    calls: int = 0,
+    usd: float = 0.0,
+    seconds: float = 0.0,
+) -> CellOutcome:
+    """The outcome of a reply that was already received: V1 to V7 on its text, no call.
+
+    A run that resumes and a replay of a finished run read their saved replies through this, so a
+    reply is always judged by the checks of the code that reads it now. ``calls``, ``usd`` and
+    ``seconds`` are what the original read cost (zero for a reply that was never paid for here).
+    """
+    refusal = cell.refusal
+    try:
+        question = check_reply(cell, text)
+    except AiReadRejected as exc:
+        return CellOutcome(
+            stem=cell.stem,
+            question_id=refusal.question_id,
+            repeat=repeat,
+            status=REJECTED,
+            reason=exc.code,
+            detail=exc.detail,
+            signature=None,
+            question=None,
+            reply_sha256=_sha(text),
+            calls=calls,
+            usd=usd,
+            seconds=seconds,
+            reply_text=text,
+        )
+    return CellOutcome(
+        stem=cell.stem,
+        question_id=refusal.question_id,
+        repeat=repeat,
+        status=ACCEPTED,
+        reason=None,
+        detail="",
+        signature=structure_signature(question),
+        question=question,
+        reply_sha256=_sha(text),
+        calls=calls,
+        usd=usd,
+        seconds=seconds,
+        reply_text=text,
+    )
+
+
 # ---------------------------------------------------------------------------
 # Repeat agreement
 # ---------------------------------------------------------------------------
@@ -1201,7 +1253,7 @@ def admin_flags(
         "version": 1,
         "stem": stem,
         "prompt_version": prompt_version,
-        "prompt_sha256": prompt_sha256(),
+        "prompt_sha256": prompt_sha256(prompt_version),
         "cells": [
             {
                 "question_id": v.question_id,

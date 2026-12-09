@@ -341,3 +341,349 @@ def test_the_frozen_request_keeps_the_guidance_inside_the_rows() -> None:
     user = build_request(plain_cell("R each additional tick"), prompt_version="ai-read-3").user
     assert "<<<" + PLAIN_TEXT + "\nR each additional tick>>>" in user
     assert "guidance column" not in user
+
+
+# --- the splice keeps the notes ------------------------------------------------------------------
+
+
+def test_a_spliced_leaf_keeps_its_notes_and_lists() -> None:
+    from lemely.core.loose_schemas import MarkScheme
+    from lemely.io.ai_read import agree, read_cell, splice
+    from tests.test_ai_read import _flat, _metadata, _Settings  # noqa: F401  (shared builders)
+
+    refused = refusal(PLAIN_TEXT, qid="3", marks=3, reason="other", guidance=GUIDANCE)
+    cell = cell_of(refused)
+    payload = plain_reply(reject=["each additional tick"])
+    from tests.test_ai_read import FakeClient
+
+    verdict = agree(cell, [read_cell(FakeClient([payload]), cell)])
+    result = splice("5070_s24_41", _metadata(4), [_flat("1")], [refused], {"3": verdict})
+    assert isinstance(result, MarkScheme)
+    leaf = result.get_question_by_id("3")
+    assert leaf is not None
+    assert leaf.notes == GUIDANCE
+    assert leaf.rejected_answers == ["each additional tick"]
+
+
+# --- outcome_from_reply: a reply already received is checked again, no call ----------------------
+
+
+def test_a_saved_reply_is_checked_again_without_a_call() -> None:
+    from lemely.io.ai_read import ACCEPTED, REJECTED, outcome_from_reply
+
+    cell = plain_cell()
+    good = outcome_from_reply(
+        cell, json.dumps(plain_reply()), repeat=2, calls=1, usd=0.002, seconds=3.5
+    )
+    assert good.status == ACCEPTED
+    assert (good.repeat, good.calls, good.usd, good.seconds) == (2, 1, 0.002, 3.5)
+    assert good.question is not None
+    assert good.question.notes == GUIDANCE
+    assert good.signature is not None
+    bad = outcome_from_reply(cell, json.dumps(plain_reply(reject=["magnets"])), repeat=1)
+    assert bad.status == REJECTED
+    assert bad.reason == "text_not_in_source"
+    assert bad.reply_text is not None
+    assert bad.calls == 0
+
+
+# --- run_ai_read.py: lane, lane cap, live confirmation ------------------------------------------
+
+
+def script() -> Any:
+    from tests.test_ai_read import _load_script
+
+    return _load_script()
+
+
+def write_ledger(path: Any, rows: list[dict[str, Any]]) -> None:
+    path.write_text("".join(json.dumps(row) + "\n" for row in rows))
+
+
+def test_lane_committed_is_settled_spend_plus_open_reservations_of_that_lane(tmp_path: Any) -> None:
+    ledger = tmp_path / "ledger.jsonl"
+    write_ledger(
+        ledger,
+        [
+            {"lane": "l8", "kind": "reserve", "usd": 0.05, "id": "a"},
+            {"lane": "l8", "kind": "settle", "usd": 0.0012, "reserved": 0.05, "id": "a"},
+            {"lane": "l8", "kind": "reserve", "usd": 0.04, "id": "b"},
+            {"lane": "l6", "kind": "reserve", "usd": 9.0, "id": "c"},
+            {"lane": "l6", "kind": "settle", "usd": 8.0, "reserved": 9.0, "id": "c"},
+        ],
+    )
+    used, still_open = script().lane_committed(ledger, "l8")
+    assert used == pytest.approx(0.0412)
+    assert still_open == 1
+    assert script().lane_committed(ledger, "l9") == (0.0, 0)
+    assert script().lane_committed(tmp_path / "none.jsonl", "l8") == (0.0, 0)
+
+
+def test_lane_budget_lowers_the_ask_to_what_is_left_of_the_cap(tmp_path: Any) -> None:
+    from lemely.io.ai_read import AiReadStopped
+
+    ledger = tmp_path / "ledger.jsonl"
+    write_ledger(
+        ledger,
+        [
+            {"lane": "l8", "kind": "reserve", "usd": 0.5, "id": "a"},
+            {"lane": "l8", "kind": "settle", "usd": 5.5, "reserved": 0.5, "id": "a"},
+        ],
+    )
+    assert script().lane_budget(ledger, "l8", cap=6.0, asked=2.0) == pytest.approx(0.5)
+    assert script().lane_budget(ledger, "l8", cap=8.0, asked=2.0) == pytest.approx(2.0)
+    with pytest.raises(AiReadStopped, match="cap"):
+        script().lane_budget(ledger, "l8", cap=5.5, asked=1.0)
+
+
+def test_lane_budget_refuses_while_the_lane_has_an_open_reservation(tmp_path: Any) -> None:
+    from lemely.io.ai_read import AiReadStopped
+
+    ledger = tmp_path / "ledger.jsonl"
+    write_ledger(ledger, [{"lane": "l8", "kind": "reserve", "usd": 0.05, "id": "a"}])
+    with pytest.raises(AiReadStopped, match="open"):
+        script().lane_budget(ledger, "l8", cap=6.0, asked=1.0)
+
+
+def test_a_paid_run_needs_lane_cap_and_confirmation_before_anything_else(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    rc = script().main(["--stem", "0610_s21_ms_41", "--max-usd", "1"])
+    assert rc == 3
+    err = capsys.readouterr().err
+    for flag in ("--lane", "--lane-cap", "--confirm-live-spend"):
+        assert flag in err
+
+
+def test_a_confirmed_run_still_needs_a_positive_cap(capsys: pytest.CaptureFixture[str]) -> None:
+    rc = script().main(
+        [
+            "--stem",
+            "0610_s21_ms_41",
+            "--max-usd",
+            "1",
+            "--lane",
+            "l8",
+            "--lane-cap",
+            "0",
+            "--confirm-live-spend",
+        ]
+    )
+    assert rc == 3
+    assert "--lane-cap" in capsys.readouterr().err
+
+
+# --- run_ai_read.py: results are kept as they come, and a run can resume -------------------------
+
+
+def settings() -> Any:
+    from tests.test_ai_read import _Gemini, _Settings
+
+    return _Settings(_Gemini("claude-haiku-5-5"))
+
+
+def test_execute_reuses_a_saved_read_and_only_calls_for_the_rest(tmp_path: Any) -> None:
+    from lemely.io.ai_read import outcome_from_reply
+    from tests.test_ai_read import FakeClient
+
+    cell = plain_cell()
+    saved = outcome_from_reply(cell, json.dumps(plain_reply()), repeat=1, calls=1, usd=0.001)
+    client = FakeClient([plain_reply()])
+    seen: list[Any] = []
+    [verdict] = script().execute(
+        settings(),
+        client,
+        [cell],
+        ledger_path=tmp_path / "l.jsonl",
+        max_usd=1.0,
+        repeats=2,
+        workers=1,
+        reuse={(cell.stem, "3", 1): saved},
+        on_outcome=seen.append,
+    )
+    assert verdict.status == "accepted"
+    assert len(client.requests) == 1  # repeat 2 only
+    assert [(o.repeat, o.calls) for o in seen] == [(2, 1)]  # the reused read is not announced
+    assert verdict.outcomes[0] is saved
+
+
+def test_the_outcome_store_keeps_each_read_on_disk_as_it_arrives(tmp_path: Any) -> None:
+    from lemely.io.ai_read import outcome_from_reply
+
+    cell = plain_cell()
+    store = script().OutcomeStore(tmp_path)
+    store.add(outcome_from_reply(cell, json.dumps(plain_reply()), repeat=1, calls=1, usd=0.002))
+    rows = [json.loads(line) for line in (tmp_path / "cells.jsonl").read_text().splitlines()]
+    assert [(r["question_id"], r["repeat"], r["status"]) for r in rows] == [("3", 1, "accepted")]
+    reply_file = tmp_path / "replies" / f"{cell.stem}__3__r1.txt"
+    assert json.loads(reply_file.read_text())["question_id"] == "3"
+
+
+def test_load_saved_checks_saved_replies_again_and_skips_what_has_none(tmp_path: Any) -> None:
+    from lemely.io.ai_read import REJECTED, outcome_from_reply
+
+    cell = plain_cell()
+    store = script().OutcomeStore(tmp_path)
+    for repeat, payload in ((1, plain_reply()), (2, plain_reply(reject=["magnets"]))):
+        store.add(outcome_from_reply(cell, json.dumps(payload), repeat=repeat, calls=1, usd=0.001))
+    # a call that failed has no reply to read again
+    failed = script()._failed(cell, 3, "call_failed", "down")
+    store.add(failed)
+    # a reply file that no longer matches its recorded sha is not trusted
+    other = tmp_path / "replies" / f"{cell.stem}__3__r2.txt"
+    other.write_text(other.read_text() + " ")
+    saved = script().load_saved(tmp_path, [cell])
+    assert set(saved) == {(cell.stem, "3", 1)}
+    assert saved[(cell.stem, "3", 1)].status == "accepted"
+    assert saved[(cell.stem, "3", 1)].calls == 1
+    assert saved[(cell.stem, "3", 1)].status != REJECTED
+
+
+def test_load_saved_ignores_a_half_written_last_line(tmp_path: Any) -> None:
+    from lemely.io.ai_read import outcome_from_reply
+
+    cell = plain_cell()
+    script().OutcomeStore(tmp_path).add(
+        outcome_from_reply(cell, json.dumps(plain_reply()), repeat=1, calls=1, usd=0.001)
+    )
+    with (tmp_path / "cells.jsonl").open("a") as handle:
+        handle.write('{"stem": "5070_s24_41", "question_id": "3", "rep')
+    assert set(script().load_saved(tmp_path, [cell])) == {(cell.stem, "3", 1)}
+
+
+def test_a_killed_run_resumes_from_what_it_saved_and_pays_only_for_the_rest(tmp_path: Any) -> None:
+    from tests.test_ai_read import FakeClient, _ledger_lines
+
+    cell = plain_cell()
+    run_dir = tmp_path / "run"
+    ledger = tmp_path / "l.jsonl"
+    store = script().OutcomeStore(run_dir)
+    # first process: the first read arrives, then the process dies on the second
+    with pytest.raises(IndexError):
+        script().execute(
+            settings(),
+            FakeClient([plain_reply()]),
+            [cell],
+            ledger_path=ledger,
+            max_usd=1.0,
+            repeats=2,
+            workers=1,
+            on_outcome=store.add,
+        )
+    # one paid read, and the call the process died in: reserved and never settled
+    assert [line["kind"] for line in _ledger_lines(ledger)] == ["reserve", "settle", "reserve"]
+    assert script().lane_committed(ledger, "l6")[1] == 1
+    assert script().settle_open(ledger, "l6") == 1
+    assert script().lane_committed(ledger, "l6")[1] == 0
+    # second process: the saved read is checked again and only the missing one is made
+    saved = script().load_saved(run_dir, [cell])
+    assert set(saved) == {(cell.stem, "3", 1)}
+    client = FakeClient([plain_reply()])
+    [verdict] = script().execute(
+        settings(),
+        client,
+        [cell],
+        ledger_path=ledger,
+        max_usd=1.0,
+        repeats=2,
+        workers=1,
+        reuse=saved,
+        on_outcome=store.add,
+    )
+    assert verdict.status == "accepted"
+    assert len(client.requests) == 1
+    assert len(_ledger_lines(ledger)) == 6
+    assert verdict.calls == 2  # both reads are counted, the saved one as it was paid for
+
+
+def fake_run(tmp_path: Any, *, version: str = "ai-read-3") -> tuple[Any, Any, Any]:
+    """A finished run folder of one stem with one refused leaf, and the parse that refuses it."""
+    from tests.test_ai_read import FakeClient, FakePage, _flat, _metadata
+
+    stem = "5070_s24_ms_41"
+    refused = refusal(PLAIN_TEXT, qid="3", marks=3, reason="other", guidance=GUIDANCE)
+
+    def parse(pdf: Any) -> Any:
+        return _metadata(4), [_flat("1")], [refused]
+
+    def pages(pdf: Any) -> Any:
+        class Loaded:
+            pages = (FakePage(8),)
+
+        return Loaded()
+
+    prepared = script().prepare_stem(stem, tmp_path / "pdf", parse=parse, load_pages=pages)
+    verdicts = script().execute(
+        settings(),
+        FakeClient([plain_reply(), plain_reply()]),
+        prepared.cells,
+        ledger_path=tmp_path / "l.jsonl",
+        max_usd=1.0,
+        repeats=2,
+        workers=1,
+    )
+    src = tmp_path / "src"
+    script().write_run(src, [prepared], prepared.cells, verdicts, prompt_version=version)
+    return src, parse, refused
+
+
+def test_a_replay_reads_the_saved_replies_again_and_writes_a_new_run(tmp_path: Any) -> None:
+    src, parse, _ = fake_run(tmp_path)
+    # pretend the first run had judged the cell differently, as the old code did
+    rows = [json.loads(x) for x in (src / "verdicts.jsonl").read_text().splitlines()]
+    rows[0]["status"] = "rejected"
+    (src / "verdicts.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    out = tmp_path / "out"
+    report = script().replay_run(src, tmp_path / "pdf", out, parse=parse)
+    assert report["status"]["accepted"] == 1
+    assert report["refusals_changed"] == []
+    assert report["cells_changed"] == [
+        {"stem": "5070_s24_ms_41", "question_id": "3", "before": "rejected", "after": "accepted"}
+    ]
+    assert report["leaves_with_notes"] == 1
+    assert report["schemes_after"] == 1
+    assert report["calls"] == 2  # the original calls, none made now
+    scheme = json.loads((out / "schemes" / "5070_s24_ms_41.json").read_text())
+    leaf = next(q for q in scheme["questions"] if q["id"] == "3")
+    assert leaf["notes"] == GUIDANCE
+    flags = json.loads((out / "schemes" / "5070_s24_ms_41.ai_read.json").read_text())
+    assert flags["prompt_version"] == "ai-read-3"
+    assert flags["prompt_sha256"] == AI_READ_3_SHA256
+
+
+def test_a_replay_skips_a_stem_whose_refusals_are_no_longer_the_same(tmp_path: Any) -> None:
+    from tests.test_ai_read import _flat, _metadata
+
+    src, _, _ = fake_run(tmp_path)
+    moved = refusal(
+        PLAIN_TEXT + "\nextra line", qid="3", marks=3, reason="other", guidance=GUIDANCE
+    )
+
+    def parse(pdf: Any) -> Any:
+        return _metadata(4), [_flat("1")], [moved]
+
+    report = script().replay_run(src, tmp_path / "pdf", tmp_path / "out", parse=parse)
+    assert report["refusals_changed"] == ["5070_s24_ms_41"]
+    assert report["cells"] == 0
+
+
+def test_settle_open_charges_a_killed_call_at_its_reservation_and_never_less(tmp_path: Any) -> None:
+    ledger = tmp_path / "ledger.jsonl"
+    write_ledger(
+        ledger,
+        [
+            {"lane": "l8", "kind": "reserve", "usd": 0.05, "id": "a"},
+            {"lane": "l8", "kind": "reserve", "usd": 0.04, "id": "b"},
+            {"lane": "l8", "kind": "settle", "usd": 0.001, "reserved": 0.04, "id": "b"},
+            {"lane": "l6", "kind": "reserve", "usd": 0.07, "id": "c"},
+        ],
+    )
+    before, _ = script().lane_committed(ledger, "l8")
+    assert script().settle_open(ledger, "l8") == 1
+    after, still_open = script().lane_committed(ledger, "l8")
+    assert still_open == 0
+    assert after == pytest.approx(0.051)  # 0.05 for the killed call and 0.001 for the settled one
+    assert after >= before - 0.04  # settling the open call at its bound never lowers the charge
+    assert script().lane_committed(ledger, "l6") == (0.07, 1)  # another lane is untouched
+    assert script().settle_open(ledger, "l8") == 0
+    assert script().main(["--settle-open"]) == 3

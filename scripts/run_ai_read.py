@@ -7,12 +7,21 @@ ones back, and writes a draft scheme to scratch. Publishing is another step, by 
 
 Modes (flags, as the design names them):
 
-``--dry-run``       build every request, print cells per stem and the summed call bound. No calls.
+``--dry-run``       build every request, print cells per stem, the summed call bound and the
+                    expected spend. No calls.
 ``--score RUN_DIR`` compare a finished run with the L7 keys (``--keys DIR``). No calls.
 ``--packets RUN_DIR``       write the blind Opus pre-check packets for a run's accepted cells.
 ``--merge-precheck DIR --run-dir RUN_DIR``   attach the Opus verdicts to the admin flag files.
+``--replay RUN_DIR``        read a finished run's saved replies again with the code as it is now
+                            (``--pdf-dir`` for the scheme PDFs) into a new run folder. No calls.
 otherwise           run: ``--split dev|holdout --subjects 0610,5070 [--repeats 1|2] --max-usd X``;
                     every cell is read twice by default and accepted only if the reads agree.
+
+A paid run names its ledger lane (``--lane``), that lane's cap (``--lane-cap``: the run's limit is
+the cap less what the ledger already holds for the lane, and it refuses to start while the lane has
+an open reservation) and says it means to spend (``--confirm-live-spend``). Every read is written to
+the run folder as it arrives, so ``--resume RUN_DIR`` carries on a run that was killed: reads that
+are saved are checked again and not paid for twice.
 
 Every paid call is reserved in the launch ledger before it is sent and settled after (see
 :class:`SpendLedger`); the run refuses a call that would take it past ``--max-usd``. The model
@@ -35,6 +44,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 
@@ -50,8 +60,10 @@ from lemely.core.scoring_rules import (
 from lemely.io import ai_read
 from lemely.io.ai_read import (
     ACCEPTED,
+    CALL_FAILED,
     DISAGREE,
     NO_PAGES,
+    REFUSED,
     REJECTED,
     STOPPED,
     AiReadCell,
@@ -60,6 +72,7 @@ from lemely.io.ai_read import (
     CellOutcome,
     CellVerdict,
     agree,
+    outcome_from_reply,
     read_cell,
     require_claude_scheme_model,
     require_loopback_gateway,
@@ -101,6 +114,84 @@ CALL_DEADLINE_SECONDS = 120.0
 # ---------------------------------------------------------------------------
 # Ledger and the ledgered client
 # ---------------------------------------------------------------------------
+
+
+def lane_committed(ledger_path: Path, lane: str) -> tuple[float, int]:
+    """What the ledger holds for a lane: settled spend plus open reservations, and how many open.
+
+    A reservation with no settle line is a call that was sent and not settled (or failed), so it
+    still counts against the lane's cap.
+    """
+    if not ledger_path.exists():
+        return 0.0, 0
+    settled = 0.0
+    open_: dict[str, float] = {}
+    for line in ledger_path.read_text(encoding="utf-8").splitlines():
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue  # a line cut off by a killed process holds nothing that can be counted
+        if not isinstance(row, dict) or row.get("lane") != lane:
+            continue
+        if row.get("kind") == "reserve":
+            open_[str(row["id"])] = float(row["usd"])
+        elif row.get("kind") == "settle":
+            open_.pop(str(row["id"]), None)
+            settled += float(row["usd"])
+    return settled + sum(open_.values()), len(open_)
+
+
+def lane_budget(ledger_path: Path, lane: str, *, cap: float, asked: float) -> float:
+    """The run's spend limit: ``asked``, lowered to what is left of the lane's ``cap``.
+
+    Stops when the lane has an open reservation (settle or book it first) or nothing is left.
+    """
+    used, still_open = lane_committed(ledger_path, lane)
+    if still_open:
+        raise AiReadStopped(
+            f"lane {lane} has {still_open} open reservation(s) in the ledger: close them with "
+            "--settle-open (charged at the reservation) before a run starts"
+        )
+    left = cap - used
+    if left <= 0.005:
+        raise AiReadStopped(f"lane {lane} has committed ${used:.4f} of its ${cap:.2f} cap")
+    return min(asked, left)
+
+
+def settle_open(ledger_path: Path, lane: str) -> int:
+    """Close a lane's open reservations at their reserved amount; returns how many were closed.
+
+    A reservation with no settle line is a call a killed process was making: what it cost is
+    not known, so the lane is charged the most it could have (the reservation), never less.
+    """
+    if not ledger_path.exists():
+        return 0
+    reserved: dict[str, float] = {}
+    for line in ledger_path.read_text(encoding="utf-8").splitlines():
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(row, dict) or row.get("lane") != lane:
+            continue
+        if row.get("kind") == "reserve":
+            reserved[str(row["id"])] = float(row["usd"])
+        elif row.get("kind") == "settle":
+            reserved.pop(str(row["id"]), None)
+    stamp = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S")
+    with ledger_path.open("a", encoding="utf-8") as handle:
+        for call_id, usd in reserved.items():
+            row = {
+                "lane": lane,
+                "kind": "settle",
+                "usd": usd,
+                "reserved": usd,
+                "id": call_id,
+                "note": "settled at the reservation: the process holding the call was killed",
+                "ts": stamp,
+            }
+            handle.write(json.dumps(row) + "\n")
+    return len(reserved)
 
 
 class SpendLedger:
@@ -201,12 +292,19 @@ def execute(
     workers: int = 4,
     deadline_seconds: float = CALL_DEADLINE_SECONDS,
     lane: str = LANE,
+    reuse: Mapping[tuple[str, str, int], CellOutcome] | None = None,
+    on_outcome: Callable[[CellOutcome], None] | None = None,
 ) -> list[CellVerdict]:
     """Read every cell ``repeats`` times through the ledger and return one verdict per cell.
 
     Stops before any call (and writes no ledger line) when the model is not Claude or the
     gateway is not loopback. A spend stop mid-run ends the remaining reads as ``stopped``
     outcomes; nothing is sent after it.
+
+    ``reuse`` holds reads already made, by ``(stem, question id, repeat)`` (see
+    :func:`load_saved`): they are not read again and not announced. ``on_outcome`` is told of each
+    read made here the moment it ends (see :class:`OutcomeStore`), so a killed run keeps what it
+    paid for. It is called from the worker threads.
     """
     require_claude_scheme_model(settings)
     require_loopback_gateway(settings)
@@ -214,15 +312,20 @@ def execute(
     stop = threading.Event()
 
     def task(cell: AiReadCell, repeat: int) -> CellOutcome:
+        if reuse and (kept := reuse.get((cell.stem, cell.refusal.question_id, repeat))):
+            return kept
         if not cell.pages:
             return _failed(cell, repeat, NO_PAGES, "no page of the scheme was located for the leaf")
         if stop.is_set():
             return _failed(cell, repeat, STOPPED, "the run stopped before this cell")
         try:
-            return read_cell(ledgered, cell, repeat=repeat, deadline_seconds=deadline_seconds)
+            outcome = read_cell(ledgered, cell, repeat=repeat, deadline_seconds=deadline_seconds)
         except (AiReadStopped, RunStopError) as exc:
             stop.set()
             return _failed(cell, repeat, STOPPED, str(exc)[:200])
+        if on_outcome is not None:
+            on_outcome(outcome)
+        return outcome
 
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
         futures = [
@@ -707,7 +810,9 @@ def prepare_stem(
 # ---------------------------------------------------------------------------
 
 
-def _verdict_row(verdict: CellVerdict) -> dict[str, Any]:
+def _verdict_row(
+    verdict: CellVerdict, prompt_version: str = AI_READ_PROMPT_VERSION
+) -> dict[str, Any]:
     return {
         "stem": verdict.stem,
         "question_id": verdict.question_id,
@@ -718,15 +823,15 @@ def _verdict_row(verdict: CellVerdict) -> dict[str, Any]:
         "reply_sha256": verdict.reply_sha256,
         "usd": verdict.usd,
         "calls": verdict.calls,
-        "prompt_version": AI_READ_PROMPT_VERSION,
-        "prompt_sha256": prompt_sha256(),
+        "prompt_version": prompt_version,
+        "prompt_sha256": prompt_sha256(prompt_version),
         "question": verdict.question.model_dump(mode="json", exclude_none=True)
         if verdict.question
         else None,
     }
 
 
-def _cell_row(outcome: CellOutcome) -> dict[str, Any]:
+def _cell_row(outcome: CellOutcome, prompt_version: str = AI_READ_PROMPT_VERSION) -> dict[str, Any]:
     return {
         "stem": outcome.stem,
         "question_id": outcome.question_id,
@@ -739,13 +844,17 @@ def _cell_row(outcome: CellOutcome) -> dict[str, Any]:
         "calls": outcome.calls,
         "usd": outcome.usd,
         "seconds": round(outcome.seconds, 3),
-        "prompt_version": AI_READ_PROMPT_VERSION,
-        "prompt_sha256": prompt_sha256(),
+        "prompt_version": prompt_version,
+        "prompt_sha256": prompt_sha256(prompt_version),
     }
 
 
 def _write_jsonl(path: Path, rows: Sequence[Mapping[str, Any]]) -> None:
     path.write_text("".join(json.dumps(row, sort_keys=True) + "\n" for row in rows))
+
+
+def _reply_name(stem: str, question_id: str, repeat: int) -> str:
+    return f"{stem}__{question_id}__r{repeat}.txt"
 
 
 def write_replies(run_dir: Path, outcomes: Sequence[CellOutcome]) -> int:
@@ -755,13 +864,86 @@ def write_replies(run_dir: Path, outcomes: Sequence[CellOutcome]) -> int:
     written = 0
     for o in outcomes:
         if o.reply_text is not None:
-            name = f"{o.stem}__{o.question_id}__r{o.repeat}.txt"
-            (folder / name).write_text(o.reply_text)
+            (folder / _reply_name(o.stem, o.question_id, o.repeat)).write_text(
+                o.reply_text, encoding="utf-8"
+            )
             written += 1
     return written
 
 
-def write_stem(run_dir: Path, prepared: PreparedStem, verdicts: Sequence[CellVerdict]) -> str:
+class OutcomeStore:
+    """Keeps every read in the run folder the moment it ends, so a killed run keeps what it paid.
+
+    Each read's reply goes to ``replies/`` and its row is appended to ``cells.jsonl``; the folder
+    then holds enough for :func:`load_saved` to carry the run on. Safe to call from the workers.
+    """
+
+    def __init__(self, run_dir: Path, prompt_version: str = AI_READ_PROMPT_VERSION) -> None:
+        self._run_dir = run_dir
+        self._version = prompt_version
+        self._lock = threading.Lock()
+        run_dir.mkdir(parents=True, exist_ok=True)
+
+    def add(self, outcome: CellOutcome) -> None:
+        with self._lock:
+            if outcome.reply_text is not None:
+                write_replies(self._run_dir, [outcome])
+            row = json.dumps(_cell_row(outcome, self._version), sort_keys=True)
+            with (self._run_dir / "cells.jsonl").open("a", encoding="utf-8") as handle:
+                handle.write(row + "\n")
+                handle.flush()
+
+
+#: Outcomes with no reply of their own to read again: a read that failed, was refused or stopped.
+_NO_REPLY: frozenset[str | None] = frozenset({CALL_FAILED, REFUSED, STOPPED, NO_PAGES})
+
+
+def load_saved(
+    run_dir: Path, cells: Sequence[AiReadCell]
+) -> dict[tuple[str, str, int], CellOutcome]:
+    """The reads a run folder holds, by ``(stem, question id, repeat)``, judged again by this code.
+
+    Only a read whose reply was received is kept, and only when its saved reply is the one the row
+    recorded (by sha256); the reply is checked again, so the outcome is what the code as it is now
+    makes of it (the saved calls, spend and seconds are kept). A line cut off by a kill is skipped.
+    """
+    path = run_dir / "cells.jsonl"
+    if not path.exists():
+        return {}
+    by_key = {(cell.stem, cell.refusal.question_id): cell for cell in cells}
+    saved: dict[tuple[str, str, int], CellOutcome] = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        cell = by_key.get((str(row.get("stem")), str(row.get("question_id"))))
+        if cell is None or not row.get("reply_sha256") or row.get("reason") in _NO_REPLY:
+            continue
+        repeat = int(row["repeat"])
+        reply_file = run_dir / "replies" / _reply_name(cell.stem, cell.refusal.question_id, repeat)
+        if not reply_file.exists():
+            continue
+        text = reply_file.read_text(encoding="utf-8")
+        if hashlib.sha256(text.encode()).hexdigest() != row["reply_sha256"]:
+            continue
+        saved[(cell.stem, cell.refusal.question_id, repeat)] = outcome_from_reply(
+            cell,
+            text,
+            repeat=repeat,
+            calls=int(row.get("calls", 0)),
+            usd=float(row.get("usd", 0.0)),
+            seconds=float(row.get("seconds", 0.0)),
+        )
+    return saved
+
+
+def write_stem(
+    run_dir: Path,
+    prepared: PreparedStem,
+    verdicts: Sequence[CellVerdict],
+    prompt_version: str = AI_READ_PROMPT_VERSION,
+) -> str:
     """Write one stem's draft scheme (or its blocked note) and the admin flag file."""
     schemes = run_dir / "schemes"
     schemes.mkdir(exist_ok=True)
@@ -785,7 +967,11 @@ def write_stem(run_dir: Path, prepared: PreparedStem, verdicts: Sequence[CellVer
         )
     )
     (schemes / f"{stem}.ai_read.json").write_text(
-        json.dumps(ai_read.admin_flags(stem, verdicts), indent=2, sort_keys=True)
+        json.dumps(
+            ai_read.admin_flags(stem, verdicts, prompt_version=prompt_version),
+            indent=2,
+            sort_keys=True,
+        )
     )
     result = splice(stem, prepared.metadata, prepared.questions, prepared.refusals, by_id)
     if isinstance(result, Blocked):
@@ -837,6 +1023,12 @@ def _real_client() -> tuple[Any, Any]:
     return settings, GeminiClient(settings)
 
 
+#: What one read cost on the L6 holdout and the L8 run ($0.0013 and $0.00121 per call, Haiku).
+EXPECTED_USD_PER_CALL = 0.0013
+#: Share added to the call count for the one corrective retry an invalid reply gets.
+RETRY_ALLOWANCE = 0.10
+
+
 def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawTextHelpFormatter
@@ -860,6 +1052,32 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     )
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--max-usd", type=float, default=0.0)
+    parser.add_argument("--lane", help="ledger lane a paid run books its calls under")
+    parser.add_argument(
+        "--lane-cap",
+        type=float,
+        default=0.0,
+        help="the lane's cap in USD: the run's limit is the cap less what the ledger holds for\n"
+        "the lane, and a lane with an open reservation does not start",
+    )
+    parser.add_argument(
+        "--confirm-live-spend",
+        action="store_true",
+        help="say that this run sends paid calls (a paid run does not start without it)",
+    )
+    parser.add_argument(
+        "--resume",
+        type=Path,
+        metavar="RUN_DIR",
+        help="carry on a killed run: saved reads are checked again, not paid for twice",
+    )
+    parser.add_argument(
+        "--settle-open",
+        action="store_true",
+        help="close --lane's open ledger reservations at their reserved amount (after a kill)",
+    )
+    parser.add_argument("--replay", type=Path, metavar="RUN_DIR")
+    parser.add_argument("--usd-per-call", type=float, default=EXPECTED_USD_PER_CALL)
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--score", type=Path, metavar="RUN_DIR")
     parser.add_argument("--packets", type=Path, metavar="RUN_DIR")
@@ -893,6 +1111,22 @@ def _select(args: argparse.Namespace) -> list[str]:
     return stems[: args.limit_stems] if args.limit_stems else stems
 
 
+def require_paid_run_flags(args: argparse.Namespace) -> None:
+    """A paid run names its lane and cap, says it means to spend, and has a spend limit."""
+    missing = [
+        flag
+        for flag, given in (
+            ("--max-usd", args.max_usd > 0),
+            ("--lane", bool(args.lane)),
+            ("--lane-cap", args.lane_cap > 0),
+            ("--confirm-live-spend", args.confirm_live_spend),
+        )
+        if not given
+    ]
+    if missing:
+        raise AiReadStopped("a paid run needs " + ", ".join(missing))
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = _parse_args(argv)
     try:
@@ -908,21 +1142,86 @@ def main(argv: Sequence[str] | None = None) -> int:
                 raise AiReadStopped("--merge-precheck needs --run-dir")
             print(f"cells updated: {merge_precheck(args.run_dir, args.merge_precheck)}")
             return 0
+        if args.settle_open:
+            if not args.lane:
+                raise AiReadStopped("--settle-open needs --lane")
+            print(f"closed {settle_open(args.ledger, args.lane)} open reservation(s)")
+            return 0
+        if args.replay:
+            return _replay(args)
         return _run(args)
     except AiReadStopped as exc:
         print(f"stopped: {exc}", file=sys.stderr)
         return 3
 
 
+def write_run(
+    run_dir: Path,
+    prepared: Sequence[PreparedStem],
+    cells: Sequence[AiReadCell],
+    verdicts: Sequence[CellVerdict],
+    *,
+    prompt_version: str,
+    extra: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Write a run folder's cells, verdicts, replies, schemes and summary; returns the summary."""
+    by_stem: dict[str, list[CellVerdict]] = {}
+    for verdict in verdicts:
+        by_stem.setdefault(verdict.stem, []).append(verdict)
+    outcomes = [o for v in verdicts for o in v.outcomes]
+    run_dir.mkdir(parents=True, exist_ok=True)
+    _write_jsonl(run_dir / "cells.jsonl", [_cell_row(o, prompt_version) for o in outcomes])
+    _write_jsonl(run_dir / "verdicts.jsonl", [_verdict_row(v, prompt_version) for v in verdicts])
+    write_replies(run_dir, outcomes)
+    written = {
+        p.stem: write_stem(run_dir, p, by_stem.get(p.stem, []), prompt_version)
+        for p in prepared
+        if p.refusals
+    }
+    summary: dict[str, Any] = {
+        "prompt_version": prompt_version,
+        "prompt_sha256": prompt_sha256(prompt_version),
+        "stems": len(prepared),
+        "stems_with_errors": {p.stem: p.error for p in prepared if p.error},
+        "cells": len(cells),
+        "calls": sum(o.calls for o in outcomes),
+        "usd": sum(o.usd for o in outcomes),
+        "status": {
+            s: sum(1 for v in verdicts if v.status == s) for s in (ACCEPTED, REJECTED, DISAGREE)
+        },
+        "stems_written": written,
+        **(extra or {}),
+    }
+    (run_dir / "summary.json").write_text(json.dumps(summary, indent=2, sort_keys=True))
+    return summary
+
+
 def _run(args: argparse.Namespace) -> int:
-    if not (args.split or args.stem or args.stems):
-        raise AiReadStopped("name a --split, --stem or --stems")
-    if not args.dry_run and args.max_usd <= 0:
-        raise AiReadStopped("a paid run needs --max-usd")
-    stems = _select(args)
-    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-    run_dir = args.out / f"{stamp}-{prompt_sha256()[:8]}"
-    configure_environment(args.max_usd, run_dir)
+    if not (args.split or args.stem or args.stems or args.resume):
+        raise AiReadStopped("name a --split, --stem, --stems or --resume")
+    if args.resume and args.dry_run:
+        raise AiReadStopped("--resume sends paid calls; a dry run does not")
+    max_usd = 0.0
+    if not args.dry_run:
+        require_paid_run_flags(args)
+        max_usd = lane_budget(args.ledger, args.lane, cap=args.lane_cap, asked=args.max_usd)
+        print(f"lane {args.lane}: spend limit ${max_usd:.4f} (asked ${args.max_usd:.4f})")
+    if args.resume:
+        run_dir: Path = args.resume
+        if not run_dir.is_dir():
+            raise AiReadStopped(f"--resume: {run_dir} is not a run folder")
+        if not run_dir.name.endswith(f"-{prompt_sha256()[:8]}"):
+            raise AiReadStopped("--resume: the folder was made with another prompt")
+        if args.split or args.stem or args.stems:
+            stems = _select(args)
+        else:
+            listed = (run_dir / "stems.txt").read_text().splitlines()
+            stems = [x.strip() for x in listed if x.strip()]
+    else:
+        stems = _select(args)
+        stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+        run_dir = args.out / f"{stamp}-{prompt_sha256()[:8]}"
+    configure_environment(max_usd, run_dir)
     settings, client = _real_client()
     require_claude_scheme_model(settings)
     require_loopback_gateway(settings)
@@ -946,49 +1245,151 @@ def _run(args: argparse.Namespace) -> int:
         bound = sum(client.mark_scheme_call_bound_usd(build_request(c)) for c in cells if c.pages)
         for p in prepared:
             print(f"{p.stem}: {len(p.cells)} cells {p.error or ''}")
-        print(f"cells: {len(cells)}  calls (x{args.repeats}): {len(cells) * args.repeats}")
+        calls = len(cells) * args.repeats
+        print(f"cells: {len(cells)}  calls (x{args.repeats}): {calls}")
         print(f"summed call bound: ${bound * args.repeats:.4f} (a ceiling, not an estimate)")
+        expected = calls * args.usd_per_call * (1 + RETRY_ALLOWANCE)
+        print(
+            f"expected spend: ${expected:.2f} "
+            f"({calls} calls x ${args.usd_per_call}, +{RETRY_ALLOWANCE:.0%} for retries)"
+        )
         return 0
 
     run_dir.mkdir(parents=True, exist_ok=True)
+    (run_dir / "stems.txt").write_text("".join(f"{stem}\n" for stem in stems))
     for p in prepared:
         _dump_pages(run_dir, p)
+    saved = load_saved(run_dir, cells) if args.resume else {}
+    if saved:
+        print(f"resuming: {len(saved)} saved read(s) are used, not read again")
+    store = OutcomeStore(run_dir)
     verdicts = execute(
         settings,
         client,
         cells,
         ledger_path=args.ledger,
-        max_usd=args.max_usd,
+        max_usd=max_usd,
         repeats=args.repeats,
         workers=args.workers,
+        lane=args.lane,
+        reuse=saved,
+        on_outcome=store.add,
     )
-    by_stem: dict[str, list[CellVerdict]] = {}
-    for verdict in verdicts:
-        by_stem.setdefault(verdict.stem, []).append(verdict)
-    outcomes = [o for v in verdicts for o in v.outcomes]
-    _write_jsonl(run_dir / "cells.jsonl", [_cell_row(o) for o in outcomes])
-    _write_jsonl(run_dir / "verdicts.jsonl", [_verdict_row(v) for v in verdicts])
-    write_replies(run_dir, outcomes)
-    written = {
-        p.stem: write_stem(run_dir, p, by_stem.get(p.stem, [])) for p in prepared if p.refusals
-    }
-    summary = {
-        "prompt_version": AI_READ_PROMPT_VERSION,
-        "prompt_sha256": prompt_sha256(),
-        "stems": len(prepared),
-        "stems_with_errors": {p.stem: p.error for p in prepared if p.error},
-        "cells": len(cells),
-        "calls": sum(o.calls for o in outcomes),
-        "usd": sum(o.usd for o in outcomes),
-        "status": {
-            s: sum(1 for v in verdicts if v.status == s) for s in (ACCEPTED, REJECTED, DISAGREE)
-        },
-        "stems_written": written,
-    }
-    (run_dir / "summary.json").write_text(json.dumps(summary, indent=2, sort_keys=True))
+    summary = write_run(run_dir, prepared, cells, verdicts, prompt_version=AI_READ_PROMPT_VERSION)
     print(json.dumps(summary, indent=2, sort_keys=True))
     print(f"run dir: {run_dir}")
-    return 0 if all(o.reason != STOPPED for o in outcomes) else 3
+    stopped = any(o.reason == STOPPED for v in verdicts for o in v.outcomes)
+    return 3 if stopped else 0
+
+
+# ---------------------------------------------------------------------------
+# Replay: a finished run's saved replies, read again with today's code
+# ---------------------------------------------------------------------------
+
+
+def _no_pages(pdf: Path) -> SimpleNamespace:
+    """A replay reads no pages: its replies are already on disk."""
+    return SimpleNamespace(pages=[])
+
+
+def replay_run(
+    src: Path,
+    pdf_dir: Path,
+    out_dir: Path,
+    *,
+    parse: Callable[[Path], tuple[Any, list[Question], list[StructureRefusal]]],
+    load_pages: Callable[[Path], Any] = _no_pages,
+) -> dict[str, Any]:
+    """Read a finished run's saved replies again with this code and write a new run folder.
+
+    No call is made. A stem is replayed only when the parser still refuses the same leaves with the
+    same text and guidance the replies were written for; any other stem is listed under
+    ``refusals_changed`` (its replies answer a question the parser no longer asks).
+    """
+    summary_src = json.loads((src / "summary.json").read_text())
+    version = str(summary_src["prompt_version"])
+    stems = sorted(
+        path.name.removesuffix(".refusals.json")
+        for path in (src / "schemes").glob("*.refusals.json")
+    )
+    prepared: list[PreparedStem] = []
+    refusals_changed: list[str] = []
+    for stem in stems:
+        item = prepare_stem(stem, pdf_dir, parse=parse, load_pages=load_pages)
+        before = json.loads((src / "schemes" / f"{stem}.refusals.json").read_text())
+        now = [(r.question_id, r.text, r.guidance) for r in item.refusals]
+        saved_refusals = [(r["question_id"], r["text"], r["guidance"]) for r in before]
+        if item.error or now != saved_refusals:
+            refusals_changed.append(stem)
+        else:
+            prepared.append(item)
+    cells = [cell for item in prepared for cell in item.cells]
+    saved = load_saved(src, cells)
+    rows = [
+        json.loads(line) for line in (src / "cells.jsonl").read_text().splitlines() if line.strip()
+    ]
+    repeats = max((int(row["repeat"]) for row in rows), default=1)
+    verdicts = [
+        agree(
+            cell,
+            [
+                saved.get((cell.stem, cell.refusal.question_id, repeat))
+                or _failed(cell, repeat, "not_replayed", "the source run holds no reply to read")
+                for repeat in range(1, repeats + 1)
+            ],
+        )
+        for cell in cells
+    ]
+    summary = write_run(
+        out_dir,
+        prepared,
+        cells,
+        verdicts,
+        prompt_version=version,
+        extra={"replay_of": str(src), "refusals_changed": refusals_changed},
+    )
+    before_rows = {
+        (row["stem"], row["question_id"]): row
+        for row in (
+            json.loads(line)
+            for line in (src / "verdicts.jsonl").read_text().splitlines()
+            if line.strip()
+        )
+    }
+    changed = [
+        {
+            "stem": v.stem,
+            "question_id": v.question_id,
+            "before": before_rows.get((v.stem, v.question_id), {}).get("status"),
+            "after": v.status,
+        }
+        for v in verdicts
+        if (before := before_rows.get((v.stem, v.question_id))) is None
+        or (before["status"], before["signature"]) != (v.status, v.signature)
+    ]
+    return {
+        **summary,
+        "source_stems": len(stems),
+        "cells_changed": changed,
+        "leaves_with_notes": sum(
+            1 for v in verdicts if v.question is not None and v.question.notes
+        ),
+        "schemes_before": sum(1 for s in stems if (src / "schemes" / f"{s}.json").exists()),
+        "schemes_after": sum(1 for v in summary["stems_written"].values() if v == "scheme"),
+    }
+
+
+def _replay(args: argparse.Namespace) -> int:
+    from lemely.io.det.parser import parse_with_refusals
+
+    src: Path = args.replay
+    version = str(json.loads((src / "summary.json").read_text())["prompt_version"])
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    out_dir = args.out / f"{stamp}-{prompt_sha256(version)[:8]}-replay"
+    report = replay_run(src, args.pdf_dir, out_dir, parse=parse_with_refusals)
+    print(json.dumps(report, indent=2, sort_keys=True))
+    print(f"run dir: {out_dir}")
+    return 0
 
 
 if __name__ == "__main__":
