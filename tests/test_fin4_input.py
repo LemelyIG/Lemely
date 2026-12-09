@@ -392,8 +392,11 @@ def test_a_missing_poppler_fails_closed_rather_than_changing_the_input(
 
 
 def test_the_layout_tool_is_bounded_in_time(monkeypatch: pytest.MonkeyPatch) -> None:
+    # `exec`: the stand-in must BE the process the parse kills. Without it a `sh` that forks
+    # `sleep` (CI's dash did: 30.04 s) leaves the sleeper holding the pipe open after the shell
+    # is killed, so the read waits out the full sleep; bash happens to exec, so it passed locally.
     monkeypatch.setattr(
-        scheme_parse_input, "_PDFTOTEXT_ARGV", ("sh", "-c", "sleep 30", "pdftotext")
+        scheme_parse_input, "_PDFTOTEXT_ARGV", ("sh", "-c", "exec sleep 30", "pdftotext")
     )
     started = time.monotonic()
     with pytest.raises(Fin4InputRefused, match="pdftotext_timeout"):
