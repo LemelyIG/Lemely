@@ -1353,11 +1353,11 @@ def _in_bracket_or_list(m: re.Match[str]) -> bool:
     return before in _LIST_OPENERS or after in _LIST_CLOSERS
 
 
-#: What follows the left side of an equation: an optional unit, ``=``, and a number on the same
-#: line (``5 km = 500 m``, ``35% = 3.5``). Every part is bounded, so a long run of spaces or
-#: letters costs a fixed amount per literal.
+#: What follows the left side of an equation: an optional unit (the ``m`` of ``5 km``, ``(W)`` of
+#: ``k(W)``), ``=``, and a number within a few characters. Every part is bounded, so a long run
+#: of spaces or letters costs a fixed amount per literal.
 _EQUATION_LHS_RE = re.compile(
-    r"(?:[ \t]{0,3}[A-Za-z\u03a9\u00b5\u00b0/\u00b2\u00b3\u00b7^()-]{1,12})?[ \t]{0,8}=[^\n\d]{0,16}\d"
+    r"(?:[ \t]{0,3}[A-Za-z\u03a9\u00b5\u00b0/\u00b2\u00b3\u00b7^()-]{1,12})?[ \t]{0,8}=[^\d]{0,16}\d"
 )
 
 
@@ -1366,13 +1366,7 @@ def _is_equation_lhs(m: re.Match[str]) -> bool:
 
     ``5 km = 500 m`` restates a given and then converts it: the answer is the right side.
     """
-    if m["unit"] is not None:
-        end = m.end("unit")
-    elif m["punit"] is not None:
-        end = m.end("punit") + 1  # the closing bracket of k(W)
-    else:
-        end = m.end()
-    return _EQUATION_LHS_RE.match(m.string, end) is not None
+    return _EQUATION_LHS_RE.match(m.string, m.end()) is not None
 
 
 def _prefix_units(unit: str | None) -> frozenset[str] | None:

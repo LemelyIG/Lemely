@@ -484,6 +484,8 @@ def test_accept_entry_that_is_not_one_clean_number_yields_no_leading_number(
         ("3930 J / (kg °C)", [3930.0]),
         ("13%", [0.13]),
         ("1 × 10⁻³ s⁻¹", [1e-3]),
+        ("4,4 m", []),  # no comma decimal in a scheme entry
+        ("3,300 m", [3300.0]),
         ("1/0", []),
         ("1/12/2023", []),
         ("1/12.5", []),
@@ -530,6 +532,7 @@ def test_a_fraction_in_the_accept_list_keeps_a_matching_answer() -> None:
         ("x = 9", "14 000 kJ", 1.4e7, "J"),
         ("x = 9", "3,300,000", 3_300_000.0, None),  # grouped: answer only
         ("x = 9", "2 100 times", 2_100.0, None),
+        ("x = 9", "2 100 \u00d7 10^3", 2_100_000.0, None),  # not a plain coefficient
     ],
 )
 def test_prefix_percent_and_grouped_forms_are_not_read_from_working(
@@ -546,6 +549,7 @@ def test_prefix_percent_and_grouped_forms_are_not_read_from_working(
         ("x = 9", "E = 1.7 × 10⁶ J", 1_700_000.0, None),  # standard form in working still counts
         ("x = 9", "2.2 x 10^-18", 2.2e-18, None),
         ("x = 9", "AC = 28.89", 28.89, None),  # plain numbers in working, as on develop
+        ("see working", "E = 3.3 \u00d7 10\u2076 = 3 300 000 J", 3.3e6, "J"),  # working: left side still read
     ],
 )
 def test_forms_read_from_the_answer_and_standard_form_in_working_still_count(
@@ -624,6 +628,7 @@ def test_reading_a_300k_character_answer_and_working_stays_fast(text: str) -> No
         ("35% = 0.035", 0.35, None),
         ("5 \u00d7 10^3 = 500", 5_000.0, None),
         ("5 \u00d7 10^3 m = about 500 m", 5_000.0, "m"),
+        ("5 km =\n500 m", 5_000.0, "m"),  # the number is on the next line
     ],
 )
 def test_a_wrong_right_side_is_not_rescued_by_the_given_on_the_left(
