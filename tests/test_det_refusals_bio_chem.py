@@ -398,3 +398,105 @@ def test_the_printed_mark_marker_is_not_part_of_the_point_text() -> None:
     assert texts == ["M1 random (arrangement)", "M2 (molecules are spread) far apart"]
     plain, _ = _parse([["1", cell, "2"]], strict=False)
     assert _leaf(plain, "1").answer_points[0].point.endswith("(1)")
+
+
+# --- a refused node that turns out to be a stem -----------------------------------
+
+_PREAMBLE = (
+    "In parts (i)\u2013(viii) correct answer always scores mark\n"
+    "In parts (i)\u2013(vii) answers to 3 sf \u2013 penalise only once\nECF throughout"
+)
+
+
+def _stem_rows(first_part: str) -> list[list[str]]:
+    return [
+        ["5(d)", _PREAMBLE, ""],  # no mark is printed beside a stem's preamble
+        ["5(d)(i)", first_part, "1"],
+        ["5(d)(ii)", "24.4 / 1000 = 0.0244 (moles)", "1"],
+        ["5(d)(iii)", "0.0976 (moles)", "1"],
+        ["5(e)", "bleach", "1"],
+    ]
+
+
+def test_a_stem_whose_preamble_states_a_rule_keeps_every_part() -> None:
+    """5070_s19_ms_41 5(d): the preamble was refused as a 1-mark leaf and its parts vanished."""
+    questions, refusals = _parse(_stem_rows("titration"), strict=True)
+    assert refusals == []
+    stem = _leaf(questions, "5d")
+    assert [part.id for part in stem.parts] == ["5d_i", "5d_ii", "5d_iii"]
+    assert stem.answer_points == []
+    assert stem.marks == 0
+    assert "penalise only once" in (stem.notes or "")
+    assert _leaf(questions, "5e").answer_points[0].point == "bleach"
+
+
+def test_a_stem_keeps_the_parts_that_follow_a_refused_part() -> None:
+    """5d_i is a grid and is refused on its own; 5d_ii and the rest are parsed and not lost."""
+    questions, refusals = _parse(_stem_rows("titration ✓"), strict=True)
+    assert [(r.question_id, r.reason) for r in refusals] == [("5d_i", "table_cells")]
+    stem = _leaf(questions, "5d")
+    assert [part.id for part in stem.parts] == ["5d_ii", "5d_iii"]
+    assert stem.answer_points == []
+
+
+def test_a_stem_with_a_preamble_is_unchanged_without_the_flag() -> None:
+    questions, refusals = _parse(_stem_rows("titration"), strict=False)
+    assert refusals == []
+    stem = _leaf(questions, "5d")
+    assert [part.id for part in stem.parts] == ["5d_i", "5d_ii", "5d_iii"]
+    assert [p.point for p in stem.answer_points] == [_PREAMBLE]
+
+
+def test_a_leaf_with_no_parts_is_still_refused_for_its_rule() -> None:
+    """The rule still applies to a leaf: only a node that gains parts is a stem."""
+    rows = [["5(d)", _PREAMBLE, ""], ["5(e)", "bleach", "1"]]
+    questions, refusals = _parse(rows, strict=True)
+    assert [(r.question_id, r.reason) for r in refusals] == [("5d", "guidance_rule")]
+    assert _leaf(questions, "5e").marks == 1
+
+
+def test_a_stem_that_gains_parts_does_not_raise_for_a_live_upload() -> None:
+    """With ``refusals=None`` a refused leaf raises; a stem is not a refused leaf."""
+    rows = [HEAD, *_stem_rows("titration")]
+    questions = DeterministicMarkSchemeParser()._parse_theory_tables([rows], strict_shapes=True)
+    assert [part.id for part in _leaf(questions, "5d").parts] == ["5d_i", "5d_ii", "5d_iii"]
+
+
+def test_a_refused_leaf_that_prints_a_mark_keeps_the_parts_after_it() -> None:
+    """0610_s19_ms_42 prints 4(a) for 4(a)(i): a 3-mark answer, refused, with 4(a)(ii) after it."""
+    rows = [
+        ["4(a)", "titration ✓", "3"],
+        ["4(a)(ii)", "brain and spinal cord (only) ;", "1"],
+        ["4(b)", "automatic", "1"],
+    ]
+    questions, refusals = _parse(rows, strict=True)
+    assert [(r.question_id, r.parent_id, r.marks) for r in refusals] == [("4a", "4", 3)]
+    assert [q.id for q in questions[0].parts] == ["4a_ii", "4b"]
+    plain, plain_refusals = _parse(rows, strict=False)
+    assert plain_refusals == []
+
+
+def _leaf_ids(questions: list[Question]) -> set[str]:
+    return {
+        leaf for q in questions for leaf in ([q.id] if not q.parts else sorted(_leaf_ids(q.parts)))
+    }
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        _stem_rows("titration"),
+        _stem_rows("titration ✓"),
+        [["4(a)", "titration ✓", "3"], ["4(a)(ii)", "brain ;", "1"], ["4(b)", "automatic", "1"]],
+        [["1", "process 1\nprocess 2\nprocess 3", "3"], ["2", "x", "1"]],
+        [["1(a)", "a ;", "1"], ["1(b)", "b ✓", "1"], ["2", "c", "1"]],
+    ],
+)
+def test_every_leaf_read_without_the_flag_is_parsed_or_refused_with_it(
+    rows: list[list[str]],
+) -> None:
+    """The replay invariant: the flag may refuse a leaf, never make one disappear."""
+    plain, _ = _parse(rows, strict=False)
+    strict, refusals = _parse(rows, strict=True)
+    gone = _leaf_ids(plain) - _leaf_ids(strict) - {r.question_id for r in refusals}
+    assert gone == set()

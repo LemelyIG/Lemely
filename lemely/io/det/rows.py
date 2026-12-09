@@ -514,6 +514,9 @@ def build_questions(
     folded: set[int] = set()  # indexes of points that absorbed unmarked rows
     refused: dict[int, Question] = {}  # leaves left out of the tree (held so id() stays theirs)
     pending: dict[int, SchemeStructureRefused] = {}  # refused, rest of the leaf still being read
+    # strict_shapes: a leaf that failed its checks, held until the next row says whether it is a
+    # leaf or the stem of the parts that follow (see ``resolve_held``).
+    held: tuple[Question, SchemeStructureRefused, list[AnswerPoint]] | None = None
     kept_roots: set[str] = set()  # top-level parents of the leaves left out
     kinds: list[str] = []  # per point: how its mark was printed (see routes)
     row_runs: tuple[str, ...] = ()  # emphasised runs of the row being read (``emphasis``)
@@ -543,7 +546,7 @@ def build_questions(
 
     def flush() -> None:
         nonlocal point_idx, in_alt_branch, q_row_had_answer, has_a_mark, whole_answer_tariff
-        nonlocal leaf_grid
+        nonlocal leaf_grid, held
         if stack and current_points:
             leaf = stack[-1]
             printed_points = list(current_points)
@@ -552,11 +555,14 @@ def build_questions(
                 try:
                     settle(leaf, printed_points)
                 except SchemeStructureRefused as exc:
-                    if refusals is None:
+                    if refusals is None and not strict_shapes:
                         raise
                     failure = exc
             if failure is not None:
-                refuse(leaf, failure, printed_points)
+                if strict_shapes:
+                    held = (leaf, failure, printed_points)
+                else:
+                    refuse(leaf, failure, printed_points)
         current_points.clear()
         leaf_runs.clear()
         folded.clear()
@@ -633,6 +639,32 @@ def build_questions(
             )
         )
 
+    def resolve_held(*, parts_follow: bool) -> None:
+        """Decide a held leaf (``strict_shapes``): a stem, or refused.
+
+        The checks that refuse a leaf read its own rows, but a stem prints a preamble ("In parts
+        (i)-(viii) ... penalise only once") that they read as a leaf. A refused stem would take its
+        parts with it, so when parts follow a leaf that prints no mark at all it is a stem: the
+        failure is dropped and its text kept as notes. A leaf that prints a mark is a real answer
+        under a misprinted label (`0610_s19_ms_42` prints 4(a) for 4(a)(i)): it stays refused, and
+        the parts that follow it are attached to the nearest question that was not refused.
+        """
+        nonlocal held
+        if held is None:
+            return
+        leaf, failure, points = held
+        held = None
+        if parts_follow and all(p.marks_defaulted for p in points):
+            notes = "\n".join(text for text in (*(p.point for p in points), leaf.notes) if text)
+            leaf.answer_points = []
+            leaf.scoring_rule = None
+            leaf.marks = 0
+            leaf.notes = notes or None
+            return
+        if refusals is None:
+            raise failure
+        refuse(leaf, failure, points)
+
     def apply_scoring_rule(question: Question, printed: int) -> bool:
         """Give *question* the rule its ladders and routes need; False when none."""
         points = question.answer_points
@@ -670,18 +702,26 @@ def build_questions(
 
     def unwind_to(target_depth: int) -> None:
         while len(stack) > target_depth:
+            if held is not None and held[0] is stack[-1]:
+                resolve_held(parts_follow=False)  # before the pop: the refusal reads ``labels``
             popped = stack.pop()
             labels.pop()
             if id(popped) in refused:
                 continue
-            if stack:
-                stack[-1].parts.append(popped)
+            host = stack[-1] if stack else None
+            if strict_shapes and host is not None and id(host) in refused:
+                # Parts that follow a refused leaf are not lost with it.
+                host = next((q for q in reversed(stack) if id(q) not in refused), None)
+            if host is not None:
+                host.parts.append(popped)
             else:
                 top_level.append(popped)
 
     def push_question(
         comp: str, is_leaf: bool, marks_int: int | None, guidance_cell: str | None
     ) -> None:
+        if held is not None:
+            resolve_held(parts_follow=bool(stack) and held[0] is stack[-1])
         labels.append(comp)
         new_id = make_id(labels)
         parent_id = make_id(labels[:-1]) if len(labels) > 1 else None
