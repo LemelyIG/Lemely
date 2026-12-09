@@ -22,6 +22,7 @@ from sqlalchemy.exc import OperationalError
 from lemely.core.cover_match import MatchOutcome
 from lemely.core.metered_actions import MeteredAction
 from lemely.core.schemas import AccuracyReport, ExamMetadata
+from lemely.db.catalogue_repo import CatalogueService
 from lemely.db.models.attempts import Attempt
 from lemely.db.models.enums import Role, UploadStatus
 from lemely.db.models.orgs import ClassEnrollment, School, SchoolClass
@@ -198,6 +199,7 @@ def run_job(
         None,  # type: ignore[arg-type]
         client,  # type: ignore[arg-type]
         None,  # type: ignore[arg-type]
+        catalogue=CatalogueService(sm),
         job=MeteredJob.unmetered(MeteredAction.MARK_PAPER),
         claim_token=repo.run_token(paper_id),
     )

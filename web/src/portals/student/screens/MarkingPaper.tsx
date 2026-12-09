@@ -127,7 +127,7 @@ export function MarkingPaper() {
 
   const active = stages.find((s) => s.status === "active")
   const liveText = runError ?? (active ? `${active.label}${active.detail ? `, ${active.detail}` : ""}` : "")
-  const shownView = runError && view.kind !== "stopped" && view.kind !== "no_scheme" && live.progress?.status === "failed"
+  const shownView = runError && view.kind !== "stopped" && view.kind !== "no_scheme" && view.kind !== "refused" && live.progress?.status === "failed"
     ? { kind: "stopped" as const, sent: true, tiles: [], message: runError }
     : view
 

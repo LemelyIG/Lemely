@@ -12,6 +12,7 @@ import pytest
 import sqlalchemy as sa
 from fastapi.testclient import TestClient
 
+from lemely.db.catalogue_repo import INACTIVE_UPLOAD_MESSAGE, PRACTICAL_PAPER_MESSAGE
 from lemely.db.history_repo import DbHistoryStore
 from lemely.db.marking_progress_repo import MarkingProgressRepository
 from lemely.db.models.attempts import Attempt, Upload
@@ -321,6 +322,51 @@ def test_no_scheme_stage_is_reported(pg_sessionmaker: sessionmaker[Session]) -> 
     assert (body["status"], body["stage"]) == ("failed", "no_scheme")
 
 
+def test_student_refused_run_shows_its_refusal_sentence(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    """A practical test or retired subject: the stage and the one sentence written for it."""
+    sm = pg_sessionmaker
+    student = seed_user(sm)
+    repo = MarkingProgressRepository(sm)
+    for sentence in (PRACTICAL_PAPER_MESSAGE, INACTIVE_UPLOAD_MESSAGE):
+        pid = seed_upload(sm, student, status=UploadStatus.failed)
+        attempt = repo.reset(pid, owner_kind="student")
+        repo.set_stage(pid, "refused", attempt=attempt)
+        repo.set_error(pid, sentence, attempt=attempt)
+        body = _client(sm, student, Role.student).get(f"/api/marking/{pid}/progress").json()
+        assert (body["status"], body["stage"], body["error"]) == ("failed", "refused", sentence)
+
+
+def test_student_refused_stage_never_leaks_other_stored_text(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    sm = pg_sessionmaker
+    student = seed_user(sm)
+    pid = seed_upload(sm, student, status=UploadStatus.failed)
+    repo = MarkingProgressRepository(sm)
+    attempt = repo.reset(pid, owner_kind="student")
+    repo.set_stage(pid, "refused", attempt=attempt)
+    repo.set_error(pid, "psycopg.OperationalError: host=db.internal secret-detail", attempt=attempt)
+    resp = _client(sm, student, Role.student).get(f"/api/marking/{pid}/progress")
+    assert resp.json()["error"] is None
+    assert "secret-detail" not in resp.text
+
+
+def test_teacher_refusal_reports_the_refused_stage_and_its_sentence(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    sm = pg_sessionmaker
+    teacher = seed_user(sm, Role.teacher)
+    pid = seed_teacher_paper(sm, teacher, status=UploadStatus.failed, error=PRACTICAL_PAPER_MESSAGE)
+    body = _client(sm, teacher, Role.teacher).get(f"/api/marking/{pid}/progress").json()
+    assert (body["status"], body["stage"], body["error"]) == (
+        "failed",
+        "refused",
+        PRACTICAL_PAPER_MESSAGE,
+    )
+
+
 def test_events_endpoint_streams_a_terminal_frame(
     pg_sessionmaker: sessionmaker[Session],  # noqa: F811
 ) -> None:
@@ -432,6 +478,30 @@ def test_stream_sends_changes_only_and_ends_on_terminal() -> None:
     )
     progress = [f for f in frames if f.startswith("data: {")]
     assert len(progress) == 3
+    assert frames[-1] == "data: [DONE]\n\n"
+
+
+def test_every_progress_stage_and_recent_kind_is_known_to_each_list_that_names_them() -> None:
+    """A stage or kind added in one place and missed in another is a 500 or a lost row."""
+    from typing import get_args
+
+    from lemely.db.marking_progress_repo import STAGES
+    from lemely.web.schemas_marking import RecentUploadDTO, StageLiteral
+    from lemely.web.services.upload_batches import _KIND_ORDER
+
+    assert set(get_args(StageLiteral)) == set(STAGES)
+    assert "refused" in STAGES
+    kinds = get_args(RecentUploadDTO.model_fields["kind"].annotation)
+    assert set(kinds) == set(_KIND_ORDER)
+    # The stored stage is a free String(16): no CHECK constraint, so no migration is needed.
+    assert all(len(stage) <= 16 for stage in STAGES)
+
+
+def test_stream_ends_on_a_refused_stage_even_before_the_status_is_written() -> None:
+    refused = _dto("processing").model_copy(update={"stage": "refused"})
+    frames = _run_stream([refused, refused])
+    assert len([f for f in frames if f.startswith("data: {")]) == 1
+    assert 'data: {"type": "reconnect"}\n\n' not in frames
     assert frames[-1] == "data: [DONE]\n\n"
 
 

@@ -188,6 +188,19 @@ def test_subjects_are_ordered_by_code_and_exclude_inactive(
     assert [s["code"] for s in body["subjects"]] == ["0580", "0625"]
 
 
+def test_retired_codes_list_only_catalogued_switched_off_subjects(
+    client: TestClient, pg_sessionmaker: sessionmaker[Session]
+) -> None:
+    """The web's "no longer offered" rule is this list, never "absent from `subjects`"."""
+    _seed_catalogue(pg_sessionmaker)
+    _authenticate(client, Role.student)
+    _use_catalogue(client, pg_sessionmaker)
+    _use_thresholds(client, pg_sessionmaker)
+    body = client.get("/api/reference").json()
+    assert body["retiredSubjectCodes"] == ["9999"]
+    assert "0620" not in body["retiredSubjectCodes"]
+
+
 def test_papers_are_ordered_by_number_and_carry_their_tier(
     client: TestClient, pg_sessionmaker: sessionmaker[Session]
 ) -> None:
@@ -199,6 +212,35 @@ def test_papers_are_ordered_by_number_and_carry_their_tier(
         s for s in client.get("/api/reference").json()["subjects"] if s["code"] == "0625"
     )
     assert [(p["number"], p["tier"]) for p in physics["papers"]] == [(1, "core"), (2, "extended")]
+
+
+def test_practical_tests_are_never_offered(
+    client: TestClient, pg_sessionmaker: sessionmaker[Session]
+) -> None:
+    """No picker or search lists a practical test, and nothing stands in for one."""
+    _seed_catalogue(pg_sessionmaker)
+    with pg_sessionmaker.begin() as s:
+        s.add(
+            SyllabusPaper(
+                subject_code="0625",
+                paper_number=5,
+                name="Practical Test",
+                tier=None,
+                duration_minutes=75,
+                total_marks=40,
+                practical=True,
+                source_document="d.pdf",
+                source_url="https://example.invalid/0625.pdf",
+                syllabus_version="2023-2025",
+            )
+        )
+    _authenticate(client, Role.student)
+    _use_catalogue(client, pg_sessionmaker)
+    _use_thresholds(client, pg_sessionmaker)
+    body = client.get("/api/reference").json()
+    physics = next(s for s in body["subjects"] if s["code"] == "0625")
+    assert [p["number"] for p in physics["papers"]] == [1, 2]
+    assert not any(p["practical"] for s in body["subjects"] for p in s["papers"])
 
 
 def test_topics_are_code_prefixed_strings_in_syllabus_order(

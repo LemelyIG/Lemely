@@ -56,6 +56,7 @@ from typing import TYPE_CHECKING
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
+from lemely.db.catalogue_repo import INACTIVE_SUBJECT_MESSAGE, is_subject_active
 from lemely.db.models.enums import QuizKind, QuizQuestionStatus, QuizStatus, QuizSubmissionStatus
 from lemely.db.models.orgs import SchoolClass
 from lemely.db.models.quizzes import Quiz, QuizAnswer, QuizAssignment, QuizQuestion, QuizSubmission
@@ -565,8 +566,8 @@ class QuizTakingService:
             QuizTakingOwnershipError: The student is not enrolled in the
                 assignment's class (403).
             QuizTakingValidationError: No submission exists yet to submit,
-                it is already ``submitted``/``marked``, or the quiz is
-                closed (422).
+                it is already ``submitted``/``marked``, the quiz is
+                closed, or its subject is retired (422).
         """
         student_uuid = _as_uuid(student_id)
         assignment_uuid = _as_uuid(assignment_id)
@@ -587,6 +588,9 @@ class QuizTakingService:
                 raise QuizTakingValidationError(
                     f"Assignment {assignment_uuid} is closed; it can no longer be submitted"
                 )
+            if not is_subject_active(session, quiz.subject_code):
+                # Retired subjects are read-only: nothing is submitted for marking.
+                raise QuizTakingValidationError(INACTIVE_SUBJECT_MESSAGE)
             submission.status = QuizSubmissionStatus.submitted
             submission.submitted_at = now
             session.flush()
