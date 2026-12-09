@@ -184,6 +184,25 @@ def lane_committed(ledger_path: Path, lane: str) -> tuple[float, int]:
     return state.settled + state.open_usd, len(state.open_calls)
 
 
+def ledger_total_left(ledger_path: Path) -> float | None:
+    """What is left of the ledger's ``init`` total cap after every lane's spend, or ``None``.
+
+    Every lane counts: its settled spend and its open reservations. ``None`` when the ledger has
+    no ``init`` row with a total cap.
+    """
+    total_cap: float | None = None
+    lanes: set[str] = set()
+    for row in _ledger_rows(ledger_path):
+        if row.get("kind") == "init" and isinstance(row.get("total_cap"), (int, float)):
+            total_cap = float(row["total_cap"])
+        elif row.get("kind") in ("reserve", "settle") and isinstance(row.get("lane"), str):
+            lanes.add(row["lane"])
+    if total_cap is None:
+        return None
+    states = [lane_state(ledger_path, name) for name in lanes]
+    return total_cap - sum(state.settled + state.open_usd for state in states)
+
+
 def lane_budget(
     ledger_path: Path, lane: str, *, cap: float, asked: float, new_lane: bool = False
 ) -> float:
@@ -191,7 +210,7 @@ def lane_budget(
 
     Stops when the lane is not in the ledger (a mistyped name would start with the whole cap;
     ``new_lane`` says it is meant), when it has an open reservation (settle or book it first) or
-    when nothing is left.
+    when nothing is left of the lane's cap or of the ledger's total cap.
     """
     state = lane_state(ledger_path, lane)
     if not state.rows and not new_lane:
@@ -207,7 +226,10 @@ def lane_budget(
     left = cap - state.settled
     if left <= 0.005:
         raise AiReadStopped(f"lane {lane} has committed ${state.settled:.4f} of its ${cap:.2f} cap")
-    return min(asked, left)
+    total_left = ledger_total_left(ledger_path)
+    if total_left is not None and total_left <= 0.005:
+        raise AiReadStopped(f"the ledger is at its total cap (${total_left:.4f} left)")
+    return min(asked, left) if total_left is None else min(asked, left, total_left)
 
 
 def lane_line(ledger_path: Path, lane: str, *, cap: float, limit: float, asked: float) -> str:
@@ -228,7 +250,8 @@ def lane_lock(ledger_path: Path, lane: str) -> Iterator[None]:
     held for the whole run and released when the process ends, however it ends.
     """
     safe = re.sub(r"[^A-Za-z0-9_.-]", "_", lane)
-    path = ledger_path.with_name(f"{ledger_path.name}.{safe}.lock")
+    real = ledger_path.resolve()  # a symlink or a second path to the ledger shares its lock
+    path = real.with_name(f"{real.name}.{safe}.lock")
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a") as handle:
         try:
@@ -322,26 +345,38 @@ class SpendLedger:
             self._write(row)
 
 
-#: What a call is booked at when the provider answered it with an error status and reported no
-#: cost (the error carries none). Anthropic bills nothing for a request it rejects, so this is an
-#: allowance (the expected cost of one call), never the reservation's bound of about $0.07.
+#: What a call is booked at when the provider answered it with a rejecting error status and
+#: reported no cost (the error carries none). Anthropic bills nothing for a request it rejects, so
+#: this is an allowance (the expected cost of one call), never the reservation's bound of ~$0.07.
 FAILED_CALL_USD = 0.0015
+
+
+def _rejected_unbilled(status: int) -> bool:
+    """The provider turned the request away: every 4xx and 529 (overloaded).
+
+    Any other 5xx, a 502 / 504 above all, may be a gateway answering after the upstream call ran
+    and billed, so it is not known to be free.
+    """
+    return status < 500 or status == 529
 
 
 def failed_call_usd(exc: BaseException) -> float | None:
     """What a call that raised cost, or ``None`` when that is not known.
 
-    ``0`` when the client refused it before sending anything (the cost ceiling, the paid-call
-    guard, a passed deadline). :data:`FAILED_CALL_USD` when the provider answered with an error
-    status (the SDK's status error is the exception's cause). ``None`` for a timeout, a dropped
-    connection, a kill or anything else: the request may have been answered and billed, so the
-    reservation stays and ``--settle-open`` charges it at the bound.
+    ``0`` when the client refused it before sending anything: a ``RunStopError`` (the cost
+    ceiling, ``CostCeilingError``, and the paid-call guard are both subclasses, see
+    ``lemely/runtime/errors.py``) or a passed deadline (``SchemeDeadlineExceeded``).
+    :data:`FAILED_CALL_USD` when the provider rejected the request (a 4xx or 529: the SDK's status
+    error is the exception's cause), or when the adapter refused it before sending (no cause).
+    ``None`` for every other outcome, so the reservation stays and ``--settle-open`` charges it at
+    the bound: a timeout, a dropped connection, a kill, a 5xx other than 529, anything else.
     """
     if isinstance(exc, (RunStopError, SchemeDeadlineExceeded)):
         return 0.0
     if isinstance(exc, (ProviderError, ProviderTransientError)):
         cause = exc.__cause__
-        if cause is None or isinstance(getattr(cause, "status_code", None), int):
+        status = getattr(cause, "status_code", None)
+        if cause is None or (isinstance(status, int) and _rejected_unbilled(status)):
             return FAILED_CALL_USD
     return None
 
@@ -598,6 +633,36 @@ def _p95(values: Sequence[float]) -> float:
     return ordered[min(len(ordered) - 1, math.ceil(0.95 * len(ordered)) - 1)]
 
 
+#: The two reasons a reject or ignore string is refused (details of ``ai_read._check_lists``).
+_LIST_NOT_MARKED = re.compile(r"^(?:reject|ignore): .* does not follow an R / I / not on its line$")
+_LIST_CREDITED = re.compile(r"^(?:reject|ignore): .* is a credited answer$")
+
+
+def list_refusals(rows: Sequence[Mapping[str, Any]]) -> dict[str, dict[str, int]]:
+    """Per subject, how many reads were refused over a reject or ignore string, and why.
+
+    ``not_after_marker``: the string is not printed on a line with an R / I / not before it (this
+    includes an A line smuggled in as a reject). ``credited_answer``: it equals or lies inside a
+    credited point, including a genuine Cambridge "R volume" beside a credited "volume of gas
+    produced", which is refused by design. Read it with the cell counts to size what the check costs.
+    """
+    tally: dict[str, dict[str, int]] = {}
+    for row in rows:
+        if row.get("status") != REJECTED or row.get("reason") != ai_read.TEXT_NOT_IN_SOURCE:
+            continue
+        detail = str(row.get("detail") or "")
+        counts = tally.setdefault(
+            str(row["stem"])[:4], {"not_after_marker": 0, "credited_answer": 0}
+        )
+        for key, pattern in (
+            ("not_after_marker", _LIST_NOT_MARKED),
+            ("credited_answer", _LIST_CREDITED),
+        ):
+            if pattern.match(detail):
+                counts[key] += 1
+    return tally
+
+
 def summarise(scores: Sequence[PaperScore], *, usd: float, p95_seconds: float) -> dict[str, Any]:
     """One subject's numbers against the L6 holdout bar (design §6.3)."""
     papers = len(scores)
@@ -692,6 +757,11 @@ def score_run(
         for subject, scores in by_subject.items()
         if subject in subjects
     }
+    refused = list_refusals(rows)
+    for subject, summary in result.items():
+        summary["list_refusals"] = refused.get(
+            subject, {"not_after_marker": 0, "credited_answer": 0}
+        )
     (run_dir / "score.json").write_text(json.dumps(result, indent=2, sort_keys=True))
     return result
 

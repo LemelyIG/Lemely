@@ -688,6 +688,25 @@ def test_a_single_repeat_ships_its_own_lists() -> None:
     assert verdict.question.rejected_answers == ["each additional tick"]
 
 
+def test_the_score_counts_the_reads_refused_over_a_reject_or_ignore_string() -> None:
+    rows = [
+        {"stem": "0610_s24_41", "status": "rejected", "reason": "text_not_in_source",
+         "detail": "reject: rate goes up does not follow an R / I / not on its line"},
+        {"stem": "0610_s24_42", "status": "rejected", "reason": "text_not_in_source",
+         "detail": "ignore: volume is a credited answer"},
+        {"stem": "0610_s24_42", "status": "rejected", "reason": "text_not_in_source",
+         "detail": "reject: volume is a credited answer"},
+        {"stem": "5070_s24_41", "status": "rejected", "reason": "text_not_in_source",
+         "detail": "point p2: the rate"},  # a point text, not a list string
+        {"stem": "5070_s24_41", "status": "rejected", "reason": "reason_shape", "detail": "x"},
+        {"stem": "5070_s24_42", "status": "accepted", "reason": None, "detail": ""},
+    ]  # fmt: skip
+    assert script().list_refusals(rows) == {
+        "0610": {"not_after_marker": 1, "credited_answer": 2},
+        "5070": {"not_after_marker": 0, "credited_answer": 0},
+    }
+
+
 # --- C5.3: a tick table with "R each additional tick" is a penalty node -------------------------
 
 
@@ -1009,6 +1028,32 @@ def test_lane_budget_refuses_while_the_lane_has_an_open_reservation(tmp_path: An
         script().lane_budget(ledger, "l8", cap=6.0, asked=1.0)
 
 
+def test_lane_budget_also_stops_at_the_ledgers_total_cap(tmp_path: Any) -> None:
+    from lemely.io.ai_read import AiReadStopped
+
+    ledger = tmp_path / "ledger.jsonl"
+    rows: list[dict[str, Any]] = [
+        {"kind": "init", "total_cap": 10.0},
+        {"lane": "l1", "kind": "reserve", "usd": 8.5, "id": "a"},
+        {"lane": "l1", "kind": "settle", "usd": 8.5, "reserved": 8.5, "id": "a"},
+        {"lane": "l8", "kind": "reserve", "usd": 0.5, "id": "b"},
+        {"lane": "l8", "kind": "settle", "usd": 0.5, "reserved": 0.5, "id": "b"},
+    ]
+    write_ledger(ledger, rows)
+    # 4.5 is left of the lane's cap, but only 1.0 of the whole ledger's
+    assert script().lane_budget(ledger, "l8", cap=5.0, asked=3.0) == pytest.approx(1.0)
+    rows.append({"lane": "l2", "kind": "settle", "usd": 1.0, "id": "c"})
+    write_ledger(ledger, rows)
+    with pytest.raises(AiReadStopped, match="total cap"):
+        script().lane_budget(ledger, "l8", cap=5.0, asked=3.0)
+
+
+def test_a_ledger_with_no_total_cap_only_has_the_lane_cap(tmp_path: Any) -> None:
+    ledger = tmp_path / "ledger.jsonl"
+    write_ledger(ledger, [{"lane": "l8", "kind": "settle", "usd": 1.0, "id": "a"}])
+    assert script().lane_budget(ledger, "l8", cap=5.0, asked=9.0) == pytest.approx(4.0)
+
+
 def test_a_paid_run_needs_lane_cap_and_confirmation_before_anything_else(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -1125,6 +1170,20 @@ def test_a_lane_lock_is_held_by_one_run_at_a_time(tmp_path: Any) -> None:
         pass
 
 
+def test_a_symlinked_ledger_shares_the_lane_lock_of_the_real_one(tmp_path: Any) -> None:
+    from lemely.io.ai_read import AiReadStopped
+
+    real = tmp_path / "a" / "ledger.jsonl"
+    real.parent.mkdir()
+    real.write_text("")
+    link = tmp_path / "b" / "ledger.jsonl"
+    link.parent.mkdir()
+    link.symlink_to(real)
+    with script().lane_lock(real, "l8"), pytest.raises(AiReadStopped, match="in use"):
+        with script().lane_lock(link, "l8"):
+            pass
+
+
 def test_a_paid_run_does_not_start_while_the_lane_is_locked(
     tmp_path: Any, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -1212,6 +1271,57 @@ def test_a_call_the_provider_answered_with_an_error_status_is_settled_at_a_small
         assert "failed" in settle["note"]
         assert ledger.spent_usd == pytest.approx(script().FAILED_CALL_USD)
         assert script().lane_committed(path, "l8")[1] == 0  # nothing left open to block a run
+
+
+def test_a_server_error_status_may_have_been_billed_so_it_keeps_its_reservation(
+    tmp_path: Any,
+) -> None:
+    # A 502 / 504 from the loopback gateway can follow an upstream call that ran and billed.
+    from lemely.io.ai_read import read_cell
+    from lemely.io.providers import ProviderTransientError
+
+    for status in (500, 502, 503, 504):
+        sub = tmp_path / f"{status}"
+        sub.mkdir()
+        path, ledger, client = _ledgered(
+            sub, _provider_failure(ProviderTransientError, _HttpStatus(status))
+        )
+        assert read_cell(client, plain_cell()).reason == "call_failed"
+        assert [json.loads(line)["kind"] for line in path.read_text().splitlines()] == ["reserve"]
+        assert ledger.spent_usd == pytest.approx(0.068)  # outcome unknown: charged at the bound
+
+
+def test_a_rate_limit_or_overload_answer_was_never_billed(tmp_path: Any) -> None:
+    from lemely.io.ai_read import read_cell
+    from lemely.io.providers import ProviderTransientError
+
+    for status in (429, 529, 408):
+        sub = tmp_path / f"{status}"
+        sub.mkdir()
+        path, ledger, client = _ledgered(
+            sub, _provider_failure(ProviderTransientError, _HttpStatus(status))
+        )
+        assert read_cell(client, plain_cell()).reason == "call_failed"
+        assert ledger.spent_usd == pytest.approx(script().FAILED_CALL_USD)
+        assert script().lane_committed(path, "l8")[1] == 0
+
+
+def test_the_cost_ceiling_and_the_paid_call_guard_stop_a_call_before_it_is_sent(
+    tmp_path: Any,
+) -> None:
+    # CostCeilingError is a RunStopError (lemely/runtime/errors.py), so it settles at 0 as stated.
+    from lemely.io.ai_read import read_cell
+    from lemely.runtime.errors import CostCeilingError, PaidCallGuardError, RunStopError
+
+    assert issubclass(CostCeilingError, RunStopError)
+    for index, failure in enumerate((CostCeilingError("ceiling"), PaidCallGuardError("guard"))):
+        sub = tmp_path / str(index)
+        sub.mkdir()
+        path, ledger, client = _ledgered(sub, failure)
+        with pytest.raises(RunStopError):
+            read_cell(client, plain_cell())
+        assert ledger.spent_usd == 0.0
+        assert script().lane_committed(path, "l8")[1] == 0
 
 
 def test_a_call_stopped_before_it_was_sent_costs_nothing(tmp_path: Any) -> None:
