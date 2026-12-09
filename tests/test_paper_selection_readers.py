@@ -240,6 +240,26 @@ def test_rows_that_no_longer_fit_keep_the_plain_total_instead_of_refusing_the_re
         assert not any(r.review_reason for r in rows if r.question_id in SECTION_A)
 
 
+def test_an_unreadable_stored_rubric_does_not_break_the_review_and_goes_to_a_teacher(
+    pg_sessionmaker,
+):
+    student = _review._seed_user(pg_sessionmaker, Role.student)
+    attempt_id = _persist(pg_sessionmaker, student, {"7": 4, "8": 10, "9": 7, "10": 9})
+
+    with pg_sessionmaker.begin() as session:
+        attempt = session.get(Attempt, attempt_id)
+        assert attempt is not None
+        attempt.selection_snapshot = {"not": "a snapshot"}
+        rows = list(attempt.question_results)
+        # no ValidationError out of the review; the stored maximum and the plain sum stay
+        recompute_attempt_totals(session, attempt, rows, boundary_store=GradeBoundaryStore())
+        assert attempt.maximum_marks == 75
+        assert attempt.awarded_marks == sum(r.effective_marks for r in rows if not r.not_counted)
+        # the rubric cannot be read, so nothing says which rows matter: every row is flagged
+        assert all(r.needs_teacher_review for r in rows)
+        assert all(UNFIT_REVIEW_REASON in (r.review_reason or "") for r in rows)
+
+
 # ── every reader leaves out a question that does not count ───────────────────
 
 

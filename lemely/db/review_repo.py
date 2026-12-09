@@ -1330,14 +1330,19 @@ def _unshared_from(
     return unshared
 
 
+_SNAPSHOT_ADAPTER: TypeAdapter[PaperSelectionSnapshot] = TypeAdapter(PaperSelectionSnapshot)
+
+
 def _flag_unfit_results(
-    attempt: Attempt, results: Sequence[QuestionResult], optional: frozenset[str]
+    attempt: Attempt, results: Sequence[QuestionResult], optional: frozenset[str] | None
 ) -> None:
     """Send the optional questions of a paper that does not fit its rubric to a teacher.
 
-    Flags the rows under the optional questions, or every row when none of them is here,
-    so the paper is never left with a silent plain total.
+    Flags the rows under the optional questions, or every row when none of them is here
+    (or the rubric itself cannot be read, ``optional=None``), so the paper is never left
+    with a silent plain total.
     """
+    optional = optional or frozenset()
     flag_all = not any(qr.question_id in optional for qr in results)
     for qr in results:
         if flag_all or qr.question_id in optional:
@@ -1352,22 +1357,26 @@ def _paper_total(attempt: Attempt, results: Sequence[QuestionResult]) -> tuple[i
     A paper with optional questions (``attempt.selection_snapshot``) chooses the counted
     ones again from the current ``effective_marks``, sets ``not_counted`` on the others and
     resets ``attempt.maximum_marks`` to what a candidate who follows the rubric can reach.
-    Other papers sum every question. Rows that no longer fit the snapshot keep the plain
-    sum and the stored maximum, so a review is never refused over them, and the optional
-    questions are flagged for a teacher instead of being totalled silently.
+    Other papers sum every question. Rows that no longer fit the snapshot, or a stored
+    snapshot that cannot be read, keep the plain sum and the stored maximum, so a review is
+    never refused over them, and the optional questions are flagged for a teacher instead
+    of being totalled silently.
     """
     snapshot = attempt.selection_snapshot
-    stored = (
-        None if snapshot is None else TypeAdapter(PaperSelectionSnapshot).validate_python(snapshot)
-    )
-    outcome = (
-        None
-        if stored is None
-        else stored.score((qr.question_id, qr.maximum_marks, qr.effective_marks) for qr in results)
-    )
+    outcome = None
+    if snapshot is not None:
+        try:
+            stored = _SNAPSHOT_ADAPTER.validate_python(snapshot)
+        except ValidationError:
+            log.warning("paper_selection_snapshot_unreadable", attempt_id=str(attempt.id))
+            _flag_unfit_results(attempt, results, None)
+        else:
+            outcome = stored.score(
+                (qr.question_id, qr.maximum_marks, qr.effective_marks) for qr in results
+            )
+            if outcome is None:
+                _flag_unfit_results(attempt, results, stored.optional_leaves())
     if outcome is None:
-        if stored is not None:
-            _flag_unfit_results(attempt, results, stored.optional_leaves())
         counted = [qr for qr in results if not qr.not_counted]
         return sum(qr.effective_marks for qr in counted), attempt.maximum_marks
     attempt.maximum_marks = outcome.available
