@@ -47,9 +47,10 @@ Matching rules (plan §3.2):
   last decimal place of the authored string, mirrored below zero), and the answer must be written to
   at least that many decimal places (``0.52`` is not ``awrt 0.520``). ``cso`` ("correct solution
   only") keeps an A only when every other positive, non-SC mark is awarded and no ``wrong_work_any``
-  line is written, whatever ``isw`` says. ``chem`` compares a point's evidence lines as chemical
-  formulae or equations (:mod:`chem`): subscripts, charges, species order, coefficients and state
-  symbols, as that point's spec says.
+  line is written; under ``isw`` a wrong line written after the A's correct answer is ignored (as
+  for ``nfww``), one written before it still costs the A. ``chem`` compares a point's evidence
+  lines as chemical formulae or equations (:mod:`chem`): subscripts, charges, species order,
+  coefficients and state symbols, as that point's spec says.
 * Kinds: ``B`` (evidence or an independent value), ``M`` and ``C`` (evidence),
   ``A`` (value, gated by ``depends_on`` unless ``standalone``, ``cao`` or it
   only ``implies`` compensatory points), ``dep`` (gated by ``depends_on``,
@@ -1779,14 +1780,49 @@ def _seen(point: Point, form: str, display: Mapping[str, str], written: set[str]
     return any(chem.matches(line, filled, point.chem) for line in written)
 
 
+def _first_right_order(
+    point: Point, goal: _Goal, answers: Sequence[_Line], working: Sequence[_Line]
+) -> int | None:
+    """Where a line first states a value the point's goal accepts, in answers or working.
+
+    The same cut-off ``_nfww`` uses for ``isw``, widened to the answer lines the point read.
+    """
+    target = point.target
+    if target is None:
+        return None
+    orders = [
+        line.order
+        for line in answers
+        if (parsed := _answer_value(line.text, target)) and goal.accepts(parsed.value)
+    ]
+    orders += [
+        line.order
+        for line in working
+        if (value := _line_value(line.text)) is not None and goal.accepts(value)
+    ]
+    return min(orders, default=None)
+
+
+def _point_answers(point: Point, content: _Content) -> list[_Line]:
+    if point.slot is None:
+        return content.answers
+    return content.slots[point.slot] if point.slot < len(content.slots) else []
+
+
 def _deny_cso(
-    rubric: Rubric, awarded: dict[str, bool], why: dict[str, str], working: Sequence[_Line]
+    rubric: Rubric,
+    awarded: dict[str, bool],
+    why: dict[str, str],
+    content: _Content,
+    goals: Mapping[str, _Goal],
 ) -> None:
     """Take back every cso A that the leaf's working or its other marks do not support.
 
     A cso point stays only when every other positive, non-SC mark is awarded (an ``after_zero``
-    point is a fallback, not part of the solution) and no ``wrong_work_any`` line is written,
-    whatever ``isw`` says. It is decided on the fixpoint's result, so no cso point can deny another.
+    point is a fallback, not part of the solution) and no ``wrong_work_any`` line is written.
+    Under ``isw`` a wrong line written after the point's correct answer no longer counts; wrong
+    working before it, or any wrong working without ``isw``, still does. It is decided on the
+    fixpoint's result, so no cso point can deny another.
     """
     held = [point for point in rubric.points if point.cso and awarded[point.id]]
     if not held:
@@ -1797,14 +1833,21 @@ def _deny_cso(
         if point.value > 0 and point.kind != "SC" and not point.after_zero
     }
     wrong = {_normalise(text) for text in rubric.wrong_work_any}
-    spoilt = next((line for line in working if line.text in wrong), None)
+    wrong_lines = [line for line in content.working if line.text in wrong]
     settled = dict(awarded)
     for point in held:
         missing = sorted(pid for pid in solution - {point.id} if not settled[pid])
+        counted = wrong_lines
+        if rubric.flags.isw and counted:
+            cutoff = _first_right_order(
+                point, goals[point.id], _point_answers(point, content), content.working
+            )
+            if cutoff is not None:
+                counted = [line for line in counted if line.order < cutoff]
         if missing:
             reason = f"cso: {', '.join(missing)} not awarded"
-        elif spoilt is not None:
-            reason = f"cso: wrong working {spoilt.raw.strip()!r}"
+        elif counted:
+            reason = f"cso: wrong working {counted[0].raw.strip()!r}"
         else:
             continue
         awarded[point.id] = False
@@ -1879,7 +1922,7 @@ def _branch(
         missing = [need for need in point.depends_on if not awarded[need]]
         if base[point.id] and missing and not awarded[point.id]:
             why[point.id] = f"{why[point.id]}; needs {', '.join(missing)} (not awarded)"
-    _deny_cso(rubric, awarded, why, working)
+    _deny_cso(rubric, awarded, why, content, goals)
     return awarded, why
 
 

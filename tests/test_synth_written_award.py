@@ -1798,6 +1798,59 @@ def test_cso_loses_the_a_when_listed_wrong_work_appears(isw):
     assert dirty.awards["m2"] is True
 
 
+def _wrong_work_after_answer(
+    *, before: tuple[str, ...] = FULL_WORKING, answer: str = "24", after: tuple[str, ...]
+) -> dict[str, Any]:
+    """Working, then the final answer, then more working (the later lines are "subsequent")."""
+    blocks: list[dict[str, Any]] = [
+        {"region": "working", "lines": list(before)},
+        {"region": "answer", "text": answer},
+        {"region": "working", "lines": list(after)},
+    ]
+    return {"leaf_id": "1a", "class": "test", "blocks": blocks}
+
+
+def test_cso_with_isw_keeps_the_a_when_wrong_work_comes_after_the_correct_answer():
+    rubric = _cso_rubric(wrong_work_any=["F = m + a"], flags={"isw": True})
+    result = _engine().evaluate(rubric, _wrong_work_after_answer(after=("F = m + a",)))
+    assert result.awards == {"m1": True, "m2": True, "a1": True}
+    assert result.official_marks == 3
+
+
+def test_cso_without_isw_still_loses_the_a_to_wrong_work_after_the_answer():
+    rubric = _cso_rubric(wrong_work_any=["F = m + a"], flags={"isw": False})
+    result = _engine().evaluate(rubric, _wrong_work_after_answer(after=("F = m + a",)))
+    assert result.awards["a1"] is False
+    assert "cso: wrong working" in result.reasons["a1"]
+
+
+def test_cso_with_isw_still_loses_the_a_to_wrong_work_before_the_correct_answer():
+    rubric = _cso_rubric(wrong_work_any=["F = m + a"], flags={"isw": True})
+    before = ("F = ma", "F = m + a", "m = 4")
+    result = _engine().evaluate(rubric, _wrong_work_after_answer(before=before, after=()))
+    assert result.awards["a1"] is False
+    assert "cso: wrong working" in result.reasons["a1"]
+
+
+def test_cso_with_isw_still_loses_the_a_when_an_earlier_mark_is_missing():
+    rubric = _cso_rubric(wrong_work_any=["F = m + a"], flags={"isw": True})
+    spec = _wrong_work_after_answer(before=("F = ma",), after=("F = m + a",))
+    result = _engine().evaluate(rubric, spec)
+    assert result.awards == {"m1": True, "m2": False, "a1": False}
+    assert "cso: m2 not awarded" in result.reasons["a1"]
+
+
+@pytest.mark.parametrize(("isw", "expected"), [(True, True), (False, False)])
+def test_cso_isw_reads_a_correct_value_stated_in_the_working_as_the_answer(isw, expected):
+    """As nfww does: ``= 24`` in the working is already the correct answer for what follows it."""
+    rubric = _cso_rubric(wrong_work_any=["F = m + a"], flags={"isw": isw})
+    before = ("F = ma", "m = 4", "= 24", "F = m + a")
+    result = _engine().evaluate(rubric, _wrong_work_after_answer(before=before, after=()))
+    assert result.awards["a1"] is expected
+    assert result.awards["m1"] is True
+    assert result.awards["m2"] is True
+
+
 def test_cso_and_cao_behave_as_both():
     rubric = _cso_rubric(flags={"cao": True})
     assert _engine().award(rubric, _spec(answers=("24",), work=FULL_WORKING))["a1"] is True
