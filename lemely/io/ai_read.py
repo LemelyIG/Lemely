@@ -530,16 +530,26 @@ def _number(token: str) -> int:
 # has no band node, so the only safe reads are one point worth the tariff or no read at all. A
 # count of one is a single answer, not a band; "any two correct ..." is a pick-N list.
 _BAND_COUNT = r"(?:all|both|[2-9]|\d\d+|two|three|four|five|six|seven|eight|nine|ten)"
+_BAND_NUMBER = r"(?:two|three|four|five|six|seven|eight|nine|ten|\d+)"
 _BAND_PHRASE = (
     rf"(?<!\bany )\b{_BAND_COUNT}(?:\s+(?:or|to)\s+\w+|\s*-\s*\d+)?(?:\s+{_BAND_COUNT})?"
-    r"\s+(?:correct|right)\b"
+    r"(?:\s+(?:are|is))?\s+(?:correct|right)\b"
 )
 _BAND_MARK = r"(?:\d+|one|two|three|four|five|six)"
+_BAND_AWARD = r"(?:scores?|earns?|gets?|gains?|receives?|gives?|awards?|is worth|worth)"
 _BAND = re.compile(
-    # "<count> correct [word] = 1 mark" / "<count> correct 2 marks"
-    rf"{_BAND_PHRASE}(?:(?:\s+\w+){{0,2}}?\s*(?:=|:|-)\s*\d|(?:\s+\w+){{0,2}}?\s*\(?\s*{_BAND_MARK}\s*marks?\b)"
-    # "1 mark for <count> correct"
+    # "<count> correct [word] = 1 mark" / "<count> correct 2 marks" / "<count> correct (1)" /
+    # "<count> correct scores 2"
+    rf"{_BAND_PHRASE}(?:(?:\s+\w+){{0,2}}?\s*(?:=|:|-)\s*\d"
+    rf"|(?:\s+\w+){{0,2}}?\s*\(?\s*{_BAND_MARK}\s*marks?\b"
+    rf"|\s*\(\s*\d+\s*\)|\s+{_BAND_AWARD}\s+{_BAND_MARK}\b)"
+    # "1 mark for <count> correct" / "award 1 mark if all are correct"
     rf"|\bmarks?\s+(?:for|if)\s+{_BAND_PHRASE}"
+    # "all three needed for the mark"
+    rf"|\b(?:all|both)(?:\s+{_BAND_NUMBER})?\s+(?:are\s+)?(?:needed|required)"
+    r"\s+for\s+(?:the|a|an|\d+|one)\s+marks?\b"
+    # "all three for 2 marks"
+    rf"|\b(?:all|both)(?:\s+{_BAND_NUMBER})?\s+for\s+{_BAND_MARK}\s+marks?\b"
 )
 
 
@@ -789,20 +799,43 @@ def _check_unmarked_table(
 ) -> None:
     """V8: a table with no marker per row, or with a printed band, is not credited per row.
 
-    Marks printed once for several rows are one mark per row only when the rows are as many as the
-    tariff; a band ("all three correct = 1 mark") gives the marks for the whole table. The rule
-    grammar cannot say a band, so such a reply must not hold more points than the tariff, and no
-    sum may be capped below the number of points it holds (a cap that makes some rows count once).
+    A printed band ("all three correct = 1 mark") gives its marks for the whole table, so a reply
+    holds ONE point worth the tariff (a student with two of three rows right scores nothing).
+    The rule grammar cannot say a band, and a per-row read of one over-credits. Marks printed once
+    for several rows, with no band (``unmarked_rows``), are read as either one point worth the
+    tariff or as one 1-mark point per row, and the second only when the printed row lines are as
+    many as the tariff. No sum may be capped below the number of points it holds (a cap that makes
+    some rows count once).
     """
-    if refusal.reason != _UNMARKED_ROWS and _BAND.search(source) is None:
+    banded = _BAND.search(source) is not None
+    if refusal.reason != _UNMARKED_ROWS and not banded:
         return
-    positive = {point.id for point in reply.points if point.marks > 0}
-    if len(positive) > refusal.marks:
+    tariff = refusal.marks
+    worth = {point.id: point.marks for point in reply.points if point.marks > 0}
+    one_point = len(worth) == 1 and next(iter(worth.values())) == tariff
+    rows = sum(1 for line in refusal.text.splitlines() if _fold(line))
+    per_row = len(worth) == tariff and all(marks == 1 for marks in worth.values()) and rows == tariff
+    if len(worth) > tariff:
         raise AiReadRejected(
             REASON_SHAPE,
-            f"{len(positive)} points worth marks outnumber the tariff {refusal.marks} of a table "
-            "with no marker per row or a printed band: keep it one point worth the tariff",
+            f"{len(worth)} points worth marks outnumber the tariff {tariff} of a table "
+            f"of {rows} rows with no marker per row or a printed band: keep it one point worth "
+            "the tariff",
         )
+    if banded and not one_point:
+        raise AiReadRejected(
+            REASON_SHAPE,
+            f"a printed band is one point worth the tariff {tariff}, not {len(worth)} point(s) "
+            "worth marks: two right rows would score where the band gives nothing",
+        )
+    if not banded and not one_point and not per_row:
+        raise AiReadRejected(
+            REASON_SHAPE,
+            f"{len(worth)} point(s) worth marks for {rows} printed rows and a tariff of "
+            f"{tariff} with no marker per row: keep it one point worth the tariff, or one 1-mark "
+            "point per row when the rows are as many as the tariff",
+        )
+    positive = set(worth)
     for node in _walk(rule.root):
         if isinstance(node, ScoringSum) and node.cap is not None:
             held = {n.point_id for n in _walk(node) if isinstance(n, ScoringPoint)} & positive

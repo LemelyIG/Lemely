@@ -420,6 +420,108 @@ def test_an_any_two_correct_list_keeps_its_capped_sum() -> None:
     assert question.marks == 2
 
 
+# --- X1 (recheck of PR #483): a printed band is held to ONE point worth the tariff ---------------
+
+ELEMENTS = "sodium | red\npotassium | lilac\ncalcium | brick red"
+ELEMENT_TEXTS = ["sodium | red", "potassium | lilac", "calcium | brick red"]
+
+
+def test_a_band_read_as_two_one_mark_points_is_refused_though_fewer_than_the_rows() -> None:
+    # "all three correct = 2 marks": two right rows score 0, so two 1-mark points over-credit.
+    cell = band_cell(ELEMENTS, 2, guidance="all three correct = 2 marks", reason="other")
+    payload = reply("2", 2, ELEMENT_TEXTS[:2], sm(pt(1), pt(2)))
+    caught = rejects_with(cell, payload)
+    assert caught.code == "reason_shape"
+    assert "band" in caught.detail
+
+
+def test_a_band_with_two_rows_merged_into_one_point_is_still_refused() -> None:
+    # The merged point is printed (the rows fold into one line), but the calcium row alone scores.
+    cell = band_cell(ELEMENTS, 2, guidance="all three correct = 2 marks", reason="other")
+    merged = ["sodium | red potassium | lilac", ELEMENT_TEXTS[2]]
+    caught = rejects_with(cell, reply("2", 2, merged, sm(pt(1), pt(2))))
+    assert caught.code == "reason_shape"
+
+
+def test_a_band_printed_in_the_rows_is_held_to_one_point_the_same_way() -> None:
+    cell = band_cell(f"{ELEMENTS}\nall three correct = 2 marks", 2, reason="other")
+    assert rejects_with(cell, reply("2", 2, ELEMENT_TEXTS[:2], sm(pt(1), pt(2)))).code == (
+        "reason_shape"
+    )
+
+
+def test_a_band_kept_as_one_point_worth_the_tariff_passes_for_a_tariff_of_two() -> None:
+    cell = band_cell(ELEMENTS, 2, guidance="all three correct = 2 marks", reason="other")
+    whole = " ".join(ELEMENT_TEXTS)
+    question = check_reply(cell, json.dumps(whole_table(whole, 2)))
+    assert [p.marks for p in question.answer_points] == [2]
+
+
+def test_a_band_point_worth_less_than_the_tariff_is_refused() -> None:
+    cell = band_cell(ELEMENTS, 2, guidance="all three correct = 2 marks", reason="other")
+    whole = " ".join(ELEMENT_TEXTS)
+    payload = reply("2", 2, [whole, ELEMENT_TEXTS[0]], sm(pt(1), pt(2)), point_marks={1: 1, 2: 1})
+    assert rejects_with(cell, payload).code == "reason_shape"
+
+
+def test_unmarked_rows_with_more_rows_than_the_tariff_are_not_credited_per_row() -> None:
+    # Four rows, a tariff of 2: two 1-mark points drop two rows, and any 2 of 4 would score.
+    cell = band_cell(FOUR_ROWS, 2)
+    caught = rejects_with(cell, reply("2", 2, FOUR_TEXTS[:2], sm(pt(1), pt(2))))
+    assert caught.code == "reason_shape"
+    assert "rows" in caught.detail
+
+
+def test_unmarked_rows_with_more_rows_than_the_tariff_pass_as_one_point_worth_the_tariff() -> None:
+    cell = band_cell(FOUR_ROWS, 2)
+    question = check_reply(cell, json.dumps(whole_table("river sea lake pond", 2)))
+    assert [p.marks for p in question.answer_points] == [2]
+
+
+def test_unmarked_rows_count_only_the_rows_not_the_guidance_lines() -> None:
+    cell = band_cell(BAND_ROWS, 3, guidance="IGNORE units\nA any order", reason="unmarked_rows")
+    question = check_reply(cell, json.dumps(per_row(BAND_TEXTS, 3)))
+    assert [p.marks for p in question.answer_points] == [1, 1, 1]
+
+
+def test_unmarked_rows_equal_to_the_tariff_in_points_but_not_in_rows_are_refused() -> None:
+    # Five printed rows, a tariff of 3 and three 1-mark points: two rows are left out.
+    cell = band_cell("river\nsea\nlake\npond\nstream", 3)
+    assert rejects_with(cell, per_row(["river", "sea", "lake"], 3)).code == "reason_shape"
+
+
+def test_the_precheck_checklist_asks_that_a_printed_band_is_one_point_worth_the_tariff() -> None:
+    checklist = " ".join(script()._CHECKLIST.split())
+    assert "a printed band (all three correct = N) is one point worth the tariff" in checklist
+
+
+@pytest.mark.parametrize(
+    "printed",
+    [
+        "all correct (1)",
+        "3 correct scores 2",
+        "all three needed for the mark",
+        "award 1 mark if all are correct",
+        "all three for 2 marks; two for 1 mark",
+        "all three are correct = 2 marks",
+    ],
+)
+def test_more_band_phrasings_are_recognised(printed: str) -> None:
+    from lemely.io import ai_read
+
+    assert ai_read._BAND.search(ai_read._fold(printed)) is not None
+
+
+@pytest.mark.parametrize(
+    "printed",
+    ["one mark per row", "one mark for each correct row", "all rows are listed", "1 mark each"],
+)
+def test_per_row_phrasings_are_not_bands(printed: str) -> None:
+    from lemely.io import ai_read
+
+    assert ai_read._BAND.search(ai_read._fold(printed)) is None
+
+
 # --- C5.3: a tick table with "R each additional tick" is a penalty node -------------------------
 
 
