@@ -35,7 +35,7 @@ STUDENT_TYPES = ("perfect", "weak-random", "weak-nearby")
 WEAK_SHARE = 0.4
 Scheme = tuple[str, MarkScheme]
 _GUESS_TEXT = "I am not sure of this one"
-_TRAILING_MARKS = re.compile(r"\s+\d+\s*$")
+_TRAILING_MARKS = re.compile(r"(?:\s+\d+|\s*\(\d+\))\s*$")
 
 
 def leaves(scheme: MarkScheme) -> list[Question]:
@@ -82,8 +82,9 @@ def perfect_answer(question: Question) -> str:
         return values[0]
     if not question.answer_points:
         return "see working"
-    # A mark-scheme bullet ends with its mark count ("Resistors in parallel 1"); a student
-    # does not write that digit. Left in, the gate reads the short prose as a bare number.
+    # A mark-scheme bullet ends with its mark count ("Resistors in parallel 1" or, in 5070
+    # schemes, "indicator (1)"); a student does not write that digit. Left in, the gate reads
+    # the short prose as a bare number.
     return _TRAILING_MARKS.sub("", question.answer_points[0].point)
 
 
