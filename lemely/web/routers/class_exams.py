@@ -247,6 +247,7 @@ def get_class_exam(
                 maximumMarks=q.maximum,
                 averagePercent=q.average_percent,
                 blankCount=q.blank_count,
+                notCounted=q.not_counted,
             )
             for q in summary.questions
         ],
@@ -329,6 +330,7 @@ def get_exam_question_answers(
         topic=stat.topic,
         maximumMarks=stat.maximum,
         averagePercent=stat.average_percent,
+        notCounted=stat.not_counted,
         answers=rows,
     )
 

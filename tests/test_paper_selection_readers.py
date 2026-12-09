@@ -285,6 +285,35 @@ def test_the_class_question_averages_skip_a_question_left_out():
     stats = _question_stats([paper(10, not_counted=False), paper(0, not_counted=True)])  # type: ignore
 
     assert [(s.question_id, s.average_percent) for s in stats] == [("7", 100)]
+    assert [s.not_counted for s in stats] == [False]
+
+
+def test_a_question_that_no_shared_paper_counts_keeps_its_column_without_an_average():
+    from types import SimpleNamespace
+
+    from lemely.core.class_exams import _question_stats
+
+    def paper(*cells: QuestionCell) -> object:
+        return SimpleNamespace(cells=cells)
+
+    def cell(qid: str, awarded: int, *, not_counted: bool = False) -> QuestionCell:
+        return QuestionCell(
+            qid, "Section B", awarded, 10, str(uuid.uuid4()), not_counted=not_counted
+        )
+
+    # One student answered 7 and 8 and left 9 out; nobody's total counts 9.
+    stats = _question_stats(  # type: ignore[arg-type]
+        [paper(cell("7", 10), cell("9", 2, not_counted=True)), paper(cell("8", 5))]
+    )
+
+    by_id = {s.question_id: s for s in stats}
+    assert [s.question_id for s in stats] == ["7", "8", "9"]
+    nine = by_id["9"]
+    assert (nine.topic, nine.maximum) == ("Section B", 10)
+    assert nine.not_counted is True
+    assert (nine.answered_count, nine.blank_count) == (0, 0)  # nothing counted: no arithmetic
+    assert by_id["7"].not_counted is False
+    assert by_id["7"].average_percent == 100
 
 
 def test_the_student_sees_which_questions_do_not_count(pg_sessionmaker):

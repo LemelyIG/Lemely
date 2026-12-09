@@ -40,6 +40,8 @@ class ExamQuestionDTO(ApiModel):
     maximumMarks: int
     averagePercent: int
     blankCount: int
+    notCounted: bool = Field(default=False, exclude_if=lambda value: not value)
+    """No shared paper counts this optional question, so ``averagePercent`` means nothing."""
 
 
 class ExamStudentDTO(ApiModel):
@@ -112,6 +114,7 @@ class ExamQuestionAnswersDTO(ApiModel):
     topic: str | None = None
     maximumMarks: int
     averagePercent: int
+    notCounted: bool = Field(default=False, exclude_if=lambda value: not value)
     answers: list[ExamAnswerDTO] = Field(default_factory=list)
 
 

@@ -326,6 +326,29 @@ def test_a_question_left_out_of_the_total_is_flagged_and_costs_nothing(
     assert "notCounted" not in flagged["2"]
 
 
+def test_a_question_no_paper_counts_keeps_its_column_flagged(
+    client: TestClient, sm, classes
+) -> None:
+    teacher, class_id, (a,) = _class_with(sm, classes, 1)
+    attempt = _paper(sm, a, [4, 1, 2], grade="C")
+    _leave_out(sm, attempt, "3")  # the only paper leaves Q3 out
+    _as(client, teacher)
+
+    detail = client.get(f"/api/classes/{class_id}/analytics/exams/{KEY}").json()
+    answers = client.get(f"/api/classes/{class_id}/analytics/exams/{KEY}/questions/3").json()
+
+    by_id = {q["questionId"]: q for q in detail["questions"]}
+    assert sorted(by_id) == ["1", "2", "3"]  # the column is still there
+    assert by_id["3"]["notCounted"] is True
+    assert (by_id["3"]["maximumMarks"], by_id["3"]["blankCount"]) == (4, 0)
+    assert "notCounted" not in by_id["1"]
+    assert answers["notCounted"] is True
+    assert (
+        "notCounted"
+        not in client.get(f"/api/classes/{class_id}/analytics/exams/{KEY}/questions/1").json()
+    )
+
+
 def test_student_paper_view(client: TestClient, sm, classes) -> None:
     teacher, _class_id, (a,) = _class_with(sm, classes, 1)
     attempt = _paper(sm, a, [4, 1, None], grade="C", review_q=2)
