@@ -336,3 +336,38 @@ def test_an_override_leaves_a_paper_with_no_neighbour_without_a_grade(
     assert attempt.grade is None
     assert attempt.predicted_grade is None
     assert attempt.boundary_source is None
+
+
+def test_an_override_never_invents_a_grade_when_the_metadata_cannot_be_rebuilt(
+    pg_sessionmaker: sessionmaker[Session],
+) -> None:
+    """An ungraded attempt whose metadata no longer validates stays ungraded after a recompute."""
+    _seed_tiered_without_this_tier(pg_sessionmaker)
+    store = _store(pg_sessionmaker)
+    attempt_id = _persist(pg_sessionmaker, _report(store, subject=TIERED))
+    with pg_sessionmaker.begin() as session:
+        broken = session.get(Attempt, attempt_id)
+        assert broken is not None
+        broken.subject_code = ""  # ExamMetadata rejects this
+    _override(pg_sessionmaker, attempt_id, store)
+    attempt = _attempt(pg_sessionmaker, attempt_id)
+    assert (attempt.awarded_marks, attempt.percentage) == (2, 50.0)
+    assert attempt.grade is None
+    assert attempt.predicted_grade is None
+    assert attempt.boundary_source is None
+
+
+def test_a_graded_attempt_whose_metadata_cannot_be_rebuilt_keeps_its_stored_source(
+    pg_sessionmaker: sessionmaker[Session],
+) -> None:
+    _seed_thresholds(pg_sessionmaker, "0625", [2019, 2021])
+    store = _store(pg_sessionmaker)
+    attempt_id = _persist(pg_sessionmaker, _report(store))
+    with pg_sessionmaker.begin() as session:
+        broken = session.get(Attempt, attempt_id)
+        assert broken is not None
+        broken.subject_code = ""
+    _override(pg_sessionmaker, attempt_id, store)
+    attempt = _attempt(pg_sessionmaker, attempt_id)
+    assert attempt.grade is not None
+    assert attempt.boundary_source == BoundarySource.subject_default

@@ -1434,9 +1434,14 @@ def boundaries_for(
 
     Pure function of the exam metadata already on ``attempt`` — deterministic,
     so this returns the identical boundaries the marking pipeline resolved at
-    persist time. Falls back to the global default (logged, never raised) if
-    the attempt's metadata cannot round-trip through
-    :class:`~lemely.core.schemas.ExamMetadata`.
+    persist time for a published series. A series nobody published is re-estimated
+    from the neighbours the store has now, so an attempt graded on an estimate can
+    move by more than its changed mark explains once the real boundaries land.
+
+    If the attempt's metadata cannot round-trip through
+    :class:`~lemely.core.schemas.ExamMetadata` the failure is logged, never raised:
+    an attempt stored without a grade (no ``boundary_source``) stays without one, and
+    any other falls back to the global default.
     """
     try:
         metadata = ExamMetadata(
@@ -1452,10 +1457,10 @@ def boundaries_for(
         return boundaries, stored_source(source)
     except (ValidationError, ValueError) as exc:
         log.warning("review_boundary_resolution_failed", attempt_id=str(attempt.id), error=str(exc))
-        return (
-            DEFAULT_GRADE_BOUNDARIES,
-            attempt.boundary_source or BoundarySource.global_default,
-        )
+        if attempt.boundary_source is None:
+            # Stored without a grade (nothing was published): do not invent one now.
+            return {}, None
+        return DEFAULT_GRADE_BOUNDARIES, attempt.boundary_source
 
 
 #: The two kinds of row a student opens on their own attempt. On a released teacher copy their
