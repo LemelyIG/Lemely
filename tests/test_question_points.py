@@ -15,7 +15,9 @@ from lemely.core.loose_schemas import (
 )
 from lemely.core.loose_schemas import Question as SchemeQuestion
 from lemely.core.loose_schemas import QuestionType as SchemeQuestionType
+from lemely.core.point_groups import RULE_GROUP_KEY, group_capped_points_total
 from lemely.core.schemas import AIMarkResponse, ConfidenceBand, CorrectedQuestion, PointVerdict
+from lemely.core.scoring_rules import ScoringRule
 from lemely.db.question_points import derive_point_rows
 from lemely.io.correction_ai import _build_ai_corrected
 from tests.conftest import _scheme
@@ -690,3 +692,40 @@ def test_group_capped_points_total_caps_each_group_then_clamps_only_when_asked()
     assert group_capped_points_total([], total=None) == 0
     # No producer writes a named group without a cap; it counts 0.
     assert group_capped_points_total([(3, "alt:9", None)], total=None) == 0
+
+
+def test_a_rule_scored_question_marks_every_point_with_the_rule_group_and_no_cap() -> None:
+    """Flags cannot carry a rule's caps, so the ledger says 'scored by rule', not a flat group.
+
+    The capless named group is what ``points_are_settleable`` refuses, and it
+    counts 0 in ``group_capped_points_total``: no reader can fall back to flat
+    arithmetic on these rows.
+    """
+    base = _scheme()
+    question = base.questions[0].model_copy(
+        update={
+            "marks": 2,
+            "scoring_rule": ScoringRule.model_validate(
+                {
+                    "version": 1,
+                    "root": {
+                        "kind": "sum",
+                        "cap": 2,
+                        "children": [
+                            {"kind": "point", "point_id": "p1"},
+                            {"kind": "point", "point_id": "p2"},
+                            {"kind": "point", "point_id": "p3"},
+                        ],
+                    },
+                }
+            ),
+        }
+    )
+    scheme = base.model_copy(update={"questions": [question]})
+
+    rows = derive_point_rows(_corrected(maximum_marks=2), scheme)
+
+    assert [row["group_key"] for row in rows] == [RULE_GROUP_KEY] * 3
+    assert [row["group_max_marks"] for row in rows] == [None] * 3
+    awarded = [(1, RULE_GROUP_KEY, None), (1, RULE_GROUP_KEY, None)]
+    assert group_capped_points_total(awarded, total=2) == 0

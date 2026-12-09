@@ -228,6 +228,17 @@ def _replay_run(
     return parser(_pdf(tmp_path)), client, data, parser
 
 
+@pytest.fixture
+def replies_that_predate_the_hierarchy_check(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The stored real replies of 0625_m22_32 (its targeted merge) and 0625_s25_43 skip containers.
+
+    ``tests/test_fin4_hierarchy.py`` proves the hierarchy check rejects them. The tests that use
+    this fixture exercise the retry and redo flow on those replies, not the tree.
+    """
+    monkeypatch.setattr(fsp, "require_hierarchy", lambda scheme: scheme)
+
+
+@pytest.mark.usefixtures("replies_that_predate_the_hierarchy_check")
 def test_the_junction_targeted_redo_retry_rescue_is_four_calls(tmp_path: Path) -> None:
     """0625_m22_32: a closed-early root, one targeted fix, a strict redo, its schema retry."""
     scheme, client, data, parser = _replay_run(tmp_path, "0625_m22_32")
@@ -236,6 +247,52 @@ def test_the_junction_targeted_redo_retry_rescue_is_four_calls(tmp_path: Path) -
     assert scheme_total(scheme) == data["printed_maximum"] == 80
     assert parser.last_run is not None
     assert len(parser.last_run.phases) == 4
+
+
+def _replay_that_fails_closed(
+    tmp_path: Path, name: str, *, repeat_last: int = 0
+) -> tuple[SchemeFallbackFailed, _FakeClient, list[dict[str, Any]]]:
+    """Replay *name*'s stored replies through the real hierarchy check; the run must fail.
+
+    *repeat_last* appends that many copies of the last stored reply: a model asked again.
+    """
+    data = _replay(name)
+    replies = [_Reply(r["text"]) for r in data["replies"]]
+    replies += [_Reply(data["replies"][-1]["text"]) for _ in range(repeat_last)]
+    client = _FakeClient(replies, bound=0.01, cost=0.005)
+    parser = _parser(tmp_path, client, maximum=data["printed_maximum"])
+    with capture_logs() as logs, pytest.raises(SchemeFallbackFailed) as info:
+        parser(_pdf(tmp_path))
+    return info.value, client, logs
+
+
+def test_the_real_0625_m22_32_reply_fails_closed_under_the_hierarchy_check(tmp_path: Path) -> None:
+    """Production no longer accepts this stored reply: its targeted merge skips containers.
+
+    The merge is rejected, so the run asks for a full correction (``retry``) instead of taking
+    it; the stored strict-redo reply that answers that call is not a valid scheme, so the run
+    ends after three calls with no scheme. The recorded four-call rescue is not reachable.
+    """
+    failure, client, logs = _replay_that_fails_closed(tmp_path, "0625_m22_32")
+    assert failure.reason == "invalid_reply"
+    assert client.phases == ["full", "fixq5", "retry"]
+    assert len(client.requests) == 3
+    rejected = [e for e in logs if e["event"] == "fin4_scheme_rejected"]
+    assert [e["reason"] for e in rejected] == ["broken_hierarchy"]
+
+
+def test_the_real_0625_s25_43_reply_fails_closed_under_the_hierarchy_check(tmp_path: Path) -> None:
+    """Production no longer accepts this stored reply: its corrected JSON skips containers.
+
+    The corrected reply is rejected, so a strict redo is earned; a model that repeats the same
+    structure is rejected again and the run ends after three calls with no scheme.
+    """
+    failure, client, logs = _replay_that_fails_closed(tmp_path, "0625_s25_43", repeat_last=1)
+    assert failure.reason == "normalization"
+    assert client.phases == ["full", "retry", "redo"]
+    assert len(client.requests) == 3
+    rejected = [e for e in logs if e["event"] == "fin4_scheme_rejected"]
+    assert [e["reason"] for e in rejected] == ["broken_hierarchy", "broken_hierarchy"]
 
 
 def test_a_prose_reply_is_resent_then_corrected(tmp_path: Path) -> None:
@@ -247,6 +304,7 @@ def test_a_prose_reply_is_resent_then_corrected(tmp_path: Path) -> None:
     assert client.requests[1].user == client.requests[0].user  # the same request, resent
 
 
+@pytest.mark.usefixtures("replies_that_predate_the_hierarchy_check")
 def test_a_schema_error_is_corrected_with_the_error_quoted(tmp_path: Path) -> None:
     """0625_s25_43: typed validation failed; the retry quotes the error and returns valid JSON."""
     scheme, client, data, _ = _replay_run(tmp_path, "0625_s25_43")
@@ -255,6 +313,7 @@ def test_a_schema_error_is_corrected_with_the_error_quoted(tmp_path: Path) -> No
     assert "failed validation for MarkScheme" in client.requests[1].user
 
 
+@pytest.mark.usefixtures("replies_that_predate_the_hierarchy_check")
 def test_every_request_carries_the_fin4_prompt_and_the_page_input(tmp_path: Path) -> None:
     from lemely.io.prompts.mark_scheme_parsing import scheme_request_texts
 

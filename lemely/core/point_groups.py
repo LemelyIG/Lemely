@@ -25,6 +25,16 @@ if TYPE_CHECKING:
     from lemely.core.loose_schemas import AnswerPoint
 
 
+#: ``group_key`` of every point of a question scored by an explicit
+#: ``Question.scoring_rule``. It is written with no ``group_max_marks``: a
+#: rule's nested caps and exclusive routes do not fit one cap per group, so the
+#: rows say only "the rule scores these". Every flat reader fails closed on a
+#: named group with no cap (:func:`group_capped_points_total` counts it 0,
+#: ``points_are_settleable`` refuses it), including readers deployed before
+#: this key existed.
+RULE_GROUP_KEY = "rule"
+
+
 def group_points(
     points: Sequence[AnswerPoint], *, total: int, select_count: int | None
 ) -> list[tuple[str | None, int | None]]:
