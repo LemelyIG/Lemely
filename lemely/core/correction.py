@@ -4,7 +4,7 @@ import json
 import re
 from collections.abc import Mapping
 
-from lemely.core.loose_schemas import MarkScheme, QuestionType
+from lemely.core.loose_schemas import MarkScheme, Question, QuestionType
 from lemely.core.schemas import (
     ConfidenceBand,
     CorrectedQuestion,
@@ -13,6 +13,41 @@ from lemely.core.schemas import (
 )
 
 _ANSWER_RE = re.compile(r"^\s*(?P<question>[A-Za-z0-9_().-]+)\s*[:.)-]?\s*(?P<answer>\S+)\s*$")
+
+# OWNER APPROVAL PENDING (user-facing copy). The note a student sees on a discounted
+# question, carried in ``CorrectedQuestion.feedback``. It stays ``None`` until the owner
+# approves a text, so nothing new reaches a student before then. Proposed text:
+# "This question was removed from the paper. Everyone gets the mark."
+DISCOUNTED_QUESTION_NOTE: str | None = None
+
+
+def credit_discounted_question(
+    question: Question,
+    student_answer: str | None,
+    extraction_confidence: float | None = None,
+) -> CorrectedQuestion:
+    """The row for a question the mark scheme prints as "Question Discounted".
+
+    The question was removed after the paper was sat, so every candidate is credited its
+    mark, whatever they wrote, left blank, or extraction kept or dropped. The credit does not
+    depend on reading anything, so the row is certain and never asks for review. The mark
+    stays in the paper's printed maximum, so grade thresholds still apply.
+    """
+    return CorrectedQuestion(
+        question_id=question.id,
+        awarded_marks=question.marks,
+        maximum_marks=question.marks,
+        confidence=ConfidenceBand.HIGH,
+        confidence_score=1.0,
+        needs_teacher_review=False,
+        student_answer=student_answer,
+        expected_answer=None,
+        topic=question.topic_hint,
+        review_reason=None,
+        marker_source="deterministic",
+        feedback=DISCOUNTED_QUESTION_NOTE,
+        extraction_confidence=extraction_confidence,
+    )
 
 
 def parse_answer_input(answer_input: str | Mapping[str, object]) -> dict[str, str]:
@@ -79,6 +114,10 @@ def correct_mcq_answers(
 
         expected = question.mcq_answer.value if question.mcq_answer else None
         student_answer = answers.get(question.id)
+
+        if question.discounted:
+            corrected.append(credit_discounted_question(question, student_answer))
+            continue
 
         if student_answer is None:
             corrected.append(

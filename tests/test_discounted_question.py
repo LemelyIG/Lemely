@@ -13,7 +13,16 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
+from lemely.core.binding_gate import all_multiple_choice
+from lemely.core.correction import DISCOUNTED_QUESTION_NOTE, correct_mcq_answers
 from lemely.core.loose_schemas import MarkScheme, Question
+from lemely.core.schemas import (
+    CorrectedQuestion,
+    CorrectionResult,
+    ExtractedAnswer,
+    ExtractedAnswers,
+)
+from lemely.io.correction_ai import correct_paper
 
 
 def discounted_scheme() -> dict[str, Any]:
@@ -120,3 +129,126 @@ class TestDiscountedSchema:
         document["questions"][1]["mcq_answer"] = "B"
         scheme = MarkScheme.model_validate(document)
         assert scheme.questions[1].discounted is False
+
+
+# ---------------------------------------------------------------------------
+# Step 2: marking
+# ---------------------------------------------------------------------------
+
+
+def _answers(**by_id: str) -> ExtractedAnswers:
+    return ExtractedAnswers(
+        paper_id="p",
+        source_scan="scan.png",
+        answers=[
+            ExtractedAnswer(question_id=qid.removeprefix("q"), answer=text, confidence=0.99)
+            for qid, text in by_id.items()
+        ],
+    )
+
+
+def _row(result: CorrectionResult, question_id: str) -> CorrectedQuestion:
+    return next(q for q in result.questions if q.question_id == question_id)
+
+
+def _mark(extracted: ExtractedAnswers) -> CorrectionResult:
+    return correct_paper(discounted_scheme(), extracted, gemini_client=None, mcq_only=True)
+
+
+def _assert_credited(row: CorrectedQuestion) -> None:
+    assert row.awarded_marks == 1
+    assert row.maximum_marks == 1
+    assert row.needs_teacher_review is False
+    assert row.review_reason is None
+    assert row.marker_source == "deterministic"
+    assert row.feedback == DISCOUNTED_QUESTION_NOTE
+
+
+class TestCorrectPaperCreditsEveryone:
+    def test_a_blank_answer_gets_the_mark(self) -> None:
+        result = _mark(_answers(q1="A", q3="D"))
+        _assert_credited(_row(result, "2"))
+
+    def test_a_wrong_letter_gets_the_mark(self) -> None:
+        result = _mark(_answers(q1="A", q2="B", q3="D"))
+        _assert_credited(_row(result, "2"))
+        assert _row(result, "2").student_answer == "B"
+
+    def test_a_perfect_script_scores_the_printed_maximum(self) -> None:
+        result = _mark(_answers(q1="A", q2="C", q3="D"))
+        assert (result.awarded_marks, result.maximum_marks) == (3, 3)
+        assert result.needs_teacher_review is False
+
+    def test_the_discounted_mark_is_not_dropped_from_the_maximum(self) -> None:
+        result = _mark(_answers(q1="B", q2="A", q3="A"))
+        assert (result.awarded_marks, result.maximum_marks) == (1, 3)
+
+    def test_an_answer_extraction_dropped_still_gets_the_mark(self) -> None:
+        extracted = _answers(q1="A", q3="D").model_copy(update={"dropped_question_ids": ["2"]})
+        _assert_credited(_row(_mark(extracted), "2"))
+
+    def test_an_answer_the_binder_could_not_place_still_gets_the_mark(self) -> None:
+        extracted = _answers(q1="A", q3="D").model_copy(
+            update={
+                "unbound_question_ids": ["2"],
+                "unbound_question_reasons": {"2": "label_not_seen"},
+            }
+        )
+        _assert_credited(_row(_mark(extracted), "2"))
+
+    def test_a_reread_that_disagrees_does_not_flag_it(self) -> None:
+        extracted = _answers(q1="A", q2="B", q3="D")
+        extracted.answers[1] = extracted.answers[1].model_copy(
+            update={"answer_reread": "C", "reread_agreement": 0.0}
+        )
+        _assert_credited(_row(_mark(extracted), "2"))
+
+    def test_an_unverified_binding_flags_the_other_questions_but_not_this_one(self) -> None:
+        extracted = ExtractedAnswers(
+            paper_id="p",
+            source_scan="scan.png",
+            answers=[
+                ExtractedAnswer(
+                    question_id=qid, answer=letter, confidence=0.99, binding_status=status
+                )
+                for qid, letter, status in (
+                    ("1", "A", "unverified"),
+                    ("2", "B", "unverified"),
+                    ("3", "D", None),
+                )
+            ],
+        )
+        result = _mark(extracted)
+        _assert_credited(_row(result, "2"))
+        assert _row(result, "1").needs_teacher_review is True
+
+    def test_no_other_question_changes(self) -> None:
+        result = _mark(_answers(q1="B"))
+        assert [(q.question_id, q.awarded_marks) for q in result.questions] == [
+            ("1", 0),
+            ("2", 1),
+            ("3", 0),
+        ]
+        assert _row(result, "1").review_reason is None
+        assert _row(result, "3").review_reason == "missing answer"
+
+    def test_the_paper_still_counts_as_all_multiple_choice(self) -> None:
+        assert all_multiple_choice(MarkScheme.model_validate(discounted_scheme())) is True
+
+
+class TestCorrectMcqAnswersCreditsEveryone:
+    def test_a_missing_answer_gets_the_mark(self) -> None:
+        result = correct_mcq_answers(discounted_scheme(), {"1": "A", "3": "D"})
+        _assert_credited(_row(result, "2"))
+
+    def test_a_wrong_letter_gets_the_mark(self) -> None:
+        result = correct_mcq_answers(discounted_scheme(), {"1": "A", "2": "B", "3": "D"})
+        _assert_credited(_row(result, "2"))
+
+    def test_an_invalid_letter_gets_the_mark(self) -> None:
+        result = correct_mcq_answers(discounted_scheme(), {"1": "A", "2": "E", "3": "D"})
+        _assert_credited(_row(result, "2"))
+
+    def test_a_perfect_script_scores_the_printed_maximum(self) -> None:
+        result = correct_mcq_answers(discounted_scheme(), {"1": "A", "2": "A", "3": "D"})
+        assert (result.awarded_marks, result.maximum_marks) == (3, 3)

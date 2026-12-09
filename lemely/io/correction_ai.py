@@ -17,7 +17,7 @@ import structlog
 from lemely.core.binding import BindingVerdict
 from lemely.core.binding_gate import GateThresholds, check_off_topic, verdict
 from lemely.core.cited_marks import flag_uncited, uncited
-from lemely.core.correction import _exam_metadata, _load_mark_scheme
+from lemely.core.correction import _exam_metadata, _load_mark_scheme, credit_discounted_question
 from lemely.core.equivalence import Verdict, VerdictKind, equivalent
 from lemely.core.leaf_kind import leaf_kind
 from lemely.core.loose_schemas import (
@@ -3299,6 +3299,36 @@ def _with_off_topic_check(
     return CorrectionResult(metadata=result.metadata, questions=questions, binding=report)
 
 
+def _without_review_on_discounted(
+    result: CorrectionResult, discounted_ids: frozenset[str]
+) -> CorrectionResult:
+    """``result`` with no discounted question sent to teacher review.
+
+    A discounted question is credited whatever the candidate wrote, so a doubt about what
+    was read (a crop re-read that disagreed, an unverified binding, check G8) cannot change
+    its mark and is not a reason to ask a teacher. The passes that raise those doubts run
+    over every row, so this one runs after them and has the last word. The paper's own
+    verdict, which can hold it, is untouched.
+    """
+    flagged = {
+        cq.question_id
+        for cq in result.questions
+        if cq.question_id in discounted_ids and (cq.needs_teacher_review or cq.review_reason)
+    }
+    if not flagged:
+        return result
+    return CorrectionResult(
+        metadata=result.metadata,
+        questions=[
+            cq.model_copy(update={"needs_teacher_review": False, "review_reason": None})
+            if cq.question_id in flagged
+            else cq
+            for cq in result.questions
+        ],
+        binding=result.binding,
+    )
+
+
 def _forget_reads_of_a_held_paper(
     result: CorrectionResult,
     extracted_answers: ExtractedAnswers | Mapping[str, str],
@@ -3398,6 +3428,7 @@ def correct_paper(
     scheme = _load_mark_scheme(mark_scheme)
     leaves = [q for q in scheme.all_questions_flat() if _is_leaf_marked(q)]
     leaf_by_id: dict[str, Question] = {q.id: q for q in leaves}
+    discounted_ids = frozenset(q.id for q in leaves if q.discounted)
     # Fix round 1 (spec 2026-09-26 §4): substitution needs to know whether a
     # leaf is MCQ before it can decide the re-read is usable, so `leaf_by_id`
     # is built before the substitution step now, not after it.
@@ -3492,6 +3523,26 @@ def correct_paper(
         student_answer = flat.answer if flat else None
         student_working = flat.working_out if flat else None
         extraction_confidence = flat.confidence if flat else None
+
+        # A question the mark scheme prints as "Question Discounted" is credited to every
+        # candidate, so it comes first: a blank, a dropped answer or one the binder could
+        # not place (all below) must not take it away, and nothing is read or marked.
+        if q.discounted:
+            cq = credit_discounted_question(q, student_answer, extraction_confidence)
+            corrected.append(cq)
+            prior_results_accumulated[q.id] = cq.awarded_marks
+            corrected_by_id[q.id] = cq
+            bus.publish(
+                EventType.MARKING_PROGRESS,
+                question_id=q.id,
+                marker_source="deterministic",
+                confidence=1.0,
+                awarded=cq.awarded_marks,
+                max_marks=q.marks,
+                index=index,  # enumerate position, not an emitted-frame count
+                total=total_leaves,
+            )
+            continue
 
         # US-031 review MUST-FIX 7 (stronger fix): a dropped answer must be
         # distinguishable from a genuine student blank BEFORE dispatching to
@@ -3743,8 +3794,12 @@ def correct_paper(
     omitted = sum(1 for cq in marked if cq.addresses_question is None)
     if omitted:
         log.warning("marker_omitted_addresses_question", omitted=omitted, marked=len(marked))
-    result = _with_off_topic_check(
-        CorrectionResult(metadata=_exam_metadata(scheme), questions=corrected), extracted_answers
+    result = _without_review_on_discounted(
+        _with_off_topic_check(
+            CorrectionResult(metadata=_exam_metadata(scheme), questions=corrected),
+            extracted_answers,
+        ),
+        discounted_ids,
     )
     if pages is None and expects_pages and not mcq_only:
         _warn_adjudication_without_pages(gemini_client)
