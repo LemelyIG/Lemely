@@ -8,8 +8,9 @@ import math
 import os
 import re
 import statistics
+import threading
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Hashable, Mapping, Sequence
 from typing import TYPE_CHECKING, Literal, NamedTuple, TypedDict, cast
 
 import structlog
@@ -17,7 +18,7 @@ import structlog
 from lemely.core.binding import BindingVerdict
 from lemely.core.binding_gate import GateThresholds, check_off_topic, verdict
 from lemely.core.cited_marks import flag_uncited, uncited
-from lemely.core.correction import _exam_metadata, _load_mark_scheme
+from lemely.core.correction import _exam_metadata, _load_mark_scheme, credit_discounted_question
 from lemely.core.equivalence import Verdict, VerdictKind, equivalent
 from lemely.core.leaf_kind import leaf_kind
 from lemely.core.loose_schemas import (
@@ -43,14 +44,17 @@ from lemely.core.schemas import (
     dedupe_point_verdicts,
     marker_response_schema,
 )
+from lemely.core.scoring_rules import evaluate_scoring_rule
 from lemely.io.gemini import (
     CallRecord,
     GeminiClient,
     SharedPrefix,
     process_call_records,
     record_calls,
+    stop_waits_on,
     thinking_rank,
 )
+from lemely.io.marking_fanout import CacheWarmGate, run_groups
 from lemely.io.prompts.correction_ai import (
     VERSION,
     build_marker_user_prompt,
@@ -532,8 +536,14 @@ class AICorrector:
         return True
 
     def _checked(self, question: Question, reply: AIMarkResponse) -> AIMarkResponse:
-        """``reply`` made to agree with its verdicts under lever H2b; unchanged without it."""
-        return _verdict_checked(question, reply) if self._reason_first() else reply
+        """``reply`` made to agree with its verdicts under lever H2b; unchanged without it.
+
+        A question with an explicit ``scoring_rule`` is checked whatever the lever is: its
+        mark is the rule's score of the verdicts, so samples must be compared on that score.
+        """
+        if question.scoring_rule is not None or self._reason_first():
+            return _verdict_checked(question, reply)
+        return reply
 
     def __init__(
         self, gemini_client: GeminiClient, *, mark_scheme: MarkScheme | None = None
@@ -554,9 +564,9 @@ class AICorrector:
             _log_noop_levers(g)
         #: Built once per value of ``reader_describes_drawings``, not once per leaf.
         self._prefixes: dict[bool, SharedPrefix] = {}
-        #: The model whose response the last :meth:`mark_question` returned (the
-        #: escalation model when it escalated); ``None`` before the first call.
-        self.last_mark_model: str | None = None
+        self._prefix_lock = threading.Lock()
+        #: Per thread, see :attr:`last_mark_model`.
+        self._last_model = threading.local()
         #: Leaves whose escalation the per-script cap postponed: id -> (question, system
         #: prompt, user prompt, prefix kwargs, confidence). See :meth:`escalate_deferred`.
         self.deferred: dict[str, tuple[Question, str, str, _PrefixKwargs, float]] = {}
@@ -566,6 +576,28 @@ class AICorrector:
         #: ``mark_question`` again for the same leaf and merges into the first mark, which a
         #: deferred escalation would overwrite. Such a run keeps the inline escalation.
         self.defer_escalation = True
+
+    @property
+    def last_mark_model(self) -> str | None:
+        """The model whose response this thread's last :meth:`mark_question` returned.
+
+        The escalation model when it escalated; ``None`` before this thread's first call. Kept
+        per thread because leaves are marked concurrently: each reads it right after its own
+        call, and a value shared between threads would be another leaf's model.
+        """
+        model: str | None = getattr(self._last_model, "value", None)
+        return model
+
+    @last_mark_model.setter
+    def last_mark_model(self, model: str | None) -> None:
+        self._last_model.value = model
+
+    def caches_prefix(self) -> bool:
+        """Whether every call on the paper shares one cacheable prefix (shared-prefix lever)."""
+        return (
+            self._client._settings.gemini.correction_shared_prefix is True
+            and self._mark_scheme is not None
+        )
 
     def review_threshold(self) -> float:
         """The review threshold for the last mark: :func:`review_threshold_for` its model."""
@@ -591,20 +623,26 @@ class AICorrector:
             return None
         prefix = self._prefixes.get(reader_describes_drawings)
         if prefix is None:
-            prefix = SharedPrefix(
-                instructions=shared_prefix_instructions(
-                    reader_describes_drawings=reader_describes_drawings
-                ),
-                paper=render_paper_mark_scheme(self._mark_scheme, conventions=self._conventions()),
-                text=build_shared_prefix(
-                    self._mark_scheme,
-                    reader_describes_drawings=reader_describes_drawings,
-                    conventions=self._conventions(),
-                ),
-                cache=g.correction_prefix_cache,
-                version=VERSION,
-            )
-            self._prefixes[reader_describes_drawings] = prefix
+            # Leaves are marked on several threads: build each variant once, not once per leaf.
+            with self._prefix_lock:
+                prefix = self._prefixes.get(reader_describes_drawings)
+                if prefix is None:
+                    prefix = SharedPrefix(
+                        instructions=shared_prefix_instructions(
+                            reader_describes_drawings=reader_describes_drawings
+                        ),
+                        paper=render_paper_mark_scheme(
+                            self._mark_scheme, conventions=self._conventions()
+                        ),
+                        text=build_shared_prefix(
+                            self._mark_scheme,
+                            reader_describes_drawings=reader_describes_drawings,
+                            conventions=self._conventions(),
+                        ),
+                        cache=g.correction_prefix_cache,
+                        version=VERSION,
+                    )
+                    self._prefixes[reader_describes_drawings] = prefix
         return prefix
 
     def mark_question(
@@ -1588,6 +1626,15 @@ def _check_coherence(
             dangling
         )
 
+    if question.scoring_rule is not None:
+        expected, _ = _group_capped_total(question, set(matched_point_ids))
+        if awarded_marks != expected:
+            return (
+                f"awarded {awarded_marks} mark(s) but {COHERENCE_TRIGGER_MARKER} "
+                f"implies {expected} under the scoring rule"
+            )
+        return None
+
     if not matched_point_ids:
         if awarded_marks > 0:
             return f"{awarded_marks} mark(s) awarded but {COHERENCE_TRIGGER_MARKER} is empty"
@@ -1783,6 +1830,14 @@ def _group_capped_total(question: Question, awarded_ids: set[str]) -> tuple[int,
     legacy path's :func:`_awarded_after_backstop` (both triage F4) cannot
     disagree.
     """
+    if question.scoring_rule is not None:
+        # Explicit rule: the tree is the arithmetic; the flag-derived groups are not consulted.
+        point_marks = {p.id: p.marks for p in question.answer_points if p.marks > 0}
+        additive = sum(marks for pid, marks in point_marks.items() if pid in awarded_ids)
+        capped = evaluate_scoring_rule(
+            question.scoring_rule, point_marks, awarded_ids, maximum_marks=question.marks
+        )
+        return capped, min(additive, question.marks)
     points, groups = _scheme_groups(question)
     awarded = [
         (point.marks, key, cap)
@@ -1925,9 +1980,15 @@ def _build_ai_corrected_from_verdicts(
     student_working: str | None,
     extraction_confidence: float | None,
     *,
+    equivalence_gate: bool = True,
     review_threshold: float = REVIEW_CONFIDENCE_THRESHOLD,
 ) -> CorrectedQuestion:
     """I6 (US-013): the point-verdict marking path.
+
+    Also the only path for a question with an explicit ``scoring_rule``, whatever
+    ``equivalence_gate`` is (then forwarded to the backstop as given): the rule's
+    arithmetic needs per-point verdicts, and a verdict list that does not cover
+    exactly the question's points is a review reason of its own.
 
     Reached only from :func:`_build_ai_corrected` when ``equivalence_gate``
     is on AND the marker returned at least one ``PointVerdict`` -- see that
@@ -2004,6 +2065,16 @@ def _build_ai_corrected_from_verdicts(
             f"maximum but the marker's own claim ({mark.awarded_marks}) was higher -- "
             "this question's answer_points may not fully describe its marking scheme"
         )
+    if question.scoring_rule is not None:
+        judged = {pv.point_id for pv in mark.point_verdicts}
+        scheme_ids = {p.id for p in question.answer_points}
+        gaps = [
+            f"{label} point id(s) {', '.join(sorted(ids))}"
+            for label, ids in (("missing", scheme_ids - judged), ("unknown", judged - scheme_ids))
+            if ids
+        ]
+        if gaps:
+            coverage_reason = "point verdicts do not cover the scoring rule: " + "; ".join(gaps)
     coverage_mismatch = coverage_reason is not None
 
     pre_verify_point_ids = set(matched_point_ids)
@@ -2013,7 +2084,7 @@ def _build_ai_corrected_from_verdicts(
         student_working,
         matched_point_ids,
         capped,
-        equivalence_gate=True,
+        equivalence_gate=equivalence_gate,
     )
     value_mismatch = bool(rejections)
     # Triage F4: the backstop's own arithmetic subtracts a rejected point's
@@ -2199,18 +2270,31 @@ def _build_ai_corrected(
        confidence: a marker can be fully confident about an internally
        inconsistent result.
     """
-    if equivalence_gate and mark.point_verdicts and question.answer_points:
+    explicit = question.scoring_rule is not None
+    if (equivalence_gate or explicit) and mark.point_verdicts and question.answer_points:
         return _build_ai_corrected_from_verdicts(
             question,
             student_answer,
             mark,
             student_working,
             extraction_confidence,
+            equivalence_gate=equivalence_gate or not explicit,
             review_threshold=review_threshold,
         )
 
     clamped = max(0, min(mark.awarded_marks, question.marks))
     out_of_range = mark.awarded_marks != clamped
+    missing_verdicts_reason: str | None = None
+    if explicit:
+        # No verdicts came back for a rule that needs them. The marker's own integer
+        # cannot be trusted against a nested rule, so the mark is the rule's score of
+        # the ids it listed, and a teacher always sees it.
+        clamped, _ = _group_capped_total(question, set(mark.matched_point_ids))
+        out_of_range = False
+        missing_verdicts_reason = (
+            "marker returned no point verdicts for an explicit scoring rule; mark derived "
+            f"from matched_point_ids (marker claimed {mark.awarded_marks})"
+        )
 
     _, groups = _scheme_groups(question)
     coherence_reason = _check_coherence(
@@ -2238,6 +2322,8 @@ def _build_ai_corrected(
     low_confidence = mark.confidence < review_threshold
 
     reasons: list[str] = []
+    if missing_verdicts_reason:
+        reasons.append(missing_verdicts_reason)
     if out_of_range:
         reasons.append(
             f"marker returned {mark.awarded_marks} marks for a "
@@ -2272,7 +2358,9 @@ def _build_ai_corrected(
         maximum_marks=question.marks,
         confidence=confidence_band_for_score(mark.confidence),
         confidence_score=mark.confidence,
-        needs_teacher_review=low_confidence or out_of_range or value_mismatch or coherence_mismatch,
+        needs_teacher_review=(
+            low_confidence or out_of_range or value_mismatch or coherence_mismatch or explicit
+        ),
         review_reason=review_reason,
         student_answer=student_answer or None,
         expected_answer=None,
@@ -2688,6 +2776,23 @@ def _top_level_ancestor_id(question_id: str, all_by_id: dict[str, Question]) -> 
             break
         seen.add(q.id)
     return q.id
+
+
+def _fanout_group_key(
+    q: Question, all_by_id: dict[str, Question], *, ecf_substitution: bool
+) -> Hashable:
+    """The group a leaf is marked in: leaves with the same key are marked one after another.
+
+    A leaf's marking prompt carries the marks of its earlier siblings (same ``parent_id``);
+    with ECF substitution the leaves of its whole top-level question. A leaf with no parent
+    depends on nothing and is a group of its own.
+    """
+    if ecf_substitution:
+        top = all_by_id[_top_level_ancestor_id(q.id, all_by_id)]
+        # A chain that ends at a parent the scheme does not hold still names its leaves'
+        # question: they share that missing id, rather than each standing alone.
+        return top.parent_id if top.parent_id is not None else top.id
+    return q.parent_id if q.parent_id is not None else ("leaf", q.id)
 
 
 def _group_leaves_by_top_level(
@@ -3242,6 +3347,40 @@ def _with_off_topic_check(
     return CorrectionResult(metadata=result.metadata, questions=questions, binding=report)
 
 
+def _without_review_on_discounted(
+    result: CorrectionResult, discounted_ids: frozenset[str]
+) -> CorrectionResult:
+    """``result`` with no discounted question sent to teacher review.
+
+    A discounted question is credited whatever the candidate wrote, so a doubt about what
+    was read (a crop re-read that disagreed, an unverified binding, check G8) cannot change
+    its mark and is not a reason to ask a teacher. The passes that raise those doubts run
+    over every row, so this one runs after them and has the last word. The paper's own
+    verdict, which can hold it, is untouched.
+    """
+    flagged = {
+        cq.question_id
+        for cq in result.questions
+        if cq.question_id in discounted_ids and (cq.needs_teacher_review or cq.review_reason)
+    }
+    if not flagged:
+        return result
+    questions = [
+        cq.model_copy(update={"needs_teacher_review": False, "review_reason": None})
+        if cq.question_id in flagged
+        else cq
+        for cq in result.questions
+    ]
+    # A copy, not a rebuild, so every other field (and any added later) survives. A copy skips
+    # the validator that derives the paper-level flag from the rows, so refresh that one here.
+    return result.model_copy(
+        update={
+            "questions": questions,
+            "needs_teacher_review": any(cq.needs_teacher_review for cq in questions),
+        }
+    )
+
+
 def _forget_reads_of_a_held_paper(
     result: CorrectionResult,
     extracted_answers: ExtractedAnswers | Mapping[str, str],
@@ -3293,6 +3432,22 @@ def _warn_adjudication_without_pages(client: GeminiClient | None) -> None:
         )
 
 
+def _marking_concurrency(gemini_client: GeminiClient | None) -> int:
+    """How many leaves ``correct_paper`` may mark at once: ``gemini.marking_concurrency``.
+
+    1 (one leaf at a time, in the scheme's order) when the client has no usable setting -- a
+    stand-in object in a test -- and while the cascade leaf log is on: it reads the process-wide
+    call records between leaves, which only make sense with one call in flight.
+    """
+    g = getattr(getattr(gemini_client, "_settings", None), "gemini", None)
+    workers = getattr(g, "marking_concurrency", None)
+    if not isinstance(workers, int) or isinstance(workers, bool) or workers < 1:
+        return 1
+    if getattr(g, "cascade_enabled", None) is True and os.environ.get(CASCADE_LEAF_LOG_ENV):
+        return 1
+    return workers
+
+
 def correct_paper(
     mark_scheme: MarkScheme | str | Mapping[str, object],
     extracted_answers: ExtractedAnswers | Mapping[str, str],
@@ -3341,6 +3496,7 @@ def correct_paper(
     scheme = _load_mark_scheme(mark_scheme)
     leaves = [q for q in scheme.all_questions_flat() if _is_leaf_marked(q)]
     leaf_by_id: dict[str, Question] = {q.id: q for q in leaves}
+    discounted_ids = frozenset(q.id for q in leaves if q.discounted)
     # Fix round 1 (spec 2026-09-26 §4): substitution needs to know whether a
     # leaf is MCQ before it can decide the re-read is usable, so `leaf_by_id`
     # is built before the substitution step now, not after it.
@@ -3392,7 +3548,6 @@ def correct_paper(
             message=f"Mark scheme validation [{w.question_id}]: {w.message}",
         )
 
-    prior_results_accumulated: dict[str, int] = {}  # question_id -> awarded_marks
     #: Leaves whose escalation the per-script cap deferred: the arguments to rebuild them.
     pending: dict[str, tuple[Question, str, str | None, float | None]] = {}
     # I7: for _point_was_awarded. Predates the post-loop `source_box`
@@ -3423,18 +3578,66 @@ def correct_paper(
     default_rules = default_marking_rules(scheme.metadata)
     reader_ids = _reader_answer_ids(extracted_answers)
 
-    corrected: list[CorrectedQuestion] = []
-    # `index` comes from enumerate over `leaves` — the true position in the work
-    # list — and never from a counter of MARKING_PROGRESS frames emitted. A
-    # question whose AI call raises publishes ERROR instead of MARKING_PROGRESS
-    # (see the except branch below), so a frame counter would silently drift and
-    # the UI would show a question number that no longer matches reality.
+    # Each leaf's record goes to its own position in the work list, so the paper comes out in the
+    # scheme's order whatever order the leaves finish in.
+    results: list[CorrectedQuestion | None] = [None] * len(leaves)
     total_leaves = len(leaves)
-    for index, q in enumerate(leaves, start=1):
+    # MARKING_PROGRESS `index` counts the leaves finished so far, under one lock with the
+    # publish, so frames reach the bus in count order even when leaves finish out of order. A
+    # question whose AI call raises publishes ERROR instead of a frame but still counts, so the
+    # count never drifts from the work list. With one leaf at a time it is the leaf's own
+    # position in the work list, as it always was.
+    progress_lock = threading.Lock()
+    finished = 0
+
+    def _publish_progress(**frame: object) -> None:
+        nonlocal finished
+        with progress_lock:
+            finished += 1
+            bus.publish(EventType.MARKING_PROGRESS, index=finished, total=total_leaves, **frame)
+
+    def _count_failed_leaf() -> None:
+        nonlocal finished
+        with progress_lock:
+            finished += 1
+
+    def _mark_leaf(
+        index: int,
+        q: Question,
+        prior_accumulated: dict[str, int],
+        stop: threading.Event | None,
+        warm_gate: CacheWarmGate | None,
+    ) -> None:
+        """Mark one leaf into ``results[index - 1]``.
+
+        ``prior_accumulated`` holds the marks of the leaves already marked in this leaf's
+        group (its siblings, with ECF substitution its whole top-level question). ``stop`` is
+        set once the run has failed; the leaf is then left unmarked. ``warm_gate`` makes the
+        first AI call per prompt prefix run alone (see :class:`CacheWarmGate`).
+        """
+        if stop is not None and stop.is_set():
+            return
         flat = answers.get(q.id)
         student_answer = flat.answer if flat else None
         student_working = flat.working_out if flat else None
         extraction_confidence = flat.confidence if flat else None
+
+        # A question the mark scheme prints as "Question Discounted" is credited to every
+        # candidate, so it comes first: a blank, a dropped answer or one the binder could
+        # not place (all below) must not take it away, and nothing is read or marked.
+        if q.discounted:
+            cq = credit_discounted_question(q, student_answer, extraction_confidence)
+            results[index - 1] = cq
+            prior_accumulated[q.id] = cq.awarded_marks
+            corrected_by_id[q.id] = cq
+            _publish_progress(
+                question_id=q.id,
+                marker_source="deterministic",
+                confidence=1.0,
+                awarded=cq.awarded_marks,
+                max_marks=q.marks,
+            )
+            return
 
         # US-031 review MUST-FIX 7 (stronger fix): a dropped answer must be
         # distinguishable from a genuine student blank BEFORE dispatching to
@@ -3451,53 +3654,44 @@ def correct_paper(
                 if q.id in unbound_ids
                 else _build_dropped_corrected(q)
             )
-            corrected.append(cq)
-            prior_results_accumulated[q.id] = 0
+            results[index - 1] = cq
+            prior_accumulated[q.id] = 0
             corrected_by_id[q.id] = cq
-            bus.publish(
-                EventType.MARKING_PROGRESS,
+            _publish_progress(
                 question_id=q.id,
                 marker_source="dropped",
                 confidence=0.0,
                 awarded=0,
                 max_marks=q.marks,
-                index=index,  # enumerate position, not an emitted-frame count
-                total=total_leaves,
             )
-            continue
+            return
 
         if q.type == QuestionType.MCQ:
             cq = _build_mcq_corrected(q, student_answer, extraction_confidence)
-            corrected.append(cq)
-            prior_results_accumulated[q.id] = cq.awarded_marks
+            results[index - 1] = cq
+            prior_accumulated[q.id] = cq.awarded_marks
             corrected_by_id[q.id] = cq
-            bus.publish(
-                EventType.MARKING_PROGRESS,
+            _publish_progress(
                 question_id=q.id,
                 marker_source="deterministic",
                 confidence=1.0,
                 awarded=cq.awarded_marks,
                 max_marks=q.marks,
-                index=index,  # enumerate position, not an emitted-frame count
-                total=total_leaves,
             )
-            continue
+            return
         if ai is None:
             cq = _build_missing_corrected(q, student_answer, extraction_confidence)
-            corrected.append(cq)
-            prior_results_accumulated[q.id] = 0
+            results[index - 1] = cq
+            prior_accumulated[q.id] = 0
             corrected_by_id[q.id] = cq
-            bus.publish(
-                EventType.MARKING_PROGRESS,
+            _publish_progress(
                 question_id=q.id,
                 marker_source="missing",
                 confidence=0.0,
                 awarded=0,
                 max_marks=q.marks,
-                index=index,  # enumerate position, not an emitted-frame count
-                total=total_leaves,
             )
-            continue
+            return
 
         # US-039: a non-MCQ leaf the student left BLANK earns an unflagged 0
         # with no paid call. Checked here -- AFTER the MCQ branch (already
@@ -3512,11 +3706,10 @@ def correct_paper(
         # marker. See `_build_blank_corrected` for the full ruling.
         if _is_blank(student_answer) and _is_blank(student_working):
             cq = _build_blank_corrected(q, extraction_confidence)
-            corrected.append(cq)
-            prior_results_accumulated[q.id] = 0
+            results[index - 1] = cq
+            prior_accumulated[q.id] = 0
             corrected_by_id[q.id] = cq
-            bus.publish(
-                EventType.MARKING_PROGRESS,
+            _publish_progress(
                 question_id=q.id,
                 # Read off the record rather than repeating the builder's
                 # literal: this frame said "missing" for a blank until task
@@ -3528,16 +3721,14 @@ def correct_paper(
                 confidence=0.0,
                 awarded=0,
                 max_marks=q.marks,
-                index=index,  # enumerate position, not an emitted-frame count
-                total=total_leaves,
             )
-            continue
+            return
 
         sibling_prior: dict[str, int] = {}
         if q.parent_id is not None:
             sibling_prior = {
                 qid: marks
-                for qid, marks in prior_results_accumulated.items()
+                for qid, marks in prior_accumulated.items()
                 if leaf_by_id[qid].parent_id == q.parent_id
             }
         # `Drawing:` opens a description only in text the label binder's reader wrote.
@@ -3545,19 +3736,34 @@ def correct_paper(
         # is not asked for the word.
         reader_describes_drawings = q.id in reader_ids and student_answer == original[q.id].answer
         try:
-            mark = ai.mark_question(
-                q,
-                student_answer or "",
-                student_working,
-                prior_results=sibling_prior or None,
-                # #41 / A13: the paper's OWN printed principles govern the M/A
-                # dependency. `extract_gmp` has always populated
-                # `generic_marking_principles` and it was discarded here.
-                principles=principles,
-                default_rules=default_rules,
-                reader_describes_drawings=reader_describes_drawings,
-                equivalence_gate=equivalence_gate,
-            )
+            with (
+                warm_gate.around_call(reader_describes_drawings)
+                if warm_gate is not None
+                else contextlib.nullcontext()
+            ):
+                if stop is not None and stop.is_set():
+                    # The run failed while this leaf waited for the first call's cache write.
+                    return
+                try:
+                    mark = ai.mark_question(
+                        q,
+                        student_answer or "",
+                        student_working,
+                        prior_results=sibling_prior or None,
+                        # #41 / A13: the paper's OWN printed principles govern the M/A
+                        # dependency. `extract_gmp` has always populated
+                        # `generic_marking_principles` and it was discarded here.
+                        principles=principles,
+                        default_rules=default_rules,
+                        reader_describes_drawings=reader_describes_drawings,
+                        equivalence_gate=equivalence_gate,
+                    )
+                except RunStopError:
+                    # Raised inside the gate so the leaves waiting on it see `stop` the
+                    # moment they are let go, and send nothing more.
+                    if stop is not None:
+                        stop.set()
+                    raise
         except RunStopError:
             # US-030: a per-run token/USD ceiling breach is a stop signal for
             # the whole run, not a per-question marking failure. The broad
@@ -3576,20 +3782,26 @@ def correct_paper(
         except Exception as exc:
             # The detail (it can quote SQL, a connection string or a provider's request
             # body) goes to the log only; the browser gets fixed copy below.
-            log.warning("ai_marking_failed", question_id=q.id, error=str(exc), exc_info=True)
+            try:
+                log.warning("ai_marking_failed", question_id=q.id, error=str(exc), exc_info=True)
+            except Exception:
+                # Rendering the traceback walks the frames' locals while the other leaves'
+                # threads still change them, and structlog's default renderer can raise there
+                # ("dictionary changed size during iteration"). A log line must never turn one
+                # failed leaf into a failed paper.
+                log.warning("ai_marking_failed", question_id=q.id, error=str(exc))
             cq = _build_missing_corrected(q, student_answer, extraction_confidence)
             cq = cq.model_copy(update={"review_reason": "AI marking failed"})
-            corrected.append(cq)
+            results[index - 1] = cq
             corrected_by_id[q.id] = cq
-            # Deliberately no index/total here: the per-question counter belongs to
-            # MARKING_PROGRESS, and ERROR is not a progress frame. This `index` is
-            # simply skipped — the next question still reports its own enumerate
-            # position, so the counter stays aligned with the work list.
+            # Deliberately no progress frame: ERROR is not one. The leaf still counts as
+            # finished, so the next frame's count stays aligned with the work list.
+            _count_failed_leaf()
             bus.publish(
                 EventType.ERROR,
                 message=f"AI marking failed for q={q.id}. It has been flagged for review.",
             )
-            continue
+            return
         review_threshold = ai.review_threshold()
         cq = _build_ai_corrected(
             q,
@@ -3622,21 +3834,48 @@ def correct_paper(
             log=log,
             review_threshold=review_threshold,
         )
-        corrected.append(cq)
-        prior_results_accumulated[q.id] = cq.awarded_marks
+        results[index - 1] = cq
+        prior_accumulated[q.id] = cq.awarded_marks
         corrected_by_id[q.id] = cq
         if q.id in ai.deferred:
             pending[q.id] = (q, student_answer or "", student_working, extraction_confidence)
-        bus.publish(
-            EventType.MARKING_PROGRESS,
+        _publish_progress(
             question_id=q.id,
             marker_source="ai",
             confidence=mark.confidence,
             awarded=cq.awarded_marks,
             max_marks=q.marks,
-            index=index,  # enumerate position, not an emitted-frame count
-            total=total_leaves,
         )
+
+    workers = _marking_concurrency(gemini_client) if ai is not None else 1
+    if workers <= 1:
+        # One leaf at a time, in the scheme's order: the loop this function always ran.
+        sequential_prior: dict[str, int] = {}
+        for index, q in enumerate(leaves, start=1):
+            _mark_leaf(index, q, sequential_prior, None, None)
+    else:
+        # Leaves that depend on each other run in order inside one group; the groups overlap.
+        # A leaf is told the marks of its earlier siblings (same parent), and with ECF
+        # substitution reads the earlier leaves of its whole top-level question.
+        groups: dict[Hashable, list[tuple[int, Question]]] = {}
+        for index, q in enumerate(leaves, start=1):
+            key = _fanout_group_key(q, all_by_id, ecf_substitution=ecf_substitution is True)
+            groups.setdefault(key, []).append((index, q))
+        warm_gate = CacheWarmGate() if ai is not None and ai.caches_prefix() else None
+
+        def _mark_group(group: list[tuple[int, Question]], stop: threading.Event) -> None:
+            group_prior: dict[str, int] = {}
+            # A call of this group that waits for the provider's rate limit stops waiting once
+            # another group has failed (``stop``), so it never sends after the run has failed.
+            with stop_waits_on(stop):
+                for index, q in group:
+                    _mark_leaf(index, q, group_prior, stop, warm_gate)
+
+        run_groups(list(groups.values()), _mark_group, concurrency=workers)
+    unmarked = [q.id for q, cq in zip(leaves, results, strict=True) if cq is None]
+    if unmarked:
+        raise LemelyError(f"leaves left unmarked: {unmarked}")
+    corrected = [cq for cq in results if cq is not None]
 
     # Sub-project C: the capped escalations, most uncertain first, before adjudication.
     if gemini_client is not None and ai is not None:
@@ -3686,8 +3925,12 @@ def correct_paper(
     omitted = sum(1 for cq in marked if cq.addresses_question is None)
     if omitted:
         log.warning("marker_omitted_addresses_question", omitted=omitted, marked=len(marked))
-    result = _with_off_topic_check(
-        CorrectionResult(metadata=_exam_metadata(scheme), questions=corrected), extracted_answers
+    result = _without_review_on_discounted(
+        _with_off_topic_check(
+            CorrectionResult(metadata=_exam_metadata(scheme), questions=corrected),
+            extracted_answers,
+        ),
+        discounted_ids,
     )
     if pages is None and expects_pages and not mcq_only:
         _warn_adjudication_without_pages(gemini_client)

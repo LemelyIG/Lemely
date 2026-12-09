@@ -34,6 +34,7 @@ from lemely.core.loose_schemas import (
 from lemely.core.loose_schemas import Question as SchemeQuestion
 from lemely.core.loose_schemas import QuestionType as SchemeQuestionType
 from lemely.core.loose_schemas import SessionMonth as LooseSessionMonth
+from lemely.core.point_groups import RULE_GROUP_KEY
 from lemely.core.schemas import (
     REVIEW_CONFIDENCE_THRESHOLD,
     AccuracyReport,
@@ -68,6 +69,7 @@ from lemely.db.self_review_repo import (
     _PointFlags,
     points_are_settleable,
     question_sort_key,
+    unsettleable_reason,
 )
 from lemely.runtime.config import DatabaseSettings
 from tests.marking_fixtures import seed_upload
@@ -3716,3 +3718,17 @@ def test_a_truly_unbound_question_is_still_never_offered_and_no_change(
         student, attempt_id, qr_id, _all_earned(["p1", "p2"], evidence="Page 3.")
     )
     assert judge.calls == 0 and view.student_marks is None
+
+
+def test_rule_scored_points_are_refused_and_named_as_such() -> None:
+    """A rule question's rows carry the rule group with no cap: never settled flat."""
+    rule_point = _PointFlags(
+        is_alternative=False, is_optional=False, group_key=RULE_GROUP_KEY, group_max_marks=None
+    )
+    predates = _PointFlags(
+        is_alternative=True, is_optional=False, group_key=None, group_max_marks=None
+    )
+
+    assert not points_are_settleable([rule_point, rule_point])
+    assert "scoring rule" in unsettleable_reason([rule_point, rule_point])
+    assert "before the group columns existed" in unsettleable_reason([predates])

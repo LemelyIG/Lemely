@@ -39,6 +39,25 @@ class ParseError(LemelyError):
     exit_code = 6
 
 
+class SchemeStructureRefused(ParseError):
+    """The deterministic parser refused a mark scheme for the structure it prints.
+
+    A cap, an exclusive route or a section the scheme's flags cannot express and the parser
+    cannot prove how to score ("one mark from each section plus any other N", a planning
+    method with its own points, a "maximum of two" sub-cap, a best-of pair). Unlike any other
+    ``ParseError`` this one is *never* handed to an AI parser at upload: the best a live parse
+    can do is the flat pool this refusal exists to prevent. Such a scheme is read offline, with
+    its scoring rule validated and checked by a person, and published before it is needed.
+    The text is for logs, not for a user. ``reason`` is a code from
+    :data:`lemely.io.det.refusals.REFUSAL_REASONS` naming the structure; it survives a
+    pickle round trip through the parse worker.
+    """
+
+    def __init__(self, message: str, *, reason: str = "other") -> None:
+        super().__init__(message)
+        self.reason = reason
+
+
 class ExternalServiceError(LemelyError):
     """Gemini API failure that did not recover after retry."""
 
@@ -58,6 +77,15 @@ class PaidCallGuardError(RunStopError):
 
     The message is generic on purpose: the cause can hold SQL and host names, and messages reach
     review reasons, events and job rows. The cause is chained for the server log.
+    """
+
+
+class PauseInterruptedError(RunStopError):
+    """A wait for the provider's rate limit ended because another group of the run had failed.
+
+    It echoes that failure, it is never its cause: a handler that picks which failure to report
+    ranks it last (:func:`lemely.io.marking_fanout.run_groups`). It is a ``RunStopError`` so that
+    no handler around a model call absorbs it and sends one more paid request.
     """
 
 

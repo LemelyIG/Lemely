@@ -22,9 +22,9 @@ converter docstring calls out which fields are data-backed vs structurally empty
 
 from __future__ import annotations
 
-import re
 import tempfile
 import threading
+import time
 import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -86,9 +86,10 @@ from lemely.db.upload_repo import (
 )
 from lemely.db.xp_repo import UserZoneReader, XpService, civil_date_in_zone
 from lemely.io.det.profiles import get_profile
+from lemely.io.fin4_scheme_parser import Fin4MarkSchemeParser
 from lemely.io.gemini import GeminiClient, paid_call_guard, script_cost_scope
 from lemely.io.grade_boundaries import GradeBoundaryStore
-from lemely.io.parsers import ChainedMarkSchemeParser, GeminiMarkSchemeParser
+from lemely.io.parsers import ChainedMarkSchemeParser
 from lemely.io.rasterise import ScanRenderFailedError
 from lemely.io.scan_limits import ScanRejectedError
 from lemely.io.scan_metadata import ScanMetadataExtractor
@@ -100,7 +101,12 @@ from lemely.io.scheme_parse import (
 )
 from lemely.io.storage import StorageBackend, StorageObjectNotFoundError
 from lemely.runtime.config import Settings, llm_key_configured
-from lemely.runtime.errors import PaidCallGuardError, RunStopError
+from lemely.runtime.errors import (
+    PaidCallGuardError,
+    ParseError,
+    RunStopError,
+    SchemeStructureRefused,
+)
 from lemely.web.deps import (
     AuthContext,
     get_attempt_repo,
@@ -187,7 +193,12 @@ from lemely.web.subject_paths import (
 from lemely.web.team_http import team_error_to_http
 from lemely.web.tutoring_http import NO_STORE
 from lemely.web.tutoring_notify import send_after_commit
-from lemely.web.upload_utils import check_scan_geometry, check_upload_cap, scan_object_name
+from lemely.web.upload_utils import (
+    IDEMPOTENCY_KEY_RE,
+    check_scan_geometry,
+    check_upload_cap,
+    scan_object_name,
+)
 from lemely.web.usage import (
     USAGE_BLOCKED_MESSAGE,
     UsageBlocked,
@@ -684,10 +695,6 @@ def _attempt_id(value: str) -> str | None:
 
 # ── Upload a scan (self-mark ingest) ──────────────────────────────────────────
 
-#: Client-generated, per-attempt dedupe token (D-style: this is the shape a
-#: UUID or similar opaque token already takes; wide enough to admit either).
-_IDEMPOTENCY_KEY_RE = re.compile(r"^[A-Za-z0-9._-]{8,128}$")
-
 
 @router.post("/student/uploads", response_model=StudentUploadResponse)
 async def student_upload(
@@ -716,7 +723,7 @@ async def student_upload(
     never re-reads or re-uploads the scan. See migration 0036 for the race
     this closes.
     """
-    if idempotency_key is not None and not _IDEMPOTENCY_KEY_RE.fullmatch(idempotency_key):
+    if idempotency_key is not None and not IDEMPOTENCY_KEY_RE.fullmatch(idempotency_key):
         raise HTTPException(status_code=422, detail="Malformed Idempotency-Key header")
     try:
         page_crops = parse_page_crops(crops)
@@ -824,10 +831,16 @@ async def student_upload(
 #:
 #: Thirty minutes, from the longest stretch a healthy run can say nothing: one model
 #: request at its whole client timeout (the Anthropic SDK default the adapter uses, 5 s
-#: connect plus 600 s read, 605 s), the longest backoff before its retry (8 s with the
-#: defaults), and the extraction worker's 180 s that can follow before the next paid
-#: call checks again: 793 s. Thirty minutes is 2.3 times that; the old twenty was 1.5.
-#: ``tests/test_marking_run_window.py`` recomputes the 793 s from those settings and fails
+#: connect plus 600 s read, 605 s), the longest backoff before its retry (60 s, plus 2 s of
+#: jitter with the defaults), and the extraction worker's 180 s that can follow before the next
+#: paid call checks again: 847 s. A provider's ``Retry-After`` is not in that sum: every thread
+#: waits it out together in slices of 10 s, each starting with the claim check above, so a wait
+#: never leaves the row silent for more than a slice. This run is a web run: its clock is the
+#: request's 300 s (``gemini.WEB_RUN_BUDGET_SECONDS``, ``--timeout=300``), too short to hold a
+#: request after a long wait, so it waits no longer than the old 60 s cap; only a run on the
+#: worker, with its 1800 s, waits longer.
+#: Thirty minutes is 2.1 times that; the old twenty was 1.4.
+#: ``tests/test_marking_run_window.py`` recomputes the 847 s from those settings and fails
 #: if the window stops being at least twice it. A call that stays silent longer than
 #: this is a stalled run, and claiming it over is safe: its claim token fences it, so it
 #: can no longer store an attempt, settle or release a hold, or write a status.
@@ -973,6 +986,8 @@ def resolve_mark_scheme(
     gemini_client: GeminiClient,
     *,
     metadata: ExamMetadata | None,
+    request_deadline: float | None = None,
+    fall_back_to_stored: bool = False,
 ) -> MarkScheme | None:
     """Resolve a mark scheme: sibling PDF first, then the corpus by detected metadata.
 
@@ -980,11 +995,21 @@ def resolve_mark_scheme(
 
     1. ``sibling_scheme``, when given: a mark-scheme PDF uploaded alongside the
        scan, parsed via :class:`ChainedMarkSchemeParser` (deterministic first,
-       in the extraction worker, then Gemini on a ``ParseError``; a worker
-       failure raises :class:`~lemely.io.scheme_parse.SchemeReadFailedError`,
-       whose text is fixed, and calls no Gemini). A scheme handed to this call
+       in the extraction worker, then the fin4 Claude parse on a ``ParseError``,
+       only while ``[gemini] mark_scheme_fallback_enabled`` is on; with it off a
+       ``ParseError`` becomes the same fixed error as a worker failure, which
+       raises :class:`~lemely.io.scheme_parse.SchemeReadFailedError`, whose text
+       is fixed, and calls no model). ``request_deadline`` is the absolute
+       ``time.monotonic()`` time the caller's request ends, so the fin4 parse can
+       stop in time; without it the parse has its own wall budget. A scheme handed to this call
        explicitly always wins over the corpus, whatever the corpus holds for
-       the same paper.
+       the same paper, while it can be read. With ``fall_back_to_stored`` (the student
+       upload only) one that cannot (a structure refused by the deterministic parser,
+       no accepted fin4 read, or a worker failure such as a busy worker: any
+       :class:`SchemeReadFailedError`) gives way to the corpus scheme of the detected
+       paper when there is one, and fails with the fixed error only when there is none.
+       Without it (the default, and the teacher portal) it fails with the fixed error:
+       a teacher's attached scheme is never swapped silently for a stored one.
     2. Otherwise, when ``metadata`` was detected, the parsed scheme corpus
        (:meth:`SchemeCorpusRepository.find_for`) — a query keyed on the exact
        detected paper identity, never a free-text/fuzzy match, so a near-miss
@@ -999,14 +1024,74 @@ def resolve_mark_scheme(
         # streams hold. A worker failure is a `SchemeReadFailedError` with a
         # fixed text, not a `ParseError`, so it fails the run without reaching
         # Gemini.
+        primary = WorkerSchemeParser(settings.det_parser)
+        if not settings.gemini.mark_scheme_fallback_enabled:
+            # The LLM fallback is off (``[gemini] mark_scheme_fallback_enabled``, off until it
+            # is turned on deliberately): a scheme the deterministic parser refuses fails with
+            # the established readable error, the parser's own text only in the log.
+            try:
+                return primary(sibling_scheme)
+            except ParseError as exc:
+                log.warning("scheme_fallback_off", reason="deterministic_parse_failed")
+                return _stored_scheme_or_read_error(
+                    corpus, metadata, exc, fall_back=fall_back_to_stored
+                )
+            except SchemeReadFailedError as exc:
+                # The worker could not parse it (busy, timed out, crashed, out of memory).
+                return _stored_scheme_or_read_error(
+                    corpus, metadata, exc, fall_back=fall_back_to_stored
+                )
         parser = ChainedMarkSchemeParser(
-            WorkerSchemeParser(settings.det_parser),
-            GeminiMarkSchemeParser(gemini_client),
+            primary,
+            Fin4MarkSchemeParser(gemini_client, settings, request_deadline=request_deadline),
         )
-        return parser(sibling_scheme)
+        try:
+            return parser(sibling_scheme)
+        except SchemeStructureRefused as exc:
+            # A structure only a scoring rule can express is never read by the AI parser at
+            # upload: the same fixed error as with the fallback off, with the reason in the log.
+            log.warning("scheme_structure_refused", reason=str(exc))
+            return _stored_scheme_or_read_error(
+                corpus, metadata, exc, fall_back=fall_back_to_stored
+            )
+        except SchemeReadFailedError as exc:
+            # Every other way the read fails: the worker could not parse it (busy, timed out,
+            # crashed, out of memory), the AI parser read nothing it could accept, or its input
+            # was unreadable. A lost run claim and a cost-ceiling breach are not read failures
+            # and still stop the run.
+            return _stored_scheme_or_read_error(
+                corpus, metadata, exc, fall_back=fall_back_to_stored
+            )
     if metadata is None:
         return None
     return corpus.find_for(metadata)
+
+
+def _stored_scheme_or_read_error(
+    corpus: SchemeCorpusRepository,
+    metadata: ExamMetadata | None,
+    cause: Exception,
+    *,
+    fall_back: bool,
+) -> MarkScheme:
+    """The detected paper's stored scheme when an uploaded scheme could not be read.
+
+    With *fall_back* on (the student upload only), a student whose paper has a stored scheme
+    never meets a read error because of the PDF they uploaded: the lookup is the one a scan
+    with no scheme would have made (exact detected identity, never a fuzzy match). Without
+    *fall_back*, without detected metadata, or with no stored scheme, it raises the fixed
+    :class:`SchemeReadFailedError`: *cause* itself when it is one (a worker or AI-parser
+    failure keeps its own chain and details), else a new one with *cause* as its ``__cause__``.
+    """
+    if fall_back and metadata is not None and (stored := corpus.find_for(metadata)) is not None:
+        log.warning(
+            "sibling_scheme_replaced_by_stored",
+            reason=type(cause.__cause__ or cause).__name__,
+        )
+        return stored
+    if isinstance(cause, SchemeReadFailedError):
+        raise cause
+    raise SchemeReadFailedError from cause
 
 
 def _alert_teachers_and_parents(
@@ -1217,6 +1302,8 @@ def student_correct(
     from lemely.runtime.events import EventType, bus
     from lemely.web.sse import bus_event_stream
 
+    # The request budget starts here, at route entry; the run adds the limit when it needs it.
+    request_started = time.monotonic()
     owned = upload_repo.get_owned_upload(user_id=auth.user_id, upload_id=payload.paperId)
     if owned is None:
         raise HTTPException(status_code=404, detail=f"Unknown paper: {payload.paperId}")
@@ -1394,14 +1481,18 @@ def student_correct(
             # spare) has still subscribed, and the ``finally`` below can only unsubscribe a
             # recorder it can see.
             try:
-                attempt = progress_repo.reset(owned.id, owner_kind="student")
-                recorder = ProgressRecorder(
-                    progress_repo,
-                    owned.id,
-                    scope=current_run_id.get() or run_scope,
-                    attempt=attempt,
-                )
-                recorder.start()
+                # Begun only while this run still holds the claim, in the transaction that
+                # checks it: a worker woken after a newer claim must not wipe the newer run's
+                # board. None means the claim is gone, so this run owns no board.
+                attempt = upload_repo.begin_progress_attempt(owned.id, token, owner_kind="student")
+                if attempt is not None:
+                    recorder = ProgressRecorder(
+                        progress_repo,
+                        owned.id,
+                        scope=current_run_id.get() or run_scope,
+                        attempt=attempt,
+                    )
+                    recorder.start()
             except Exception:
                 log.exception(
                     "marking_progress_write_failed", upload_id=str(owned.id), write="start"
@@ -1504,7 +1595,15 @@ def student_correct(
                         lambda: progress_repo.set_stage(owned.id, "scheme", attempt=attempt),
                     )
                     mark_scheme = resolve_mark_scheme(
-                        sibling_scheme, corpus, settings, gemini_client, metadata=metadata
+                        sibling_scheme,
+                        corpus,
+                        settings,
+                        gemini_client,
+                        metadata=metadata,
+                        request_deadline=(
+                            request_started + settings.gemini.mark_scheme_request_seconds
+                        ),
+                        fall_back_to_stored=True,
                     )
                     owns_run()
                     # The resolved scheme names a paper too, and it can differ from the scan's (a

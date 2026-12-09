@@ -8,7 +8,9 @@ import hashlib
 import io
 import json
 import math
+import random
 import re
+import struct
 import threading
 import time
 from collections.abc import Callable, Iterable, Iterator, Sequence
@@ -17,14 +19,14 @@ from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 from pathlib import Path
 from types import SimpleNamespace
-from typing import TYPE_CHECKING, Any, Literal, TypeVar, cast
+from typing import TYPE_CHECKING, Any, Final, Literal, TypeVar, cast
 
 import structlog
 from pydantic import BaseModel, ValidationError
 from tenacity import (
     RetryCallState,
     Retrying,
-    retry_if_exception_type,
+    retry_if_exception,
     stop_after_attempt,
     wait_exponential,
 )
@@ -33,6 +35,7 @@ from lemely.io.cost_ledger import CostLedger
 from lemely.io.llm import price_overrides, token_budget
 from lemely.io.llm.cost_meter import record_llm_cost, usd_decimal
 from lemely.io.llm.errors import CapTruncatedError as _CapTruncatedError
+from lemely.io.llm.errors import SchemeDeadlineExceeded
 from lemely.io.llm.errors import TransientCallError as _TransientError
 from lemely.io.llm.gemini_provider import GeminiProvider
 from lemely.io.llm.model_costs import record_model_cost
@@ -46,16 +49,22 @@ from lemely.io.llm.pricing import (
 )
 from lemely.io.llm.request import (
     LEGACY_CLAUDE_CACHE_PLAN,
+    SCHEME_MAX_OUTPUT_TOKENS,
+    SCHEME_TASK_TAG,
     CachePlan,
     CodeExecution,
     DocumentInput,
     ImageInput,
     LLMRequest,
+    MarkSchemeRequest,
     provider_fingerprint,
+    scheme_page_label,
 )
 from lemely.io.providers import ProviderError, is_anthropic_model
+from lemely.io.retry_pause import SharedPause, sleep_in_slices
 from lemely.runtime.config import Settings
 from lemely.runtime.errors import (
+    ConfigError,
     CostCeilingError,
     ExternalServiceError,
     PaidCallGuardError,
@@ -357,6 +366,80 @@ _paid_call_guard: contextvars.ContextVar[Callable[[], None] | None] = contextvar
     "lemely_paid_call_guard", default=None
 )
 
+#: What a run in the web process may last, whole: the backend service's Cloud Run request timeout
+#: (``--timeout=300`` in ``deploy.yml``), the tightest limit on that path (the student's claim
+#: window is 30 minutes and the quiz's 45). It is what a run gets when nothing says otherwise: a
+#: student's run (:func:`paid_call_guard`) and inline quiz marking. The Cloud Tasks worker is the
+#: one place with more, its dispatch deadline (:func:`run_budget`, set by its route).
+#: ``tests/test_marking_run_window.py`` pins it to the deploy flag.
+WEB_RUN_BUDGET_SECONDS: Final = 300.0
+
+#: What a call needs after a pause ends: one request at its whole client timeout (605 s) and the
+#: seconds to store its result. A pause that would leave less than this fails the call instead.
+#: More than the whole web budget, so a web run waits no more than the floor of
+#: :func:`_pause_room_seconds`: no wait longer than that can be shown to fit in a 300 s request.
+PAUSE_TAIL_RESERVE_SECONDS: Final = 650.0
+
+#: The monotonic time the run must end by, fixed once when it began (:func:`run_budget`); None
+#: outside a run that has a clock. A ContextVar, so it follows the run into threads started under
+#: ``copy_context().run``.
+_run_deadline: contextvars.ContextVar[float | None] = contextvars.ContextVar(
+    "lemely_run_deadline", default=None
+)
+
+#: The stop flag of the group of marking calls this thread belongs to (``run_groups`` sets it when
+#: another group fails); None outside one. A paused thread looks at it, see :func:`stop_waits_on`.
+_pause_stop: contextvars.ContextVar[threading.Event | None] = contextvars.ContextVar(
+    "lemely_pause_stop", default=None
+)
+
+
+@contextlib.contextmanager
+def stop_waits_on(stop: threading.Event | None) -> Iterator[None]:
+    """End any wait for a provider's rate limit made inside the block once ``stop`` is set.
+
+    The wait raises :class:`~lemely.runtime.errors.PauseInterruptedError`, a ``RunStopError``, so
+    nothing absorbs it and sends one more paid request. A call that is not waiting is not touched:
+    marking checks the flag before each leaf, as it always did.
+    """
+    token = _pause_stop.set(stop)
+    try:
+        yield
+    finally:
+        _pause_stop.reset(token)
+
+
+@contextlib.contextmanager
+def run_budget(seconds: float) -> Iterator[None]:
+    """Start the clock of a run that may last ``seconds`` in all; the outermost block wins.
+
+    The clock follows the run into threads started under ``copy_context().run`` and is reset
+    when the block ends, so a pooled thread never carries one run's clock into the next. A block
+    inside another one starts nothing: a run has one end, fixed when it began.
+    """
+    token = _run_deadline.set(time.monotonic() + seconds) if _run_deadline.get() is None else None
+    try:
+        yield
+    finally:
+        if token is not None:
+            _run_deadline.reset(token)
+
+
+def _pause_room_seconds() -> float:
+    """How long a pause may still hold a call: the time left in its run, less one request's worth.
+
+    A run has one clock, fixed when it began (:func:`run_budget`; :func:`paid_call_guard` starts
+    the web's when nothing has), so waits cannot add up past its end. The answer is never less
+    than :data:`RETRY_WAIT_CAP_SECONDS`, what a call always waited. A call with no run clock behind
+    it (a teacher's run, whose row nothing keeps fresh through a wait; the CLI), or in a run too
+    short to hold a request after a longer one (every web run: 300 s against 650 s), waits no
+    longer than that; a longer hint fails the call, as any call whose retries ran out.
+    """
+    deadline = _run_deadline.get()
+    if deadline is None:
+        return RETRY_WAIT_CAP_SECONDS
+    return max(deadline - PAUSE_TAIL_RESERVE_SECONDS - time.monotonic(), RETRY_WAIT_CAP_SECONDS)
+
 
 @contextlib.contextmanager
 def paid_call_guard(check: Callable[[], None]) -> Iterator[None]:
@@ -372,6 +455,13 @@ def paid_call_guard(check: Callable[[], None]) -> Iterator[None]:
     error, whose text must not reach a review reason or an event). The first failure is kept:
     later requests re-raise it without running the check again, and the block raises it on exit
     even if code inside absorbed or replaced it, so no result computed around it can be used.
+
+    The block is a run, so it also starts the run's clock if none is running: the web's
+    (:data:`WEB_RUN_BUDGET_SECONDS`), the tightest limit a guarded run has. The worker starts a
+    longer one before it gets here (:func:`run_budget`). The clock bounds how long a provider's
+    rate limit may hold a call (:func:`_pause_room_seconds`). Every wait for that limit runs this
+    check between slices, so the run's claim stays confirmed while it waits and a run taken over
+    stops waiting.
     """
     stop: RunStopError | None = None
 
@@ -390,7 +480,8 @@ def paid_call_guard(check: Callable[[], None]) -> Iterator[None]:
 
     token = _paid_call_guard.set(guarded)
     try:
-        yield
+        with run_budget(WEB_RUN_BUDGET_SECONDS):
+            yield
     except Exception:
         if stop is not None:
             raise stop from stop.__cause__
@@ -416,6 +507,64 @@ def _remaining_call_seconds() -> float | None:
     if remaining <= 0:
         raise TimeoutError("Structured generation deadline exceeded")
     return remaining
+
+
+#: A mark-scheme call through the local Claude gateway is sent as ``claude/<model>``; the bare
+#: model id stays the name for provider selection, ledger prices and the deployed route.
+SCHEME_GATEWAY_ROUTE_PREFIX = "claude/"
+#: The documented most a Claude Haiku/Sonnet reply can hold (platform models overview). The
+#: gateway ignored ``max_tokens`` in the fin4 measurement (a probe capped at 1,500 returned
+#: 17,098 output tokens), so a gateway call is bounded by this instead of by the cap it sent.
+SCHEME_GATEWAY_OUTPUT_CEILING = 128_000
+#: Framing the byte rule below does not see: per content block, and once per message.
+_SCHEME_BLOCK_OVERHEAD_TOKENS = 16
+_SCHEME_INPUT_SLACK_TOKENS = 1_000
+#: What an image whose size cannot be read is bounded at (the most one image costs).
+_SCHEME_UNREADABLE_IMAGE_TOKENS = 1_600
+_PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+
+
+def _scheme_image_tokens_ub(data: bytes) -> int:
+    """At most width x height / 750 tokens for one image; the cap when its size is unreadable."""
+    if data[:8] == _PNG_SIGNATURE and data[12:16] == b"IHDR" and len(data) >= 24:
+        width, height = struct.unpack(">II", data[16:24])
+        return math.ceil(int(width) * int(height) / 750)
+    try:
+        from PIL import Image
+
+        with Image.open(io.BytesIO(data)) as image:
+            return math.ceil(image.width * image.height / 750)
+    except Exception:  # an unreadable image: the bound stays conservative
+        return _SCHEME_UNREADABLE_IMAGE_TOKENS
+
+
+def _scheme_input_tokens_ub(request: MarkSchemeRequest) -> int:
+    """An upper bound on the input tokens of ``request``.
+
+    A token covers at least one UTF-8 byte of text, and an image at most width x height / 750
+    tokens, so the sum is a bound that holds whatever the tokenizer does (a count endpoint
+    undercounted the measured gateway by about 2x).
+    """
+    total = _SCHEME_INPUT_SLACK_TOKENS
+    total += len(request.system.encode()) + _SCHEME_BLOCK_OVERHEAD_TOKENS
+    total += len(request.user.encode()) + _SCHEME_BLOCK_OVERHEAD_TOKENS
+    pages = len(request.pages)
+    for page in request.pages:
+        text = scheme_page_label(page.number, pages) + page.text
+        total += len(text.encode()) + _SCHEME_BLOCK_OVERHEAD_TOKENS
+        if request.with_images and page.png is not None:
+            total += _scheme_image_tokens_ub(page.png) + _SCHEME_BLOCK_OVERHEAD_TOKENS
+    return total
+
+
+def _scheme_request_bytes(request: MarkSchemeRequest) -> int:
+    """What the request body carries, near enough: the text plus the base64 images."""
+    size = len(request.system.encode()) + len(request.user.encode())
+    for page in request.pages:
+        size += len(page.text.encode())
+        if request.with_images and page.png is not None:
+            size += 4 * math.ceil(len(page.png) / 3)
+    return size
 
 
 #: The pixel-box version of the structured call in progress (a Claude request that asks
@@ -478,6 +627,12 @@ _thread_state = threading.local()
 #: them from worker threads. One module-level lock, because the state it
 #: guards is module-level.
 _SPEND_LOCK = threading.Lock()
+
+#: The longest one exponential backoff sleeps (jitter, at most ``backoff_seconds``, comes on top),
+#: and the longest a provider's ``Retry-After`` is waited out by a run that cannot be shown to
+#: have room for more: the floor of :func:`_pause_room_seconds`, what every call did before the
+#: shared pause existed. ``tests/test_marking_run_window.py`` reads it.
+RETRY_WAIT_CAP_SECONDS: Final = 60.0
 
 _TRANSIENT_MARKERS = ("500", "503", "rate limit", "resource exhausted", "connection")
 _UPLOAD_ACTIVE_POLL_SECONDS = 0.5
@@ -729,6 +884,9 @@ class CallRecord:
     cache_write_1h_tokens: int = 0
     #: Billed code-execution container time.
     container_seconds: float = 0.0
+    #: Which generation of a multi-call task this was (a mark-scheme parse's ``full``,
+    #: ``resend``, ``fixq3``, ``redo``, ``retry`` or ``verify``); None for every other call.
+    phase: str | None = None
 
 
 def process_call_records() -> list[CallRecord]:
@@ -1304,6 +1462,13 @@ class GeminiClient:
         #: ``settings.anthropic_api_key`` unless a test injects one.
         self._raw_anthropic_client: Any = _anthropic_client
         self._anthropic_adapter: AnthropicAdapter | None = None
+        #: USD and tokens promised to requests that are in flight and not yet recorded
+        #: (:meth:`_reserved_spend`); read and written under ``_SPEND_LOCK``.
+        self._inflight_usd = 0.0
+        self._inflight_tokens = 0
+        #: The provider's ``Retry-After``, held until its end for every thread of this client and
+        #: the model that was refused (:meth:`_retry_policy`).
+        self._pause = SharedPause()
         self._ledger: CostLedger | None = (
             CostLedger(settings.paths.output_dir / "gemini_spend.json")
             if isinstance(ledger, _DefaultLedger)
@@ -1380,7 +1545,9 @@ class GeminiClient:
                         "No Anthropic API key configured (ANTHROPIC_API_KEY); "
                         "cannot call a claude- model."
                     )
-                self._anthropic_adapter = AnthropicAdapter.from_api_key(key.get_secret_value())
+                self._anthropic_adapter = AnthropicAdapter.from_api_key(
+                    key.get_secret_value(), self._settings.anthropic_base_url
+                )
         return self._anthropic_adapter
 
     def start_new_run(self) -> None:
@@ -1672,6 +1839,81 @@ class GeminiClient:
         """Fail closed: a claude- model with no price row is never called (spec §6)."""
         if is_anthropic_model(model):
             price_row(model, self._settings, on=_today())
+
+    def _project_spend(self, model: str, req: LLMRequest) -> tuple[float, int]:
+        """The most one request can cost, in USD and tokens, worked out from what it sends.
+
+        Input is estimated at 3 characters a token (2,000 tokens a page or document) and priced
+        as a 1-hour cache write, the dearest way input is billed; output is the request's own
+        output cap, which the provider enforces. A model with no price projects 0 USD (the call
+        is refused earlier by :meth:`_require_price`).
+        """
+        pages = len(req.images) + len(req.documents)
+        chars = len(req.system) + len(req.prompt) + len(req.cache_prefix or "")
+        in_tokens = chars // 3 + 1 + 2_000 * pages
+        try:
+            usd = price_call(
+                model,
+                self._settings,
+                input_tokens=in_tokens,
+                cached_tokens=0,
+                output_tokens=req.max_output_tokens,
+                on=_today(),
+                cache_write_1h_tokens=in_tokens,
+            )
+        except (ConfigError, ExternalServiceError):
+            usd = 0.0
+        return usd, in_tokens + req.max_output_tokens
+
+    @contextlib.contextmanager
+    def _reserved_spend(self, model: str, req: LLMRequest) -> Iterator[None]:
+        """Hold one request's projected cost against the run's ceilings while it is in flight.
+
+        :meth:`_check_cost_ceiling` only sees spend already recorded, so with several requests
+        in flight (parallel marking) each would pass it and all would be paid. Here a request
+        first promises its projected cost (:meth:`_project_spend`). When recorded spend, the
+        promises of the requests in flight and this one would pass a ceiling, no new request
+        starts and :class:`CostCeilingError` (a stop for the whole run) is raised; requests
+        already in flight finish. The promise is dropped when the block ends, after the spend
+        was recorded, so a request is never not counted; for the moment between the two it is
+        counted twice, which can only refuse a request early, never let one through.
+
+        The ceilings it guards exist only where there is a cost ledger or a per-run token
+        ceiling (the CLI and the eval harness). A client without either, as the web app builds
+        it, passes straight through; there the usage hold bounds a run's spend.
+        """
+        g = self._settings.gemini
+        token_ceiling = g.per_run_token_ceiling
+        usd_ceiling = g.total_usd_ceiling if self._ledger is not None else None
+        if token_ceiling is None and usd_ceiling is None:
+            yield
+            return
+        usd, tokens = self._project_spend(model, req)
+        with _SPEND_LOCK:
+            if token_ceiling is not None:
+                promised_tokens = (
+                    _process_input_tokens + _process_output_tokens + self._inflight_tokens + tokens
+                )
+                if promised_tokens > token_ceiling:
+                    raise CostCeilingError(
+                        f"Token ceiling ({token_ceiling}) would be exceeded: {promised_tokens} "
+                        "tokens recorded or promised to requests in flight and this one."
+                    )
+            if usd_ceiling is not None and self._ledger is not None:
+                promised_usd = self._ledger.total() + self._inflight_usd + usd
+                if promised_usd > usd_ceiling:
+                    raise CostCeilingError(
+                        f"USD ceiling (${usd_ceiling:.4f}) would be exceeded: ${promised_usd:.4f} "
+                        "recorded or promised to requests in flight and this one."
+                    )
+            self._inflight_usd += usd
+            self._inflight_tokens += tokens
+        try:
+            yield
+        finally:
+            with _SPEND_LOCK:
+                self._inflight_usd = max(0.0, self._inflight_usd - usd)
+                self._inflight_tokens = max(0, self._inflight_tokens - tokens)
 
     def _check_cost_ceiling(self) -> None:
         g = self._settings.gemini
@@ -2255,6 +2497,7 @@ class GeminiClient:
         sends_thinking: bool = True,
         extra_usd_now: float = 0.0,
         extra_usd_2027: float = 0.0,
+        phase: str | None = None,
     ) -> None:
         """Account for one paid response: counters, ledger, log line, events.
 
@@ -2392,6 +2635,7 @@ class GeminiClient:
                 cache_write_5m_tokens=write_5m,
                 cache_write_1h_tokens=write_1h,
                 container_seconds=container_s,
+                phase=phase,
             )
             if _recording_depth > 0:
                 _process_call_records.append(record)
@@ -2443,6 +2687,7 @@ class GeminiClient:
             # and marking lines of one upload sum by key.
             script_key=_script_key.get(),
             **extra_usage,
+            **({"phase": phase} if phase else {}),
             **(extra_log_fields or {}),
         )
         bus.publish(
@@ -2571,8 +2816,13 @@ class GeminiClient:
         def _before_sleep(state: RetryCallState) -> None:
             exc = state.outcome.exception() if state.outcome else None
             err = str(exc) if exc else ""
+            hint = _hint(exc)
+            if hint is not None:
+                # Every thread of this client waits for it, this one's next attempt included;
+                # `_retryable` only lets a hint through that the run has room for.
+                self._pause.hold(model, hint)
             remaining = _remaining_call_seconds()
-            if remaining is not None and state.upcoming_sleep >= remaining:
+            if remaining is not None and max(state.upcoming_sleep, hint or 0.0) >= remaining:
                 raise TimeoutError("Structured generation deadline leaves no time to retry")
             log.warning("gemini_retry", attempt=state.attempt_number, error=err)
             bus.publish(
@@ -2584,13 +2834,87 @@ class GeminiClient:
             )
 
         g = self._settings.gemini
+        exponential = wait_exponential(
+            multiplier=g.backoff_seconds, min=1, max=RETRY_WAIT_CAP_SECONDS
+        )
+
+        def _hint(exc: BaseException | None) -> float | None:
+            """The seconds the provider asked callers to wait (a 429's ``Retry-After``), if any."""
+            hint = getattr(exc, "retry_after", None)
+            if isinstance(hint, int | float) and not isinstance(hint, bool) and hint > 0:
+                return float(hint)
+            return None
+
+        def _retryable(exc: BaseException) -> bool:
+            """A transient failure, unless the provider asked for a wait the run has no room for.
+
+            A call is never sent again before the delay the provider named, so a delay longer than
+            the time the run has left (:func:`_pause_room_seconds`) cannot be waited out: the
+            failure is raised and leaves by the same path as any call whose retries ran out.
+            """
+            if not isinstance(exc, _TransientError):
+                return False
+            hint = _hint(exc)
+            return hint is None or hint <= _pause_room_seconds()
+
+        def _wait(state: RetryCallState) -> float:
+            """The exponential backoff plus jitter; a ``Retry-After`` is waited out by the pause.
+
+            Marking runs several calls at once, so one rate limit reaches all of them together:
+            the jitter (up to ``backoff_seconds``) keeps them from returning in lockstep.
+            """
+            delay = float(exponential(state))
+            return delay + random.uniform(0.0, g.backoff_seconds)  # noqa: S311 -- jitter
+
+        def _before_attempt(_state: RetryCallState) -> None:
+            self._wait_out_pause(model, log)
+
         return Retrying(
             stop=stop_after_attempt(g.max_retries + 1),
-            wait=wait_exponential(multiplier=g.backoff_seconds, min=1, max=60),
-            retry=retry_if_exception_type(_TransientError),
+            wait=_wait,
+            retry=retry_if_exception(_retryable),
+            before=_before_attempt,
             before_sleep=_before_sleep,
+            sleep=self._sleep_between_attempts,
             reraise=True,
         )
+
+    @staticmethod
+    def _sleep_between_attempts(seconds: float) -> None:
+        """A backoff, cut into slices when a run's claim or stop flag is there to look at."""
+        sleep_in_slices(seconds, stop=_pause_stop.get(), check=_paid_call_guard.get())
+
+    def _wait_out_pause(self, model: str, log: Any) -> None:
+        """Hold an attempt back until the provider's ``Retry-After`` for ``model`` has passed.
+
+        Runs before every attempt, the first included, so a call that was never refused waits
+        for a limit another thread met. Nothing is sent before the time the provider named; the
+        wait is sliced (the run's claim is confirmed and its stop flag read between slices) and
+        looks again when it ends, because another call may have been refused for longer meanwhile.
+        A wait that does not fit in what is left of the call's own deadline ends the call with the
+        deadline error; one that does not fit in the run fails it as a transient failure with
+        the wait as its hint, which :meth:`_retry_policy` does not retry.
+        """
+        jitter = random.uniform(0.0, self._settings.gemini.backoff_seconds)  # noqa: S311 -- jitter
+        while True:
+            end = self._pause.not_before(model)
+            left = end - time.monotonic()
+            if left <= 0:
+                return
+            remaining = _remaining_call_seconds()
+            if remaining is not None and left >= remaining:
+                raise TimeoutError("Structured generation deadline leaves no time to retry")
+            if left > _pause_room_seconds():
+                raise _TransientError(
+                    f"Rate limited for another {left:.0f} s; the run has no room to wait",
+                    retry_after=left,
+                )
+            log.info("gemini_pause_wait", model=model, seconds=round(left, 1))
+            # The jitter keeps the threads released by one pause from all returning at once.
+            sleep_in_slices(left + jitter, stop=_pause_stop.get(), check=_paid_call_guard.get())
+            jitter = 0.0
+            if self._pause.not_before(model) <= end:
+                return
 
     def _claude_output_cap(self, task_tag: str | None) -> int:
         """A claude- call's max_tokens.
@@ -2777,23 +3101,183 @@ class GeminiClient:
             shared_prefix=shared_prefix,
         )
         run_paid_call_guard()
-        reply = self._provider_for_model(model).complete(req, log=log)
-        self._record_spend(
-            response=reply.usage_response,
-            model=model,
-            task_tag=task_tag,
-            latency_ms=reply.latency_ms,
-            log=log,
-            params_fingerprint=self._params_fingerprint(
-                model,
-                task_tag,
-                response_schema,
-                media_resolution=media_resolution,
-                n_images=len(req.images),
-            ),
-        )
+        with self._reserved_spend(model, req):
+            reply = self._provider_for_model(model).complete(req, log=log)
+            self._record_spend(
+                response=reply.usage_response,
+                model=model,
+                task_tag=task_tag,
+                latency_ms=reply.latency_ms,
+                log=log,
+                params_fingerprint=self._params_fingerprint(
+                    model,
+                    task_tag,
+                    response_schema,
+                    media_resolution=media_resolution,
+                    n_images=len(req.images),
+                ),
+            )
         self._check_stop(reply, req)
         return reply.text
+
+    def _scheme_model(self) -> str:
+        """The mark-scheme model, refusing anything that is not a Claude model."""
+        model = self._settings.gemini.model_for(SCHEME_TASK_TAG)
+        if not is_anthropic_model(model):
+            raise ExternalServiceError(
+                f"The mark-scheme parse runs on Claude only, but [gemini] mark_scheme_model "
+                f"resolves to {model!r}. Update mark_scheme_model "
+                "(LEMELY_GEMINI__MARK_SCHEME_MODEL) to claude-haiku-5-5."
+            )
+        return model
+
+    def _scheme_wire_model(self, model: str) -> str:
+        """The model id on the wire for a mark-scheme call.
+
+        Deployed (staging, production) the bare model goes to the API directly. Locally, with
+        no environment set, the call goes through the gateway the local wrapper supplies as
+        ``claude/<model>``; a missing gateway URL or key fails here, before anything is sent,
+        so a local run can never fall through to a direct call.
+        """
+        settings = self._settings
+        if settings.environment is not None:
+            return model
+        key = settings.anthropic_api_key
+        if not settings.anthropic_base_url:
+            raise ExternalServiceError(
+                "A local mark-scheme call goes through the Claude gateway the local wrapper "
+                "provides, and ANTHROPIC_BASE_URL (or LEMELY_ANTHROPIC_BASE_URL) is not set; "
+                "a direct local call is refused."
+            )
+        if key is None or not key.get_secret_value():
+            raise ExternalServiceError(
+                "A local mark-scheme call goes through the Claude gateway, and its key "
+                "(ANTHROPIC_API_KEY or LEMELY_ANTHROPIC_API_KEY) is not set."
+            )
+        return f"{SCHEME_GATEWAY_ROUTE_PREFIX}{model}"
+
+    @staticmethod
+    def _scheme_seconds_left(deadline: float) -> float:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise SchemeDeadlineExceeded("The mark-scheme deadline passed before the call was sent")
+        return remaining
+
+    def mark_scheme_call_bound_usd(self, request: MarkSchemeRequest) -> float:
+        """A conservative USD bound on one mark-scheme call, for admission before it is sent.
+
+        Every input token is priced at the 1-hour cache-write rate, the highest input rate (a
+        read or plain input costs less), in the model's upper tier when the bound crosses its
+        threshold; the output is the cap the call is sent with, or on the gateway route the
+        documented maximum, which the gateway does not honour the cap below. Fails closed,
+        as a call does, for a model with no price. Makes no call and records nothing.
+        """
+        model = self._scheme_model()
+        input_tokens = _scheme_input_tokens_ub(request)
+        output_tokens = SCHEME_MAX_OUTPUT_TOKENS
+        if self._settings.environment is None:
+            output_tokens = max(output_tokens, SCHEME_GATEWAY_OUTPUT_CEILING)
+        return price_call(
+            model,
+            self._settings,
+            input_tokens=input_tokens,
+            cached_tokens=0,
+            output_tokens=output_tokens,
+            on=_today(),
+            cache_write_5m_tokens=0,
+            cache_write_1h_tokens=input_tokens,
+        )
+
+    def mark_scheme_reply_usd(self, reply: ProviderReply) -> float:
+        """The USD the call that made ``reply`` cost, priced as ``_record_spend`` books it.
+
+        The scheme parser sums these against its aggregate budget. A reply with no usage costs
+        0 here: the call that made it was already recorded at its real cost.
+        """
+        usage = reply.usage
+        if usage is None:
+            return 0.0
+        return price_call(
+            self._scheme_model(),
+            self._settings,
+            input_tokens=usage.input_tokens,
+            cached_tokens=usage.cached_tokens,
+            output_tokens=usage.output_tokens,
+            on=_today(),
+            cache_write_5m_tokens=usage.cache_write_5m_tokens,
+            cache_write_1h_tokens=usage.cache_write_1h_tokens,
+        )
+
+    def complete_mark_scheme(self, request: MarkSchemeRequest, *, deadline: float) -> ProviderReply:
+        """Send one mark-scheme generation once, and account for it.
+
+        The metered surface the fin4 parser drives: one attempt, no retry, no reply cache. The
+        refusal, the cap stop and a reply the parser later rejects are all billed and recorded
+        here; a refusal or cap stop is returned in ``stop_reason``, not raised. ``deadline`` is
+        an absolute ``time.monotonic()`` value; the attempt's HTTP timeout is what remains of it.
+
+        Order, each step before anything is sent: the model must be Claude, the deadline must
+        not have passed, the local gateway must be configured, the content must fit the API,
+        the model must be priced, the cost ceiling and the paid-call guard must pass, and the
+        deadline must still not have passed.
+
+        Raises:
+            SchemeDeadlineExceeded: the deadline passed (nothing was sent).
+            ExternalServiceError: the model is not Claude, or the transport is not configured.
+            CostCeilingError, RunStopError: the ceiling or the paid-call guard refused.
+            ProviderError: the request does not fit the API, or the API refused it.
+            ProviderTransientError: 429, 529, a 5xx or a connection failure.
+        """
+        from lemely.io.llm.claude_provider import MAX_REQUEST_BYTES, usage_as_gemini_response
+        from lemely.io.llm.provider import ProviderReply
+        from lemely.io.providers.anthropic_adapter import scheme_content_blocks
+
+        model = self._scheme_model()
+        self._scheme_seconds_left(deadline)
+        wire_model = self._scheme_wire_model(model)
+        content = scheme_content_blocks(
+            request.pages, with_images=request.with_images, user=request.user
+        )
+        size = _scheme_request_bytes(request)
+        if size > MAX_REQUEST_BYTES:
+            raise ProviderError(
+                f"the request is {size} bytes; one Claude request takes at most {MAX_REQUEST_BYTES}"
+            )
+        adapter = self._anthropic
+        self._require_price(model)
+        self._check_cost_ceiling()
+        run_paid_call_guard()
+        timeout = self._scheme_seconds_left(deadline)
+        started = time.monotonic()
+        reply = adapter.complete_scheme(
+            wire_model=wire_model,
+            system_prompt=request.system,
+            content=content,
+            timeout_seconds=timeout,
+        )
+        latency_ms = int((time.monotonic() - started) * 1000)
+        response = usage_as_gemini_response(reply.usage)
+        log = structlog.get_logger().bind(
+            component="gemini_client", task_tag=SCHEME_TASK_TAG, phase=request.phase
+        )
+        self._record_spend(
+            response=response,
+            model=model,
+            task_tag=SCHEME_TASK_TAG,
+            latency_ms=latency_ms,
+            log=log,
+            params_fingerprint=f"scheme|model={model}|max_tokens={SCHEME_MAX_OUTPUT_TOKENS}|effort=low",
+            extra_log_fields={"pages": len(request.pages), "with_images": request.with_images},
+            phase=request.phase,
+        )
+        return ProviderReply(
+            text=reply.text,
+            usage_response=response,
+            stop_reason=reply.stop_reason,
+            stop_detail=str(reply.stop_reason),
+            latency_ms=latency_ms,
+            usage=reply.usage,
+        )
 
     def _call_code_execution_once(
         self, model: str, prompt: str, log: Any, task_tag: str | None, *, params_fingerprint: str

@@ -41,8 +41,11 @@ from __future__ import annotations
 import base64
 import copy
 import io
+import math
 import time
 from dataclasses import dataclass
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 from typing import TYPE_CHECKING, Any, Literal, TypeVar, cast
 
 import anthropic
@@ -56,7 +59,10 @@ from lemely.io.llm.request import (
     CHARS_PER_TOKEN,
     LEGACY_CLAUDE_CACHE_PLAN,
     MAX_CACHE_BREAKPOINTS,
+    SCHEME_EFFORT,
+    SCHEME_MAX_OUTPUT_TOKENS,
     CachePlan,
+    scheme_page_label,
 )
 from lemely.io.providers import ProviderError, ProviderTransientError
 from lemely.io.providers.claude_schema import (
@@ -85,6 +91,8 @@ if TYPE_CHECKING:
         TextBlockParam,
         ThinkingConfigParam,
     )
+
+    from lemely.io.llm.request import SchemePageLike
 
 _T = TypeVar("_T", bound=BaseModel)
 
@@ -442,6 +450,77 @@ def _request_parts(
     return system, {"role": "user", "content": content}
 
 
+def _retry_after_seconds(exc: anthropic.APIError, *, now: datetime | None = None) -> float | None:
+    """The wait the provider asked for, in seconds, off a failed response's headers.
+
+    ``retry-after-ms`` (the SDK's own preference) before ``retry-after``, which is either a number
+    of seconds or an HTTP-date (RFC 9110): a date is the seconds from ``now`` until it. A value
+    that is neither, a date already past, or a number that is not positive and finite is no hint.
+    """
+    headers = getattr(getattr(exc, "response", None), "headers", None)
+    if headers is None:
+        return None
+    for name, scale in (("retry-after-ms", 0.001), ("retry-after", 1.0)):
+        raw = headers.get(name)
+        if raw is None:
+            continue
+        try:
+            seconds = float(raw) * scale
+        except (TypeError, ValueError):
+            if name == "retry-after" and isinstance(raw, str):
+                seconds = _seconds_until_http_date(raw, now)
+            else:
+                continue
+        if math.isfinite(seconds) and seconds > 0:
+            return seconds
+    return None
+
+
+def _seconds_until_http_date(raw: str, now: datetime | None) -> float:
+    """Seconds from ``now`` (the clock by default) until HTTP-date ``raw``; NaN if it is not one."""
+    try:
+        moment = parsedate_to_datetime(raw)
+    except (TypeError, ValueError, IndexError):
+        return math.nan
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=UTC)
+    return (moment - (now or datetime.now(UTC))).total_seconds()
+
+
+def scheme_content_blocks(
+    pages: Sequence[SchemePageLike], *, with_images: bool, user: str
+) -> list[ContentBlockParam]:
+    """The user content of a mark-scheme request, in the measured order.
+
+    For every page its labelled extracted text, then (``with_images``) its PNG as a base64
+    ``image`` block; then ``user`` as the last text block. No document block, no cache
+    breakpoint here: the one breakpoint is on the system text. The images are the renders
+    ``lemely.io.scheme_parse_input`` made, already sized, so only the API's own limits are
+    checked (:func:`image_blocks`).
+
+    Raises:
+        ProviderError: a page has no image while ``with_images`` is set, one is not a PNG or a
+            JPEG, one is over the per-image size, or there are more than
+            :data:`MAX_IMAGES_PER_REQUEST`.
+    """
+    pictures: list[ImageBlockParam] = []
+    if with_images:
+        images: list[bytes] = []
+        for page in pages:
+            if page.png is None:
+                raise ProviderError(f"page {page.number} has no image to send")
+            images.append(page.png)
+        pictures = image_blocks(images)
+    total = len(pages)
+    content: list[ContentBlockParam] = []
+    for index, page in enumerate(pages):
+        content.append({"type": "text", "text": scheme_page_label(page.number, total) + page.text})
+        if with_images:
+            content.append(pictures[index])
+    content.append({"type": "text", "text": user})
+    return content
+
+
 def _is_transient(exc: anthropic.APIError) -> bool:
     if isinstance(exc, anthropic.APIConnectionError):  # includes APITimeoutError
         return True
@@ -457,13 +536,17 @@ class AnthropicAdapter:
         self._client = client
 
     @classmethod
-    def from_api_key(cls, api_key: str) -> AnthropicAdapter:
+    def from_api_key(cls, api_key: str, base_url: str | None = None) -> AnthropicAdapter:
         """An adapter on a real SDK client.
 
         ``max_retries=0``: ``GeminiClient``'s retry policy is the only one, so
         a retried call is counted and logged once, not silently multiplied.
+        ``base_url`` points the client at a gateway (the local wrapper's); left out, the
+        client talks to the API directly, as it always did.
         """
-        return cls(anthropic.Anthropic(api_key=api_key, max_retries=0))
+        if base_url is None:
+            return cls(anthropic.Anthropic(api_key=api_key, max_retries=0))
+        return cls(anthropic.Anthropic(api_key=api_key, max_retries=0, base_url=base_url))
 
     @property
     def raw(self) -> anthropic.Anthropic:
@@ -488,7 +571,9 @@ class AnthropicAdapter:
                 exc, anthropic.APITimeoutError
             )
             if _is_transient(exc) and not timed_out:
-                raise ProviderTransientError(str(exc)) from exc
+                raise ProviderTransientError(
+                    str(exc), retry_after=_retry_after_seconds(exc)
+                ) from exc
             raise ProviderError(str(exc)) from exc
 
     def complete(
@@ -564,6 +649,47 @@ class AnthropicAdapter:
         text = "".join(block.text for block in response.content if block.type == "text")
         if prompt_json:
             text = extract_json(text)
+        return AnthropicReply(
+            text=text, usage=_usage_of(response), stop_reason=response.stop_reason
+        )
+
+    def complete_scheme(
+        self,
+        *,
+        wire_model: str,
+        system_prompt: str,
+        content: Sequence[ContentBlockParam],
+        timeout_seconds: float,
+    ) -> AnthropicReply:
+        """Send one mark-scheme request exactly as the fin4 measurement did; no retry.
+
+        ``wire_model`` is the id on the wire (the bare model, or the gateway's route for
+        it). The system is one text block with a cache breakpoint; thinking is adaptive at
+        :data:`~lemely.io.llm.request.SCHEME_EFFORT`, and the reply is capped at
+        :data:`~lemely.io.llm.request.SCHEME_MAX_OUTPUT_TOKENS`. There is no
+        ``output_config.format``: the schema is in the system text and the caller reads the
+        raw reply, so the text comes back whole, never run through :func:`extract_json`. A
+        refusal or a cap stop is returned in ``stop_reason``, not raised. ``timeout_seconds``
+        is the whole HTTP timeout; one that passes is final (:meth:`_send`).
+
+        Raises:
+            ProviderTransientError: 429, 529, any 5xx, or a connection failure.
+            ProviderError: any other API error, or a request the API would refuse.
+        """
+        system: list[TextBlockParam] = [
+            {"type": "text", "text": system_prompt, "cache_control": _EPHEMERAL}
+        ]
+        output_config: OutputConfigParam = {"effort": SCHEME_EFFORT}
+        response = self._send(
+            model=wire_model,
+            max_tokens=SCHEME_MAX_OUTPUT_TOKENS,
+            system=system,
+            messages=[{"role": "user", "content": list(content)}],
+            thinking={"type": "adaptive"},
+            output_config=output_config,
+            timeout=timeout_seconds,
+        )
+        text = "".join(block.text for block in response.content if block.type == "text")
         return AnthropicReply(
             text=text, usage=_usage_of(response), stop_reason=response.stop_reason
         )

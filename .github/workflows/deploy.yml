@@ -437,6 +437,7 @@ jobs:
             LEMELY_TASKS__SERVE_WORKER_ROUTES=true
             LEMELY_TASKS__SECRET=${{ secrets.TASKS_SECRET }}
             LEMELY_NOTIFICATIONS__SWEEPER_ENABLED=false
+            LEMELY_GEMINI__MARK_SCHEME_FALLBACK_ENABLED=${{ vars.MARK_SCHEME_FALLBACK_ENABLED == 'true' && 'true' || 'false' }}
 
       # Mirrors "Verify the serving revision runs this commit" for the worker: the
       # revision holding 100% of traffic must carry this run's commit-sha label.
@@ -832,6 +833,7 @@ jobs:
             LEMELY_TASKS__INVOKER_SERVICE_ACCOUNT=lemely-backend-${{ needs.resolve-env.outputs.environment }}@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com
             LEMELY_TASKS__WORKER_URL=${{ vars.TASKS_BACKEND == 'cloud' && steps.worker-url.outputs.url || '' }}
             LEMELY_TASKS__MARKING_VIA_TASKS=${{ vars.TASKS_BACKEND == 'cloud' && vars.MARKING_VIA_TASKS == 'true' && 'true' || 'false' }}
+            LEMELY_GEMINI__MARK_SCHEME_FALLBACK_ENABLED=${{ vars.MARK_SCHEME_FALLBACK_ENABLED == 'true' && 'true' || 'false' }}
             LEMELY_TASKS__STUDENT_MARKING_VIA_TASKS=${{ vars.TASKS_BACKEND == 'cloud' && vars.STUDENT_MARKING_VIA_TASKS == 'true' && 'true' || 'false' }}
 
       # Asserts what is SERVING, not what was created. `revision_traffic` above

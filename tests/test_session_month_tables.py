@@ -40,7 +40,7 @@ COMPLETE: frozenset[str] = frozenset(
         "lemely/db/practice_hub_repo.py::_MONTH_RANK",
         "lemely/io/grade_boundaries.py::_SESSION_CODE",
         "lemely/io/grade_boundaries.py::_SESSION_CODE_BY_MONTH",
-        "lemely/io/grade_boundaries.py::_MONTH_ORDER",
+        "lemely/io/grade_boundaries.py::_MONTH_BY_LABEL",
         "lemely/web/routers/paper_result.py::_SHORT_MONTH",
         "lemely/web/subject_paths.py::_SESSION_SHORT",
     }
@@ -50,7 +50,8 @@ COMPLETE: frozenset[str] = frozenset(
 _ADMIN = "admin console: january lands with #460"
 EXEMPT: dict[str, str] = {
     "lemely/core/waitlist.py::_SESSION_LABEL": "waitlist sittings: May/June and Oct/Nov only",
-    "lemely/db/pearson_paper.py::SESSION_BY_LETTER": "Pearson stem letters; January has none",
+    "lemely/db/pearson_paper.py::SESSION_BY_LETTER": "Pearson stem letters: no Feb/Mar, no specimen",
+    "lemely/io/grade_boundaries.py::_MONTH_NUMBER": "a specimen has no place in the year",
     "lemely/db/scheme_corpus_repo.py::_CAIE_LETTER_BY_MONTH": "Cambridge stem letters",
     "lemely/io/ciegt.py::_SESSIONS": "CIEGT (Cambridge) session codes",
     "lemely/io/metadata.py::_SESSION_MONTHS": "Cambridge stem letters",

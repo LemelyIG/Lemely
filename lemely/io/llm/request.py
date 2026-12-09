@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from pathlib import Path
 
     from pydantic import BaseModel
@@ -190,3 +191,53 @@ class LLMRequest:
             image_max_px=image_max_px,
             request_ceiling=request_ceiling,
         )
+
+
+#: The measured fin4 request: this many output tokens (thinking included), adaptive
+#: thinking, this effort. Fixed, not read from settings: a different value is a different
+#: candidate (plan, "Fin4 contract and evidence").
+SCHEME_MAX_OUTPUT_TOKENS = 16_000
+SCHEME_EFFORT: Literal["low"] = "low"
+#: The scheme task's one tag. The verifier call is billed on the same line, apart by phase.
+SCHEME_TASK_TAG = "mark_scheme"
+
+
+class SchemePageLike(Protocol):
+    """One mark-scheme page as the scheme request reads it.
+
+    ``png`` is None for the text-only (verifier) view of a page. ``Fin4Page``
+    (``lemely.io.scheme_parse_input``) meets this.
+    """
+
+    @property
+    def number(self) -> int: ...
+
+    @property
+    def text(self) -> str: ...
+
+    @property
+    def png(self) -> bytes | None: ...
+
+
+def scheme_page_label(number: int, total: int) -> str:
+    """The text that heads a page's extracted text in a scheme request."""
+    return f"[PDF page {number} of {total}: extracted text]\n"
+
+
+@dataclass(frozen=True, kw_only=True)
+class MarkSchemeRequest:
+    """One mark-scheme generation: the system text, the pages, then the user text.
+
+    Content order is, for every page, its labelled extracted text and (with
+    ``with_images``) its PNG, then ``user`` as the last block. ``system`` goes out as one
+    cached text block, whole as given: the caller owns the prompt and the schema
+    instruction. ``phase`` (``full``, ``resend``, ``fixq3``, ``redo``, ``retry``,
+    ``verify``) is recorded with the spend. ``GeminiClient.complete_mark_scheme`` sends it.
+    """
+
+    system: str
+    user: str
+    pages: Sequence[SchemePageLike]
+    with_images: bool
+    phase: str = "full"
+    task_tag: Literal["mark_scheme"] = "mark_scheme"
