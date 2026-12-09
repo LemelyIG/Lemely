@@ -16,6 +16,8 @@ from lemely.core.schemas import ExamMetadata
 from lemely.db.models.enums import ExamBoard, SessionMonth
 from lemely.db.models.thresholds import ComponentThreshold
 from lemely.io.grade_boundaries import (
+    _MONTH_BY_LABEL,
+    _MONTH_NUMBER,
     _SESSION_CODE,
     _SESSION_CODE_BY_MONTH,
     GradeBoundaryStore,
@@ -46,6 +48,21 @@ def _meta(**kw: object) -> ExamMetadata:
 
 def test_every_session_month_has_a_boundary_code() -> None:
     assert set(_SESSION_CODE_BY_MONTH) == set(SessionMonth)
+
+
+def test_the_label_and_month_number_tables_know_january() -> None:
+    """Without these a January paper has no position: it skips the exact lookup (PR #464
+    review M1)."""
+    assert _MONTH_BY_LABEL["January"] is SessionMonth.january
+    assert _MONTH_NUMBER[SessionMonth.january] == 1
+    assert (
+        _MONTH_NUMBER[SessionMonth.january]
+        < _MONTH_NUMBER[SessionMonth.feb_mar]
+        < _MONTH_NUMBER[SessionMonth.may_june]
+        < _MONTH_NUMBER[SessionMonth.oct_nov]
+    )
+    assert set(_MONTH_BY_LABEL.values()) == set(SessionMonth)
+    assert set(_MONTH_NUMBER) == set(SessionMonth) - {SessionMonth.specimen}
 
 
 def test_the_label_and_month_codes_agree() -> None:
@@ -271,3 +288,62 @@ def test_a_pearson_paper_with_no_row_of_its_own_gets_no_grade_not_a_cambridge_on
     )
 
     assert (boundaries, source) == ({}, "unavailable")
+
+
+# --- a January paper resolves its own series, not its tier's latest (PR #464 review M1) --------
+
+
+def test_a_pearson_january_row_beats_a_later_series(
+    migrated_sessionmaker: sessionmaker[Session],
+) -> None:
+    for month, year, mark in (
+        (SessionMonth.january, 2019, 55),
+        (SessionMonth.may_june, 2019, 50),
+        (SessionMonth.oct_nov, 2019, 45),
+    ):
+        _add(
+            migrated_sessionmaker,
+            subject_code="4MA1",
+            month=month,
+            year=year,
+            paper=1,
+            variant=2,
+            max_mark=100,
+            thresholds={"C": mark},
+            board=ExamBoard.edexcel,
+        )
+    store = GradeBoundaryStore(sessionmaker=migrated_sessionmaker)
+
+    boundaries, source = store.resolve(
+        _meta(subject_code="4MA1", session_month="January", session_year=2019, paper_variant=2)
+    )
+
+    assert (boundaries, source) == ({"C": 55.0}, "exact")
+
+
+def test_a_pearson_january_with_no_row_is_interpolated_between_its_own_neighbours(
+    migrated_sessionmaker: sessionmaker[Session],
+) -> None:
+    # November 2018 is 2 months before January 2019 and June 2019 is 5 after it: the estimate
+    # leans toward November, 80 * 5/7 + 70 * 2/7. The tier's latest series (70) is not it.
+    for month, year, mark in ((SessionMonth.oct_nov, 2018, 80), (SessionMonth.may_june, 2019, 70)):
+        _add(
+            migrated_sessionmaker,
+            subject_code="4MA1",
+            month=month,
+            year=year,
+            paper=1,
+            variant=2,
+            max_mark=100,
+            thresholds={"A*": mark},
+            board=ExamBoard.edexcel,
+        )
+    store = GradeBoundaryStore(sessionmaker=migrated_sessionmaker)
+
+    boundaries, source = store.resolve(
+        _meta(subject_code="4MA1", session_month="January", session_year=2019, paper_variant=2)
+    )
+
+    assert source == "interpolated"
+    assert boundaries == {"A*": pytest.approx(77.14, abs=0.01)}
+
