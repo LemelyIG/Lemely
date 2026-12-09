@@ -170,7 +170,7 @@ class ReadTests(unittest.TestCase):
         reader = ChunkedLabelReader(_client())
         with (
             patch("lemely.io.llm.image_fit._encode") as encode,
-            patch("lemely.io.binding.chunked_read.fit") as fit,
+            patch("lemely.io.llm.image_fit.fit") as fit,
         ):
             self.assertTrue(reader.applies(pages, _HAIKU))
             self.assertFalse(ChunkedLabelReader(_client(budget=95_000)).applies(pages, _HAIKU))

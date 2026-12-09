@@ -44,6 +44,8 @@ export interface MarkingProgress {
   missingPages: number[]
   /** The uploader's own batch paper only. */
   link?: PaperLink | null
+  /** A student's finished run: the attempt its result opens by (the upload id is not a result address). */
+  attemptId?: string | null
 }
 
 export type MarkingStreamFrame = { type: "progress"; progress: MarkingProgress } | { type: "reconnect" }

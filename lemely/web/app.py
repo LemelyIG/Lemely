@@ -210,15 +210,14 @@ async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
     install_stale_refresh(get_sessionmaker(settings))
     with contextlib.suppress(Exception):
         await asyncio.to_thread(refresh_prices, get_sessionmaker(settings))
-    if (
-        os.environ.get("K_SERVICE")
-        and settings.tasks.backend == "inline"
-        and settings.tasks.marking_via_tasks
-    ):
-        raise RuntimeError(
-            "[tasks] marking_via_tasks needs backend=cloud on a deployed service: "
-            "refusing to start."
-        )
+    if os.environ.get("K_SERVICE") and settings.tasks.backend == "inline":
+        # Each switch routes marking to a queue that does not exist here: refuse at boot, not on
+        # the first request that would find nowhere to enqueue.
+        for flag in ("marking_via_tasks", "student_marking_via_tasks"):
+            if getattr(settings.tasks, flag):
+                raise RuntimeError(
+                    f"[tasks] {flag} needs backend=cloud on a deployed service: refusing to start."
+                )
     if settings.tasks.backend == "cloud":
         # Fail at boot, not on the first marking request, when the deploy is misconfigured.
         missing_tasks = missing_cloud_settings(settings.tasks)

@@ -412,7 +412,7 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     # the body and signs the trigger and subscription id; 401 on mismatch, 503 while the secret
     # is unset, checked before any database work (tests/test_web_subscriptions.py).
     ("POST", "/api/webhooks/paymob/subscription"): PUBLIC,
-    # ── STUDENT_OR_PARENT (8) ────────────────────
+    # ── STUDENT_OR_PARENT (7) ────────────────────
     # Tutoring SP1-SP2 (SPEC §c.1, row 10). SP2 also needs a verified email.
     ("GET", "/api/tutors"): STUDENT_OR_PARENT,
     ("GET", "/api/tutors/{tutor_id}"): STUDENT_OR_PARENT,
@@ -460,7 +460,14 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     ("POST", "/api/billing/subscriptions/{subscription_id}/upgrade"): TUTORING_PARTY,
     ("GET", "/api/billing/auto-topup"): TUTORING_PARTY,
     ("PUT", "/api/billing/auto-topup"): TUTORING_PARTY,
-    # ── AUTH_ANY (23) ────────────────────
+    # ── AUTH_ANY (25) ────────────────────
+    # An image of a student's script: authenticated only, and every caller who may not see
+    # it (a teacher, an admin, another student, an unlinked parent) gets the same 404 from
+    # `PaperResultService`, so no role-versus-id difference tells an outsider anything. The
+    # role sweep below therefore does not apply; `tests/test_web_paper_result.py`'s
+    # `test_crop_matrix` / `test_page_matrix` prove every role and target.
+    ("GET", "/api/attempts/{attempt_id}/questions/{question_result_id}/crop"): AUTH_ANY,
+    ("GET", "/api/attempts/{attempt_id}/questions/{question_result_id}/page"): AUTH_ANY,
     # Billing phase 04: usage estimate, meter and history answer only about the caller.
     ("POST", "/api/usage/estimate"): AUTH_ANY,
     ("GET", "/api/usage/meter"): AUTH_ANY,
@@ -667,7 +674,6 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     ("POST", "/api/student/friends/{friendship_id}/accept"): STUDENT,
     ("GET", "/api/student/leaderboard"): STUDENT,
     ("GET", "/api/attempts/{attempt_id}/result"): STUDENT_OR_PARENT,
-    ("GET", "/api/attempts/{attempt_id}/questions/{question_result_id}/crop"): STUDENT_OR_PARENT,
     ("POST", "/api/attempts/{attempt_id}/questions/{question_result_id}/challenge"): STUDENT,
     # Student self-review (spec 2026-09-17): both verbs on the one path.
     (

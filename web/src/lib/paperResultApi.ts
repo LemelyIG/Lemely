@@ -15,6 +15,9 @@ export const paperResultPath = (attemptId: string): string => `/attempts/${enc(a
 export const answerCropPath = (attemptId: string, questionResultId: string): string =>
   `/attempts/${enc(attemptId)}/questions/${enc(questionResultId)}/crop`
 
+export const answerPagePath = (attemptId: string, questionResultId: string): string =>
+  `/attempts/${enc(attemptId)}/questions/${enc(questionResultId)}/page`
+
 export function getPaperResult(attemptId: string): Promise<PaperResult> {
   return request<PaperResult>(paperResultPath(attemptId))
 }
