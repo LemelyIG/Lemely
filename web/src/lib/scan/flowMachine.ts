@@ -40,6 +40,9 @@ export type FlowEvent =
   | { type: "queued_offline"; savedAt: number }
   | { type: "send_failed"; message: string }
   | { type: "back" }
+  | { type: "choose_file" }
+  | { type: "camera_lost"; pages: number }
+  | { type: "camera_back" }
 
 export function initialFlow(entry: "camera" | "upload"): FlowState {
   return { step: entry, entry, hasPages: false }
@@ -57,17 +60,29 @@ export function flowReducer(state: FlowState, event: FlowEvent): FlowState {
       return { ...state, step: "upload" }
     case "capture_done":
     case "photos_chosen":
-      return { ...state, step: "pages", hasPages: true, file: undefined }
+      return { ...state, step: "pages", hasPages: true, file: undefined, paperId: undefined }
     case "pdf_chosen":
-      return { ...state, step: "sending", hasPages: false, file: event.file }
+      return { ...state, step: "sending", hasPages: false, file: event.file, paperId: undefined }
     case "shared":
-      return { ...state, step: "shared", hasPages: false, file: event.file }
+      return { ...state, step: "shared", hasPages: false, file: event.file, paperId: undefined }
     case "edit_crop":
       return state.step === "pages" ? { ...state, step: "crop", pageId: event.pageId } : state
     case "crop_closed":
       return state.step === "crop" ? { ...state, step: "pages", pageId: undefined } : state
     case "add_page":
       return { ...state, step: "camera" }
+    // Pick again on the file route. The paper already sent is kept until
+    // another file is chosen, so cancelling the picker can return to the check.
+    case "choose_file":
+      return { ...state, step: "upload", error: undefined }
+    // The pointer is a touch one again and nothing was started on the file route: the camera is the entry.
+    case "camera_back":
+      return state.step === "upload" && !state.file && !state.paperId && !state.hasPages ? { ...state, step: "camera", entry: "camera" } : state
+    // The pointer changed to one with no camera: keep what was captured, on the pages grid.
+    case "camera_lost":
+      return state.step === "camera"
+        ? { ...state, step: event.pages > 0 ? "pages" : "upload", entry: "upload", hasPages: event.pages > 0 || state.hasPages }
+        : { ...state, entry: "upload" }
     case "send":
       return state.step === "pages" || state.step === "shared" || state.step === "send_failed" || state.step === "check"
         ? { ...state, step: "sending", error: undefined }
@@ -91,6 +106,8 @@ export function flowReducer(state: FlowState, event: FlowEvent): FlowState {
           return { ...state, step: state.returnTo ?? source(state) }
         case "check":
           return { ...state, step: source(state), paperId: undefined }
+        case "upload":
+          return state.paperId ? { ...state, step: "check" } : state
         default:
           return state
       }

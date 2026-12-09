@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest"
 import { CameraStateScreen } from "@/components/scan/CameraStateScreen"
 import { PageStack } from "@/components/scan/PageStack"
 import { STACK_IN_KEYFRAMES } from "@/components/scan/styles"
-import { CAMERA_ERROR_COPY } from "@/lib/scan/entryMode"
+import { CAMERA_ERROR_COPY } from "@/lib/scan/cameraErrors"
 
 const noop = (): void => undefined
 

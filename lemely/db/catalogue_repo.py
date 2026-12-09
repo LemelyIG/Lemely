@@ -133,6 +133,15 @@ class CatalogueService:
         with self._sessionmaker() as session:
             return is_subject_active(session, code)
 
+    def retired_codes(self) -> list[str]:
+        """Codes of catalogued subjects that are switched off, ordered by ``code``."""
+        with self._sessionmaker() as session:
+            return list(
+                session.scalars(
+                    sa.select(Subject.code).where(Subject.active.is_(False)).order_by(Subject.code)
+                ).all()
+            )
+
     def subjects(self) -> list[CatalogueSubject]:
         """Every active subject, ordered by ``code``.
 

@@ -1,11 +1,13 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
-import { useEffect, useReducer, useRef, useState, type Dispatch } from "react"
+import { useEffect, useReducer, useRef, useState, type Dispatch, type RefObject } from "react"
 import type * as Scanner from "@/lib/scanner"
 import type { Quad } from "@/lib/scanner"
 import { canFinishCapture, captureHint, countLabel, type CaptureAction, type CaptureState } from "@/lib/scan/captureModel"
 import { assessPage } from "@/lib/scan/pageQuality"
-import { torchAfterProbe, watchTrackEnded } from "@/lib/scan/cameraStream"
-import { cameraErrorKind, type CameraErrorKind } from "@/lib/scan/entryMode"
+import { openRearCamera, torchAfterProbe, watchTrackEnded } from "@/lib/scan/cameraStream"
+import { cameraErrorKind, type CameraErrorKind } from "@/lib/scan/cameraErrors"
+import { encodeWithinBudget, fitToPixelCap } from "@/lib/scan/captureFrame"
+import { chooseSource, decodeStill, grabStill } from "@/lib/scan/stillCapture"
 import { useWakeLock } from "@/lib/wakeLock"
 import { randomUuid } from "@/lib/uuid"
 import { CameraStateScreen } from "./CameraStateScreen"
@@ -24,6 +26,10 @@ export interface ScannerCameraProps {
   onDone: () => void
   onClose: () => void
   onOpenUploadSheet: () => void
+  /** A shot-invalidation counter the owner can bump when it takes the camera away without Close (Back from the
+   * file route), and when the owner itself unmounts. The owner outlives the camera, so a shot still encoding would
+   * otherwise land in a live reducer; and once the owner is gone it would leave its image URLs alive. */
+  shotGen?: RefObject<number>
 }
 
 function useLandscape(): boolean {
@@ -39,7 +45,7 @@ function useLandscape(): boolean {
   return on
 }
 
-export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, onOpenUploadSheet }: ScannerCameraProps) {
+export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, onOpenUploadSheet, shotGen }: ScannerCameraProps) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const polygonRef = useRef<SVGPolygonElement>(null)
   const streamRef = useRef<MediaStream | null>(null)
@@ -74,8 +80,7 @@ export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, o
       return
     }
     let cancelled = false
-    navigator.mediaDevices
-      .getUserMedia({ video: { facingMode: "environment" } })
+    openRearCamera(navigator.mediaDevices)
       .then((stream) => {
         if (cancelled) return stream.getTracks().forEach((t) => t.stop())
         streamRef.current = stream
@@ -92,6 +97,18 @@ export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, o
       cancelled = true
     }
   }, [phase, retry])
+
+  // A capture still encoding when the student closes the camera must not add a page nobody asked for. Only a
+  // real close counts: the camera unmounting because the pointer changed keeps the page (the pages grid shows it).
+  // A generation counter, not a flag: Close invalidates only the shots taken before it, so a camera that
+  // stays mounted (nothing to go back to) still keeps the next photo. The owner may hold the counter, to
+  // invalidate on Back too: the camera is gone by then and cannot see it.
+  const ownGen = useRef(0)
+  const closeGen = shotGen ?? ownGen
+  const close = (): void => {
+    closeGen.current += 1
+    onClose()
+  }
 
   useEffect(
     () => () => {
@@ -117,6 +134,91 @@ export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, o
     setCapturing(false)
   }
 
+  // The page, from the browser's full-resolution still where it has one and from the video frame where it
+  // does not, held to the pixel cap and the page's byte budget. It is scaled down, never refused for size or shape.
+  // `shotAt` is the close counter at the tap: a still that arrives after a real close is dropped, not built into a page.
+  const buildPage = async (video: HTMLVideoElement, shotAt: number): Promise<void> => {
+    const scanner = scannerRef.current
+    // What the student saw at the tap: the live analysis of the video frame, used if no still is taken.
+    const live = analysisRef.current
+    const liveQuad = quadRef.current
+    const videoSize = { width: video.videoWidth, height: video.videoHeight }
+    const still = await grabStill(streamRef.current?.getVideoTracks()[0])
+    const bitmap = still ? await decodeStill(still) : null
+    const useStill = bitmap !== null && chooseSource(videoSize, bitmap) === "still"
+    if (shotAt !== closeGen.current) {
+      bitmap?.close()
+      endCapture()
+      return
+    }
+    const natural = useStill && bitmap ? bitmap : videoSize
+    const size = fitToPixelCap(natural.width, natural.height)
+    const canvas = document.createElement("canvas")
+    const ctx = size ? canvas.getContext("2d") : null
+    if (!size || !ctx) {
+      bitmap?.close()
+      endCapture()
+      return
+    }
+    canvas.width = size.width
+    canvas.height = size.height
+    ctx.drawImage(useStill && bitmap ? bitmap : video, 0, 0, size.width, size.height)
+    bitmap?.close()
+    // A still can have another shape than the preview, so the page is found again in it; the video frame keeps the live result.
+    const analysis = useStill ? (scanner ? analyseStill(scanner, canvas) : null) : { quad: liveQuad, width: live.width, height: live.height, luma: live.luma }
+    const a = analysis ?? { quad: null, width: 0, height: 0, luma: null }
+    const quad = a.quad && a.width ? (a.quad.map((p) => ({ x: (p.x * canvas.width) / a.width, y: (p.y * canvas.height) / a.height })) as Quad) : null
+    const lumaWidth = scanner ? Math.min(scanner.ANALYSIS_WIDTH, a.width) : 0
+    const quality = assessPage({
+      luma: a.luma ?? new Float32Array(),
+      lumaWidth,
+      lumaHeight: a.luma && lumaWidth ? a.luma.length / lumaWidth : 0,
+      quad: a.quad,
+      frameWidth: a.width,
+      frameHeight: a.height,
+    })
+    const encode = (q: number): Promise<Blob | null> => new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", q))
+    const rawBlob = await encodeWithinBudget(encode)
+    if (!rawBlob) {
+      endCapture()
+      return
+    }
+    const originalUrl = URL.createObjectURL(rawBlob)
+    let corrected = false
+    if (scanner && quad) {
+      try {
+        ctx.putImageData(scanner.correctPerspective(ctx, canvas.width, canvas.height, quad), 0, 0)
+        corrected = true
+      } catch {
+        // K11: keep the raw frame when the warp fails.
+      }
+    }
+    const blob = corrected ? await encodeWithinBudget(encode) : rawBlob
+    if (!blob || shotAt !== closeGen.current) {
+      URL.revokeObjectURL(originalUrl)
+      endCapture()
+      return
+    }
+    dispatch({
+      type: "captured",
+      page: {
+        id: randomUuid(),
+        url: URL.createObjectURL(blob),
+        originalUrl,
+        sourceWidth: canvas.width,
+        sourceHeight: canvas.height,
+        quad,
+        issue: quality.issue,
+        edge: quality.edge,
+        crop: null,
+      },
+    })
+    endCapture()
+    setJustCaptured(true)
+    window.clearTimeout(dismissTimerRef.current)
+    dismissTimerRef.current = window.setTimeout(() => setJustCaptured(false), 900)
+  }
+
   const takePage = (): void => {
     const video = videoRef.current
     if (!video?.videoWidth || capturingRef.current) return
@@ -124,67 +226,9 @@ export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, o
     setCapturing(true)
     armedRef.current = false
     awaitingChangeRef.current = true
-    const canvas = document.createElement("canvas")
-    canvas.width = video.videoWidth
-    canvas.height = video.videoHeight
-    const ctx = canvas.getContext("2d")
-    if (!ctx) {
-      endCapture()
-      return
-    }
-    ctx.drawImage(video, 0, 0)
-    const scanner = scannerRef.current
-    const a = analysisRef.current
-    const quad = quadRef.current && a.width ? (quadRef.current.map((p) => ({ x: (p.x * canvas.width) / a.width, y: (p.y * canvas.height) / a.height })) as Quad) : null
-    const lumaWidth = scanner ? Math.min(scanner.ANALYSIS_WIDTH, a.width) : 0
-    const quality = assessPage({
-      luma: a.luma ?? new Float32Array(),
-      lumaWidth,
-      lumaHeight: a.luma && lumaWidth ? a.luma.length / lumaWidth : 0,
-      quad: quadRef.current,
-      frameWidth: a.width,
-      frameHeight: a.height,
-    })
-    canvas.toBlob((rawBlob) => {
-      if (!rawBlob) {
-        endCapture()
-        return
-      }
-      const originalUrl = URL.createObjectURL(rawBlob)
-      if (scanner && quad) {
-        try {
-          ctx.putImageData(scanner.correctPerspective(ctx, canvas.width, canvas.height, quad), 0, 0)
-        } catch {
-          // K11: keep the raw frame when the warp fails.
-        }
-      }
-      canvas.toBlob((blob) => {
-        if (!blob) {
-          URL.revokeObjectURL(originalUrl)
-          endCapture()
-          return
-        }
-        dispatch({
-          type: "captured",
-          page: {
-            id: randomUuid(),
-            url: URL.createObjectURL(blob),
-            originalUrl,
-            sourceWidth: canvas.width,
-            sourceHeight: canvas.height,
-            quad,
-            issue: quality.issue,
-            edge: quality.edge,
-            crop: null,
-          },
-        })
-        endCapture()
-        setJustCaptured(true)
-        window.clearTimeout(dismissTimerRef.current)
-        dismissTimerRef.current = window.setTimeout(() => setJustCaptured(false), 900)
-      }, "image/jpeg", 0.92)
-    }, "image/jpeg", 0.92)
+    void buildPage(video, closeGen.current).catch(() => endCapture())
   }
+
   const takeRef = useRef(takePage)
   takeRef.current = takePage
 
@@ -249,7 +293,7 @@ export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, o
             kind={kind}
             onPrimary={() => { setPhase("starting"); bumpRetry() }}
             onUpload={onOpenUploadSheet}
-            onClose={onClose}
+            onClose={close}
           />
         </div>
       </OverlayPortal>
@@ -279,7 +323,7 @@ export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, o
       </svg>
 
       <div className={`absolute inset-x-0 top-0 z-sticky flex items-center gap-2.5 px-4 ${SAFE_TOP_BAR}`}>
-        <button type="button" className={iconDark} aria-label="Close" onClick={onClose}><Icon.Close /></button>
+        <button type="button" className={iconDark} aria-label="Close" onClick={close}><Icon.Close /></button>
         <span className="flex-1" />
         <button type="button" aria-pressed={auto} onClick={() => setAuto((a) => !a)} className="flex h-9 items-center gap-1.5 rounded-chip bg-inverse-surface/60 px-3 text-dense font-bold">
           <span className={`size-2 rounded-full ${auto ? "bg-inverse-primary" : "bg-white/40"}`} />Auto
@@ -353,4 +397,18 @@ function drawQuad(polygon: SVGPolygonElement | null, video: HTMLVideoElement, qu
       })
       .join(" "),
   )
+}
+
+/** The page found in a captured still: the picture is drawn down to the analysis width, as the live loop does for the preview. */
+function analyseStill(scanner: typeof Scanner, image: HTMLCanvasElement): { quad: Quad | null; width: number; height: number; luma: Float32Array } | null {
+  const w = Math.min(scanner.ANALYSIS_WIDTH, image.width)
+  const h = Math.max(1, Math.round((image.height * w) / image.width))
+  const small = document.createElement("canvas")
+  small.width = w
+  small.height = h
+  const ctx = small.getContext("2d", { willReadFrequently: true })
+  if (!ctx) return null
+  ctx.drawImage(image, 0, 0, w, h)
+  const result = scanner.analyseFrame(ctx, w, h, null)
+  return { quad: result.quad, width: w, height: h, luma: result.luma }
 }

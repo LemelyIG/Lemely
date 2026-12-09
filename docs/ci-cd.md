@@ -1145,6 +1145,22 @@ gates marking and only takes effect when `TASKS_BACKEND` is `cloud`: with it uns
 flashcards and the sweep but quiz marking still runs on a thread in the API process, so marking
 can be cut back without turning the backend off.
 
+`STUDENT_MARKING_VIA_TASKS` is the same switch for student paper marking alone (the backend
+setting `LEMELY_TASKS__STUDENT_MARKING_VIA_TASKS`). It is separate from `MARKING_VIA_TASKS`, so
+either can be turned off without the other, and it is **off when the variable is unset** or
+`TASKS_BACKEND` is not `cloud`. It is set on the backend only: the worker carries no flag and runs
+whatever it is delivered, so papers already queued still finish after a rollback. With the
+backend inline the service refuses to start if the flag is on. When the variable is `true`, the
+deploy adds one step between the worker ping and the backend deploy,
+"Smoke the student marking worker route": it POSTs an empty JSON body to
+`/api/internal/tasks/student-marking` with the identity token and the secret and expects **422**
+(route mounted and guarded, nothing run). A 404
+fails the deploy before the backend that would enqueue to it is deployed, so the variable cannot
+be turned on ahead of a worker revision that serves the route. Turn it on in staging first, fold
+it into the marking soak, and set it for production only on the owner's approval. To roll back,
+set the variable to `false` and redeploy (`workflow_dispatch`): new papers go back to the
+in-process stream, and nothing in the database changes.
+
 The worker serves only `/ping` and `/quiz-marking`. The public backend serves only `/ping`,
 `/flashcards/generate` and `/sweep` (never marking). Cloud Run IAM checks nothing on the public
 backend, so the app does: every route there needs the `X-Cron-Secret` header **and** a signed Google
@@ -1301,7 +1317,8 @@ covered OIDC need it. The same applies to Cloud Scheduler: if the `oidc` jobs lo
 
 GitHub, per environment: secret `TASKS_SECRET` (`openssl rand -hex 32`, pasted into the UI, never
 echoed); variable `TASKS_BACKEND` left unset until the above is done, then `cloud`; variable
-`MARKING_VIA_TASKS` set to `true` only once marking is moved onto the queue. The deploy account
+`MARKING_VIA_TASKS` set to `true` only once marking is moved onto the queue (and, separately,
+`STUDENT_MARKING_VIA_TASKS` for student papers, unset until that move is soaked). The deploy account
 needs `roles/run.admin` (it has it), which covers the `run.invoker` bindings the workflow makes. With
 `TASKS_BACKEND=cloud` the backend refuses to start if the project, worker URL, invoker account or
 secret is missing.

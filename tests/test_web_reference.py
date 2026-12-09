@@ -188,6 +188,19 @@ def test_subjects_are_ordered_by_code_and_exclude_inactive(
     assert [s["code"] for s in body["subjects"]] == ["0580", "0625"]
 
 
+def test_retired_codes_list_only_catalogued_switched_off_subjects(
+    client: TestClient, pg_sessionmaker: sessionmaker[Session]
+) -> None:
+    """The web's "no longer offered" rule is this list, never "absent from `subjects`"."""
+    _seed_catalogue(pg_sessionmaker)
+    _authenticate(client, Role.student)
+    _use_catalogue(client, pg_sessionmaker)
+    _use_thresholds(client, pg_sessionmaker)
+    body = client.get("/api/reference").json()
+    assert body["retiredSubjectCodes"] == ["9999"]
+    assert "0620" not in body["retiredSubjectCodes"]
+
+
 def test_papers_are_ordered_by_number_and_carry_their_tier(
     client: TestClient, pg_sessionmaker: sessionmaker[Session]
 ) -> None:

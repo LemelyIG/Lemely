@@ -184,7 +184,7 @@ class EnhanceTests(unittest.TestCase):
     def test_cache_version_differs_between_variants(self) -> None:
         self.assertEqual(img_fit_version(), IMG_FIT_VERSION)
         self.assertEqual(img_fit_version(enhance=False), IMG_FIT_VERSION_PLAIN)
-        self.assertEqual(IMG_FIT_VERSION, "v3")
+        self.assertEqual(IMG_FIT_VERSION, "v4")
         self.assertNotEqual(IMG_FIT_VERSION, IMG_FIT_VERSION_PLAIN)
 
 

@@ -1,4 +1,4 @@
-import { fetchBlobUrl, request } from "@/lib/api"
+import { fetchBlob, request } from "@/lib/api"
 import type { AdminEnv } from "@/lib/adminEnv"
 import { ApiError } from "@/lib/api"
 import { referenceErrorCode, referenceErrorDetail, type CallOptions, type ChangeCounts, type Changeset, type DatasetId, type JsonObject, type Page, type ReferenceSummary, type RowState } from "@/lib/adminReference"
@@ -189,12 +189,8 @@ export function createBundle(datasets: DatasetId[], options: Signal = {}): Promi
 
 /** The chunk's exact bytes: hashed as they came, never parsed first. */
 export async function getBundleChunk(bundleId: string, dataset: DatasetId, seq: number, { signal }: Signal = {}): Promise<ArrayBuffer> {
-  const url = await fetchBlobUrl(`${RELEASE}/bundles/${id(bundleId)}/chunks/${dataset}/${seq}`, { env: "staging", signal })
-  try {
-    return await (await fetch(url, { signal })).arrayBuffer()
-  } finally {
-    URL.revokeObjectURL(url)
-  }
+  // Read straight from the Blob: fetching a blob: URL back is refused by the CSP's connect-src.
+  return (await fetchBlob(`${RELEASE}/bundles/${id(bundleId)}/chunks/${dataset}/${seq}`, { env: "staging", signal })).arrayBuffer()
 }
 
 export function createBundleLink(bundleId: string, sha256: string, options: Signal = {}): Promise<{ url: string; expiresInSeconds: number }> {

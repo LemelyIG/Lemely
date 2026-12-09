@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 import anthropic
 
-from lemely.io.llm import box_convention, image_fit
+from lemely.io.llm import box_convention, image_fit, token_budget
 from lemely.io.llm.errors import TransientCallError
 from lemely.io.llm.pricing import CODE_EXECUTION_MIN_BILLED_SECONDS
 from lemely.io.llm.provider import ProviderReply, Usage
@@ -114,8 +114,16 @@ def _request_bytes(req: LLMRequest, images: Sequence[bytes]) -> int:
     return docs + pics + text
 
 
-#: Preflight with the count endpoint when the estimate is within 10% of the budget.
+#: Preflight with the count endpoint when the pages' estimate is within 10% of the image budget.
 PREFLIGHT_SHARE = 0.9
+#: Flow C1: ... and when the whole request's estimate (pages and text) reaches this share of
+#: ``claude_request_token_ceiling``, where the estimate's error decides which side of it it is on.
+CEILING_PREFLIGHT_SHARE = 0.8
+#: The estimate is checked against the reply's own usage (``claude_token_check``) for requests of
+#: at least this share of the ceiling: whole-script reads, not the crops a marker re-reads.
+CHECK_LOG_SHARE = 0.5
+#: A refit after a count over the ceiling aims a little under it, as the count covers the text too.
+REFIT_MARGIN = 0.97
 
 
 class ClaudeProvider:
@@ -125,18 +133,31 @@ class ClaudeProvider:
         self._adapter = adapter
         self._settings = settings
 
-    def _fit(self, req: LLMRequest, *, inline: bool) -> FittedImages:
+    def _text_chars(self, req: LLMRequest) -> int:
+        return len(req.system) + len(req.prompt) + len(req.cache_prefix or "")
+
+    def _fit(self, req: LLMRequest, *, inline: bool, budget: int | None = None) -> FittedImages:
+        """The request's pages fitted to ``budget`` (default: its own, under the ceiling).
+
+        The default is the smaller of ``claude_image_token_budget`` and what the ceiling leaves
+        for pages once this request's text is counted (:func:`token_budget.request_image_budget`).
+        """
         g = self._settings.gemini
-        if inline and req.uploads is not None:
+        if inline and req.uploads is not None and budget is None:
             # The job's handle fits the inline fallback once, not once per call.
             inline_fitted: FittedImages = req.uploads.inline_fit()
             return inline_fitted
+        if budget is None:
+            budget = token_budget.request_image_budget(
+                g, images=len(req.images), text_chars=self._text_chars(req)
+            )
         return image_fit.fit(
             [image.data for image in req.images],
             byte_limit=image_fit.DEFAULT_BYTE_LIMIT if inline else None,
-            token_budget=g.claude_image_token_budget,
+            token_budget=budget,
             floor_px=g.claude_image_floor_px,
             enhance=g.claude_image_enhance is True,
+            max_edge=g.claude_image_max_px,
         )
 
     def _pages(
@@ -213,6 +234,106 @@ class ClaudeProvider:
         except ExternalServiceError:
             return None
 
+    def _size_check(
+        self,
+        req: LLMRequest,
+        log: Any,
+        fitted: FittedImages,
+        images: tuple[bytes, ...],
+        file_ids: tuple[str, ...],
+        documents: Sequence[DocumentBlockParam],
+    ) -> tuple[FittedImages, tuple[bytes, ...], tuple[str, ...], int, int | None]:
+        """Size the request against the ceiling: estimate, count where possible, refit once.
+
+        Returns the pages to send (and the Files API ids, emptied when they were dropped), the
+        request's estimated total input, and the count endpoint's figure (None when not asked
+        or it failed). A request counted over the ceiling is refitted once and sent inline,
+        also when its pages were uploaded: the count endpoint refuses file sources, so a Files
+        API request is counted from the inline copy of the very pages uploaded, and refitting
+        means sending a smaller copy of them inline instead (the upload is simply not used).
+        Without a count the estimate decides: a request estimated over the ceiling is refitted
+        to this request's own budget. The estimate covers images and text, not documents: no
+        request sends both today, and the count endpoint (which does include them) decides
+        where it is asked.
+        """
+        g = self._settings.gemini
+        ceiling = g.claude_request_token_ceiling
+        text_chars = self._text_chars(req)
+
+        def estimate(f: FittedImages) -> int:
+            return token_budget.estimate_request_tokens(
+                image_tokens=f.est_tokens,
+                images=len(f.images),
+                text_chars=text_chars,
+            )
+
+        est_total = estimate(fitted)
+        counted: int | None = None
+        first_count: int | None = None
+        near = est_total >= CEILING_PREFLIGHT_SHARE * ceiling
+        pages_near = fitted.est_tokens >= PREFLIGHT_SHARE * g.claude_image_token_budget
+        extra: dict[str, Any] = {}
+        if near or pages_near:
+            if file_ids and not near:
+                extra["reason"] = "file_sources"
+            else:
+                if file_ids:
+                    extra["reason"] = "file_route_inline_copy"
+                counted = self.count_tokens(
+                    req,
+                    images=fitted.images if file_ids else images,
+                    file_ids=(),
+                    documents=documents,
+                )
+        over_count = counted is not None and counted > ceiling
+        over_estimate = counted is None and est_total > ceiling
+        if over_count or over_estimate:
+            if counted is not None:
+                first_count = counted
+                # Page tokens are what the count says they are (the formula is exact at the max
+                # edge), so the pages carry the whole excess over the margin, text included.
+                excess = counted - int(ceiling * REFIT_MARGIN)
+                aim = max(fitted.est_tokens - excess, 1)
+            else:
+                aim = token_budget.request_image_budget(
+                    g, images=len(req.images), text_chars=text_chars
+                )
+            refit = self._fit(req, inline=True, budget=aim)
+            if refit.est_tokens < fitted.est_tokens and not refit.over_byte_limit:
+                fitted, images, file_ids = refit, refit.images, ()
+                est_total = estimate(fitted)
+                extra["refit"] = True
+                if counted is not None:
+                    counted = self.count_tokens(
+                        req, images=images, file_ids=(), documents=documents
+                    )
+        if first_count is not None:
+            extra["first_count"] = first_count
+        if near or pages_near:
+            log.info(
+                "claude_token_preflight",
+                est_tokens=fitted.est_tokens,
+                est_total=est_total,
+                ceiling=ceiling,
+                counted_tokens=counted,
+                tag=req.task_tag,
+                **extra,
+            )
+        # The count, when there is one, is the better figure; the estimate decides without it.
+        over = (counted > ceiling) if counted is not None else est_total > ceiling
+        if fitted.over_token_budget or over:
+            (log.error if over else log.warning)(
+                "claude_over_tier",
+                pages=len(req.images),
+                est_tokens=fitted.est_tokens,
+                est_total=est_total,
+                ceiling=ceiling,
+                counted_tokens=counted,
+                long_edge=fitted.long_edge,
+                tag=req.task_tag,
+            )
+        return fitted, images, file_ids, est_total, counted
+
     def _complete_code_execution(self, req: LLMRequest) -> ProviderReply:
         """Claude's code-execution tool; container time billed at the 5-minute minimum."""
         t0 = time.monotonic()
@@ -266,37 +387,12 @@ class ClaudeProvider:
             raise ProviderError(
                 f"the request is {size} bytes; one Claude request takes at most {MAX_REQUEST_BYTES}"
             )
+        est_total: int | None = None
+        counted: int | None = None
         if fitted is not None:
-            if fitted.over_token_budget:
-                log.warning(
-                    "claude_over_tier",
-                    pages=len(req.images),
-                    est_tokens=fitted.est_tokens,
-                    long_edge=fitted.long_edge,
-                    tag=req.task_tag,
-                )
-            budget = self._settings.gemini.claude_image_token_budget
-            if fitted.est_tokens >= PREFLIGHT_SHARE * budget:
-                if file_ids:
-                    # The count endpoint answers 400 "File sources are not supported in
-                    # the token counting endpoint" for file ids: the estimate stands alone.
-                    log.info(
-                        "claude_token_preflight",
-                        est_tokens=fitted.est_tokens,
-                        counted_tokens=None,
-                        reason="file_sources",
-                        tag=req.task_tag,
-                    )
-                else:
-                    counted = self.count_tokens(
-                        req, images=images, file_ids=file_ids, documents=documents
-                    )
-                    log.info(
-                        "claude_token_preflight",
-                        est_tokens=fitted.est_tokens,
-                        counted_tokens=counted,
-                        tag=req.task_tag,
-                    )
+            fitted, images, file_ids, est_total, counted = self._size_check(
+                req, log, fitted, images, file_ids, documents
+            )
         # The sizes of the very images sent (the uploaded bytes on the Files API route, the
         # inline ones otherwise): the labels state them and the reply is converted by them.
         sizes = (
@@ -340,6 +436,25 @@ class ClaudeProvider:
                 page_sizes=[list(size) for size in sizes],
                 **found.log_fields(),
             )
+        if est_total is not None:
+            actual = reply.usage.input_tokens
+            if est_total >= CHECK_LOG_SHARE * self._settings.gemini.claude_request_token_ceiling:
+                log.info(
+                    "claude_token_check",
+                    est_total=est_total,
+                    counted_tokens=counted,
+                    actual_tokens=actual,
+                    est_over_actual=round(est_total / actual, 3) if actual else None,
+                    tag=req.task_tag,
+                )
+            if actual > token_budget.TIER_LINE_TOKENS:
+                log.error(
+                    "claude_tier_crossed",
+                    actual_tokens=actual,
+                    est_total=est_total,
+                    counted_tokens=counted,
+                    tag=req.task_tag,
+                )
         return ProviderReply(
             text=text,
             usage_response=usage_as_gemini_response(reply.usage),
