@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, Literal
 
 import sqlalchemy as sa
 
-from lemely.db.models.enums import SessionMonth
+from lemely.db.models.enums import ExamBoard, SessionMonth
 from lemely.db.models.thresholds import ComponentThreshold
 from lemely.db.pearson_paper import columns_to_paper_code, is_pearson_subject
 from lemely.db.session import get_sessionmaker
@@ -83,7 +83,19 @@ def _default_key(subject_code: str, paper_number: int, paper_variant: int) -> st
     return f"{subject_code}_p{label}"
 
 
-_ReferenceTuple = tuple[dict[str, dict[str, float]], dict[str, dict[str, float]], dict[str, float]]
+def _board_of(subject_code: str) -> ExamBoard:
+    """The exam board of a subject code: Pearson's codes are Edexcel, every other is Cambridge."""
+    return ExamBoard.edexcel if is_pearson_subject(subject_code) else ExamBoard.caie
+
+
+# (exact, subject defaults, global default per board). The global default is per board because
+# the boards grade on different scales (Cambridge A*-G, Pearson 9-1): one pooled map would
+# put "9".."1" beside "A*".."G".
+_ReferenceTuple = tuple[
+    dict[str, dict[str, float]],
+    dict[str, dict[str, float]],
+    dict[ExamBoard, dict[str, float]],
+]
 
 
 def _make_key(metadata: ExamMetadata) -> str | None:
@@ -184,7 +196,7 @@ def _load(session: Session) -> _ReferenceTuple:
     by_paper: dict[str, dict[str, list[float]]] = defaultdict(lambda: defaultdict(list))
     latest_session: dict[str, tuple[int, int]] = {}
     latest_grades: dict[str, set[str]] = defaultdict(set)
-    everything: dict[str, list[float]] = defaultdict(list)
+    everything: dict[ExamBoard, dict[str, list[float]]] = defaultdict(lambda: defaultdict(list))
     for row in session.scalars(sa.select(ComponentThreshold)):
         if not row.verified:
             continue
@@ -202,9 +214,10 @@ def _load(session: Session) -> _ReferenceTuple:
 
         paper_key = _default_key(row.subject_code, row.paper_number, row.paper_variant)
         session_key = (row.session_year, _MONTH_ORDER[row.session_month])
+        board_grades = everything[_board_of(row.subject_code)]
         for grade, value in pct.items():
             by_paper[paper_key][grade].append(value)
-            everything[grade].append(value)
+            board_grades[grade].append(value)
         current_latest = latest_session.get(paper_key)
         if current_latest is None or session_key > current_latest:
             latest_session[paper_key] = session_key
@@ -224,7 +237,10 @@ def _load(session: Session) -> _ReferenceTuple:
             "invented boundaries. Run `python scripts/ingest_thresholds.py` to ingest "
             "and verify CAIE grade thresholds before grading any paper."
         )
-    global_default = {g: round(mean(v), 2) for g, v in everything.items()}
+    global_default = {
+        board: {g: round(mean(v), 2) for g, v in grades.items()}
+        for board, grades in everything.items()
+    }
     return exact, subject_defaults, global_default
 
 
@@ -239,7 +255,7 @@ def invalidate_reference_cache() -> None:
 class GradeBoundaryStore:
     """Resolver for CAIE grade boundaries, backed by ``component_thresholds``.
 
-    Fallback chain: exact key → subject default → global default.
+    Fallback chain: exact key → subject default → global default (per exam board).
     source_tag vocabulary matches GradePrediction.boundary_source Literal values.
 
     The boundaries are read through the process cache on every call and never
@@ -293,4 +309,7 @@ class GradeBoundaryStore:
         if paper_key in defaults:
             return defaults[paper_key], "subject_default"
 
-        return global_default, "global_default"
+        # Per board, so a Cambridge paper never sees Pearson's 9-1 and a Pearson paper never
+        # sees A*-G. A board with no verified rows has no estimate: an empty map, never the
+        # other board's.
+        return global_default.get(_board_of(metadata.subject_code), {}), "global_default"

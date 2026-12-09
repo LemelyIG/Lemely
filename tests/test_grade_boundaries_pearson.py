@@ -236,3 +236,77 @@ def test_cambridge_defaults_still_group_by_paper_number_across_variants(
     boundaries, source = store.resolve(_meta(session_year=2030, paper_number=2, paper_variant=3))
     assert source == "subject_default"
     assert boundaries == {"C": 45.0}
+
+
+# --- the global default is per exam board (PR #458 review S1) -----------------------------
+
+
+def _seed_both_boards(sm: sessionmaker[Session]) -> None:
+    """One Cambridge paper graded A*-C and one Pearson paper graded 9-4."""
+    _add(
+        sm,
+        subject_code="0625",
+        month=SessionMonth.may_june,
+        year=2024,
+        paper=2,
+        variant=1,
+        max_mark=100,
+        thresholds={"A*": 80, "A": 70, "B": 60, "C": 50},
+    )
+    _add(
+        sm,
+        subject_code="4MA1",
+        month=SessionMonth.may_june,
+        year=2024,
+        paper=1,
+        variant=2,
+        max_mark=100,
+        thresholds={"9": 85, "8": 75, "7": 65, "6": 55, "5": 45, "4": 35},
+    )
+
+
+def test_a_cambridge_paper_on_the_global_rung_never_gets_a_pearson_grade(
+    migrated_sessionmaker: sessionmaker[Session],
+) -> None:
+    _seed_both_boards(migrated_sessionmaker)
+    store = GradeBoundaryStore(sessionmaker=migrated_sessionmaker)
+    # An unknown Cambridge subject has no exact row and no subject default.
+    boundaries, source = store.resolve(_meta(subject_code="9999", session_year=2024))
+    assert source == "global_default"
+    assert set(boundaries) == {"A*", "A", "B", "C"}
+    assert not any(grade.isdigit() for grade in boundaries)
+
+
+def test_a_pearson_paper_on_the_global_rung_never_gets_a_cambridge_grade(
+    migrated_sessionmaker: sessionmaker[Session],
+) -> None:
+    _seed_both_boards(migrated_sessionmaker)
+    store = GradeBoundaryStore(sessionmaker=migrated_sessionmaker)
+    # Paper 2 has no row, so it falls past its own subject default to the global rung.
+    boundaries, source = store.resolve(
+        _meta(subject_code="4MA1", session_year=2030, paper_number=2, paper_variant=2)
+    )
+    assert source == "global_default"
+    assert set(boundaries) == {"9", "8", "7", "6", "5", "4"}
+    assert boundaries["9"] == 85.0
+
+
+def test_a_board_with_no_boundary_rows_gets_an_empty_global_default_not_the_other_boards(
+    migrated_sessionmaker: sessionmaker[Session],
+) -> None:
+    """Cambridge data only: a Pearson paper has no estimate, rather than borrowing A*-G."""
+    _add(
+        migrated_sessionmaker,
+        subject_code="0625",
+        month=SessionMonth.may_june,
+        year=2024,
+        paper=2,
+        variant=1,
+        max_mark=100,
+        thresholds={"A*": 80, "A": 70},
+    )
+    store = GradeBoundaryStore(sessionmaker=migrated_sessionmaker)
+    boundaries, source = store.resolve(
+        _meta(subject_code="4MA1", session_year=2030, paper_number=2, paper_variant=2)
+    )
+    assert (boundaries, source) == ({}, "global_default")
