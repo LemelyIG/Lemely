@@ -2002,3 +2002,78 @@ def test_a_fractional_lower_mark_is_graded() -> None:
     caught = rejects_with(cell, whole_table(" ".join(ELEMENT_TEXTS), 2))
     assert caught.code == "reason_shape"
     assert "graded band" in caught.detail
+
+
+# --- fix round 4 (S1): more ways to print a band -------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "printed",
+    [
+        "all four ticks correct for 2 marks",
+        "all labels correct = 1 mark",
+        "all words correct = 1 mark",
+        "all three correct, 2 marks",
+        "4 correct => 2",
+        "4 correct ⇒ 2",
+        "4/4 = 2 marks; 2/4 or 3/4 = 1 mark",
+        "every row correct = 1 mark",
+        "each row must be correct for the mark",
+        "fully correct table (2); one error (1)",
+        "complete table (2)",
+        "all three needed to gain the mark",
+        "all three needed to score 2 marks",
+        "the mark requires all three",
+    ],
+)
+def test_review_483d_band_phrasings_are_recognised(printed: str) -> None:
+    from lemely.io import ai_read
+
+    assert ai_read._BAND.search(ai_read._fold(printed)) is not None, printed
+
+
+@pytest.mark.parametrize(
+    "printed",
+    [
+        "each correct answer = 1 mark",
+        "each row = 1 mark",
+        "every tick scores 1 mark",
+        "all correct answers, 1 mark each",
+        "any two correct ticks = 2 marks",
+        "1/2 = 0.5",
+        "one error (1)",
+        "the table is complete",
+        "full marks for a clear answer",
+    ],
+)
+def test_per_item_and_plain_phrases_are_still_not_bands(printed: str) -> None:
+    from lemely.io import ai_read
+
+    assert ai_read._BAND.search(ai_read._fold(printed)) is None, printed
+
+
+def test_all_four_ticks_correct_is_one_point_not_four_capped_at_two() -> None:
+    # Review 483d S1: the noun "ticks" was unknown, so no band was seen, and 4 one-mark points
+    # capped at 2 (one right tick scored 1 where the band gives 0) were accepted.
+    ticks = "heat\nlight\nsound\nmotion"
+    cell = band_cell(ticks, 2, guidance="all four ticks correct for 2 marks", reason="other")
+    texts = ["heat", "light", "sound", "motion"]
+    caught = rejects_with(cell, reply("2", 2, texts, sm(*map(pt, range(1, 5)), cap=2)))
+    assert caught.code == "reason_shape"
+    assert "band" in caught.detail
+    one_point = check_reply(cell, json.dumps(whole_table("heat light sound motion", 2)))
+    assert [p.marks for p in one_point.answer_points] == [2]
+
+
+def test_all_labels_correct_is_one_point_not_three_capped_at_one() -> None:
+    cell = band_cell(BAND_ROWS, 1, guidance="all labels correct = 1 mark", reason="other")
+    caught = rejects_with(cell, reply("2", 1, BAND_TEXTS, sm(pt(1), pt(2), pt(3), cap=1)))
+    assert caught.code == "reason_shape"
+    assert "band" in caught.detail
+
+
+def test_a_graded_band_in_fractions_is_refused() -> None:
+    cell = band_cell(FOUR_ROWS, 2, guidance="4/4 = 2 marks; 2/4 or 3/4 = 1 mark", reason="other")
+    caught = rejects_with(cell, whole_table("river sea lake pond", 2))
+    assert caught.code == "reason_shape"
+    assert "graded band" in caught.detail
