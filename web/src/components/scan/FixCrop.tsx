@@ -1,6 +1,7 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
 import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from "react"
 import type { PageCrop } from "@/lib/markingTypes"
+import { encodeWithinBudget } from "@/lib/scan/captureFrame"
 import type { CapturedPage } from "@/lib/scan/captureModel"
 import { CORNER_LABELS, nextRotation, toPageCrop, type Corners } from "@/lib/scan/cropMath"
 import { containedRect, cornersToStage, imageBox, initialFractions, moveFraction, nudgeFraction, type Fractions } from "@/lib/scan/cropStage"
@@ -168,5 +169,7 @@ async function warpCrop(page: CapturedPage, crop: PageCrop): Promise<Blob> {
   octx.translate(out.width / 2, out.height / 2)
   octx.rotate((crop.rotation * Math.PI) / 180)
   octx.drawImage(canvas, -canvas.width / 2, -canvas.height / 2)
-  return new Promise<Blob>((resolve, reject) => out.toBlob((b) => (b ? resolve(b) : reject(new Error("toBlob"))), "image/jpeg", 0.92))
+  const blob = await encodeWithinBudget((q) => new Promise((resolve) => out.toBlob(resolve, "image/jpeg", q)))
+  if (!blob) throw new Error("toBlob")
+  return blob
 }

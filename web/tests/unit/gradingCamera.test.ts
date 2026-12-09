@@ -36,7 +36,9 @@ describe("MarkPapers.tsx owns the teacher camera, on phones only", () => {
   })
   it("keeps pdf-lib out of the screen's own chunk (lazy assemblePages)", () => {
     const source = readFileSync(markPapersPath, "utf8")
-    expect(source).toMatch(/await import\("@\/lib\/pdf\/assemblePages"\)/)
+    // The screen sends through the shared hook, which is the one place that lazy-loads the PDF assembly.
+    expect(source).toMatch(/useNormalisedPages\(/)
+    expect(read("lib", "scan", "useNormalisedPages.ts")).toMatch(/await import\("@\/lib\/pdf\/assemblePages"\)/)
     expect(source).not.toMatch(/from\s*"@\/lib\/pdf\/assemblePages"/)
   })
 })
