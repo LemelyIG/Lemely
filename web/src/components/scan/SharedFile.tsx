@@ -2,12 +2,12 @@
 import { formatFileSize } from "@/components/ui/file-drop"
 import { AppBar } from "./AppBar"
 import { Icon } from "./scanIcons"
-import { PAGE_HEIGHT, btnPrimary, btnTonal } from "./styles"
+import { PAGE_COLUMN, PAGE_HEIGHT, btnPrimary, btnTonal } from "./styles"
 
 /** "Mark this paper?": a PDF shared into Lemely from another app, before the first page is checked. */
 export function SharedFile({ file, onCheck, onCancel }: { file: File; onCheck: () => void; onCancel: () => void }) {
   return (
-    <div className={`flex flex-col bg-surface tablet:mx-auto tablet:w-140 tablet:py-9 ${PAGE_HEIGHT}`}>
+    <div className={`flex flex-col ${PAGE_COLUMN} ${PAGE_HEIGHT}`}>
       <AppBar title="Mark this paper?" sub="Shared from Files" onBack={onCancel} backLabel="Close" closeIcon />
       <div className="flex flex-1 flex-col gap-4 px-4 pb-5 pt-1">
         <div className="grid min-w-0 grid-cols-[auto_1fr] items-center gap-3 rounded-tile bg-surface-container-lowest p-3.5 ring-1 ring-inset ring-outline-variant">

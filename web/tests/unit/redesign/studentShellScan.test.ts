@@ -93,7 +93,7 @@ describe("student tab bar (mock h6.js TAB6, Plan in the Subjects slot by user ru
   it("the rail foot and the tablet bar say Scan a paper with the camera, outlined", () => {
     const shell = read("portals/student/shell.tsx")
     expect(shell).toContain("SHELL_BUTTON_OUTLINE")
-    expect(shell).toContain('<ShellIcon name="cam" />')
+    expect(shell).toContain('<ShellIcon name={camera ? "cam" : "up"} />')
     expect(shell).toContain("<span>Scan a paper</span>")
     expect(shell).toMatch(/scan\("me-2\.5 max-shell-sm:hidden shell-lg:hidden"\)/)
     expect(shell).not.toContain("Upload a paper")

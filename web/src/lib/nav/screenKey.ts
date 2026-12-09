@@ -26,5 +26,8 @@ export function screenKey(location: { pathname: string; search: string }): strin
   // Admin reference data keeps its tab, filters, search and view in the address. Changing one is not arriving
   // somewhere new: a remount would replay the entrance and drop focus from the control just used.
   if (/^\/platform\/reference\/?$/.test(location.pathname)) return "/platform/reference"
+  // The scan flow holds the student's picked work in state and drops ?source=file (a replace) once it has some:
+  // that is the same screen, not a new one, or the picked pages would be thrown away by the remount.
+  if (/^\/student\/correct\/?$/.test(location.pathname)) return "/student/correct"
   return location.pathname + location.search
 }
