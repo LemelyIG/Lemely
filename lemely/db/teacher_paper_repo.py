@@ -122,6 +122,20 @@ def _rowcount(result: object) -> int:
     return int(cast("_HasRowcount", result).rowcount or 0)
 
 
+#: What a winning run claim writes: the row is ``processing``, stamped with the run's start time
+#: (its token), at the first stage, with the last run's progress and error cleared. Shared by
+#: :meth:`TeacherPaperRepository.claim_run` and :meth:`TeacherPaperRepository.claim_first_run`,
+#: which differ only in which rows they admit.
+_RUN_START_VALUES: dict[str, object] = {
+    "status": UploadStatus.processing,
+    "run_started_at": sa.func.now(),
+    "stage": "detect",
+    "progress_index": None,
+    "progress_total": None,
+    "error": None,
+}
+
+
 class TeacherPaperDeletedError(Exception):
     """The paper was deleted (or purged) while a run on it was in flight.
 
@@ -669,10 +683,14 @@ class TeacherPaperRepository:
     def awaiting_first_run(self, paper_id: uuid.UUID) -> bool:
         """``True`` iff the live paper is ``pending`` and no run has ever claimed it.
 
-        What an upload leaves behind when its row was committed but the run never started
-        (the claim or the pool submit failed): a paper nothing will mark. A claimed paper
+        What an upload leaves behind when its row was committed but its run never claimed
+        it (the claim raised before it won): a paper nothing will mark. A claimed paper
         carries a ``run_started_at`` for good, so a finished, failed or running one is never
-        this.
+        this. A run that claimed the row and then failed to reach the pool is not covered: its
+        row is ``processing``.
+
+        A look, not a gate: the row can be claimed right after it. :meth:`claim_first_run` is
+        the claim that decides.
         """
         stmt = select(TeacherPaper.id).where(
             TeacherPaper.id == paper_id,
@@ -709,14 +727,31 @@ class TeacherPaperRepository:
                     ),
                 ),
             )
-            .values(
-                status=UploadStatus.processing,
-                run_started_at=sa.func.now(),
-                stage="detect",
-                progress_index=None,
-                progress_total=None,
-                error=None,
+            .values(**_RUN_START_VALUES)
+        )
+        with self._sm.begin() as session:
+            result = session.execute(stmt)
+            return _rowcount(result) == 1
+
+    def claim_first_run(self, paper_id: uuid.UUID) -> bool:
+        """:meth:`claim_run`, only for a paper no run has ever claimed; ``True`` iff it won.
+
+        One conditional UPDATE whose condition is :meth:`awaiting_first_run`'s: ``pending`` with
+        no ``run_started_at``. :meth:`claim_run` also takes a ``failed`` or ``complete`` paper (a
+        regrade), so it cannot tell a retry of an upload from a regrade: a retry that looked
+        while the first request's run had not claimed yet could take the paper after that run
+        ended, and start (and charge) a second one. This claim cannot: a paper that has had a run
+        always carries a ``run_started_at``.
+        """
+        stmt = (
+            sa.update(TeacherPaper)
+            .where(
+                TeacherPaper.id == paper_id,
+                TeacherPaper.deleted_at.is_(None),
+                TeacherPaper.status == UploadStatus.pending,
+                TeacherPaper.run_started_at.is_(None),
             )
+            .values(**_RUN_START_VALUES)
         )
         with self._sm.begin() as session:
             result = session.execute(stmt)

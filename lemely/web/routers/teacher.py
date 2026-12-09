@@ -930,6 +930,7 @@ def _start_run_if_claimed(
     corpus: SchemeCorpusRepository,
     *,
     job: MeteredJob,
+    first_run_only: bool = False,
 ) -> bool:
     """Claim the run on the row; if this instance won, submit it to the local pool.
 
@@ -939,6 +940,10 @@ def _start_run_if_claimed(
     fired from two browser tabs, or two Cloud Run instances answering the same
     request, cannot double-mark the same scan.
 
+    ``first_run_only`` narrows the claim to a paper no run has ever claimed
+    (``claim_first_run``), for a retried upload: ``claim_run`` also takes a
+    ``failed`` or ``complete`` paper (a regrade), which a retry must never do.
+
     A lost claim releases ``job``'s hold: the request that won holds its own. A
     won claim hands ``job`` and the claim's ``run_started_at`` token to the pool,
     whose run settles or releases it (a superseded run releases). A job
@@ -946,7 +951,8 @@ def _start_run_if_claimed(
     first) keeps its hold until the usage sweeper expires it at the job's
     ``expires_at`` (the action's timeout plus slack), which releases it uncharged.
     """
-    if not repo.claim_run(paper_id):
+    claimed = repo.claim_first_run(paper_id) if first_run_only else repo.claim_run(paper_id)
+    if not claimed:
         job.release()
         return False
     # The token the claim just stamped. Read straight after winning: another claim
@@ -1169,12 +1175,17 @@ async def _start_run_a_failed_upload_left_unstarted(
 ) -> None:
     """Start the run of a paper an earlier request committed but never began marking.
 
-    The first request's row was stored and its run failed to start (the claim or the pool
-    submit raised, the hold was given back, the client saw a 500), so its retry finds a
-    ``pending`` paper nothing will mark. This holds the estimate again and starts that run;
-    nothing is read or stored. ``claim_run`` is one conditional ``UPDATE``, so a retry that
-    races the first request, or another retry, still starts exactly one run: the loser's
-    hold is released.
+    The first request's row was stored and its claim raised before it won (the hold was
+    given back, the client saw a 500), so its retry finds a ``pending`` paper no run has
+    claimed. This holds the estimate again and starts that run; nothing is read or stored.
+    ``claim_first_run`` is one conditional ``UPDATE`` that admits only such a paper, so a retry
+    that races the first request, or another retry, starts exactly one run, even when the
+    first request's run has already ended: a lost claim releases the retry's hold. A run that
+    won its claim and then failed to reach the pool is not covered here: its paper is
+    ``processing``, so this finds nothing to start.
+
+    ``awaiting_first_run`` is only the cheap look that spares a retry of a paper whose run is
+    under way a hold; the claim is what decides.
     """
     if not await anyio.to_thread.run_sync(repo.awaiting_first_run, paper_id):
         return
@@ -1184,7 +1195,15 @@ async def _start_run_a_failed_upload_left_unstarted(
     job = await anyio.to_thread.run_sync(meter.reserve, usage)
     try:
         _start_run_if_claimed(
-            paper_id, settings, repo, storage, history_store, gemini_client, corpus, job=job
+            paper_id,
+            settings,
+            repo,
+            storage,
+            history_store,
+            gemini_client,
+            corpus,
+            job=job,
+            first_run_only=True,
         )
     except BaseException:
         with anyio.CancelScope(shield=True):

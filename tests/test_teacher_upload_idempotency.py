@@ -169,6 +169,71 @@ def test_only_a_pending_paper_no_run_ever_claimed_awaits_its_first_run(
     assert repo.awaiting_first_run(gone) is False
 
 
+def test_the_first_run_claim_wins_once_and_only_on_a_paper_no_run_ever_claimed(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    """``claim_first_run`` is ``claim_run`` narrowed to a paper that has never had a run."""
+    sm = pg_sessionmaker
+    repo, owner = repo_for(sm), seed_user(sm, Role.teacher)
+
+    fresh = _create(repo, owner, KEY)
+    assert repo.claim_first_run(fresh) is True
+    assert repo.claim_first_run(fresh) is False
+
+    # A claimed paper whose run has since ended keeps its run time: no second first run.
+    for ended in (UploadStatus.failed, UploadStatus.complete):
+        done = _create(repo, owner, None)
+        assert repo.claim_first_run(done) is True
+        with sm.begin() as session:
+            session.execute(
+                sa.update(TeacherPaper).where(TeacherPaper.id == done).values(status=ended)
+            )
+        assert repo.claim_first_run(done) is False
+        # ``claim_run`` is the regrade's claim and still takes it.
+        assert repo.claim_run(done) is True
+
+    # A lost run (``failed``, no token) and a deleted or unknown paper are not unstarted ones.
+    lost = _create(repo, owner, None)
+    with sm.begin() as session:
+        session.execute(
+            sa.update(TeacherPaper)
+            .where(TeacherPaper.id == lost)
+            .values(status=UploadStatus.failed, run_started_at=None)
+        )
+    assert repo.claim_first_run(lost) is False
+    gone = _create(repo, owner, None)
+    with sm.begin() as session:
+        session.execute(
+            sa.update(TeacherPaper)
+            .where(TeacherPaper.id == gone)
+            .values(deleted_at=datetime.now(UTC))
+        )
+    assert repo.claim_first_run(gone) is False
+    assert repo.claim_first_run(uuid.uuid4()) is False
+
+
+def test_two_first_run_claims_racing_one_paper_have_one_winner(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    sm = pg_sessionmaker
+    repo, owner = repo_for(sm), seed_user(sm, Role.teacher)
+    pid = _create(repo, owner, KEY)
+    go = threading.Barrier(4, timeout=20)
+    results: list[bool] = []
+
+    def claim() -> None:
+        go.wait()
+        results.append(repo.claim_first_run(pid))
+
+    threads = [threading.Thread(target=claim) for _ in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(30)
+
+    assert sorted(results) == [False, False, False, True]
+
+
 # -- the route -------------------------------------------------------------------------------
 
 
@@ -197,33 +262,35 @@ class _Meter:
         return job
 
 
+#: The real run start, read before any fixture replaces it.
+_REAL_START_RUN = teacher_router._start_run_if_claimed
+
+
+class _RecordingPool:
+    """Stands in for the grading pool: records the paper a submitted run is for."""
+
+    def __init__(self, started: list[uuid.UUID]) -> None:
+        self._started = started
+
+    def submit(self, _fn: object, paper_id: uuid.UUID, *_rest: object, **_kw: object) -> None:
+        self._started.append(paper_id)
+
+
 @pytest.fixture(autouse=True)
 def _a_started_run_claims_the_row(
     request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Make the route tests' recorded run claim its row, as the real start does.
+    """Run the route tests through the real start, with only the grading pool recorded.
 
     ``bulk``'s stand-in only records the paper id, which leaves every paper ``pending`` for ever
-    and would hide a retry that starts a run a second time.
+    and would hide a retry that starts a run a second time. Here the real claim, hold release and
+    run token run, so a paper's state is the one a real start leaves.
     """
     if "bulk" not in request.fixturenames:
         return
     state: Bulk = request.getfixturevalue("bulk")
-
-    def start(
-        paper_id: uuid.UUID,
-        _settings: object,
-        repo: TeacherPaperRepository,
-        *_rest: object,
-        job: Any,
-    ) -> bool:
-        if not repo.claim_run(paper_id):
-            job.release()
-            return False
-        state.started.append(paper_id)
-        return True
-
-    monkeypatch.setattr(teacher_router, "_start_run_if_claimed", start)
+    monkeypatch.setattr(teacher_router, "_grading_pool", _RecordingPool(state.started))
+    monkeypatch.setattr(teacher_router, "_start_run_if_claimed", _REAL_START_RUN)
 
 
 def _client(state: Bulk, owner: uuid.UUID, meter: _Meter, repo: Any = None) -> TestClient:
@@ -442,3 +509,48 @@ def test_a_retry_that_loses_the_claim_gives_its_hold_back(
     assert bulk.started == []
     assert [j.released for j in meter.jobs] == [1, 1]
     assert bulk.row(paper.id).status is UploadStatus.processing
+
+
+@pytest.mark.parametrize("ended_as", [UploadStatus.failed, UploadStatus.complete])
+def test_a_retry_whose_first_run_started_and_ended_meanwhile_starts_nothing(
+    bulk: Bulk,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+    ended_as: UploadStatus,
+) -> None:
+    """The first request claimed the run and it ended, between the retry's look and its claim.
+
+    A ``failed`` or ``complete`` row is claimable by ``claim_run`` (that is a regrade), so only a
+    claim narrowed to a paper no run ever claimed keeps a retry from a second run and a second
+    ``mark_paper`` charge.
+    """
+    meter = _Meter()
+    api = _client(bulk, bulk.w.t1, meter)
+    _fail_the_first_start(monkeypatch)
+    with pytest.raises(RuntimeError):
+        _post(api, KEY)
+    (paper,) = _rows(bulk.sm, bulk.w.t1)
+
+    class _Finished(TeacherPaperRepository):
+        def awaiting_first_run(self, paper_id: uuid.UUID) -> bool:
+            unstarted = super().awaiting_first_run(paper_id)
+            assert unstarted is True
+            # The first request's run claims the row and ends before the retry reaches its claim.
+            assert self.claim_run(paper_id) is True
+            with bulk.sm.begin() as session:
+                session.execute(
+                    sa.update(TeacherPaper)
+                    .where(TeacherPaper.id == paper_id)
+                    .values(status=ended_as)
+                )
+            return unstarted
+
+    repo = _Finished(bulk.sm, stale_after=timedelta(minutes=15))
+    retry = _post(_client(bulk, bulk.w.t1, meter, repo), KEY)
+
+    assert retry.status_code == 200
+    assert retry.json()["paperId"] == str(paper.id)
+    # No second run, no second charge: the retry's hold is given back, and the paper is left as
+    # the first run left it.
+    assert bulk.started == []
+    assert [j.released for j in meter.jobs] == [1, 1]
+    assert bulk.row(paper.id).status is ended_as
