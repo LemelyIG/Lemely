@@ -381,7 +381,7 @@ def test_only_the_emphasised_words_of_an_answer_are_required() -> None:
     """Bold labels, numbers and "OR"/"and" are notation: only a word of the answer is required."""
     rows = [HEAD, ["1", "M1 binds to the active site and OR denatures it ;", "1"]]
     runs = ("M1", "active site", "and", "OR", "E", "3", "denatures")
-    table = ExtractedTable(page=1, rows=rows, emphasis=[[(), (), ()], [(), runs, ()]])
+    table = ExtractedTable(page=1, rows=rows, underlined=[[(), (), ()], [(), runs, ()]])
     questions = DeterministicMarkSchemeParser()._parse_theory_tables(
         [rows], strict_shapes=True, extracted=[table]
     )

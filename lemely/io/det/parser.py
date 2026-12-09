@@ -380,12 +380,15 @@ def _revalidate_ruled_leaves(questions: list[Question]) -> None:
 def _rebuilt_cell_facts(
     extracted: list[ExtractedTable] | None,
 ) -> tuple[set[int], dict[str, tuple[str, ...]]]:
-    """The rows that hold a grid-rebuilt cell (by ``id``) and the emphasised runs by cell text."""
+    """The rows that hold a grid-rebuilt cell (by ``id``) and the underlined runs by cell text.
+
+    Only underline marks words CAIE requires; bold is scheme structure ("NOTE", "AVP", headings).
+    """
     grid_rows: set[int] = set()
     emphasis: dict[str, tuple[str, ...]] = {}
     for table in extracted or []:
         grid_rows.update(id(table.rows[r]) for r, _ in table.grid_cells)
-        for r, per_cell in enumerate(table.emphasis):
+        for r, per_cell in enumerate(table.underlined):
             for c, runs in enumerate(per_cell):
                 text = (table.rows[r][c] or "").strip() if c < len(table.rows[r]) else ""
                 if runs and text:
