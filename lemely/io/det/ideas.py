@@ -65,6 +65,8 @@ _QUANTITY = (
 _ANY_N_RE = re.compile(r"\b(?:any|total\s+of)\s+" + _NUMBER + r"\b" + _QUANTITY, re.IGNORECASE)
 # A heading line that closes one idea and belongs to the next ("(1)\nhydrogen", ";\noxygen").
 _TRAILING_HEADING_RE = re.compile(r"(?:\(\d\)|;)[^\S\n]*\n[^\S\n]*[A-Za-z][A-Za-z ]{0,25}$")
+# A line that opens with a mark code ("M1 13.5°C at 120 seconds:"): an answer, not a heading.
+_MARK_LINE_RE = re.compile(r"[MABCD]{1,2}\d{1,2}\b")
 # An idea that is only a bracketed note: "(needed to penetrate egg)".
 _NOTE_ONLY_RE = re.compile(r"\([^()]*\)")
 # A line that opens with an operator: the middle line of a stacked fraction ("x 100 OR 21%").
@@ -238,8 +240,8 @@ def split_ideas(text: str, marks: int, *, strict: bool = False) -> list[Idea] | 
     markers do not account for *marks*.
 
     With *strict* (``SubjectProfile.strict_science_shapes``) it also raises when a cap is
-    stated that the split would not apply ("Box 2: any one from"), when an idea is only a
-    heading, and when a heading or a label sits in the wrong idea.
+    stated that the split would not apply ("Box 2: any one from"), and when a heading or a label
+    sits in the wrong idea (an idea that ends in a heading is a ``label_slide``, not a cap).
     """
     if strict:
         text = _LOWER_OR_LINE_RE.sub(r"\1OR\2", text)
@@ -263,13 +265,13 @@ def _unconsumed_cap(text: str) -> str | None:
 
 
 def _refuse_misplaced_text(ideas: list[Idea]) -> None:
-    """Raise when an idea is a heading, a lone note, or ends in the next idea's heading."""
+    """Raise when an idea ends in a heading, is a lone note, or ends in the next idea's heading."""
     for index, idea in enumerate(ideas):
         body = idea.text.strip()
         if not body:
             continue
-        if body.endswith(":"):
-            raise Ambiguous("an idea that is only a heading", LOCAL_MAX)
+        if body.endswith(":") and not _MARK_LINE_RE.match(body.rpartition("\n")[2].strip()):
+            raise Ambiguous("an idea that ends in a heading", LABEL_SLIDE)
         if index and (body[0] in ",/" or _NOTE_ONLY_RE.fullmatch(body)):
             raise Ambiguous("an idea that starts mid-phrase or is only a note", LABEL_SLIDE)
         if index + 1 < len(ideas) and _TRAILING_HEADING_RE.search(body):

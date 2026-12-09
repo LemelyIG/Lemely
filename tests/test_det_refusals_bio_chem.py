@@ -643,3 +643,26 @@ def test_a_cell_text_printed_twice_with_different_underlines_gives_neither_its_r
         page=1, rows=rows, underlined=[[(), (), ()], [(), ("water",), ()], [(), ("water",), ()]]
     )
     assert _rebuilt_cell_facts([same])[1] == {"water ;": ("water",)}
+
+
+# --- a heading is a label that slid, not a cap ----------------------------------------
+
+
+def test_c8_a_heading_printed_after_an_idea_is_a_label_slide_not_a_cap() -> None:
+    """5070_s24_ms_32 2a_i: "conclusions:" ended M2 and the AI read rejects local_max for it."""
+    cell = (
+        "observations:\nM1 effervescence / fizzing / bubbles\nM2 (gas) turns limewater milky\n"
+        "conclusions:\nM3 carbon dioxide formed\nM4 (contains) carbonate / CO3 (ions)"
+    )
+    _refused_with([["1", cell, "4"]], "label_slide")
+
+
+def test_c8_a_mark_line_that_ends_in_a_colon_is_not_a_heading() -> None:
+    """5070_s24_ms_42 2a_i: "M1 13.5°C at 120 seconds:" is an answer, read as before."""
+    cell = (
+        "M1 13.5°C at 120 seconds:\nM2 15.0°C at 300 seconds:\n"
+        "M3 both values expressed to nearest 0.5"
+    )
+    questions, refusals = _parse([["1", cell, "3"]], strict=True)
+    assert refusals == []
+    assert [p.marks for p in _leaf(questions, "1").answer_points] == [1, 1, 1]
