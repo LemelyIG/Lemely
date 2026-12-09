@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from types import SimpleNamespace
 
 import pdfplumber
 import pytest
@@ -371,12 +372,19 @@ def test_emphasis_is_parallel_to_the_rows() -> None:
 
 
 def test_real_pdf_rebuilt_path_reads_a_plain_scheme_exactly_as_the_default_does() -> None:
-    # No glyph, script or inner grid in these two: rebuilding changes nothing.
+    # No glyph or script in these two: rebuilding changes nothing outside a cell that held an
+    # inner answer grid (0610_w21_ms_33 4(b) has one, now read as a grid instead of flattened).
     for stem in ("0610_w21_ms_33", "0610_w23_ms_51"):
         with _pdf(stem) as pdf:
             default = select_tables_with_pages(pdf, 2)
-            rebuilt = select_tables_with_pages(pdf, 2, rebuild_cells=True)
-        assert default == rebuilt, stem
+            rebuilt = select_tables_with_emphasis(pdf, 2)
+        assert [page for page, _ in default] == [t.page for t in rebuilt], stem
+        for (_, rows), table in zip(default, rebuilt, strict=True):
+            assert len(rows) == len(table.rows), stem
+            for r, (old_row, new_row) in enumerate(zip(rows, table.rows, strict=True)):
+                for c, (old_cell, new_cell) in enumerate(zip(old_row, new_row, strict=True)):
+                    if (r, c) not in table.grid_cells:
+                        assert old_cell == new_cell, (stem, table.page, r, c)
 
 
 def test_real_pdf_cid_tick_glyphs_read_as_ticks() -> None:
@@ -593,3 +601,200 @@ def test_real_pdf_all_three_channels_are_parallel_to_the_rows() -> None:
                 assert len(row) == len(runs)
                 for text, cell_runs in zip(row, runs, strict=True):
                     assert all(run in (text or "") for run in cell_runs)
+
+
+# --- review fixes: rows with nothing ticked ------------------------------------------------------
+
+
+def test_render_answer_grid_keeps_a_row_with_nothing_ticked_as_none() -> None:
+    header = [None, "meiosis", "mitosis"]
+    rows = [["P", TICK, ""], ["Q", "", ""], ["R", "", TICK]]
+    assert render_answer_grid(rows, header) == "P: meiosis\nQ: (none)\nR: mitosis"
+
+
+def test_render_answer_grid_still_skips_a_row_without_a_label_or_content() -> None:
+    header = [None, "meiosis", "mitosis"]
+    assert render_answer_grid([["", "", ""], ["P", TICK, ""]], header) == "P: meiosis"
+
+
+def test_render_answer_grid_keeps_a_single_column_row_as_its_label() -> None:
+    assert render_answer_grid([["P"], ["Q"]], ["x"]) == "P\nQ"
+
+
+class _GridPage:
+    """Just enough of a pdfplumber page for the grid readers: the ruled vertical edges."""
+
+    def __init__(self, xs: list[float], top: float, bottom: float) -> None:
+        self.edges = [
+            {"orientation": "v", "x0": x, "x1": x, "top": top, "bottom": bottom} for x in xs
+        ]
+
+
+def _word_chars(text: str, x0: float, top: float, font: str = "ArialMT") -> list[dict]:
+    chars: list[dict] = []
+    x = x0
+    for ch in text:
+        c = _char(ch, x, top=top, font=font)
+        chars.append(c)
+        x = c["x1"]
+    return chars
+
+
+def _tick_grid(
+    labels: list[tuple[str, float]],
+    ticks: list[tuple[int, float]],
+    heads: dict[int, str] | None = None,
+    extra: list[dict] | None = None,
+) -> str | None:
+    """Render a synthetic two-tick-column grid: labels in column 0, ticks in columns 1 and 2."""
+    bbox = (40.0, 90.0, 260.0, 260.0)
+    page = _GridPage([40.0, 110.0, 180.0, 260.0], 90.0, 260.0)
+    chars: list[dict] = []
+    for text, top in labels:
+        chars += _word_chars(text, 45.0, top)
+    for col, top in ticks:
+        chars.append(_char(TICK, (115.0, 185.0)[col - 1], top=top))
+    for col, text in (heads or {}).items():
+        chars += _word_chars(text, (115.0, 185.0)[col - 1], 92.0)
+    chars += extra or []
+    glyphs = [c for c in chars if not c["text"].isspace()]
+    return det_tables._render_tick_grid(page, bbox, chars, glyphs)
+
+
+def test_a_tick_grid_keeps_unticked_rows_above_the_first_tick_when_it_has_no_headings() -> None:
+    labels = [("alpha", 100.0), ("beta", 130.0), ("gamma", 160.0), ("delta", 190.0)]
+    out = _tick_grid(labels, [(1, 160.0), (2, 190.0)])
+    assert out == "alpha: (none)\nbeta: (none)\ngamma: ✓\ndelta: ✓"
+
+
+def test_a_tick_grid_with_column_headings_still_reads_them_as_headings() -> None:
+    labels = [("alpha", 130.0), ("beta", 160.0)]
+    out = _tick_grid(labels, [(1, 130.0), (2, 160.0)], heads={1: "yes", 2: "no"})
+    assert out == "alpha: yes\nbeta: no"
+
+
+def test_a_tick_grid_names_a_row_with_nothing_ticked_at_the_end() -> None:
+    labels = [("alpha", 130.0), ("beta", 160.0), ("gamma", 190.0)]
+    out = _tick_grid(labels, [(1, 130.0)], heads={1: "yes", 2: "no"})
+    assert out == "alpha: yes\nbeta: (none)\ngamma: (none)"
+
+
+def test_real_pdf_unticked_statements_of_a_tick_grid_are_kept() -> None:
+    # 0610_m22_ms_32 p8: four statements, one ticked; the unticked ones used to vanish.
+    # 0610_s19_ms_31 p11 ("valves"), 0610_m26_ms_42 p8 ("they are vertebrates"): same defect.
+    cases = {
+        "0610_m22_ms_32": [
+            "Water is needed for respiration.: (none)",
+            "Water is used to keep the temperature constant.: ✓",
+            "Water is used to keep the pH constant.: (none)",
+        ],
+        "0610_s19_ms_31": ["blood towards heart: (none)", "valves: (none)"],
+        "0610_m26_ms_42": ["they have lungs: (none)", "they are vertebrates: (none)"],
+    }
+    for stem, wanted in cases.items():
+        joined = "\n".join(text for _, text in _cells(stem))
+        for line in wanted:
+            assert line in joined, (stem, line)
+
+
+# --- review fixes: grid cells follow the stacked-marks split ----------------------------------
+
+
+def _grid_row_fixture() -> tuple[SimpleNamespace, SimpleNamespace, dict]:
+    """One table row: a label, an answer cell holding an inner grid and text, two stacked marks.
+
+    The answer cell has the grid (printed 92-120) and "extra text" below it (printed at 130); the
+    marks cell prints a mark at 92 and one at 130, so the row splits into two.
+    """
+    cells = [(0.0, 90.0, 50.0, 200.0), (50.0, 90.0, 250.0, 200.0), (250.0, 90.0, 300.0, 200.0)]
+    chars = (
+        _word_chars("Q1", 5.0, 92.0)
+        + _word_chars("extra text", 70.0, 130.0)
+        + _word_chars("1", 260.0, 92.0)
+        + _word_chars("1", 260.0, 130.0)
+    )
+    row = SimpleNamespace(bbox=(0.0, 90.0, 300.0, 200.0), cells=cells)
+    page = SimpleNamespace(chars=chars, rects=[], lines=[], edges=[])
+    grid = SimpleNamespace(bbox=(60.0, 92.0, 240.0, 120.0))
+    return page, SimpleNamespace(rows=[row]), {(0, 1): [grid]}
+
+
+def test_grid_cells_follow_the_stacked_marks_split(monkeypatch: pytest.MonkeyPatch) -> None:
+    page, table, grids = _grid_row_fixture()
+    monkeypatch.setattr(det_tables, "_render_inner_grid", lambda _page, _grid: "P: x\nQ: y")
+    built = det_tables._rebuilt_rows(page, table, grids, 40)
+    assert built.rows == [["Q1", "P: x\nQ: y", "1"], [None, "extra text", "1"]]
+    # Both parts hold text in the grid's column: the grid's lines may be in either of them.
+    assert set(built.grid_cells) == {(0, 1), (1, 1)}
+
+
+def test_a_split_part_with_nothing_in_the_grid_column_is_not_flagged() -> None:
+    parts: list[list[str | None]] = [["Q1", "P: x", "1"], [None, None, "1"]]
+    assert det_tables._grid_cell_positions(3, parts, [1], split=True) == [(3, 1)]
+    assert det_tables._grid_cell_positions(3, parts[:1], [1], split=False) == [(3, 1)]
+
+
+def test_a_text_grid_row_with_only_a_label_is_kept_bare_not_called_none() -> None:
+    header = ["in Fig.", "name", "function"]
+    rows = [["1.1", "", ""], ["A", "nucleus", "stores DNA"]]
+    out = render_answer_grid(rows, header, empty_as_none=False)
+    assert out == "1.1\nA: name nucleus, function stores DNA"
+
+
+# --- review fixes: rendered and fallback grid cells are told apart ---------------------------
+
+
+def test_a_rendered_grid_cell_is_not_a_fallback_cell(monkeypatch: pytest.MonkeyPatch) -> None:
+    page, table, grids = _grid_row_fixture()
+    monkeypatch.setattr(det_tables, "_render_inner_grid", lambda _page, _grid: "P: x\nQ: y")
+    built = det_tables._rebuilt_rows(page, table, grids, 40)
+    assert set(built.grid_cells) == {(0, 1), (1, 1)}
+    assert built.grid_fallback_cells == []
+
+
+def test_an_unreadable_grid_makes_its_cell_a_fallback_cell(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    page, table, grids = _grid_row_fixture()
+    monkeypatch.setattr(det_tables, "_render_inner_grid", lambda _page, _grid: None)
+    built = det_tables._rebuilt_rows(page, table, grids, 40)
+    assert set(built.grid_cells) == set(built.grid_fallback_cells) != set()
+
+
+def test_the_whole_cell_fallback_is_visible_not_silent(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The grid reads, but the text beside it cannot be placed line by line: the cell is flattened
+    # (the rendered grid is thrown away), so the caller must be told the cell is a fallback.
+    page, _, _ = _grid_row_fixture()
+    grid = SimpleNamespace(bbox=(60.0, 92.0, 240.0, 120.0))
+    chars = [c for c in page.chars if 50.0 <= c["x0"] < 250.0]
+    monkeypatch.setattr(det_tables, "_render_inner_grid", lambda _page, _grid: "P: x\nQ: y")
+    monkeypatch.setattr(det_tables, "_cell_text", lambda cs: ("flat" if cs else "", []))
+    cell = det_tables._cell_with_grids(page, chars, [grid])
+    assert cell.text == "flat"
+    assert cell.rendered is False
+    ok = det_tables._cell_with_grids(page, [], [grid])
+    assert ok.rendered is True
+
+
+def test_extracted_table_has_a_grid_fallback_field() -> None:
+    table = det_tables.ExtractedTable(page=1, rows=[])
+    assert table.grid_fallback_cells == frozenset()
+
+
+def test_real_pdf_rendered_grids_are_not_fallback_cells() -> None:
+    with _pdf("0610_w22_ms_32") as pdf:
+        tables = select_tables_with_emphasis(pdf, 2)
+    assert any(t.grid_cells for t in tables)
+    assert all(not t.grid_fallback_cells for t in tables)
+
+
+def test_real_pdf_an_unrenderable_grid_is_a_fallback_cell() -> None:
+    # 0610_s19_ms_31 p10 holds a grid whose layout cannot be read (it stays flattened text); the
+    # grid on p11 is rendered.
+    with _pdf("0610_s19_ms_31") as pdf:
+        tables = select_tables_with_emphasis(pdf, 2)
+    fallback = {(t.page, rc) for t in tables for rc in t.grid_fallback_cells}
+    grids = {(t.page, rc) for t in tables for rc in t.grid_cells}
+    assert (10, (7, 3)) in fallback
+    assert fallback < grids
+    assert any(page == 11 for page, _ in grids - fallback)

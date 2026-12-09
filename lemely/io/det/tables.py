@@ -303,8 +303,12 @@ class ExtractedTable:
     #: DEPRECATED, use ``underlined``. ``emphasis[r][c]``: the underlined or bold runs printed in
     #: that cell, in printed order (adjacent underlined and bold words form one run).
     emphasis: list[list[tuple[str, ...]]] = field(default_factory=list)
-    #: ``(r, c)`` of every cell whose text was rebuilt from an inner answer grid.
+    #: ``(r, c)`` of every cell that held an inner answer grid (rendered or not).
     grid_cells: frozenset[tuple[int, int]] = frozenset()
+    #: The subset of ``grid_cells`` whose grid was NOT fully rendered, so the cell is flattened
+    #: text (a grid whose layout could not be read, or a cell whose rendered grid had to be
+    #: discarded). The other ``grid_cells`` hold rendered "label: ..." lines.
+    grid_fallback_cells: frozenset[tuple[int, int]] = frozenset()
     #: ``underlined[r][c]``: the underlined runs printed in that cell, in printed order. This is
     #: the only channel to build required words from.
     underlined: list[list[tuple[str, ...]]] = field(default_factory=list)
@@ -491,14 +495,22 @@ def _clean(cell: str | None) -> str:
     return " ".join((cell or "").split())
 
 
-def render_answer_grid(rows: Sequence[Sequence[str | None]], header: Sequence[str | None]) -> str:
+def render_answer_grid(
+    rows: Sequence[Sequence[str | None]],
+    header: Sequence[str | None],
+    *,
+    empty_as_none: bool = True,
+) -> str:
     """An answer grid as one line per printed row, so no cell loses its row or column.
 
     Each line reads ``<row label>: <what the row ticks or holds>``. A tick cell contributes its
     column header, a cross cell the header marked "✗", a text cell the header then the text. The
     cells of one row are joined with ", ": a ";" belongs to the scheme's own mark markers and
-    must not appear here. The row label is the first cell; rows with no cell content are
-    skipped.
+    must not appear here. The row label is the first cell. A row with a label and nothing
+    ticked or written reads ``<label>: (none)`` (a statement that stays unticked is part of the
+    answer, so it is never dropped); with ``empty_as_none=False`` (a grid of text, where an empty
+    row is a wrapped label or a heading, not an answer) it reads as the bare label. A row with
+    neither label nor content is skipped.
     """
     heads = [_clean(cell) for cell in header]
     lines: list[str] = []
@@ -517,7 +529,10 @@ def render_answer_grid(rows: Sequence[Sequence[str | None]], header: Sequence[st
                 parts.append(f"{CROSS} {head}".strip() if CROSS in marks else head or TICK)
             else:
                 parts.append(f"{head} {cell}".strip())
-        if not parts and not (label and len(cells) == 1):
+        if not parts and not label:
+            continue
+        if not parts and len(cells) > 1 and empty_as_none:
+            lines.append(f"{label}: (none)")
             continue
         body = ", ".join(parts)
         lines.append(f"{label}: {body}" if label and body else label or body)
@@ -568,6 +583,7 @@ def _rebuilt_page_tables(page: Any, number: int, max_mark: int) -> list[Extracte
                 rows=built.rows,
                 emphasis=built.emphasis,
                 grid_cells=frozenset(built.grid_cells),
+                grid_fallback_cells=frozenset(built.grid_fallback_cells),
                 underlined=built.underlined,
                 bold=built.bold,
             )
@@ -628,6 +644,7 @@ class _Rebuilt:
     underlined: list[list[tuple[str, ...]]] = field(default_factory=list)
     bold: list[list[tuple[str, ...]]] = field(default_factory=list)
     grid_cells: list[tuple[int, int]] = field(default_factory=list)
+    grid_fallback_cells: list[tuple[int, int]] = field(default_factory=list)
 
 
 def _rebuilt_rows(
@@ -645,6 +662,7 @@ def _rebuilt_rows(
         texts: list[str | None] = []
         runs: list[_Channels] = []
         grid_columns: list[int] = []
+        fallback_columns: list[int] = []
         for c, bbox in enumerate(row.cells):
             if bbox is None:
                 texts.append(None)
@@ -657,7 +675,10 @@ def _rebuilt_rows(
             runs.append(_emphasis_channels(seated, bbox, rects))
             if (r, c) in grids:
                 grid_columns.append(c)
-                text, lines = _cell_with_grids(page, chars, grids[(r, c)])
+                grid_cell = _cell_with_grids(page, chars, grids[(r, c)])
+                text, lines = grid_cell.text, grid_cell.lines
+                if not grid_cell.rendered:
+                    fallback_columns.append(c)
             texts.append(text)
             cells.append(lines)
         split = None
@@ -668,8 +689,13 @@ def _rebuilt_rows(
         parts: list[list[str | None]] = (
             [texts] if split is None else [[cell or None for cell in part] for part in split]
         )
+        is_split = split is not None
+        first = len(built.rows)
+        built.grid_cells.extend(_grid_cell_positions(first, parts, grid_columns, split=is_split))
+        built.grid_fallback_cells.extend(
+            _grid_cell_positions(first, parts, fallback_columns, split=is_split)
+        )
         for part in parts:
-            built.grid_cells.extend((len(built.rows), c) for c in grid_columns)
             built.rows.append(part)
             kept = [
                 _kept_channels(cell_runs, cell) for cell_runs, cell in zip(runs, part, strict=True)
@@ -678,6 +704,20 @@ def _rebuilt_rows(
             built.underlined.append([k.underlined for k in kept])
             built.bold.append([k.bold for k in kept])
     return built
+
+
+def _grid_cell_positions(
+    first_row: int, parts: list[list[str | None]], columns: list[int], *, split: bool
+) -> list[tuple[int, int]]:
+    """``(row, column)`` of each cell of ``parts`` (rows from ``first_row``) that holds grid text.
+
+    A row that was not split holds its grid in every column of ``columns``. A row split at its
+    stacked marks sends the grid's lines to any of its parts, so every part with text in such a
+    column is flagged (not only the first).
+    """
+    if not split:
+        return [(first_row, c) for c in columns]
+    return [(first_row + i, c) for i, part in enumerate(parts) for c in columns if part[c]]
 
 
 def _kept_channels(runs: _Channels, text: str | None) -> _Channels:
@@ -695,28 +735,43 @@ def _row_is_stacked(row: list[str | None], max_mark: int) -> bool:
     return any(_is_stacked_marks((cell or "").splitlines(), max_mark) for cell in row[1:])
 
 
-def _cell_with_grids(page: Any, chars: list[_Char], grids: list[Any]) -> tuple[str, list[Line]]:
+class _GridCell(NamedTuple):
+    """A cell that held inner grids: its text and lines, and whether every grid was rendered."""
+
+    text: str
+    lines: list[Line]
+    #: False when a grid could not be read (its text stays flattened in the cell) or the cell had
+    #: to be flattened whole: the text is then not the "label: ..." form.
+    rendered: bool
+
+
+def _cell_with_grids(page: Any, chars: list[_Char], grids: list[Any]) -> _GridCell:
     """A cell's text with each inner answer grid replaced by its rendered rows.
 
     The text above and below a grid stays where it is. A grid that cannot be read is left as the
-    text pdfplumber flattens it to: that is still the cell's truth, and the caller knows the
-    cell held a grid.
+    text pdfplumber flattens it to: that is still the cell's truth, but the result says it is not
+    fully ``rendered``, so the caller can tell such a cell from a rendered one.
     """
     lines: list[Line] = []
     rest = chars
+    rendered_all = True
     for grid in grids:
         rendered = _render_inner_grid(page, grid)
         if rendered is None:
+            rendered_all = False
             continue
         rest = [c for c in rest if not _inside(c, grid.bbox)]
         top = float(grid.bbox[1])
         lines.extend((top + 0.001 * k, line) for k, line in enumerate(rendered.splitlines()))
     _, rest_lines = _cell_text(rest)
-    if rest and not rest_lines:
-        return _cell_text(chars)
+    # Spaces left beside a grid are not text: only printed glyphs that cannot be placed force the
+    # whole-cell fallback. It throws every rendered grid away, so it is reported, never silent.
+    if any(not c["text"].isspace() for c in rest) and not rest_lines:
+        text, flat_lines = _cell_text(chars)
+        return _GridCell(text, flat_lines, rendered=False)
     lines.extend(rest_lines)
     lines.sort(key=itemgetter(0))
-    return "\n".join(text for _, text in lines), lines
+    return _GridCell("\n".join(text for _, text in lines), lines, rendered_all)
 
 
 def _inside(char: _Char, bbox: Any) -> bool:
@@ -811,6 +866,10 @@ def _render_tick_grid(page: Any, bbox: Any, chars: list[_Char], glyphs: list[_Ch
             labels.append(word)
         else:
             data_words.append(word)
+    if not any(headers[1:]):
+        # No column has a heading, so the first column has no heading row either: what stands
+        # above the first tick is statements that stay unticked, not a heading.
+        labels.extend(headers[0])
     blocks = _label_blocks(labels, body)
     if not blocks:
         return None
@@ -936,7 +995,7 @@ def _render_text_grid(page: Any, bbox: Any, chars: list[_Char], glyphs: list[_Ch
     rows = [read(band) for band in bands[1:]]
     if not all(row[0] for row in rows):
         return None
-    return render_answer_grid(rows, header)
+    return render_answer_grid(rows, header, empty_as_none=False)
 
 
 # --- emphasis: underlined and bold words ------------------------------------------------------
