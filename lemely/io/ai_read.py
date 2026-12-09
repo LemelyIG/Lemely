@@ -491,9 +491,24 @@ _MARKER_REACH = 40
 #: nothing.
 _ALLOW_TOKEN = re.compile(
     r"(?<!\w)(?<![Vv]itamin )(?<![Gg]roup )(?<![Pp]oint )(?<![Tt]ype )(?<![Hh]epatitis )A(?!\w)"
-    r"|(?<!\w)CON(?!\w)"
+    r"|(?<!\w)(?:CON|Con|FT|ft)(?!\w)"
     r"|(?i:(?<!not )(?<!n't )(?<!\bno )(?<!never )\b"
-    r"(?:allow(?:ed)?|accept(?:ed)?|credit(?:ed)?|award(?:ed)?|condone[ds]?|ecf)\b)"
+    r"(?:allow(?:s|ed|able)?|accept(?:s|ed|able)?|credit(?:s|ed)?|award(?:s|ed)?|condone[ds]?"
+    r"|ecf|e\.c\.f\.?|ora)(?!\w))"
+)
+#: What a cell prints AFTER an answer it does credit: "warmth acceptable", "warmth is allowed",
+#: "warmth can be credited", "warmth gains credit", "warmth scores", "warmth is fine", "warmth ora",
+#: "warmth (A)", "warmth = A", "warmth \u2713". The credited stretch is cut from the clause back to
+#: the last "," or "." or bracket before it and the clause is split there (the stretch is dropped, the
+#: text after it is a part of its own), so a marker earlier on the line never reaches either. A
+#: negated word ("heat not acceptable") says the answer is NOT credited and cuts nothing.
+_POSTFIX_CREDIT = re.compile(
+    r"[^,.;(\[{]*?(?:"
+    r"\(\s*(?:A|CON)\s*\)|=\s*(?:A|CON)(?!\w)|[\u2713\u2714]"
+    r"|(?i:(?<!not )(?<!n't )(?<!\bno )(?<!never )\b(?:(?:is|are|also|can\s+be|may\s+be|be)\s+)*"
+    r"(?<!not )(?<!n't )(?:acceptable|allowable|allowed|accepted|credited|creditable|fine|ok|okay"
+    r"|gains?\s+credit|scores?|ora)(?!\w))"
+    r")"
 )
 _EDGE = re.compile(r"^\W+|\W+$")
 
@@ -548,7 +563,8 @@ def _segments(text: str) -> list[str]:
         folded
         for line in raw.splitlines()
         for clause in _clauses(line)
-        for part in _ALLOW_TOKEN.split(clause)
+        for piece in _POSTFIX_CREDIT.split(clause)
+        for part in _ALLOW_TOKEN.split(piece)
         if (folded := _fold(part))
     ]
 

@@ -2250,3 +2250,63 @@ def test_a_lower_mark_does_not_refuse_a_read_that_is_not_one_point_worth_the_tar
     cell = band_cell("river\nsea", 2, guidance="1 mark for each", reason="other")
     question = check_reply(cell, json.dumps(per_row(["river", "sea"], 2)))
     assert [p.marks for p in question.answer_points] == [1, 1]
+
+
+# --- fix round 5 (S2'): a credit word printed AFTER its answer ends the reach of a marker --------
+
+
+@pytest.mark.parametrize(
+    "guidance",
+    [
+        "R heat, warmth acceptable",
+        "R heat. Warmth is acceptable.",
+        "R heat (warmth acceptable)",
+        "R heat, warmth is allowed",
+        "R heat, warmth also allowed",
+        "R heat, warmth can be credited",
+        "R heat, warmth gains credit",
+        "R heat, warmth scores",
+        "R heat, warmth (A)",
+        "R heat, warmth = A",
+        "R heat, warmth ✓",
+        "R heat, warmth is fine",
+        "R heat, ora warmth",
+        "R heat, warmth ora",
+        "R heat, accepts warmth",
+        "R heat, allows warmth",
+        "R heat, credits warmth",
+        "R heat, FT warmth",
+        "R heat, e.c.f. warmth",
+        "R heat, Con warmth",
+    ],
+)
+def test_a_credit_word_after_the_answer_ends_the_reach_of_a_marker(guidance: str) -> None:
+    # Review 483f S2': each of these listed "warmth", a credited alternative, as a reject string.
+    caught = rejects_with(rows_cell(PLAIN_TEXT, guidance), rows_reply(reject=["warmth"]))
+    assert caught.code == "text_not_in_source", guidance
+    assert "does not follow" in caught.detail, guidance
+
+
+@pytest.mark.parametrize(
+    ("guidance", "listed"),
+    [
+        ("R heat, warmth acceptable", "heat"),
+        ("R heat. Warmth is acceptable.", "heat"),
+        ("R heat (warmth acceptable)", "heat"),
+        ("R heat, warmth (A)", "heat"),
+        ("R heat, warmth = A", "heat"),
+        ("R heat, ora warmth", "heat"),
+        ("R heat / warmth", "heat"),
+        ("R heat / warmth", "warmth"),
+        ("do not credit heat", "heat"),
+        ("NOT heat", "heat"),
+        ("R heat is not acceptable", "heat"),
+        ("R heat not allowed", "heat"),
+        ("R heat, not acceptable", "heat"),
+    ],
+)
+def test_the_reject_before_a_postfix_credit_word_is_still_listed(
+    guidance: str, listed: str
+) -> None:
+    question = check_reply(rows_cell(PLAIN_TEXT, guidance), json.dumps(rows_reply(reject=[listed])))
+    assert question.rejected_answers == [listed]
