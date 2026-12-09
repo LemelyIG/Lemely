@@ -29,16 +29,18 @@ way).
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
 from dataclasses import dataclass, field
 from operator import itemgetter
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from pdfplumber.utils.clustering import cluster_objects
 from pdfplumber.utils.text import extract_text, extract_words
 
 from lemely.io.det.marks import is_marks_column, parse_marks_cell
 from lemely.io.det.symbols import CROSS, TICK, desymbolize, desymbolize_char
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 # Keywords that strongly indicate a row is a mark-scheme column header.
 _MS_HEADER_TOKENS: frozenset[str] = frozenset({"question", "answer", "marks", "guidance", "notes"})
