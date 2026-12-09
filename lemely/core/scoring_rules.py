@@ -7,8 +7,8 @@ from typing import TYPE_CHECKING, Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 #: The deepest tree a rule may be: a point counts 1, each ``sum`` / ``best`` /
-#: ``cover`` / ``penalty`` around it one more. Printed schemes nest three or four levels; the bound keeps
-#: a malformed tree a validation error instead of a ``RecursionError``.
+#: ``cover`` / ``penalty`` around it one more. Printed schemes nest three or four levels; the
+#: bound keeps a malformed tree a validation error instead of a ``RecursionError``.
 MAX_RULE_DEPTH = 8
 
 if TYPE_CHECKING:
