@@ -310,6 +310,8 @@ class GradeBoundaryStore:
             return defaults[paper_key], "subject_default"
 
         # Per board, so a Cambridge paper never sees Pearson's 9-1 and a Pearson paper never
-        # sees A*-G. A board with no verified rows has no estimate: an empty map, never the
-        # other board's.
+        # sees A*-G. A board with no verified rows gets an empty map here, never the other
+        # board's. That is not yet "no grade": analytics.py grades with
+        # ``boundaries or DEFAULT_GRADE_BOUNDARIES``, so an empty map still ends up on the
+        # invented A-E scale. The real fix is the "unavailable" path in #464.
         return global_default.get(_board_of(metadata.subject_code), {}), "global_default"
