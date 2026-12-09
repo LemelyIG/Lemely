@@ -1414,7 +1414,7 @@ def test_a_json_file_without_metadata_is_still_a_side_file(
     assert "skipped 2 JSON files" in capsys.readouterr().err
 
 
-# ---------------------------------------------------------------- a crash is not a verdict (SF1, SF2, SF6)
+# ---------------------------------------------------------------- a crash is not a verdict
 
 
 def test_cli_exits_two_when_the_pdf_dir_is_not_a_directory(
