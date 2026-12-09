@@ -478,30 +478,71 @@ def _in_source(point: str, source: str, *, after_negation: bool = False) -> bool
 
 #: What a cell prints in front of text it does not credit (folded text; "R", "I", "reject",
 #: "ignore", "not"): the inverse of :data:`_NEGATED`, for the strings of a reject or ignore list.
-_REJECT_MARKER = re.compile(r"(?:\b(?:r|i|reject|rejected|ignore|ignored|not)\b|n't\b)")
+#: A roman numeral "(i)" is a label, not an I.
+_REJECT_MARKER = re.compile(
+    r"(?:\b(?:r|reject|rejected|ignore|ignored|not)\b|(?<!\()\bi\b(?!\))|n't\b)"
+)
 #: How far before a reject or ignore string its R / I / "not" marker may stand.
 _MARKER_REACH = 40
+#: What a cell prints in front of text it DOES credit: "A", "allow", "accept". Only an upper-case
+#: "A" is one (a lower-case "a" is the article), checked before the text is case-folded.
+_ALLOW_TOKEN = re.compile(r"(?<!\w)A(?!\w)|(?i:\b(?:allow(?:ed)?|accept(?:ed)?)\b)")
+_EDGE = re.compile(r"^\W+|\W+$")
+
+
+def _edge_stripped(folded: str) -> str:
+    """Folded text without the non-word characters at its ends ("gas produced." -> "gas produced").
+
+    A string that is all punctuation ("\u2713") is kept as it is.
+    """
+    return _EDGE.sub("", folded) or folded
+
+
+def _segments(text: str) -> list[str]:
+    """The folded stretches of a cell's text in which an R / I / not marker may reach a string.
+
+    The text is split into its printed lines first, and each line again at every A / allow /
+    accept token, so a marker never reaches over a line end or past the word that starts a credited
+    wording. Hyphenated line breaks are joined, as :func:`_fold` joins them.
+    """
+    raw = unicodedata.normalize("NFKC", text).translate(_QUOTES).translate(_DASHES)
+    raw = re.sub(r"(?<=\w)-[ \t]*\n[ \t]*(?=\w)", "", raw)
+    return [
+        folded
+        for line in raw.splitlines()
+        for part in _ALLOW_TOKEN.split(line)
+        if (folded := _fold(part))
+    ]
 
 
 def _occurs_after_marker(point: str, hay: str) -> bool:
-    """``point`` is in ``hay`` as whole words with a reject marker in the 40 characters before."""
+    """``point`` is in ``hay`` as whole words with a reject marker in the 40 characters before.
+
+    A string that starts with the marker itself ("not oxygen") carries it.
+    """
     if not point:
         return False
+    carries = _REJECT_MARKER.match(point) is not None
     at = hay.find(point)
     while at != -1:
         if (
             _left_ok(point[0], hay, at)
             and _right_ok(point[-1], hay, at + len(point))
-            and _REJECT_MARKER.search(hay[max(0, at - _MARKER_REACH) : at]) is not None
+            and (carries or _REJECT_MARKER.search(hay[max(0, at - _MARKER_REACH) : at]) is not None)
         ):
             return True
         at = hay.find(point, at + 1)
     return False
 
 
-def _printed_after_marker(text: str, hay: str) -> bool:
-    folded = _fold(text)
-    return _occurs_after_marker(folded, hay) or _occurs_after_marker(_squash(folded), _squash(hay))
+def _listed(item: str, segments: Sequence[str]) -> bool:
+    """``item`` is printed on a line, after an R / I / not on that same line, and no A before it."""
+    folded = _edge_stripped(_fold(item))
+    return any(
+        _occurs_after_marker(folded, segment)
+        or _occurs_after_marker(_squash(folded), _squash(segment))
+        for segment in segments
+    )
 
 
 #: A hyphen that starts a token before a number is a minus sign, not a joining hyphen.
@@ -740,29 +781,26 @@ def _check_lists(reply: AiReadReply, rows: str, guidance: str) -> None:
     """V4 for the reject and ignore lists: each string is printed text the cell does NOT credit.
 
     A string is not a creditable answer, which is what the marker would otherwise be told to
-    refuse. So (a) when there is a guidance column each string is printed in it, and when there
-    is none each string stands within 40 characters after an R, I, "reject", "ignore" or "not"
-    (the inverse of :data:`_NEGATED`); a row of the answer cell alone is a credited answer, not
-    an R line. And (b) no string equals, or lies inside, the text or an ``accept`` string of a
-    point that is worth marks.
+    refuse. So (a) it is printed, in the guidance column or in the rows, on a line that carries an
+    R, I, "reject", "ignore" or "not" before it (within 40 characters, with no A / allow / accept
+    between: see :func:`_segments`); a row of the answer cell with no such marker is a credited
+    answer, not an R line. And (b) no string equals, or lies inside, the text or an ``accept``
+    string of a point that is worth marks, compared without the punctuation at either end.
     """
     credited: list[str] = []
     for point in reply.points:
         if point.marks > 0:
-            credited += [_fold(point.text), _fold_point(point.text)]
-            credited += [_fold(item) for item in point.accept]
+            credited += [_edge_stripped(_fold(point.text)), _edge_stripped(_fold_point(point.text))]
+            credited += [_edge_stripped(_fold(item)) for item in point.accept]
+    segments = [*_segments(guidance), *_segments(rows)]
     for label, listed in (("reject", reply.reject), ("ignore", reply.ignore)):
         for item in listed:
-            if guidance:
-                if not _printed(item, guidance, after_negation=True):
-                    raise AiReadRejected(
-                        TEXT_NOT_IN_SOURCE, f"{label}: {_short(item)} is not in the guidance"
-                    )
-            elif not _printed_after_marker(item, rows):
+            if not _listed(item, segments):
                 raise AiReadRejected(
-                    TEXT_NOT_IN_SOURCE, f"{label}: {_short(item)} does not follow an R / I / not"
+                    TEXT_NOT_IN_SOURCE,
+                    f"{label}: {_short(item)} does not follow an R / I / not on its line",
                 )
-            folded = _fold(item)
+            folded = _edge_stripped(_fold(item))
             if any(_in_source(folded, text, after_negation=True) for text in credited):
                 raise AiReadRejected(
                     TEXT_NOT_IN_SOURCE, f"{label}: {_short(item)} is a credited answer"
@@ -893,7 +931,7 @@ def validate(cell: AiReadCell, reply: AiReadReply) -> Question:
             raise AiReadRejected(TEXT_NOT_IN_SOURCE, f"point {point.id}: {_short(point.text)}")
 
     _check_extras(reply, source)
-    _check_lists(reply, _fold(refusal.text), _fold(refusal.guidance or ""))
+    _check_lists(reply, refusal.text, refusal.guidance or "")
 
     paths = _route_paths(rule)
     capacity: dict[tuple[tuple[int, ...], str], int] = {}
@@ -1228,11 +1266,29 @@ class CellVerdict:
         return sum(o.calls for o in self.outcomes)
 
 
+def _in_every_repeat(lists: Sequence[Sequence[str]]) -> list[str]:
+    """The strings of the first list that every other list has too (folded, edge punctuation off).
+
+    The first list's wording and order are kept; a string one repeat left out is dropped.
+    """
+    keys = [{_edge_stripped(_fold(item)) for item in other} for other in lists[1:]]
+    common: list[str] = []
+    seen: set[str] = set()
+    for item in lists[0]:
+        key = _edge_stripped(_fold(item))
+        if key not in seen and all(key in other for other in keys):
+            common.append(item)
+            seen.add(key)
+    return common
+
+
 def agree(cell: AiReadCell, outcomes: Sequence[CellOutcome]) -> CellVerdict:
     """``accepted`` only if every repeat validated with the same structure signature.
 
     All repeats rejected is ``rejected`` (the first reason); a mix of accepted and rejected, or
-    accepted with different signatures, is ``disagree``.
+    accepted with different signatures, is ``disagree``. The reject and ignore lists are not part
+    of the signature, so repeats may differ on them: an accepted leaf ships the strings that every
+    repeat listed (a string one read added and the other did not is a single read's guess).
     """
     first = outcomes[0]
     accepted = [o for o in outcomes if o.status == ACCEPTED]
@@ -1244,13 +1300,22 @@ def agree(cell: AiReadCell, outcomes: Sequence[CellOutcome]) -> CellVerdict:
         status, reason = DISAGREE, "signatures_differ"
     else:
         status, reason = ACCEPTED, None
+    question = None
+    if status == ACCEPTED and first.question is not None:
+        questions = [o.question for o in outcomes if o.question is not None]
+        question = first.question.model_copy(
+            update={
+                "rejected_answers": _in_every_repeat([q.rejected_answers for q in questions]),
+                "ignored_answers": _in_every_repeat([q.ignored_answers for q in questions]),
+            }
+        )
     return CellVerdict(
         stem=cell.stem,
         question_id=cell.refusal.question_id,
         refusal_reason=cell.refusal.reason,
         status=status,
         reason=reason,
-        question=first.question if status == ACCEPTED else None,
+        question=question,
         signature=first.signature if status == ACCEPTED else None,
         reply_sha256=first.reply_sha256,
         outcomes=tuple(outcomes),

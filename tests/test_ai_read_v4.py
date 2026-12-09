@@ -522,6 +522,172 @@ def test_per_row_phrasings_are_not_bands(printed: str) -> None:
     assert ai_read._BAND.search(ai_read._fold(printed)) is None
 
 
+# --- recheck round 2 (S-a, S-b, S-c, S-d): the reject and ignore lists ---------------------------
+
+SPILL_ROWS = (
+    "not temperature ; volume of gas produced.\n"
+    "the reaction is faster / rate increases ;\nmore collisions per second ;"
+)
+
+
+def rows_cell(text: str, guidance: str | None = None) -> Any:
+    return cell_of(refusal(text, qid="3", marks=3, reason="other", guidance=guidance))
+
+
+def rows_reply(**extra: Any) -> dict[str, Any]:
+    return reply("3", 3, PLAIN_POINTS, sm(pt(1), pt(2), pt(3)), **extra)
+
+
+def test_a_full_stop_on_a_reject_string_does_not_hide_a_credited_answer() -> None:
+    # Read the printed "volume of gas produced." with its stop: "gas produced." is still credited.
+    caught = rejects_with(rows_cell(SPILL_ROWS), rows_reply(reject=["gas produced."]))
+    assert caught.code == "text_not_in_source"
+    assert "credited" in caught.detail
+
+
+def test_edge_punctuation_on_either_side_does_not_hide_a_credited_answer() -> None:
+    rows = "not temperature ; (volume of gas produced)\nthe reaction is faster ;\nmore ;"
+    cell = rows_cell(rows)
+    payload = reply(
+        "3",
+        3,
+        ["volume of gas produced", "the reaction is faster", "more"],
+        sm(pt(1), pt(2), pt(3)),
+        reject=["(gas produced)"],
+    )
+    caught = rejects_with(cell, payload)
+    assert caught.code == "text_not_in_source"
+    assert "credited" in caught.detail
+
+
+def test_a_guidance_a_line_cannot_be_listed_as_a_reject() -> None:
+    guidance = "R volume\nA gas volume produced.\nA rate goes up\nIGNORE units"
+    cell = rows_cell(PLAIN_TEXT, guidance)
+    caught = rejects_with(cell, rows_reply(reject=["rate goes up"]))
+    assert caught.code == "text_not_in_source"
+    assert "reject" in caught.detail
+    assert rejects_with(cell, rows_reply(ignore=["gas volume produced"])).code == (
+        "text_not_in_source"
+    )
+
+
+def test_the_r_line_of_the_guidance_can_still_be_listed() -> None:
+    cell = rows_cell(PLAIN_TEXT, "R decreases\nA rate goes up\nIGNORE units")
+    question = check_reply(cell, json.dumps(rows_reply(reject=["decreases"], ignore=["units"])))
+    assert question.rejected_answers == ["decreases"]
+    assert question.ignored_answers == ["units"]
+
+
+def test_an_r_on_one_line_does_not_cover_the_text_at_the_start_of_the_next_line() -> None:
+    rows = (
+        "volume of gas produced ;\nthe reaction is faster / rate increases ; R decreases\n"
+        "the magnet attracts iron\nmore collisions per second ;"
+    )
+    cell = rows_cell(rows)
+    assert rejects_with(cell, rows_reply(reject=["the magnet attracts iron"])).code == (
+        "text_not_in_source"
+    )
+    assert check_reply(cell, json.dumps(rows_reply(reject=["decreases"]))).rejected_answers == [
+        "decreases"
+    ]
+
+
+def test_text_after_an_a_on_the_same_line_is_not_a_reject_string() -> None:
+    rows = (
+        "volume of gas produced ;\nthe reaction is faster / rate increases ; R decreases A quickly"
+        "\nmore collisions per second ;"
+    )
+    cell = rows_cell(rows)
+    assert rejects_with(cell, rows_reply(reject=["quickly"])).code == "text_not_in_source"
+    assert check_reply(cell, json.dumps(rows_reply(reject=["decreases"]))).rejected_answers == [
+        "decreases"
+    ]
+
+
+def test_a_lower_case_a_is_a_word_not_an_allow_token() -> None:
+    rows = PLAIN_TEXT + " R a decrease"
+    question = check_reply(rows_cell(rows), json.dumps(rows_reply(reject=["decrease"])))
+    assert question.rejected_answers == ["decrease"]
+
+
+def test_the_i_of_a_roman_numeral_is_not_an_ignore_marker() -> None:
+    rows = "(i) sweating the body cools ;\n(ii) shivering ;\nvasodilation ;"
+    payload = reply(
+        "3",
+        3,
+        ["sweating", "shivering", "vasodilation"],
+        sm(pt(1), pt(2), pt(3)),
+        ignore=["the body cools"],
+    )
+    assert rejects_with(rows_cell(rows), payload).code == "text_not_in_source"
+    marked = rows.replace("(i) sweating", "(i) sweating I")
+    assert check_reply(rows_cell(marked), json.dumps(payload)).ignored_answers == ["the body cools"]
+
+
+def test_an_r_line_printed_in_the_rows_is_accepted_while_a_guidance_column_exists() -> None:
+    rows = PLAIN_TEXT + " R mass"
+    question = check_reply(
+        rows_cell(rows, "IGNORE units"), json.dumps(rows_reply(reject=["mass"], ignore=["units"]))
+    )
+    assert question.rejected_answers == ["mass"]
+
+
+def test_a_credited_row_is_still_no_reject_string_with_a_guidance_column() -> None:
+    cell = rows_cell(PLAIN_TEXT + " R mass", "IGNORE units")
+    assert rejects_with(cell, rows_reply(reject=["volume of gas produced"])).code == (
+        "text_not_in_source"
+    )
+
+
+def two_repeats(cell: Any, first: dict[str, Any], second: dict[str, Any]) -> Any:
+    from lemely.io.ai_read import agree, outcome_from_reply
+
+    outcomes = [
+        outcome_from_reply(cell, json.dumps(first), repeat=1),
+        outcome_from_reply(cell, json.dumps(second), repeat=2),
+    ]
+    return agree(cell, outcomes), outcomes
+
+
+def test_the_shipped_lists_are_what_both_repeats_listed() -> None:
+    cell = plain_cell("R each additional tick\nreject decreases\nIGNORE units\nIGNORE one milkier")
+    first = plain_reply(
+        reject=["each additional tick", "decreases"], ignore=["units", "one milkier"]
+    )
+    second = plain_reply(reject=["decreases", "each additional tick"], ignore=["units"])
+    verdict, outcomes = two_repeats(cell, first, second)
+    assert verdict.status == "accepted"
+    assert verdict.question.rejected_answers == ["each additional tick", "decreases"]
+    assert verdict.question.ignored_answers == ["units"]
+    # the repeat's own question is left as it was read
+    assert outcomes[0].question.ignored_answers == ["units", "one milkier"]
+
+
+def test_a_list_only_one_repeat_made_is_dropped_and_the_signatures_still_agree() -> None:
+    cell = plain_cell("R each additional tick")
+    verdict, _ = two_repeats(cell, plain_reply(reject=["each additional tick"]), plain_reply())
+    assert verdict.status == "accepted"
+    assert verdict.question.rejected_answers == []
+    assert verdict.question.ignored_answers == []
+
+
+def test_the_lists_are_matched_folded_and_keep_the_first_repeats_wording() -> None:
+    cell = plain_cell("R each additional tick")
+    first = plain_reply(reject=["each additional tick"])
+    second = plain_reply(reject=["Each  Additional Tick."])
+    verdict, _ = two_repeats(cell, first, second)
+    assert verdict.question.rejected_answers == ["each additional tick"]
+
+
+def test_a_single_repeat_ships_its_own_lists() -> None:
+    from lemely.io.ai_read import agree, outcome_from_reply
+
+    cell = plain_cell("R each additional tick")
+    outcome = outcome_from_reply(cell, json.dumps(plain_reply(reject=["each additional tick"])))
+    verdict = agree(cell, [outcome])
+    assert verdict.question.rejected_answers == ["each additional tick"]
+
+
 # --- C5.3: a tick table with "R each additional tick" is a penalty node -------------------------
 
 
