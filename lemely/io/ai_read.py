@@ -673,7 +673,8 @@ _BAND = re.compile(
     rf"|\b(?P<m10>{_BAND_MARK})\s+marks?\s+only\s+if\s+(?:all|both)(?:\s+{_BAND_NUMBER})?"
     rf"{_BAND_NOUN}(?:\s+(?:are|is))?\s+(?:correct|right)\b"
     # "all must be correct for 1 mark" (a mark must follow: "both must be correct" alone is a note)
-    rf"|(?:{_BAND_ALL}|\b(?:each|every)\s+[a-z]+)\s+(?:must|need to|needs to|have to|has to)\s+be\s+"
+    rf"|(?:{_BAND_ALL}|\b(?:each|every)\s+[a-z]+)"
+    r"\s+(?:must|need to|needs to|have to|has to)\s+be\s+"
     rf"(?:correct|right)\b(?:\s+for\s+(?P<m11>{_BAND_MARKED})\s+marks?\b"
     rf"|\s*{_BAND_ARROW}\s*(?P<m12>\d+)\b|\s*\(\s*(?P<m13>\d+)\s*\))"
     # "fully correct table (2)" / "complete table = 2" / "complete table, 2 marks"
