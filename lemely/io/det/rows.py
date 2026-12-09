@@ -350,6 +350,19 @@ def _refuse_unreadable_shapes(leaf: Question, points: list[AnswerPoint], *, grid
         )
 
 
+def _refuse_empty_points(leaf: Question) -> None:
+    """Refuse a leaf with a point that has no letter or digit: there is nothing to mark against.
+
+    A labelled diagram prints one ";" per mark and nothing else (`0610_s25_ms_32` 5a ";;;" beside
+    "one mark for each correct label"); the point could never match an answer.
+    """
+    if any(not any(ch.isalnum() for ch in p.point) for p in leaf.answer_points):
+        raise SchemeStructureRefused(
+            f"Question {leaf.id}: a point holds no letter or digit, only its mark separators",
+            reason=OTHER,
+        )
+
+
 def _refuse_unencodable_guidance(leaf: Question, points: list[AnswerPoint]) -> None:
     """Refuse a leaf whose points or guidance state a penalty or an exclusion (class C5).
 
@@ -617,6 +630,8 @@ def build_questions(
                 p.model_copy(update={"point": strip_trailing_mark_marker(p.point)})
                 for p in leaf.answer_points
             ]
+        if strict_shapes:
+            _refuse_empty_points(leaf)
         if leaf_runs:
             leaf.answer_points = [_with_required_words(p, leaf_runs) for p in leaf.answer_points]
 

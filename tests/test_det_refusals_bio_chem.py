@@ -500,3 +500,24 @@ def test_every_leaf_read_without_the_flag_is_parsed_or_refused_with_it(
     strict, refusals = _parse(rows, strict=True)
     gone = _leaf_ids(plain) - _leaf_ids(strict) - {r.question_id for r in refusals}
     assert gone == set()
+
+
+# --- a point with nothing to mark against ------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("cell", "marks", "guidance"),
+    [
+        (";;;", "3", "one mark for each correct label"),  # 0610_s25_ms_32 5a
+        (";;", "2", "3 correct = 2 marks"),  # 0610_m25_ms_32 3b_i
+    ],
+)
+def test_a_point_with_no_letter_or_digit_is_refused(cell: str, marks: str, guidance: str) -> None:
+    """A labelled diagram prints only its mark separators: there is nothing to mark against."""
+    _refused_with([["5(a)", cell, marks, guidance]], "other", head=HEAD_G)
+
+
+def test_a_point_with_a_word_before_its_mark_separators_is_kept() -> None:
+    questions, refusals = _parse([["1", "nucleus ;;", "2"]], strict=True)
+    assert refusals == []
+    assert _leaf(questions, "1").answer_points[0].point.startswith("nucleus")
