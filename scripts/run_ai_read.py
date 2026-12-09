@@ -1029,8 +1029,9 @@ def _real_client() -> tuple[Any, Any]:
     return settings, GeminiClient(settings)
 
 
-#: What one read cost on the L6 holdout and the L8 run ($0.0013 and $0.00121 per call, Haiku).
-EXPECTED_USD_PER_CALL = 0.0013
+#: What one read costs. ``ai-read-3`` cost $0.0013 on the L6 holdout and $0.00121 in L8; the longer
+#: ``ai-read-4`` system text adds about 1.9k input tokens, $0.0002 at Haiku's $0.10 per million.
+EXPECTED_USD_PER_CALL = 0.0015
 #: Share added to the call count for the one corrective retry an invalid reply gets.
 RETRY_ALLOWANCE = 0.10
 
