@@ -412,13 +412,20 @@ def _rule_attainable(node: dict[str, Any], marks: dict[str, int]) -> int:
     return min(cap, total) if cap else total
 
 
-def _available_marks(scheme: Scheme, tops: dict[str, int]) -> int:
+def _available_marks(scheme: Scheme, tops: list[tuple[str, int]]) -> int:
+    """Marks a candidate can earn: every top-level question, the best ``answer_count`` of each
+    optional section. ``tops`` is a list, not a dict: a repeated id must not drop a question's
+    marks from the total (the repeated id is its own hit); only ``paper_selection`` maps by id.
+    """
     selection = scheme.data.get("paper_selection")
-    total = sum(tops.values())
+    by_id = dict(tops)
+    total = sum(marks for _, marks in tops)
     for section in (selection or {}).get("optional_sections") or []:
-        ids = [i for i in section.get("question_ids") or [] if i in tops]
-        best = sorted((tops[i] for i in ids), reverse=True)[: int(section.get("answer_count") or 0)]
-        total += sum(best) - sum(tops[i] for i in ids)
+        ids = [i for i in section.get("question_ids") or [] if i in by_id]
+        best = sorted((by_id[i] for i in ids), reverse=True)[
+            : int(section.get("answer_count") or 0)
+        ]
+        total += sum(best) - sum(by_id[i] for i in ids)
     return total
 
 
@@ -438,12 +445,13 @@ def rule_structure(scheme: Scheme) -> Iterator[tuple[str, str]]:
             reach = _rule_attainable(rule["root"], point_marks)
             if reach < marks:
                 yield leaf["id"], f"rule reaches {reach} of the leaf's {marks} marks"
-    tops = {
-        str(q.get("id")): sum(
-            int(leaf.get("marks") or 0) for leaf in _walk([q]) if not leaf.get("parts")
+    tops = [
+        (
+            str(q.get("id")),
+            sum(int(leaf.get("marks") or 0) for leaf in _walk([q]) if not leaf.get("parts")),
         )
         for q in scheme.data.get("questions") or []
-    }
+    ]
     declared = scheme.data.get("metadata", {}).get("maximum_mark")
     if tops and isinstance(declared, int):
         available = _available_marks(scheme, tops)

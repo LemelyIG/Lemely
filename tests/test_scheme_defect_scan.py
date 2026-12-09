@@ -764,6 +764,17 @@ def test_structure_checks() -> None:
     assert any("maximum_mark is 9" in d for d in details)
 
 
+def test_a_repeated_top_level_id_does_not_hide_marks_from_the_total() -> None:
+    # 0580_s23_ms_22 and ten more schemes reuse a top-level id: the real defect is the repeated
+    # id, and the leaf marks still add up to the declared total (review of PR #482, should-fix 1).
+    four = {"id": "4", "marks": 3, "answer_points": [{"id": "p1", "point": "x", "marks": 3}]}
+    again = {"id": "4", "marks": 2, "answer_points": [{"id": "p1", "point": "y", "marks": 2}]}
+    hits = mod.scan_scheme("s", _scheme(four, again, maximum_mark=5))
+    assert [h.detail for h in hits] == ["question id used 2 times"]
+    hits = mod.scan_scheme("s", _scheme(four, again, maximum_mark=6))
+    assert any("leaf marks give 5, metadata maximum_mark is 6" in h.detail for h in hits)
+
+
 def test_paper_selection_counts_only_the_best_optional_questions() -> None:
     def top(qid: str) -> dict[str, Any]:
         return {"id": qid, "marks": 10, "answer_points": [{"id": "p1", "point": "x", "marks": 10}]}
