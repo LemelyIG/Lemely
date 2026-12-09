@@ -23,6 +23,7 @@ import sqlalchemy as sa
 from lemely.core.coverage_window import (
     PUBLISHED_AFTER,
     first_year,
+    has_no_thresholds,
     is_unpublished,
     months_for,
     series_published,
@@ -261,12 +262,13 @@ def compute_coverage(
                     )
                 )
             )
-            # Before the subject's first session, a session no source has, or one whose every
-            # paper is excepted.
+            # Before the subject's first session, a session no source has, one whose every
+            # paper is excepted, or grade boundaries the board never published.
             if (
                 not offered
                 or (excepted and not exact)
                 or (windowed and (year < first_year(code) or is_unpublished(code, label)))
+                or (dataset == "grade_boundaries" and has_no_thresholds(board, month, year))
             ):
                 cells.append(Cell(label, "not_offered", 0, 0))
                 continue

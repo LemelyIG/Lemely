@@ -58,15 +58,24 @@ def _errors(
     return [i for i in issues if i.level == "error"]
 
 
-def _load_every_session(sm: sessionmaker[Session], *, skip: tuple[str, int] | None = None) -> None:
-    """One syllabus paper, and every window session of it fully loaded (but ``skip``)."""
+def _load_every_session(
+    sm: sessionmaker[Session],
+    *,
+    skip: tuple[str, int] | None = None,
+    no_thresholds: tuple[str, int] | None = None,
+) -> None:
+    """One syllabus paper, and every window session of it fully loaded (but ``skip``).
+
+    ``no_thresholds`` is a session whose grade boundaries are left out, as Cambridge's June 2020.
+    """
     _syllabus(sm, 1)
     for year in range(2019, 2027):
         for month in ("may_june", "oct_nov"):
             if (month, year) == skip or (month, year) == ("oct_nov", 2026):
                 continue
             _paper(sm, 1, 1, month=month, year=year)
-            _threshold(sm, 1, 1, month=month, year=year)
+            if (month, year) != no_thresholds:
+                _threshold(sm, 1, 1, month=month, year=year)
     _exec(
         sm,
         "INSERT INTO mark_schemes (paper_id, maximum_mark, parsed_payload, provenance) "
@@ -130,6 +139,38 @@ def test_one_red_cell_anywhere_in_the_window_refuses(sm: sessionmaker[Session]) 
     [issue] = _errors(sm, staging=True)
     assert "s20" in issue.message
     assert "s21" not in issue.message
+
+
+@pytest.mark.parametrize("staging", [True, False])
+def test_june_2020_grade_boundaries_are_never_required(
+    sm: sessionmaker[Session], staging: bool
+) -> None:
+    # Cambridge published none: the switch-on must not wait for rows nobody can load.
+    _load_every_session(sm, no_thresholds=("may_june", 2020))
+    _switched_off(sm)
+    assert _errors(sm, staging=staging) == []
+
+
+def test_june_2020_exemption_does_not_hide_another_red_cell(sm: sessionmaker[Session]) -> None:
+    _load_every_session(sm, no_thresholds=("may_june", 2020))
+    _exec(
+        sm,
+        "DELETE FROM component_thresholds WHERE session_year = 2024 AND session_month = 'may_june'",
+    )
+    _switched_off(sm)
+    [issue] = _errors(sm, staging=False)
+    assert "Grade boundaries: s24" in issue.message
+    assert "s20" not in issue.message
+
+
+def test_june_2020_exemption_is_for_grade_boundaries_only(sm: sessionmaker[Session]) -> None:
+    # The mark schemes and papers of s20 are published, so they are still expected.
+    _load_every_session(sm, skip=("may_june", 2020), no_thresholds=("may_june", 2020))
+    _switched_off(sm)
+    [issue] = _errors(sm, staging=False)
+    assert "Grade boundaries" not in issue.message
+    assert "Mark schemes: s20" in issue.message
+    assert "Question papers: s20" in issue.message
 
 
 def test_a_session_still_to_come_is_not_red(sm: sessionmaker[Session]) -> None:

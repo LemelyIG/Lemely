@@ -58,6 +58,14 @@ NOT_PUBLISHED: Final[frozenset[tuple[str, str, str | None]]] = frozenset(
 NEVER_PUBLISHED: Final[frozenset[tuple[str, str, str]]] = frozenset({("0625", "s20", "33")})
 _SESSION_LETTER: Final = {"january": "j", "feb_mar": "m", "may_june": "s", "oct_nov": "w"}
 
+#: Per board, the series whose grade boundaries were never published: June 2020, when Cambridge
+#: cancelled the exams and published no thresholds. The grid does not expect them, so nothing an
+#: admin can load stands between a subject and its switch-on; marking interpolates them at run
+#: time (owner decision 147). Only grade boundaries are exempt: schemes and papers still count.
+NO_THRESHOLDS: Final[dict[str, frozenset[tuple[str, int]]]] = {
+    "caie": frozenset({("may_june", 2020)})
+}
+
 #: The display month an :class:`~lemely.core.schemas.ExamMetadata` carries, as a stored month.
 #: Specimen papers are no series, so they have no entry and are never judged.
 MONTH_OF_LABEL: Final = {"May/June": "may_june", "Oct/Nov": "oct_nov", "Feb/Mar": "feb_mar"}
@@ -126,6 +134,11 @@ def is_hidden(
     return (subject_code, f"{letter}{year % 100:02d}", f"{paper_number}{paper_variant}") in (
         NEVER_PUBLISHED
     )
+
+
+def has_no_thresholds(board: str | None, month: str, year: int) -> bool:
+    """True for a series of this board whose grade boundaries were never published."""
+    return board is not None and (month, year) in NO_THRESHOLDS.get(board, frozenset())
 
 
 def _restricted(board: str | None, month: str, year: int) -> bool:

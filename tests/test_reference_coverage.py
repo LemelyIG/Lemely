@@ -175,9 +175,23 @@ def test_exam_dates_keep_the_five_year_look_back(sm: sessionmaker[Session]) -> N
 def test_a_gap_in_2019_to_2021_is_red_not_hidden(sm: sessionmaker[Session]) -> None:
     _syllabus(sm, 1)
     assert _cell(_coverage(sm), "s19") == Cell("s19", "missing", 0, 1)
-    assert _cell(_coverage(sm), "s20") == Cell("s20", "missing", 0, 1)
+    assert _cell(_coverage(sm), "s21") == Cell("s21", "missing", 0, 1)
     _threshold(sm, 1, 1, year=2019)
     assert _cell(_coverage(sm), "s19") == Cell("s19", "loaded", 1, 1)
+
+
+def test_june_2020_grade_boundaries_are_not_expected_of_cambridge(
+    sm: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from lemely.core import coverage_window
+
+    _syllabus(sm, 1)
+    # Cambridge published none: the grid does not call it a gap.
+    assert _cell(_coverage(sm), "s20") == Cell("s20", "not_offered", 0, 0)
+    assert _cell(_coverage(sm, "mark_schemes"), "s20").state == "missing"
+    assert _cell(_coverage(sm, "corpus_files"), "s20").state == "missing"
+    monkeypatch.setattr(coverage_window, "NO_THRESHOLDS", {})
+    assert _cell(_coverage(sm), "s20") == Cell("s20", "missing", 0, 1)
 
 
 def test_a_subject_with_a_later_first_year_has_no_cells_before_it(
@@ -240,9 +254,9 @@ def test_a_session_the_board_never_published_is_not_offered(
     from lemely.core import coverage_window
 
     _syllabus(sm, 1)
-    assert _cell(_coverage(sm), "s20").state == "missing"
-    monkeypatch.setattr(coverage_window, "NOT_PUBLISHED", frozenset({("0606", "s20", None)}))
-    assert _cell(_coverage(sm), "s20") == Cell("s20", "not_offered", 0, 0)
+    assert _cell(_coverage(sm), "s21").state == "missing"
+    monkeypatch.setattr(coverage_window, "NOT_PUBLISHED", frozenset({("0606", "s21", None)}))
+    assert _cell(_coverage(sm), "s21") == Cell("s21", "not_offered", 0, 0)
 
 
 def test_a_paper_no_source_has_is_excepted_not_missing(
