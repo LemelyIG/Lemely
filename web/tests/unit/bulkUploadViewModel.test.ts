@@ -124,10 +124,11 @@ describe("recentRowFromUpload for batches", () => {
     expect(row.action).toMatchObject({ kind: "open", label: "Open" })
     expect(row.sub).toContain("5 papers · released to students")
   })
-  it("says none were linked when a released batch reached no class, and opens the review queue", () => {
+  it("says none were linked when a released batch reached no class, and offers no Open (it would only reach the review queue)", () => {
     const row = recentRowFromUpload(up({ released: true, classResults: [] }), NOW)
     expect(row.sub).toContain("5 papers · none linked to a student")
-    expect(row.openTo).toBe("/teacher/review")
+    expect(row.action).toBeNull()
+    expect(row.openTo).toBeUndefined()
   })
   it("keeps the review chip pointing at the review queue", () => {
     const row = recentRowFromUpload(up({ released: true, toReview: 3, classResults: [{ classId: "c1", className: "10B", examKey: "k", papers: 5 }] }), NOW)
@@ -171,8 +172,13 @@ describe("recentRowFromUpload for batches", () => {
   })
   it("leaves a colleague's row, which carries no release state, as a plain upload", () => {
     const row = recentRowFromUpload(up({ released: undefined, link: undefined, uploaderName: "Ms Haddad" }), NOW)
-    expect(row.action).toMatchObject({ kind: "open" })
     expect(row.sub).toMatch(/by Ms Haddad$/)
+    // No results link, so Open would only reach the review queue: not offered.
+    expect(row.action).toBeNull()
+    const results = { kind: "class_exam" as const, classId: "c9", examKey: "k9", studentId: null, attemptId: null }
+    const linked = recentRowFromUpload(up({ released: undefined, link: undefined, uploaderName: "Ms Haddad", results }), NOW)
+    expect(linked.action).toMatchObject({ kind: "open" })
+    expect(linked.openTo).toBe("/teacher/classes/c9/papers/k9")
   })
 })
 

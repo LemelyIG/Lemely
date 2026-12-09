@@ -4,7 +4,8 @@ const request = vi.fn()
 const streamActivity = vi.fn()
 const uploadWithProgress = vi.fn()
 const fetchBlobUrl = vi.fn()
-vi.mock("@/lib/api", () => ({ request, streamActivity, uploadWithProgress, fetchBlobUrl }))
+const fetchBlobDownload = vi.fn()
+vi.mock("@/lib/api", () => ({ request, streamActivity, uploadWithProgress, fetchBlobUrl, fetchBlobDownload }))
 
 const api = await import("@/lib/markingApi")
 
@@ -14,6 +15,7 @@ describe("markingApi paths", () => {
     streamActivity.mockReset()
     uploadWithProgress.mockReset().mockResolvedValue({ paperId: "p1" })
     fetchBlobUrl.mockReset().mockResolvedValue("blob:x")
+    fetchBlobDownload.mockReset().mockResolvedValue({ url: "blob:x", filename: "0580-42-scan.pdf" })
   })
 
   it("reads progress and opens the events stream with GET", () => {
@@ -60,9 +62,9 @@ describe("markingApi paths", () => {
     expect((uploadWithProgress.mock.calls[1][1] as FormData).get("crops")).toBeNull()
   })
 
-  it("fetches the PDF and recent uploads", () => {
-    void api.fetchMarkingPdf("p1")
-    expect(fetchBlobUrl).toHaveBeenCalledWith("/marking/p1/pdf")
+  it("fetches the PDF with the name the server gave it, and recent uploads", async () => {
+    await expect(api.fetchMarkingPdf("p1")).resolves.toEqual({ url: "blob:x", filename: "0580-42-scan.pdf" })
+    expect(fetchBlobDownload).toHaveBeenCalledWith("/marking/p1/pdf")
     void api.getRecentUploads()
     expect(request).toHaveBeenLastCalledWith("/teacher/uploads/recent?limit=10")
   })
@@ -80,6 +82,16 @@ describe("markingApi paths", () => {
     const scan = new File(["%PDF"], "scan.pdf", { type: "application/pdf" })
     await api.uploadStudentScan(scan, { ownerId: "student-1" })
     expect(uploadWithProgress.mock.calls[0][2].ownerId).toBe("student-1")
+  })
+
+  it("sends a teacher upload's Idempotency-Key and owner like a student's", async () => {
+    const scan = new File(["%PDF"], "scan.pdf", { type: "application/pdf" })
+    await api.uploadTeacherScan(scan, { idempotencyKey: "key-12345678", ownerId: "teacher-1" })
+    const opts = uploadWithProgress.mock.calls[0][2]
+    expect(opts.headers).toEqual({ "Idempotency-Key": "key-12345678" })
+    expect(opts.ownerId).toBe("teacher-1")
+    await api.uploadTeacherScan(scan, {})
+    expect(uploadWithProgress.mock.calls[1][2].headers).toBeUndefined()
   })
 
   it("forwards the abort signal and progress callback to uploads", async () => {

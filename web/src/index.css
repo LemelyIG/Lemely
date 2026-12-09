@@ -1127,7 +1127,9 @@ body {
 }
 /* A full-bleed photo stage (scan Fix crop) is dark in every theme: it re-pins the inverse
    pair to their light-theme values so `bg-inverse-surface` / `bg-inverse-primary` do not turn
-   pale under the dark theme. `--md-stage-on-tide` is the text on the Tide fill. */
+   pale under the dark theme. `--md-stage-on-tide` is the text on the Tide fill. The text
+   colour on the surface is pinned too: left to the theme it turns dark under dark theme and
+   the stage's own words vanish into it. */
 .photo-stage {
   --md-stage-surface: oklch(0.16 0.014 245);
   --md-stage-tide: #7fb8e0;
@@ -1136,6 +1138,8 @@ body {
   --color-inverse-surface: var(--md-stage-surface);
   --md-inverse-primary: var(--md-stage-tide);
   --color-inverse-primary: var(--md-stage-tide);
+  --md-inverse-on-surface: oklch(0.95 0.006 240);
+  --color-inverse-on-surface: var(--md-inverse-on-surface);
 }
 /* Same on a `primary` fill (the review tile in light mode is Abyss): the
    default ring is the fill colour. `inverse-primary` is the opposite end of the

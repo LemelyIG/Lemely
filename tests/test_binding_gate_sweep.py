@@ -136,6 +136,9 @@ def test_gate_catches_whole_paper_shifts_where_it_can_see() -> None:
         for _by, _n, scheme, answers in whole_paper_shifts(schemes)
         if valued_leaf_count(scheme) >= minimum
     ]
-    assert len(papers) == 320
+    # Exact pin that tracks the corpus: 2 directions x the schemes with at least
+    # shift_min_matches valued non-MCQ leaves. It was 320 over the first 289 schemes. Adding or
+    # dropping a scheme moves it, so update it with the corpus; a silent shrink still fails.
+    assert len(papers) == 578
     caught = sum(paper_fails(extracted_from(answers), scheme) for scheme, answers in papers)
     assert caught / len(papers) >= 0.961

@@ -31,6 +31,8 @@ export interface ExamQuestion {
   maximumMarks: number
   averagePercent: number
   blankCount: number
+  /** No shared paper counts this optional question, so there is no class average. */
+  notCounted?: boolean
 }
 
 export interface ExamStudent {
@@ -51,6 +53,8 @@ export interface HeatmapCellValue {
   awarded: number | null
   maximum: number
   questionResultId: string
+  /** An optional question the student's better ones replace in the paper total. */
+  notCounted?: boolean
 }
 
 export interface HeatmapRow {
@@ -98,6 +102,8 @@ export interface ExamQuestionAnswers {
   topic: string | null
   maximumMarks: number
   averagePercent: number
+  /** No shared paper counts this optional question, so there is no class average. */
+  notCounted?: boolean
   answers: ExamAnswer[]
 }
 
@@ -108,6 +114,8 @@ export interface StudentPaperQuestion {
   awarded: number | null
   maximum: number
   marksLost: number
+  /** An optional question the student's better ones replace in the paper total. */
+  notCounted?: boolean
   reviewReason: string | null
   reviewItemId: string | null
   studentAnswer: string | null

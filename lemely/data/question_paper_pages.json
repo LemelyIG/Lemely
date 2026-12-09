@@ -75,6 +75,24 @@
   },
   {
    "subject_code": "0580",
+   "paper_number": 1,
+   "variant": 2,
+   "session": "Feb/Mar",
+   "year": 2021,
+   "total_pages": 12,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 2,
+   "variant": 2,
+   "session": "Feb/Mar",
+   "year": 2021,
+   "total_pages": 12,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
    "paper_number": 3,
    "variant": 2,
    "session": "Feb/Mar",
@@ -130,6 +148,150 @@
   {
    "subject_code": "0580",
    "paper_number": 1,
+   "variant": 2,
+   "session": "Feb/Mar",
+   "year": 2023,
+   "total_pages": 12,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 2,
+   "variant": 2,
+   "session": "Feb/Mar",
+   "year": 2023,
+   "total_pages": 12,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 3,
+   "variant": 2,
+   "session": "Feb/Mar",
+   "year": 2023,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 4,
+   "variant": 2,
+   "session": "Feb/Mar",
+   "year": 2023,
+   "total_pages": 20,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 1,
+   "variant": 2,
+   "session": "Feb/Mar",
+   "year": 2024,
+   "total_pages": 12,
+   "blank_pages": 1
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 2,
+   "variant": 2,
+   "session": "Feb/Mar",
+   "year": 2024,
+   "total_pages": 12,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 3,
+   "variant": 2,
+   "session": "Feb/Mar",
+   "year": 2024,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 4,
+   "variant": 2,
+   "session": "Feb/Mar",
+   "year": 2024,
+   "total_pages": 20,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 1,
+   "variant": 2,
+   "session": "Feb/Mar",
+   "year": 2025,
+   "total_pages": 20,
+   "blank_pages": 1
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 2,
+   "variant": 2,
+   "session": "Feb/Mar",
+   "year": 2025,
+   "total_pages": 20,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 3,
+   "variant": 2,
+   "session": "Feb/Mar",
+   "year": 2025,
+   "total_pages": 16,
+   "blank_pages": 1
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 4,
+   "variant": 2,
+   "session": "Feb/Mar",
+   "year": 2025,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 1,
+   "variant": 2,
+   "session": "Feb/Mar",
+   "year": 2026,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 2,
+   "variant": 2,
+   "session": "Feb/Mar",
+   "year": 2026,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 3,
+   "variant": 2,
+   "session": "Feb/Mar",
+   "year": 2026,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 4,
+   "variant": 2,
+   "session": "Feb/Mar",
+   "year": 2026,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 1,
    "variant": 1,
    "session": "May/June",
    "year": 2019,
@@ -158,6 +320,15 @@
    "subject_code": "0580",
    "paper_number": 2,
    "variant": 1,
+   "session": "May/June",
+   "year": 2019,
+   "total_pages": 12,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 2,
+   "variant": 2,
    "session": "May/June",
    "year": 2019,
    "total_pages": 12,
@@ -230,6 +401,15 @@
    "subject_code": "0580",
    "paper_number": 1,
    "variant": 1,
+   "session": "May/June",
+   "year": 2020,
+   "total_pages": 12,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 1,
+   "variant": 2,
    "session": "May/June",
    "year": 2020,
    "total_pages": 12,
@@ -243,6 +423,24 @@
    "year": 2020,
    "total_pages": 12,
    "blank_pages": 1
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 2,
+   "variant": 1,
+   "session": "May/June",
+   "year": 2020,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 2,
+   "variant": 2,
+   "session": "May/June",
+   "year": 2020,
+   "total_pages": 12,
+   "blank_pages": 0
   },
   {
    "subject_code": "0580",
@@ -319,6 +517,15 @@
   {
    "subject_code": "0580",
    "paper_number": 1,
+   "variant": 2,
+   "session": "May/June",
+   "year": 2021,
+   "total_pages": 12,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 1,
    "variant": 3,
    "session": "May/June",
    "year": 2021,
@@ -351,6 +558,15 @@
    "year": 2021,
    "total_pages": 16,
    "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 3,
+   "variant": 2,
+   "session": "May/June",
+   "year": 2021,
+   "total_pages": 20,
+   "blank_pages": 1
   },
   {
    "subject_code": "0580",
@@ -472,6 +688,15 @@
   {
    "subject_code": "0580",
    "paper_number": 4,
+   "variant": 1,
+   "session": "May/June",
+   "year": 2022,
+   "total_pages": 20,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 4,
    "variant": 2,
    "session": "May/June",
    "year": 2022,
@@ -526,10 +751,28 @@
   {
    "subject_code": "0580",
    "paper_number": 2,
+   "variant": 2,
+   "session": "May/June",
+   "year": 2023,
+   "total_pages": 12,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 2,
    "variant": 3,
    "session": "May/June",
    "year": 2023,
    "total_pages": 12,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 3,
+   "variant": 1,
+   "session": "May/June",
+   "year": 2023,
+   "total_pages": 20,
    "blank_pages": 0
   },
   {
@@ -548,6 +791,33 @@
    "session": "May/June",
    "year": 2023,
    "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 4,
+   "variant": 1,
+   "session": "May/June",
+   "year": 2023,
+   "total_pages": 20,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 4,
+   "variant": 2,
+   "session": "May/June",
+   "year": 2023,
+   "total_pages": 20,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 4,
+   "variant": 3,
+   "session": "May/June",
+   "year": 2023,
+   "total_pages": 20,
    "blank_pages": 0
   },
   {
@@ -570,6 +840,15 @@
   },
   {
    "subject_code": "0580",
+   "paper_number": 1,
+   "variant": 3,
+   "session": "May/June",
+   "year": 2024,
+   "total_pages": 12,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
    "paper_number": 2,
    "variant": 1,
    "session": "May/June",
@@ -617,6 +896,15 @@
    "subject_code": "0580",
    "paper_number": 3,
    "variant": 3,
+   "session": "May/June",
+   "year": 2024,
+   "total_pages": 20,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 4,
+   "variant": 1,
    "session": "May/June",
    "year": 2024,
    "total_pages": 20,
@@ -687,6 +975,15 @@
   },
   {
    "subject_code": "0580",
+   "paper_number": 2,
+   "variant": 3,
+   "session": "May/June",
+   "year": 2025,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
    "paper_number": 3,
    "variant": 1,
    "session": "May/June",
@@ -734,6 +1031,114 @@
    "subject_code": "0580",
    "paper_number": 1,
    "variant": 1,
+   "session": "May/June",
+   "year": 2026,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 1,
+   "variant": 2,
+   "session": "May/June",
+   "year": 2026,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 1,
+   "variant": 3,
+   "session": "May/June",
+   "year": 2026,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 2,
+   "variant": 1,
+   "session": "May/June",
+   "year": 2026,
+   "total_pages": 20,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 2,
+   "variant": 2,
+   "session": "May/June",
+   "year": 2026,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 2,
+   "variant": 3,
+   "session": "May/June",
+   "year": 2026,
+   "total_pages": 20,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 3,
+   "variant": 1,
+   "session": "May/June",
+   "year": 2026,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 3,
+   "variant": 2,
+   "session": "May/June",
+   "year": 2026,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 3,
+   "variant": 3,
+   "session": "May/June",
+   "year": 2026,
+   "total_pages": 20,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 4,
+   "variant": 1,
+   "session": "May/June",
+   "year": 2026,
+   "total_pages": 20,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 4,
+   "variant": 2,
+   "session": "May/June",
+   "year": 2026,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 4,
+   "variant": 3,
+   "session": "May/June",
+   "year": 2026,
+   "total_pages": 20,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 1,
+   "variant": 1,
    "session": "Oct/Nov",
    "year": 2019,
    "total_pages": 12,
@@ -741,8 +1146,35 @@
   },
   {
    "subject_code": "0580",
+   "paper_number": 1,
+   "variant": 2,
+   "session": "Oct/Nov",
+   "year": 2019,
+   "total_pages": 12,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 1,
+   "variant": 3,
+   "session": "Oct/Nov",
+   "year": 2019,
+   "total_pages": 12,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
    "paper_number": 2,
    "variant": 1,
+   "session": "Oct/Nov",
+   "year": 2019,
+   "total_pages": 12,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 2,
+   "variant": 2,
    "session": "Oct/Nov",
    "year": 2019,
    "total_pages": 12,
@@ -760,6 +1192,15 @@
   {
    "subject_code": "0580",
    "paper_number": 3,
+   "variant": 2,
+   "session": "Oct/Nov",
+   "year": 2019,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 3,
    "variant": 3,
    "session": "Oct/Nov",
    "year": 2019,
@@ -921,6 +1362,24 @@
   },
   {
    "subject_code": "0580",
+   "paper_number": 2,
+   "variant": 2,
+   "session": "Oct/Nov",
+   "year": 2021,
+   "total_pages": 12,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 2,
+   "variant": 3,
+   "session": "Oct/Nov",
+   "year": 2021,
+   "total_pages": 12,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
    "paper_number": 3,
    "variant": 1,
    "session": "Oct/Nov",
@@ -977,6 +1436,114 @@
    "subject_code": "0580",
    "paper_number": 1,
    "variant": 1,
+   "session": "Oct/Nov",
+   "year": 2022,
+   "total_pages": 12,
+   "blank_pages": 1
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 1,
+   "variant": 2,
+   "session": "Oct/Nov",
+   "year": 2022,
+   "total_pages": 12,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 1,
+   "variant": 3,
+   "session": "Oct/Nov",
+   "year": 2022,
+   "total_pages": 12,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 2,
+   "variant": 2,
+   "session": "Oct/Nov",
+   "year": 2022,
+   "total_pages": 12,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 2,
+   "variant": 3,
+   "session": "Oct/Nov",
+   "year": 2022,
+   "total_pages": 12,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 3,
+   "variant": 1,
+   "session": "Oct/Nov",
+   "year": 2022,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 3,
+   "variant": 2,
+   "session": "Oct/Nov",
+   "year": 2022,
+   "total_pages": 20,
+   "blank_pages": 1
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 3,
+   "variant": 3,
+   "session": "Oct/Nov",
+   "year": 2022,
+   "total_pages": 20,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 4,
+   "variant": 1,
+   "session": "Oct/Nov",
+   "year": 2022,
+   "total_pages": 20,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 4,
+   "variant": 2,
+   "session": "Oct/Nov",
+   "year": 2022,
+   "total_pages": 20,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 4,
+   "variant": 3,
+   "session": "Oct/Nov",
+   "year": 2022,
+   "total_pages": 20,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 1,
+   "variant": 1,
+   "session": "Oct/Nov",
+   "year": 2023,
+   "total_pages": 12,
+   "blank_pages": 1
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 1,
+   "variant": 2,
    "session": "Oct/Nov",
    "year": 2023,
    "total_pages": 12,
@@ -1146,6 +1713,15 @@
   },
   {
    "subject_code": "0580",
+   "paper_number": 3,
+   "variant": 3,
+   "session": "Oct/Nov",
+   "year": 2024,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
    "paper_number": 4,
    "variant": 1,
    "session": "Oct/Nov",
@@ -1168,6 +1744,105 @@
    "variant": 3,
    "session": "Oct/Nov",
    "year": 2024,
+   "total_pages": 20,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 1,
+   "variant": 1,
+   "session": "Oct/Nov",
+   "year": 2025,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 1,
+   "variant": 2,
+   "session": "Oct/Nov",
+   "year": 2025,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 1,
+   "variant": 3,
+   "session": "Oct/Nov",
+   "year": 2025,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 2,
+   "variant": 1,
+   "session": "Oct/Nov",
+   "year": 2025,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 2,
+   "variant": 3,
+   "session": "Oct/Nov",
+   "year": 2025,
+   "total_pages": 20,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 3,
+   "variant": 1,
+   "session": "Oct/Nov",
+   "year": 2025,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 3,
+   "variant": 2,
+   "session": "Oct/Nov",
+   "year": 2025,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 3,
+   "variant": 3,
+   "session": "Oct/Nov",
+   "year": 2025,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 4,
+   "variant": 1,
+   "session": "Oct/Nov",
+   "year": 2025,
+   "total_pages": 20,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 4,
+   "variant": 2,
+   "session": "Oct/Nov",
+   "year": 2025,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0580",
+   "paper_number": 4,
+   "variant": 3,
+   "session": "Oct/Nov",
+   "year": 2025,
    "total_pages": 20,
    "blank_pages": 0
   },
@@ -1188,6 +1863,24 @@
    "year": 2019,
    "total_pages": 16,
    "blank_pages": 0
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 3,
+   "variant": 2,
+   "session": "Feb/Mar",
+   "year": 2019,
+   "total_pages": 17,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 4,
+   "variant": 2,
+   "session": "Feb/Mar",
+   "year": 2019,
+   "total_pages": 16,
+   "blank_pages": 1
   },
   {
    "subject_code": "0625",
@@ -1227,6 +1920,15 @@
   },
   {
    "subject_code": "0625",
+   "paper_number": 3,
+   "variant": 2,
+   "session": "Feb/Mar",
+   "year": 2020,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0625",
    "paper_number": 4,
    "variant": 2,
    "session": "Feb/Mar",
@@ -1255,6 +1957,15 @@
   {
    "subject_code": "0625",
    "paper_number": 2,
+   "variant": 2,
+   "session": "Feb/Mar",
+   "year": 2021,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 3,
    "variant": 2,
    "session": "Feb/Mar",
    "year": 2021,
@@ -1308,6 +2019,15 @@
   },
   {
    "subject_code": "0625",
+   "paper_number": 4,
+   "variant": 2,
+   "session": "Feb/Mar",
+   "year": 2022,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0625",
    "paper_number": 5,
    "variant": 2,
    "session": "Feb/Mar",
@@ -1327,6 +2047,150 @@
   {
    "subject_code": "0625",
    "paper_number": 1,
+   "variant": 2,
+   "session": "Feb/Mar",
+   "year": 2023,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 2,
+   "variant": 2,
+   "session": "Feb/Mar",
+   "year": 2023,
+   "total_pages": 16,
+   "blank_pages": 1
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 3,
+   "variant": 2,
+   "session": "Feb/Mar",
+   "year": 2023,
+   "total_pages": 20,
+   "blank_pages": 2
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 4,
+   "variant": 2,
+   "session": "Feb/Mar",
+   "year": 2023,
+   "total_pages": 16,
+   "blank_pages": 1
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 1,
+   "variant": 2,
+   "session": "Feb/Mar",
+   "year": 2024,
+   "total_pages": 16,
+   "blank_pages": 2
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 2,
+   "variant": 2,
+   "session": "Feb/Mar",
+   "year": 2024,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 3,
+   "variant": 2,
+   "session": "Feb/Mar",
+   "year": 2024,
+   "total_pages": 16,
+   "blank_pages": 2
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 4,
+   "variant": 2,
+   "session": "Feb/Mar",
+   "year": 2024,
+   "total_pages": 20,
+   "blank_pages": 3
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 1,
+   "variant": 2,
+   "session": "Feb/Mar",
+   "year": 2025,
+   "total_pages": 16,
+   "blank_pages": 1
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 2,
+   "variant": 2,
+   "session": "Feb/Mar",
+   "year": 2025,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 3,
+   "variant": 2,
+   "session": "Feb/Mar",
+   "year": 2025,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 4,
+   "variant": 2,
+   "session": "Feb/Mar",
+   "year": 2025,
+   "total_pages": 20,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 1,
+   "variant": 2,
+   "session": "Feb/Mar",
+   "year": 2026,
+   "total_pages": 16,
+   "blank_pages": 1
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 2,
+   "variant": 2,
+   "session": "Feb/Mar",
+   "year": 2026,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 3,
+   "variant": 2,
+   "session": "Feb/Mar",
+   "year": 2026,
+   "total_pages": 20,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 4,
+   "variant": 2,
+   "session": "Feb/Mar",
+   "year": 2026,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 1,
    "variant": 1,
    "session": "May/June",
    "year": 2019,
@@ -1377,6 +2241,60 @@
    "year": 2019,
    "total_pages": 16,
    "blank_pages": 0
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 3,
+   "variant": 1,
+   "session": "May/June",
+   "year": 2019,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 3,
+   "variant": 2,
+   "session": "May/June",
+   "year": 2019,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 3,
+   "variant": 3,
+   "session": "May/June",
+   "year": 2019,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 4,
+   "variant": 1,
+   "session": "May/June",
+   "year": 2019,
+   "total_pages": 20,
+   "blank_pages": 1
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 4,
+   "variant": 2,
+   "session": "May/June",
+   "year": 2019,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 4,
+   "variant": 3,
+   "session": "May/June",
+   "year": 2019,
+   "total_pages": 20,
+   "blank_pages": 2
   },
   {
    "subject_code": "0625",
@@ -1434,6 +2352,33 @@
   },
   {
    "subject_code": "0625",
+   "paper_number": 3,
+   "variant": 1,
+   "session": "May/June",
+   "year": 2020,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 3,
+   "variant": 2,
+   "session": "May/June",
+   "year": 2020,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 4,
+   "variant": 1,
+   "session": "May/June",
+   "year": 2020,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0625",
    "paper_number": 5,
    "variant": 1,
    "session": "May/June",
@@ -1539,6 +2484,51 @@
    "year": 2021,
    "total_pages": 20,
    "blank_pages": 1
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 3,
+   "variant": 1,
+   "session": "May/June",
+   "year": 2021,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 3,
+   "variant": 3,
+   "session": "May/June",
+   "year": 2021,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 4,
+   "variant": 1,
+   "session": "May/June",
+   "year": 2021,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 4,
+   "variant": 2,
+   "session": "May/June",
+   "year": 2021,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 4,
+   "variant": 3,
+   "session": "May/June",
+   "year": 2021,
+   "total_pages": 16,
+   "blank_pages": 0
   },
   {
    "subject_code": "0625",
@@ -1642,7 +2632,25 @@
   {
    "subject_code": "0625",
    "paper_number": 3,
+   "variant": 2,
+   "session": "May/June",
+   "year": 2022,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 3,
    "variant": 3,
+   "session": "May/June",
+   "year": 2022,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 4,
+   "variant": 1,
    "session": "May/June",
    "year": 2022,
    "total_pages": 16,
@@ -1740,6 +2748,42 @@
   },
   {
    "subject_code": "0625",
+   "paper_number": 3,
+   "variant": 1,
+   "session": "May/June",
+   "year": 2023,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 3,
+   "variant": 2,
+   "session": "May/June",
+   "year": 2023,
+   "total_pages": 16,
+   "blank_pages": 2
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 3,
+   "variant": 3,
+   "session": "May/June",
+   "year": 2023,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 4,
+   "variant": 1,
+   "session": "May/June",
+   "year": 2023,
+   "total_pages": 20,
+   "blank_pages": 2
+  },
+  {
+   "subject_code": "0625",
    "paper_number": 4,
    "variant": 2,
    "session": "May/June",
@@ -1749,6 +2793,15 @@
   },
   {
    "subject_code": "0625",
+   "paper_number": 4,
+   "variant": 3,
+   "session": "May/June",
+   "year": 2023,
+   "total_pages": 16,
+   "blank_pages": 1
+  },
+  {
+   "subject_code": "0625",
    "paper_number": 5,
    "variant": 1,
    "session": "May/June",
@@ -1845,6 +2898,42 @@
    "year": 2024,
    "total_pages": 16,
    "blank_pages": 1
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 3,
+   "variant": 1,
+   "session": "May/June",
+   "year": 2024,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 3,
+   "variant": 3,
+   "session": "May/June",
+   "year": 2024,
+   "total_pages": 16,
+   "blank_pages": 1
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 4,
+   "variant": 1,
+   "session": "May/June",
+   "year": 2024,
+   "total_pages": 16,
+   "blank_pages": 2
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 4,
+   "variant": 3,
+   "session": "May/June",
+   "year": 2024,
+   "total_pages": 16,
+   "blank_pages": 0
   },
   {
    "subject_code": "0625",
@@ -1975,6 +3064,15 @@
   {
    "subject_code": "0625",
    "paper_number": 4,
+   "variant": 2,
+   "session": "May/June",
+   "year": 2025,
+   "total_pages": 20,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 4,
    "variant": 3,
    "session": "May/June",
    "year": 2025,
@@ -2039,6 +3137,105 @@
    "subject_code": "0625",
    "paper_number": 1,
    "variant": 1,
+   "session": "May/June",
+   "year": 2026,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 1,
+   "variant": 2,
+   "session": "May/June",
+   "year": 2026,
+   "total_pages": 16,
+   "blank_pages": 2
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 1,
+   "variant": 3,
+   "session": "May/June",
+   "year": 2026,
+   "total_pages": 16,
+   "blank_pages": 2
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 2,
+   "variant": 1,
+   "session": "May/June",
+   "year": 2026,
+   "total_pages": 16,
+   "blank_pages": 1
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 2,
+   "variant": 2,
+   "session": "May/June",
+   "year": 2026,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 2,
+   "variant": 3,
+   "session": "May/June",
+   "year": 2026,
+   "total_pages": 20,
+   "blank_pages": 2
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 3,
+   "variant": 1,
+   "session": "May/June",
+   "year": 2026,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 3,
+   "variant": 2,
+   "session": "May/June",
+   "year": 2026,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 3,
+   "variant": 3,
+   "session": "May/June",
+   "year": 2026,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 4,
+   "variant": 2,
+   "session": "May/June",
+   "year": 2026,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 4,
+   "variant": 3,
+   "session": "May/June",
+   "year": 2026,
+   "total_pages": 20,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 1,
+   "variant": 1,
    "session": "Oct/Nov",
    "year": 2019,
    "total_pages": 16,
@@ -2088,6 +3285,33 @@
    "year": 2019,
    "total_pages": 16,
    "blank_pages": 1
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 3,
+   "variant": 1,
+   "session": "Oct/Nov",
+   "year": 2019,
+   "total_pages": 20,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 3,
+   "variant": 2,
+   "session": "Oct/Nov",
+   "year": 2019,
+   "total_pages": 20,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 4,
+   "variant": 3,
+   "session": "Oct/Nov",
+   "year": 2019,
+   "total_pages": 16,
+   "blank_pages": 0
   },
   {
    "subject_code": "0625",
@@ -2181,6 +3405,33 @@
   },
   {
    "subject_code": "0625",
+   "paper_number": 3,
+   "variant": 2,
+   "session": "Oct/Nov",
+   "year": 2020,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 3,
+   "variant": 3,
+   "session": "Oct/Nov",
+   "year": 2020,
+   "total_pages": 20,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 4,
+   "variant": 3,
+   "session": "Oct/Nov",
+   "year": 2020,
+   "total_pages": 20,
+   "blank_pages": 2
+  },
+  {
+   "subject_code": "0625",
    "paper_number": 5,
    "variant": 1,
    "session": "Oct/Nov",
@@ -2245,6 +3496,51 @@
   {
    "subject_code": "0625",
    "paper_number": 2,
+   "variant": 3,
+   "session": "Oct/Nov",
+   "year": 2021,
+   "total_pages": 20,
+   "blank_pages": 2
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 3,
+   "variant": 1,
+   "session": "Oct/Nov",
+   "year": 2021,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 3,
+   "variant": 2,
+   "session": "Oct/Nov",
+   "year": 2021,
+   "total_pages": 20,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 3,
+   "variant": 3,
+   "session": "Oct/Nov",
+   "year": 2021,
+   "total_pages": 20,
+   "blank_pages": 1
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 4,
+   "variant": 2,
+   "session": "Oct/Nov",
+   "year": 2021,
+   "total_pages": 16,
+   "blank_pages": 1
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 4,
    "variant": 3,
    "session": "Oct/Nov",
    "year": 2021,
@@ -2277,6 +3573,96 @@
    "year": 2021,
    "total_pages": 16,
    "blank_pages": 3
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 1,
+   "variant": 1,
+   "session": "Oct/Nov",
+   "year": 2022,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 1,
+   "variant": 2,
+   "session": "Oct/Nov",
+   "year": 2022,
+   "total_pages": 20,
+   "blank_pages": 1
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 1,
+   "variant": 3,
+   "session": "Oct/Nov",
+   "year": 2022,
+   "total_pages": 20,
+   "blank_pages": 2
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 2,
+   "variant": 1,
+   "session": "Oct/Nov",
+   "year": 2022,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 2,
+   "variant": 2,
+   "session": "Oct/Nov",
+   "year": 2022,
+   "total_pages": 20,
+   "blank_pages": 1
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 2,
+   "variant": 3,
+   "session": "Oct/Nov",
+   "year": 2022,
+   "total_pages": 20,
+   "blank_pages": 1
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 3,
+   "variant": 3,
+   "session": "Oct/Nov",
+   "year": 2022,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 4,
+   "variant": 1,
+   "session": "Oct/Nov",
+   "year": 2022,
+   "total_pages": 20,
+   "blank_pages": 1
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 4,
+   "variant": 2,
+   "session": "Oct/Nov",
+   "year": 2022,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 4,
+   "variant": 3,
+   "session": "Oct/Nov",
+   "year": 2022,
+   "total_pages": 16,
+   "blank_pages": 0
   },
   {
    "subject_code": "0625",
@@ -2335,6 +3721,15 @@
   {
    "subject_code": "0625",
    "paper_number": 3,
+   "variant": 2,
+   "session": "Oct/Nov",
+   "year": 2023,
+   "total_pages": 20,
+   "blank_pages": 1
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 3,
    "variant": 3,
    "session": "Oct/Nov",
    "year": 2023,
@@ -2354,6 +3749,15 @@
    "subject_code": "0625",
    "paper_number": 4,
    "variant": 2,
+   "session": "Oct/Nov",
+   "year": 2023,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 4,
+   "variant": 3,
    "session": "Oct/Nov",
    "year": 2023,
    "total_pages": 16,
@@ -2442,6 +3846,33 @@
   },
   {
    "subject_code": "0625",
+   "paper_number": 3,
+   "variant": 1,
+   "session": "Oct/Nov",
+   "year": 2024,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 3,
+   "variant": 2,
+   "session": "Oct/Nov",
+   "year": 2024,
+   "total_pages": 20,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 3,
+   "variant": 3,
+   "session": "Oct/Nov",
+   "year": 2024,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0625",
    "paper_number": 4,
    "variant": 1,
    "session": "Oct/Nov",
@@ -2456,6 +3887,114 @@
    "session": "Oct/Nov",
    "year": 2024,
    "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 4,
+   "variant": 3,
+   "session": "Oct/Nov",
+   "year": 2024,
+   "total_pages": 20,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 1,
+   "variant": 1,
+   "session": "Oct/Nov",
+   "year": 2025,
+   "total_pages": 16,
+   "blank_pages": 1
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 1,
+   "variant": 2,
+   "session": "Oct/Nov",
+   "year": 2025,
+   "total_pages": 16,
+   "blank_pages": 2
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 1,
+   "variant": 3,
+   "session": "Oct/Nov",
+   "year": 2025,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 2,
+   "variant": 1,
+   "session": "Oct/Nov",
+   "year": 2025,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 2,
+   "variant": 2,
+   "session": "Oct/Nov",
+   "year": 2025,
+   "total_pages": 16,
+   "blank_pages": 1
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 2,
+   "variant": 3,
+   "session": "Oct/Nov",
+   "year": 2025,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 3,
+   "variant": 2,
+   "session": "Oct/Nov",
+   "year": 2025,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 3,
+   "variant": 3,
+   "session": "Oct/Nov",
+   "year": 2025,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 4,
+   "variant": 1,
+   "session": "Oct/Nov",
+   "year": 2025,
+   "total_pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 4,
+   "variant": 2,
+   "session": "Oct/Nov",
+   "year": 2025,
+   "total_pages": 20,
+   "blank_pages": 0
+  },
+  {
+   "subject_code": "0625",
+   "paper_number": 4,
+   "variant": 3,
+   "session": "Oct/Nov",
+   "year": 2025,
+   "total_pages": 20,
    "blank_pages": 0
   }
  ]

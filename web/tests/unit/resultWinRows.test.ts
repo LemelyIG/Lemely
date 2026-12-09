@@ -279,13 +279,33 @@ describe("AnswerCrop", () => {
     expect(onDecodeError).toHaveBeenCalledTimes(1)
   })
 
-  it("asks for this answer's crop, and passes the hook's url and decode handler to the view", () => {
-    const onDecodeError = vi.fn()
-    useAnswerCrop.mockReturnValue({ url: "blob:y", onDecodeError })
-    const tree = AnswerCrop({ attemptId: "a1", questionResultId: "qr-8", label: "Q8" }) as El
+  it("asks for this answer's crop and renders it, as a button that opens the whole page", () => {
+    useAnswerCrop.mockReturnValue({ url: "blob:y", onDecodeError: vi.fn() })
+    const out = html(h(AnswerCrop, { attemptId: "a1", questionResultId: "qr-8", label: "Q8" }))
     expect(useAnswerCrop).toHaveBeenCalledWith("a1", "qr-8", true)
-    expect(tree.type).toBe(AnswerCropView)
-    expect(tree.props).toMatchObject({ url: "blob:y", label: "Q8", onDecodeError })
+    expect(out).toContain('src="blob:y"')
+    expect(out).toContain('aria-label="Your answer to Q8. Open the whole page"')
+    expect(out).toContain('aria-haspopup="dialog"')
+    expect(out).toContain("<button")
+  })
+  it("shows nothing, no dead button, when the crop did not load", () => {
+    useAnswerCrop.mockReturnValue({ url: null, onDecodeError: vi.fn() })
+    expect(html(h(AnswerCrop, { attemptId: "a1", questionResultId: "qr-8", label: "Q8" }))).toBe("")
+  })
+  it("names the owner of the answer for a parent", () => {
+    useAnswerCrop.mockReturnValue({ url: "blob:y", onDecodeError: vi.fn() })
+    const out = html(h(AnswerCrop, { attemptId: "a1", questionResultId: "qr-8", label: "Q8", owner: "The" }))
+    expect(out).toContain('aria-label="The answer to Q8. Open the whole page"')
+  })
+  it("the crop button opens the viewer and the view reports a decode failure to the hook", () => {
+    const onOpen = vi.fn()
+    const onDecodeError = vi.fn()
+    const tree = AnswerCropView({ url: "blob:x", label: "Q8", onDecodeError, onOpen }) as El
+    const button = elements(tree).find((e) => e.type === "button")
+    ;(button!.props.onClick as () => void)()
+    expect(onOpen).toHaveBeenCalledTimes(1)
+    ;(elements(tree).find((e) => e.type === "img")!.props.onError as () => void)()
+    expect(onDecodeError).toHaveBeenCalledTimes(1)
   })
 })
 

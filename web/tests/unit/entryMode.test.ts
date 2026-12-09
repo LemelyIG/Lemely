@@ -1,11 +1,6 @@
 import { describe, expect, it } from "vitest"
-import {
-  CAMERA_ERROR_COPY,
-  cameraAllowed,
-  cameraErrorKind,
-  entryMode,
-  type CameraErrorKind,
-} from "@/lib/scan/entryMode"
+import { CAMERA_ERROR_COPY, cameraErrorKind, type CameraErrorKind } from "@/lib/scan/cameraErrors"
+import { cameraAllowed, entryMode } from "@/lib/scan/entryMode"
 
 const mm = (coarse: boolean) => (q: string) => ({ matches: q === "(pointer: coarse)" ? coarse : false }) as MediaQueryList
 
@@ -31,7 +26,7 @@ describe("entryMode", () => {
     expect(CAMERA_ERROR_COPY.blocked.title).toBe("Camera is blocked")
     expect(CAMERA_ERROR_COPY.none.title).toBe("No camera found")
     expect(CAMERA_ERROR_COPY.in_use.title).toBe("Camera in use by another app")
-    expect(CAMERA_ERROR_COPY.insecure.title).toBe("Camera needs a secure connection")
+    expect(CAMERA_ERROR_COPY.insecure.title).toBe("Camera isn’t available here")
   })
 })
 
@@ -122,7 +117,7 @@ describe("CAMERA_ERROR_COPY", () => {
     const titles = kinds.map((k) => CAMERA_ERROR_COPY[k].title)
     expect(new Set(titles).size).toBe(titles.length)
   })
-  it("the no-camera body points the student at upload", () => {
-    expect(CAMERA_ERROR_COPY.none.body).toMatch(/upload/i)
+  it("the no-camera body points the student at a file or photos", () => {
+    expect(CAMERA_ERROR_COPY.none.body).toMatch(/file|photos/i)
   })
 })

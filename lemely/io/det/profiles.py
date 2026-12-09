@@ -50,6 +50,10 @@ class SubjectProfile:
     code: str
     name: str
     paper_type_by_number: dict[int, PaperType] = field(default_factory=dict)
+    #: A multi-mark point whose ideas cannot each carry a mark stays one point of its tariff
+    #: instead of refusing the leaf. The published 0580 and 0625 schemes read that way (owner
+    #: decision 129); a newer subject is refused until its keys are read with a rule.
+    keeps_multi_idea_points_whole: bool = False
     level: Literal["igcse", "o_level", "pearson"] = "igcse"
     #: Reads the paper type off the cover in place of the Cambridge keyword rules.
     cover_paper_type: Callable[[str], PaperType | None] | None = None
@@ -89,6 +93,7 @@ class SubjectProfile:
 _PHYSICS_PROFILE = SubjectProfile(
     code="0625",
     name="Physics",
+    keeps_multi_idea_points_whole=True,
     paper_type_by_number={
         1: PaperType.MCQ,
         # 0625 Paper 2 is "Multiple Choice (Extended)". This read THEORY_CORE
@@ -142,6 +147,7 @@ _PHYSICS_PROFILE = SubjectProfile(
 _MATHEMATICS_PROFILE = SubjectProfile(
     code="0580",
     name="Mathematics",
+    keeps_multi_idea_points_whole=True,
     paper_type_by_number={
         # 0580 has no MCQ component: 1/3 are non-calculator/calculator Core,
         # 2/4 are non-calculator/calculator Extended.

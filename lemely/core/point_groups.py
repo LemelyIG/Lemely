@@ -25,6 +25,37 @@ if TYPE_CHECKING:
     from lemely.core.loose_schemas import AnswerPoint
 
 
+#: ``group_key`` of every point of a question scored by an explicit
+#: ``Question.scoring_rule``. It is written with no ``group_max_marks``: a
+#: rule's nested caps and exclusive routes do not fit one cap per group, so the
+#: rows say only "the rule scores these". Every flat reader fails closed on a
+#: named group with no cap (:func:`group_capped_points_total` counts it 0,
+#: ``points_are_settleable`` refuses it), including readers deployed before
+#: this key existed.
+RULE_GROUP_KEY = "rule"
+
+#: Key prefix of an either/or group whose members are never added together
+#: (an ``AnswerPoint.exclusive`` member made it so): the group scores its single
+#: highest awarded member. Printed "B2 for X or B1 for Y", "M2 or M1", the 0625
+#: "A3 / C2 / C1" compensation ladder. A reader deployed before this prefix
+#: existed sums the members up to the same cap, which is what every group did
+#: before, so it is never paid more than it was.
+BEST_GROUP_PREFIX = "best:"
+
+
+def group_credit(group_key: str, cap: int, tariffs: Iterable[int]) -> int:
+    """What one group contributes for the awarded member ``tariffs``.
+
+    ``min(cap, max)`` for an exclusive group (:data:`BEST_GROUP_PREFIX`),
+    ``min(cap, sum)`` for every other group. The one place the two differ, used
+    by :func:`group_capped_points_total` and by the self-review settlement.
+    """
+    values = list(tariffs)
+    if group_key.startswith(BEST_GROUP_PREFIX):
+        return min(cap, max(values, default=0))
+    return min(cap, sum(values))
+
+
 def group_points(
     points: Sequence[AnswerPoint], *, total: int, select_count: int | None
 ) -> list[tuple[str | None, int | None]]:
@@ -40,8 +71,11 @@ def group_points(
     * anything else is independent.
 
     A one-member group is not a group (``(None, None)``). Keys are ``alt:n``
-    / ``pool:n``, numbered per kind in scheme order after that pruning, so
-    they are gapless and stable for a given scheme.
+    / ``best:n`` / ``pool:n``, numbered per kind in scheme order after that
+    pruning, so they are gapless and stable for a given scheme. An either/or
+    group with an ``exclusive`` member is a ``best`` group: same cap (its best
+    member), but :func:`group_credit` pays its single highest awarded member
+    instead of adding them up to the cap.
 
     ``group_max_marks`` is the most the group can contribute, never above
     ``total``: an either/or group is worth its best member; a pool with a
@@ -96,18 +130,27 @@ def group_points(
             else:
                 start("pool", index)
 
-    real = [(kind, members) for kind, members in groups if len(members) > 1]
+    real = [
+        (
+            "best"
+            if kind == "alt" and any(getattr(points[i], "exclusive", False) for i in members)
+            else kind,
+            members,
+        )
+        for kind, members in groups
+        if len(members) > 1
+    ]
     grouped = {index for _kind, members in real for index in members}
 
     def alt_cap(members: list[int]) -> int:
         return min(total, max(points[index].marks for index in members))
 
     independent_total = sum(p.marks for index, p in enumerate(points) if index not in grouped)
-    alt_cap_total = sum(alt_cap(members) for kind, members in real if kind == "alt")
+    alt_cap_total = sum(alt_cap(members) for kind, members in real if kind in ("alt", "best"))
     leftover = max(0, total - independent_total - alt_cap_total)
 
     result: list[tuple[str | None, int | None]] = [(None, None)] * len(points)
-    counters = {"alt": 0, "pool": 0}
+    counters = {"alt": 0, "best": 0, "pool": 0}
     # The leftover is the room *the question has* for its stated-N pools
     # together, so those consume it in scheme order rather than each receiving
     # the whole figure. Measured on a 4-mark question (one independent point
@@ -122,7 +165,7 @@ def group_points(
     pool_room = leftover
     for kind, members in real:
         counters[kind] += 1
-        if kind == "alt":
+        if kind in ("alt", "best"):
             group_max = alt_cap(members)
         elif select_count is not None:
             tariffs = sorted((points[index].marks for index in members), reverse=True)
@@ -143,7 +186,8 @@ def group_capped_points_total(
 
     ``awarded`` holds only the points that count as earned. Independent
     points (``group_key is None``) add their tariff, each group adds
-    ``min(cap, its awarded tariffs)``, and the whole is capped at ``total``
+    :func:`group_credit` (``min(cap, sum)``, or ``min(cap, max)`` for a
+    ``best`` group), and the whole is capped at ``total``
     -- group caps can sum past the question (unstated pools are each bounded
     by the full leftover, triage F5), so only that clamp bounds the total.
     ``total=None`` skips the clamp, for a caller that needs the per-group
@@ -158,13 +202,12 @@ def group_capped_points_total(
     producer writes one, and ``points_are_settleable`` refuses such rows.
     """
     independent = 0
-    by_group: dict[str, tuple[int, int]] = {}  # key -> (cap, awarded tariff sum)
+    by_group: dict[str, tuple[int, list[int]]] = {}  # key -> (cap, awarded tariffs)
     for tariff, key, cap in awarded:
         if key is None:
             independent += tariff
         else:
-            prev_cap, prev_sum = by_group.get(key, (cap or 0, 0))
-            by_group[key] = (prev_cap, prev_sum + tariff)
-    grouped = sum(min(cap, tariff_sum) for cap, tariff_sum in by_group.values())
+            by_group.setdefault(key, (cap or 0, []))[1].append(tariff)
+    grouped = sum(group_credit(key, cap, tariffs) for key, (cap, tariffs) in by_group.items())
     capped = independent + grouped
     return capped if total is None else min(capped, total)

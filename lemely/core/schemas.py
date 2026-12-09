@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import math
 from collections.abc import Sequence
 from enum import StrEnum
@@ -39,7 +40,16 @@ from pydantic_core import core_schema as pydantic_core_schema
 # not, since question_papers.py already imports StrictModel from here with
 # no cycle either way.
 from lemely.core.binding import BindingReport, BindingSource, BindingStatus, ReadAnswer
+from lemely.core.exam_codes import (
+    CAMBRIDGE_SESSION_LABELS,
+    EXAM_SUBJECT_CODE_MESSAGE,
+    EXAM_SUBJECT_CODE_RE,
+    SessionMonthLabel,
+)
 from lemely.core.loose_schemas import _SUBJECT_CODE_RE as _SUBJECT_CODE_RE
+from lemely.core.selection_snapshot import PaperSelectionSnapshot, with_unfit_review_reason
+
+log = logging.getLogger(__name__)
 
 
 class StrictModel(BaseModel):
@@ -245,19 +255,30 @@ def confidence_tier_for(
     return "uncertain" if confidence_score < REVIEW_CONFIDENCE_THRESHOLD else "confident"
 
 
+def _model_facing_session_months(schema: JsonSchemaValue) -> None:
+    """Tell a model the Cambridge months only, while validation also accepts ``January``.
+
+    The schema the student/teacher scan path sends is pinned byte for byte
+    (``tests/test_scan_cover_read.py``), and its prompt names the four Cambridge months.
+    Pearson's January joins the schema together with Pearson cover reading and its prompt, by
+    deleting this hook, not before.
+    """
+    schema["enum"] = list(CAMBRIDGE_SESSION_LABELS)
+
+
 class ExamMetadata(StrictModel):
     subject_code: str = Field(...)
     paper_number: int = Field(..., ge=1, le=9)
     paper_variant: int = Field(..., ge=1, le=9)
-    session_month: Literal["May/June", "Oct/Nov", "Feb/Mar", "Specimen"]
+    session_month: SessionMonthLabel = Field(..., json_schema_extra=_model_facing_session_months)
     session_year: int | None = Field(default=None, ge=2000, le=2100)
     source_document: str | None = None
 
     @field_validator("subject_code")
     @classmethod
     def validate_subject_code(cls, v: str) -> str:
-        if not _SUBJECT_CODE_RE.fullmatch(v):
-            raise ValueError(f"subject_code must be a four-digit CAIE syllabus code, got {v!r}.")
+        if not EXAM_SUBJECT_CODE_RE.fullmatch(v):
+            raise ValueError(EXAM_SUBJECT_CODE_MESSAGE.format(code=v))
         return v
 
 
@@ -436,6 +457,11 @@ class CorrectedQuestion(StrictModel):
     expected_answer: str | None = None
     topic: str | None = None
     review_reason: str | None = None
+    not_counted: bool = Field(default=False, exclude_if=lambda value: not value)
+    """The question is optional and the candidate's better questions count instead
+    (:mod:`lemely.core.selection_snapshot`). Its marks stay on the row, but no paper
+    total, weakness or "marks to win back" figure includes it. Set by
+    :class:`CorrectionResult`; left out of the dump while ``False``."""
     marker_source: MarkerSourceValue = "deterministic"
     """``"blank"`` (task #36, migration ``0040_marker_source_blank``): the
     student left this non-MCQ question EMPTY and no marking call was made --
@@ -596,6 +622,35 @@ class CorrectedQuestion(StrictModel):
         return self
 
 
+def _flag_unfit_rows(
+    questions: list[CorrectedQuestion], snapshot: PaperSelectionSnapshot
+) -> list[CorrectedQuestion]:
+    """Flag the optional-question rows of a paper that cannot be totalled under its rubric.
+
+    The rows that sit under the optional questions are flagged; if none of them is on
+    the paper, every row is, so the paper is never queued with nothing to review.
+    """
+    optional = snapshot.optional_leaves()
+    flag_all = not any(q.question_id in optional for q in questions)
+    flagged = [
+        q.model_copy(
+            update={
+                "needs_teacher_review": True,
+                "review_reason": with_unfit_review_reason(q.review_reason),
+            }
+        )
+        if flag_all or q.question_id in optional
+        else q
+        for q in questions
+    ]
+    if flagged != questions:  # a rebuilt result is already flagged: warn once
+        log.warning(
+            "paper rows do not fit the optional-question rubric; flagged for review",
+            extra={"rows": len(questions)},
+        )
+    return flagged
+
+
 class CorrectionResult(StrictModel):
     metadata: ExamMetadata
     questions: list[CorrectedQuestion]
@@ -603,11 +658,51 @@ class CorrectionResult(StrictModel):
     maximum_marks: int = 0
     needs_teacher_review: bool = False
     binding: BindingReport | None = None
+    selection_snapshot: PaperSelectionSnapshot | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    """The paper's optional-section rubric (5070 Paper 2 until 2022); ``None`` when
+    every question counts. Rebuilt results must pass it on: dropping it silently
+    totals the paper without the rubric."""
 
     @model_validator(mode="after")
     def calculate_totals(self) -> CorrectionResult:
-        object.__setattr__(self, "awarded_marks", sum(q.awarded_marks for q in self.questions))
-        object.__setattr__(self, "maximum_marks", sum(q.maximum_marks for q in self.questions))
+        """Total the counted questions, choosing the optional ones the rubric counts.
+
+        With a snapshot the leaf scores are rolled up and the best optional questions
+        count; the others are flagged ``not_counted``. A question the marker could not
+        score keeps its stored zero (it is already flagged for review), so the paper is
+        still totalled. Rows that do not fit the snapshot fall back to the plain total and
+        send the optional questions to a teacher, never a silent wrong maximum.
+        """
+        questions = self.questions
+        outcome = (
+            None
+            if self.selection_snapshot is None
+            else self.selection_snapshot.score(
+                (q.question_id, q.maximum_marks, q.awarded_marks) for q in questions
+            )
+        )
+        if outcome is None:
+            counted = [q for q in questions if not q.not_counted]
+            awarded = sum(q.awarded_marks for q in counted)
+            maximum = sum(q.maximum_marks for q in counted)
+            if self.selection_snapshot is not None:
+                object.__setattr__(
+                    self, "questions", _flag_unfit_rows(questions, self.selection_snapshot)
+                )
+        else:
+            awarded, maximum = outcome.awarded, outcome.available
+            object.__setattr__(
+                self,
+                "questions",
+                [
+                    q.model_copy(update={"not_counted": q.question_id in outcome.excluded_leaves})
+                    for q in questions
+                ],
+            )
+        object.__setattr__(self, "awarded_marks", awarded)
+        object.__setattr__(self, "maximum_marks", maximum)
         object.__setattr__(
             self,
             "needs_teacher_review",
@@ -629,14 +724,26 @@ class WeaknessReport(StrictModel):
     needs_teacher_review: bool = False
 
 
+#: Where a prediction's boundaries came from. ``interpolated`` is an estimate from the
+#: neighbouring published series; ``unavailable`` means nothing was published to estimate
+#: from, so there is no grade. The two defaults are what older stored reports carry.
+BoundarySourceTag = Literal[
+    "exact", "interpolated", "unavailable", "subject_default", "global_default"
+]
+
+
 class GradePrediction(StrictModel):
     awarded_marks: int = Field(..., ge=0)
     maximum_marks: int = Field(..., ge=0)
     percentage: float = Field(..., ge=0.0, le=100.0)
+    #: ``""`` when ``boundary_source`` is ``"unavailable"``: the mark stands, no grade is given.
     grade: str
     confidence: ConfidenceBand
     needs_teacher_review: bool = False
-    boundary_source: Literal["exact", "subject_default", "global_default"] = "global_default"
+    boundary_source: BoundarySourceTag = "global_default"
+    #: True when the boundaries were estimated rather than published. Internal: for
+    #: analytics and admin views, never shown to a student.
+    estimated: bool = False
 
 
 class QuizQuestion(StrictModel):
@@ -1133,7 +1240,7 @@ def marker_response_schema(
 
 class SubjectResult(StrictModel):
     subject_code: str = Field(...)
-    session_month: Literal["May/June", "Oct/Nov", "Feb/Mar", "Specimen"]
+    session_month: SessionMonthLabel
     session_year: int | None = Field(default=None, ge=2000, le=2100)
     paper_results: list[CorrectionResult] = Field(..., min_length=1)
     awarded_marks: int = 0
@@ -1146,8 +1253,8 @@ class SubjectResult(StrictModel):
     @field_validator("subject_code")
     @classmethod
     def validate_subject_code(cls, v: str) -> str:
-        if not _SUBJECT_CODE_RE.fullmatch(v):
-            raise ValueError(f"subject_code must be a four-digit CAIE syllabus code, got {v!r}.")
+        if not EXAM_SUBJECT_CODE_RE.fullmatch(v):
+            raise ValueError(EXAM_SUBJECT_CODE_MESSAGE.format(code=v))
         return v
 
     @model_validator(mode="after")

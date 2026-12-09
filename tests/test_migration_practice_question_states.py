@@ -29,7 +29,9 @@ import_all_models()
 # then joins that with the reference-automation line (``0071_reference_automation``), and
 # ``0073_merge_run_claim_practice`` joins that with the upload-run-claim line
 # (``0071_upload_run_claim``). ``0074_merge_upload_develop`` then joins that with the upload lane
-# (``0071_merge_upload_billing``), and ``0075_paper_retry_state`` sits on top as the single head.
+# (``0071_merge_upload_billing``), ``0075_paper_retry_state`` follows it,
+# ``0076_teacher_upload_idempotency`` follows that, ``0080_paper_selection`` follows it, and
+# ``0081_pearson_january_session`` sits on top as the single head.
 REVISION = "0062_practice_question_states"
 DOWN_REVISION = "0062_quiz_marking_claim"
 JOIN_REVISION = "0071_merge_practice_states"
@@ -39,7 +41,10 @@ AUTOMATION_JOIN_REVISION = "0072_merge_practice_automation"
 RUN_CLAIM_HEAD = "0071_upload_run_claim"
 HEAD_REVISION = "0073_merge_run_claim_practice"
 UPLOAD_JOIN_REVISION = "0074_merge_upload_develop"
-LATEST_HEAD = "0075_paper_retry_state"
+PAPER_RETRY_REVISION = "0075_paper_retry_state"
+TEACHER_UPLOAD_IDEMPOTENCY_REVISION = "0076_teacher_upload_idempotency"
+PAPER_SELECTION_REVISION = "0080_paper_selection"
+LATEST_HEAD = "0081_pearson_january_session"
 TABLE = "practice_question_states"
 ENUM = "practicecheckstatus"
 INDEX = "uq_practice_question_states"
@@ -77,7 +82,16 @@ def test_revision_chains_from_the_quiz_claim_and_is_joined_into_the_one_head() -
     assert head_revision() == LATEST_HEAD
     latest = script_dir.get_revision(LATEST_HEAD)
     assert latest is not None
-    assert latest.down_revision == UPLOAD_JOIN_REVISION
+    assert latest.down_revision == PAPER_SELECTION_REVISION
+    paper_selection = script_dir.get_revision(PAPER_SELECTION_REVISION)
+    assert paper_selection is not None
+    assert paper_selection.down_revision == TEACHER_UPLOAD_IDEMPOTENCY_REVISION
+    teacher_idempotency = script_dir.get_revision(TEACHER_UPLOAD_IDEMPOTENCY_REVISION)
+    assert teacher_idempotency is not None
+    assert teacher_idempotency.down_revision == PAPER_RETRY_REVISION
+    paper_retry = script_dir.get_revision(PAPER_RETRY_REVISION)
+    assert paper_retry is not None
+    assert paper_retry.down_revision == UPLOAD_JOIN_REVISION
     upload_join = script_dir.get_revision(UPLOAD_JOIN_REVISION)
     assert upload_join is not None
     assert HEAD_REVISION in (upload_join.down_revision or ())
