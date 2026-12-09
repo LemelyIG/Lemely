@@ -85,6 +85,7 @@ if TYPE_CHECKING:
 
     from lemely.io.cost_ledger import CostLedger
     from lemely.runtime.config import Settings
+    from scripts.mall_smoke.launch_ledger import LaunchLedger
 
 #: The only endpoint a model call may reach: the local magpie gateway (owner decision 54).
 GATEWAY_URL = "http://127.0.0.1:3425"
@@ -401,7 +402,7 @@ class SpendGuard:
     spent_usd: float = 0.0
     reserved_usd: float = 0.0
     tripped: str | None = None
-    durable: DurableLedger | None = None
+    durable: DurableLedger | LaunchLedger | None = None
     hold_factor: float = UPSTREAM_ATTEMPT_FACTOR
     #: What the run is doing now (``paper/path``), written into every durable reservation.
     context: str = ""
@@ -748,7 +749,7 @@ class SmokeGuardClient(GeminiClient):
         ledger: CostLedger,
         ceiling_usd: float,
         start_usd: float | None = None,
-        durable: DurableLedger | None = None,
+        durable: DurableLedger | LaunchLedger | None = None,
         offline: bool = False,
         _anthropic_client: Any = None,  # noqa: ANN401
         **kwargs: Any,  # noqa: ANN401

@@ -4,6 +4,9 @@ r"""M-ALL smoke run: the legacy reader and the label reader on synthetic all-MCQ
     run_smoke.py run --mode fake --data DIR --out DIR      # free dry run, fake provider
     run_smoke.py run --mode live --data DIR --out DIR --resume --retry-failed \
         --program-ledger FILE --confirm-live-spend 40       # PAID, magpie Haiku only
+    run_smoke.py run --mode live --data DIR --out DIR --scheme-dir DIR --paths legacy \
+        --launch-ledger FILE --lane NAME --lane-cap-usd 3 --confirm-live-spend 3
+                                                            # PAID on the launch ledger (one lane)
     run_smoke.py report --out DIR                           # write report.md from a run
 
 ``DIR`` for ``--data`` holds ``<stem>.pdf`` per paper and ``truth.jsonl`` (``make_synthetic.py``).
@@ -20,6 +23,12 @@ M-ALL runs (owner decision 54), seeded with the $5.22 runs 1 and 2 already spent
 under ``--out`` is a COPY of the shared one; the shared ledger is read once and never written
 unless ``--mirror-ledger``.
 
+A launch lane may instead spend on the shared launch ledger (``launch_ledger.py``,
+``--launch-ledger``, ``--lane``, ``--lane-cap-usd``): the same reserve-before and settle-after, but
+append-only in the ledger's own line shape, capped per lane and by the ledger's $75 total, and
+exclusive with ``--program-ledger``. ``--scheme-dir`` reads the det-parsed mark schemes from a
+directory instead of ``corpus/mark-schemes``.
+
 Every model call goes to the local magpie gateway (``guard.GATEWAY_URL``) as
 ``claude-haiku-5-5``; any other model or endpoint is refused. No API key is read: the SDK client
 carries a dummy one. A failed paper is recorded and never overwritten. ``--resume`` skips every
@@ -32,6 +41,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import subprocess
 import sys
 import time
@@ -52,6 +62,7 @@ from lemely.runtime.errors import CostCeilingError
 from scripts.mall_smoke import score
 from scripts.mall_smoke.fake_reader import FakeReader, Noise
 from scripts.mall_smoke.guard import GATEWAY_DUMMY_KEY, GATEWAY_URL, SmokeGuardClient
+from scripts.mall_smoke.launch_ledger import TOTAL_CAP_USD, LaunchLedger
 from scripts.mall_smoke.spend_ledger import (
     ALLOWED_MODEL,
     PROGRAM_CAP_USD,
@@ -101,14 +112,19 @@ class _NoGemini:
         raise AssertionError(f"smoke run tried to use the Gemini client ({name})")
 
 
-def scheme_path(stem: str) -> Path:
-    """``corpus/mark-schemes`` file for a paper stem such as ``0625_s23_22``."""
+def scheme_path(stem: str, scheme_dir: Path | None = None) -> Path:
+    """Mark scheme file for a paper stem such as ``0625_s23_22``.
+
+    ``corpus/mark-schemes`` unless ``scheme_dir`` is given.
+    """
     code, session, variant = stem.split("_")
-    return REPO / "corpus" / "mark-schemes" / f"{code}_{session}_ms_{variant}.json"
+    base = REPO / "corpus" / "mark-schemes" if scheme_dir is None else scheme_dir
+    return base / f"{code}_{session}_ms_{variant}.json"
 
 
-def load_scheme(stem: str) -> MarkScheme:
-    return MarkScheme.model_validate(json.loads(scheme_path(stem).read_text(encoding="utf-8")))
+def load_scheme(stem: str, scheme_dir: Path | None = None) -> MarkScheme:
+    path = scheme_path(stem, scheme_dir)
+    return MarkScheme.model_validate(json.loads(path.read_text(encoding="utf-8")))
 
 
 def label_path_patch() -> AbstractContextManager[object]:
@@ -233,8 +249,30 @@ def git_head() -> str | None:
     return out.stdout.strip() or None
 
 
+def _launch_refusal(args: argparse.Namespace) -> str | None:
+    """``live_refusal`` for a run on the launch ledger (its own order: ledger, lane, cap, rest)."""
+    if getattr(args, "program_ledger", None):
+        return "--launch-ledger and --program-ledger are exclusive: a run spends on one ledger"
+    if not getattr(args, "lane", None):
+        return "a run on the launch ledger needs --lane (the lane's name in the ledger)"
+    lane_cap = getattr(args, "lane_cap_usd", None)
+    if lane_cap is None:
+        return "a run on the launch ledger needs --lane-cap-usd (the lane's hard cap)"
+    if not math.isfinite(lane_cap) or lane_cap <= 0 or lane_cap > TOTAL_CAP_USD + 1e-9:
+        return f"--lane-cap-usd {lane_cap} is not within the ${TOTAL_CAP_USD:g} launch total cap"
+    if abs(args.confirm_live_spend - lane_cap) > 1e-9:
+        return f"live run needs --confirm-live-spend {lane_cap:g} (the lane cap)"
+    if str(args.gateway_url).rstrip("/") != GATEWAY_URL:
+        return f"--gateway-url must be {GATEWAY_URL} (local magpie gateway), got {args.gateway_url}"
+    if args.model != ALLOWED_MODEL:
+        return f"--model must be {ALLOWED_MODEL}, got {args.model}"
+    return None
+
+
 def live_refusal(args: argparse.Namespace) -> str | None:
     """Why a live run may not start (before anything is read or sent), else None."""
+    if getattr(args, "launch_ledger", None):
+        return _launch_refusal(args)
     if args.confirm_live_spend != APPROVED_HARD_CAP_USD:
         return f"live run needs --confirm-live-spend {APPROVED_HARD_CAP_USD}"
     if str(args.gateway_url).rstrip("/") != GATEWAY_URL:
@@ -242,22 +280,29 @@ def live_refusal(args: argparse.Namespace) -> str | None:
     if args.model != ALLOWED_MODEL:
         return f"--model must be {ALLOWED_MODEL}, got {args.model}"
     if not args.program_ledger:
-        return "a live run needs --program-ledger (the durable $40 programme ledger)"
+        return "a live run needs --program-ledger (the $40 programme ledger) or --launch-ledger"
     if args.program_cap_usd > PROGRAM_CAP_USD + 1e-9:
         return f"--program-cap-usd {args.program_cap_usd} is over the approved ${PROGRAM_CAP_USD}"
     return None
 
 
+def open_durable_ledger(args: argparse.Namespace) -> DurableLedger | LaunchLedger:
+    """The spend ledger a live run books on: the launch ledger (one lane) or the programme's."""
+    if getattr(args, "launch_ledger", None):
+        return LaunchLedger(args.launch_ledger, lane=args.lane, lane_cap_usd=args.lane_cap_usd)
+    return DurableLedger(args.program_ledger, args.program_cap_usd)
+
+
 def cmd_run(args: argparse.Namespace) -> int:
     live = args.mode == "live"
     out = Path(args.out).resolve()
-    durable: DurableLedger | None = None
+    durable: DurableLedger | LaunchLedger | None = None
     if live:
         problem = live_refusal(args)
         if problem is not None:
             print(problem, file=sys.stderr)
             return 2
-        durable = DurableLedger(args.program_ledger, args.program_cap_usd)
+        durable = open_durable_ledger(args)
         if out.exists() and any(out.iterdir()) and not args.resume:
             print(
                 f"{out} is not empty: a live run is made once, never over a previous one",
@@ -278,6 +323,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     out.mkdir(parents=True, exist_ok=True)
 
     data = Path(args.data).resolve()
+    scheme_dir = Path(args.scheme_dir).resolve() if getattr(args, "scheme_dir", None) else None
     truth = score.load_truth(data / "truth.jsonl")
     # --only keeps the order given (the paid run goes 16-page papers first); else sorted.
     stems = list(args.only) if args.only else sorted(truth)
@@ -390,7 +436,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     stopped: str | None = None
     failures_in_a_row = 0
     for stem in stems:
-        scheme = load_scheme(stem)
+        scheme = load_scheme(stem, scheme_dir)
         paper_deltas: dict[str, float] = {}
         for path in paths:
             if (stem, path) in done:
@@ -591,6 +637,20 @@ def main(argv: list[str] | None = None) -> int:
         "numbered attempt (the failed rows are kept); successful ones are still skipped",
     )
     run.add_argument("--program-ledger", help="durable programme ledger file (live runs need it)")
+    run.add_argument(
+        "--launch-ledger",
+        help="spend on the shared launch ledger instead (append only; not with --program-ledger)",
+    )
+    run.add_argument("--lane", help="with --launch-ledger: this lane's name in the ledger")
+    run.add_argument(
+        "--lane-cap-usd",
+        type=float,
+        help="with --launch-ledger: this lane's hard cap; --confirm-live-spend must repeat it",
+    )
+    run.add_argument(
+        "--scheme-dir",
+        help="read the det-parsed mark schemes from this directory (default corpus/mark-schemes)",
+    )
     run.add_argument(
         "--program-cap-usd",
         type=float,

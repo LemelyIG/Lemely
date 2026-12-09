@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Build synthetic filled-in all-MCQ papers with recorded per-question truth (M-ALL smoke).
+r"""Build synthetic filled-in all-MCQ papers with recorded per-question truth (M-ALL smoke).
 
 No real student photo is used. Public Cambridge IGCSE Physics 0625 paper 1/2 question
 papers (all-MCQ, mark schemes already det-parsed in ``corpus/mark-schemes/``) are fetched
@@ -14,6 +14,16 @@ Run with ``-I`` (no cwd or script-dir imports; the fetched PDFs are untrusted da
 
     python -I scripts/mall_smoke/make_synthetic.py fetch --dest <new empty dir>
     python -I scripts/mall_smoke/make_synthetic.py generate --pdfs <that dir> --out <out dir>
+
+The launch subjects (0610 paper 1 and 2, 5070 paper 1) use their own plan sets, ``launch-dev``
+(4 papers) and ``launch-holdout`` (8 papers), chosen from the papers whose det-parsed key was
+checked against the mark scheme PDF (see ``select_launch_papers``). Their question papers come
+from local directories (never the web) and their keys from a directory of det-parsed schemes::
+
+    python -I scripts/mall_smoke/make_synthetic.py stage --plan-set launch-dev \
+        --from <bank-qp dir> [<more dirs>] --dest <new empty dir>
+    python -I scripts/mall_smoke/make_synthetic.py generate --plan-set launch-dev \
+        --pdfs <staged dir> --scheme-dir <scheme dir> --out <out dir>
 
 It imports nothing from ``lemely`` on purpose, so ``-I`` is safe.
 """
@@ -31,13 +41,17 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import fitz  # PyMuPDF
 import numpy as np
 from PIL import Image, ImageFilter
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable, Sequence
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 MS_DIR = REPO_ROOT / "corpus" / "mark-schemes"
@@ -117,6 +131,104 @@ STYLE_MIX = 0.15
 STYLES = ("circle", "tick", "cross")
 
 
+# ------------------------------------------------------------------ launch subjects
+#
+# 0610 (paper 1 and 2) and 5070 (paper 1) are all-MCQ. Their keys are det-parsed mark schemes
+# that Opus checked against the mark scheme PDFs; the papers below are drawn from those checked
+# ones only. The rule is the launch split rule (``launch-acc-v1``): within a stratum, walk the
+# papers in ascending ``sha256('launch-acc-v1|' + mark scheme stem)`` order, take the holdout
+# quota first, then the dev quota.
+
+LAUNCH_SALT = "launch-acc-v1"
+#: stratum -> (holdout papers, dev papers): 8 holdout and 4 dev, in the ratio 2:2:4 / 1:1:2.
+LAUNCH_QUOTAS: dict[str, tuple[int, int]] = {
+    "0610-p1": (2, 1),
+    "0610-p2": (2, 1),
+    "5070-p1": (4, 2),
+}
+
+
+def launch_hash(ms_stem: str) -> str:
+    """The sort key of a mark scheme stem such as ``0610_w21_ms_11``."""
+    return hashlib.sha256(f"{LAUNCH_SALT}|{ms_stem}".encode()).hexdigest()
+
+
+def launch_seed(split: str) -> int:
+    """The drawing seed of a split (``dev`` or ``holdout``): fixed before any paper is drawn."""
+    return int(hashlib.sha256(f"{LAUNCH_SALT}|mcq-{split}".encode()).hexdigest()[:8], 16)
+
+
+def _stratum(ms_stem: str) -> str | None:
+    parts = ms_stem.split("_")
+    if len(parts) != 4 or parts[2] != "ms":
+        raise ValueError(f"not a mark scheme stem: {ms_stem!r}")
+    key = f"{parts[0]}-p{parts[3][:1]}"
+    return key if key in LAUNCH_QUOTAS else None
+
+
+def _paper_stem(ms_stem: str) -> str:
+    code, sess, _ms, variant = ms_stem.split("_")
+    return f"{code}_{sess}_{variant}"
+
+
+def select_launch_papers(checked: Iterable[str]) -> dict[str, tuple[str, ...]]:
+    """The 12 launch papers, as ``{"holdout": 8 stems, "dev": 4 stems}`` (paper stems).
+
+    ``checked`` is the mark scheme stems whose key was checked. A paper with no checked key is
+    never picked: the walk simply reaches the next stem.
+    """
+    strata: dict[str, list[str]] = {key: [] for key in LAUNCH_QUOTAS}
+    for ms_stem in set(checked):
+        key = _stratum(ms_stem)
+        if key is not None:
+            strata[key].append(ms_stem)
+    holdout: list[str] = []
+    dev: list[str] = []
+    for key, (n_holdout, n_dev) in LAUNCH_QUOTAS.items():
+        ordered = sorted(strata[key], key=launch_hash)
+        if len(ordered) < n_holdout + n_dev:
+            raise ValueError(
+                f"stratum {key}: {len(ordered)} checked papers, {n_holdout + n_dev} needed"
+            )
+        holdout += [_paper_stem(s) for s in ordered[:n_holdout]]
+        dev += [_paper_stem(s) for s in ordered[n_holdout : n_holdout + n_dev]]
+    return {"holdout": tuple(holdout), "dev": tuple(dev)}
+
+
+# The marking plans are authored once, before any model call, from the selection above (the
+# stems are checked against ``select_launch_papers`` by a test). Each plan varies the profile,
+# pen and mark style the way the 0625 plans do; the realised draws come from the split's seed.
+LAUNCH_DEV_PLANS: tuple[PaperPlan, ...] = (
+    PaperPlan("0610_m25_12", "phone-moderate", "black", "circle", 0.66, 1, 0, 3),
+    PaperPlan("0610_s25_22", "scanner-clean", "blue", "tick", 0.70, 0, 0, 2),
+    PaperPlan("5070_w21_12", "phone-mild", "black", "circle", 0.64, 2, 1, 2),
+    PaperPlan("5070_s25_12", "phone-rough", "pencil", "cross", 0.72, 1, 0, 3),
+)
+LAUNCH_HOLDOUT_PLANS: tuple[PaperPlan, ...] = (
+    PaperPlan("0610_w21_11", "phone-moderate", "blue", "circle", 0.68, 1, 0, 2),
+    PaperPlan("0610_w25_12", "phone-mild", "black", "tick", 0.62, 0, 1, 3),
+    PaperPlan("0610_w24_22", "scanner-clean", "black", "circle", 0.74, 1, 0, 1),
+    PaperPlan("0610_s26_21", "phone-rough", "blue", "circle", 0.60, 3, 0, 3),
+    PaperPlan("5070_s20_11", "phone-mild", "red", "circle", 0.70, 0, 0, 2),
+    PaperPlan("5070_s25_11", "phone-moderate", "black", "cross", 0.66, 2, 1, 4),
+    PaperPlan("5070_s20_12", "scanner-clean", "blue", "circle", 0.75, 0, 0, 1),
+    PaperPlan("5070_w24_11", "phone-moderate", "pencil", "tick", 0.63, 1, 0, 3),
+)
+
+PLAN_SETS: dict[str, tuple[PaperPlan, ...]] = {
+    "0625": PLANS,
+    "launch-dev": LAUNCH_DEV_PLANS,
+    "launch-holdout": LAUNCH_HOLDOUT_PLANS,
+}
+DEFAULT_SEEDS: dict[str, int] = {
+    "0625": 20261204,
+    "launch-dev": launch_seed("dev"),
+    "launch-holdout": launch_seed("holdout"),
+}
+#: Plan sets whose question papers are fetched from the web; every other set is staged locally.
+FETCHABLE = frozenset({"0625"})
+
+
 # --------------------------------------------------------------------------- fetch
 
 
@@ -126,14 +238,15 @@ def qp_filename(stem: str) -> str:
     return f"{code}_{sess}_qp_{pv}.pdf"
 
 
-def ms_path(stem: str) -> Path:
+def ms_path(stem: str, scheme_dir: Path | None = None) -> Path:
+    """The paper's mark scheme JSON: ``corpus/mark-schemes`` unless ``scheme_dir`` is given."""
     code, sess, pv = stem.split("_")
-    return MS_DIR / f"{code}_{sess}_ms_{pv}.json"
+    return (MS_DIR if scheme_dir is None else scheme_dir) / f"{code}_{sess}_ms_{pv}.json"
 
 
-def load_key(stem: str) -> dict[str, str]:
+def load_key(stem: str, scheme_dir: Path | None = None) -> dict[str, str]:
     """The paper's answer key by question id, from the det-parsed mark scheme."""
-    data = json.loads(ms_path(stem).read_text())
+    data = json.loads(ms_path(stem, scheme_dir).read_text())
     key: dict[str, str] = {}
     for q in data["questions"]:
         letter = q.get("mcq_answer")
@@ -155,11 +268,76 @@ def _download(url: str) -> bytes:
     return body
 
 
-def cmd_fetch(dest: Path) -> int:
+def _plausible_pdf(data: bytes) -> str | None:
+    """Why ``data`` is not a complete question paper PDF (8 to 40 pages), else None."""
+    if not data.startswith(b"%PDF-") or b"%%EOF" not in data[-2048:]:
+        return "not a complete PDF"
+    try:
+        with fitz.open(stream=data, filetype="pdf") as doc:
+            pages = doc.page_count
+    except (RuntimeError, ValueError) as exc:
+        return f"unreadable PDF ({exc})"
+    if not 8 <= pages <= 40:
+        return f"implausible page count {pages}"
+    return None
+
+
+def cmd_stage(plan_set: str, sources: Sequence[Path], dest: Path) -> int:
+    """Copy each plan's question paper from local directories into a new, empty ``dest``.
+
+    A paper is looked for in each source in the order given, directly and under ``<code>/``;
+    the first copy found is used. Nothing is written unless every paper is found and plausible.
+    ``dest`` gets a ``MANIFEST.sha256`` (``<sha256>  <file>``) so the staged papers are pinned.
+    """
+    if dest.exists() and any(dest.iterdir()):
+        print(f"{dest} is not empty: stage into a new, empty directory", file=sys.stderr)
+        return 2
+    found: dict[str, bytes] = {}
+    problems: list[str] = []
+    for plan in PLAN_SETS[plan_set]:
+        name = qp_filename(plan.stem)
+        candidates = [
+            c
+            for src in sources
+            for c in (src / name, src / plan.stem.split("_")[0] / name)
+            if c.is_file()
+        ]
+        if not candidates:
+            problems.append(f"missing {name}")
+            continue
+        data = candidates[0].read_bytes()
+        why = _plausible_pdf(data)
+        if why is not None:
+            problems.append(f"{name}: {why} ({candidates[0]})")
+            continue
+        found[name] = data
+    if problems:
+        for line in problems:
+            print(line, file=sys.stderr)
+        return 2
+    dest.mkdir(parents=True, exist_ok=True)
+    for name, data in found.items():
+        (dest / name).write_bytes(data)
+        print(f"staged {name} {len(data)} bytes", file=sys.stderr)
+    manifest = "".join(
+        f"{hashlib.sha256(data).hexdigest()}  {name}\n" for name, data in sorted(found.items())
+    )
+    (dest / "MANIFEST.sha256").write_text(manifest, encoding="utf-8")
+    return 0
+
+
+def cmd_fetch(dest: Path, plan_set: str = "0625") -> int:
     """Fetch each plan's question paper into ``dest`` (sequential, polite, verified)."""
+    if plan_set not in FETCHABLE:
+        print(
+            f"plan set {plan_set!r} is not fetched from the web: "
+            "use `stage` with local directories",
+            file=sys.stderr,
+        )
+        return 2
     dest.mkdir(parents=True, exist_ok=True)
     failures = 0
-    for plan in PLANS:
+    for plan in PLAN_SETS[plan_set]:
         name = qp_filename(plan.stem)
         target = dest / name
         if target.exists():
@@ -194,6 +372,13 @@ class OptionBoxes:
     boxes: dict[str, Box]
     #: left gutter free of other words, per letter, in points (for placing a tick or cross).
     gutter: dict[str, float]
+    #: how the four letters are laid out: column | row | grid | scatter (letters around a
+    #: diagram, found by the fallback). Never written into the truth rows.
+    layout: str = "column"
+
+
+class OptionGeometryError(ValueError):
+    """Option letters could not be located, or their geometry cannot carry a drawn mark."""
 
 
 #: One ``page.get_text("words")`` entry: ``(x0, y0, x1, y1, word, block, line, word number)``.
@@ -205,10 +390,12 @@ def _page_words(page: fitz.Page) -> list[_Word]:
     return cast("list[_Word]", page.get_text("words"))
 
 
-def _question_anchors(doc: fitz.Document) -> list[tuple[int, int, float]]:
-    """``(question, page, y)`` for question numbers 1..40 in the left margin, in order."""
+def _question_anchors(
+    doc: fitz.Document, first: int = 1, last: int = N_QUESTIONS
+) -> list[tuple[int, int, float]]:
+    """``(question, page, y)`` for question numbers ``first``..``last`` in the left margin."""
     anchors: list[tuple[int, int, float]] = []
-    want = 1
+    want = first
     for pno in range(doc.page_count):
         page = doc[pno]
         height = page.rect.height
@@ -220,19 +407,19 @@ def _question_anchors(doc: fitz.Document) -> list[tuple[int, int, float]]:
             if re.fullmatch(r"\d{1,2}", text) and int(text) == want:
                 anchors.append((want, pno, float(y0)))
                 want += 1
-                if want > N_QUESTIONS:
+                if want > last:
                     return anchors
     return anchors
 
 
-def _layout_score(boxes: list[Box]) -> int:
-    """3 for a column or a row of four letters, 2 for a 2x2 grid, else 0."""
+def _layout_kind(boxes: list[Box]) -> str | None:
+    """``column`` or ``row`` (four letters in line), ``grid`` (2x2), else None."""
     xs = [b[0] for b in boxes]
     ys = [b[1] for b in boxes]
     if max(xs) - min(xs) < 4.0 and all(ys[i + 1] - ys[i] > 8.0 for i in range(3)):
-        return 3
+        return "column"
     if max(ys) - min(ys) < 4.0 and all(xs[i + 1] > xs[i] for i in range(3)):
-        return 3
+        return "row"
     if (
         xs[0] < xs[1]
         and xs[2] < xs[3]
@@ -240,8 +427,14 @@ def _layout_score(boxes: list[Box]) -> int:
         and abs(ys[2] - ys[3]) < 20.0
         and ys[2] > ys[0]
     ):
-        return 2
-    return 0
+        return "grid"
+    return None
+
+
+def _layout_score(boxes: list[Box]) -> int:
+    """3 for a column or a row of four letters, 2 for a 2x2 grid, else 0."""
+    kind = _layout_kind(boxes)
+    return {"column": 3, "row": 3, "grid": 2}.get(kind or "", 0)
 
 
 def _find_sequence(letters: list[tuple[str, Box]]) -> list[Box] | None:
@@ -290,13 +483,68 @@ def _find_by_last(letters: list[tuple[str, Box]]) -> list[Box] | None:
     return boxes
 
 
-def locate_options(doc: fitz.Document) -> dict[str, OptionBoxes]:
-    """Option-letter boxes for every question; raises if any question cannot be located."""
-    anchors = _question_anchors(doc)
-    if len(anchors) != N_QUESTIONS:
-        raise ValueError(f"found {len(anchors)} of {N_QUESTIONS} question numbers")
+#: Largest side, in points, of a located option letter. A letter is about 7 x 10 pt; anything
+#: much bigger is a heading, a diagram or a word, not an option label.
+MAX_LETTER_SIDE = 20.0
+#: How far a drawn circle reaches from a letter's centre, in multiples of its half-axes: the
+#: widest ``draw_circle`` loop is ``max(8, w/2 + 5)`` by ``max(9, h/2 + 3.5)`` times its
+#: ``rng.uniform(0.95, 1.12)`` size jitter times ``1 + wobble 0.09 + drift 0.10``.
+CIRCLE_REACH = 1.12 * (1.0 + 0.09 + 0.10)
+
+
+def _centre(box: Box) -> tuple[float, float]:
+    return (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+
+
+def _mark_would_reach(box: Box, other: Box) -> bool:
+    """True when a circle drawn round ``box``'s letter can swallow the centre of ``other``."""
+    cx, cy = _centre(box)
+    ox, oy = _centre(other)
+    rx = max(8.0, (box[2] - box[0]) / 2 + 5.0) * CIRCLE_REACH
+    ry = max(9.0, (box[3] - box[1]) / 2 + 3.5) * CIRCLE_REACH
+    return ((ox - cx) / rx) ** 2 + ((oy - cy) / ry) ** 2 < 1.0
+
+
+def _geometry_problems(boxes: dict[str, Box], page: fitz.Rect) -> list[str]:
+    """Why four located option boxes cannot carry a drawn mark, one line each (empty if fine)."""
+    problems: list[str] = []
+    for letter, (x0, y0, x1, y1) in boxes.items():
+        if x1 - x0 > MAX_LETTER_SIDE or y1 - y0 > MAX_LETTER_SIDE:
+            problems.append(
+                f"option {letter} is not letter sized ({x1 - x0:.1f} x {y1 - y0:.1f} pt)"
+            )
+        if x0 < page.x0 or x1 > page.x1 or y0 < page.y0 or y1 > page.y1:
+            problems.append(f"option {letter} is outside the page")
+    letters = list(boxes)
+    for i, a in enumerate(letters):
+        for b in letters[i + 1 :]:
+            ba, bb = boxes[a], boxes[b]
+            if min(ba[2], bb[2]) > max(ba[0], bb[0]) and min(ba[3], bb[3]) > max(ba[1], bb[1]):
+                problems.append(f"option boxes {a} and {b} overlap")
+    for a in letters:
+        reached = [b for b in letters if b != a and _mark_would_reach(boxes[a], boxes[b])]
+        if reached:
+            problems.append(f"a mark on option {a} would reach the letter of {', '.join(reached)}")
+    return problems
+
+
+def locate_options(
+    doc: fitz.Document, first: int = 1, last: int = N_QUESTIONS
+) -> dict[str, OptionBoxes]:
+    """Option-letter boxes for questions ``first``..``last``.
+
+    Raises ``OptionGeometryError`` naming every question whose four letters cannot be located
+    or whose geometry cannot carry a drawn mark (letters not letter sized, overlapping, or so
+    close that a circle round one reaches another), so no truth is ever drawn on a guess. A
+    ``ValueError`` is raised when the question numbers themselves are not all found.
+    """
+    anchors = _question_anchors(doc, first, last)
+    wanted = last - first + 1
+    if len(anchors) != wanted:
+        raise ValueError(f"found {len(anchors)} of {wanted} question numbers")
     out: dict[str, OptionBoxes] = {}
     problems: list[str] = []
+    unusable: list[str] = []
     for idx, (q, pno, y_top) in enumerate(anchors):
         page = doc[pno]
         nxt = anchors[idx + 1] if idx + 1 < len(anchors) else None
@@ -313,12 +561,18 @@ def locate_options(doc: fitz.Document) -> dict[str, OptionBoxes]:
             if w[4] in tuple(LETTERS)
         ]
         run = _find_sequence(letters)
+        layout = None if run is None else _layout_kind(run)
         if run is None:
             run = _find_by_last(letters)
+            layout = "scatter"
         if run is None:
             problems.append(str(q))
             continue
         boxes = dict(zip(LETTERS, run, strict=True))
+        bad = _geometry_problems(boxes, page.rect)
+        if bad:
+            unusable.append(f"question {q}: {'; '.join(bad)}")
+            continue
         gutter: dict[str, float] = {}
         for letter, (x0, y0, _x1, y1) in boxes.items():
             left_edge = 30.0  # the page margin: marks may sit left of the letter column
@@ -327,10 +581,25 @@ def locate_options(doc: fitz.Document) -> dict[str, OptionBoxes]:
                 if same_line and w[2] <= x0 - 0.5 and w[0] != x0:
                     left_edge = max(left_edge, float(w[2]))
             gutter[letter] = x0 - left_edge
-        out[str(q)] = OptionBoxes(pno, boxes, gutter)
+        out[str(q)] = OptionBoxes(pno, boxes, gutter, layout or "scatter")
+    messages: list[str] = []
     if problems:
-        raise ValueError(f"option letters not found for questions {', '.join(problems)}")
+        messages.append(f"option letters not found for questions {', '.join(problems)}")
+    messages += unusable
+    if messages:
+        raise OptionGeometryError("; ".join(messages))
     return out
+
+
+def geometry_summary(options: dict[str, OptionBoxes]) -> dict[str, Any]:
+    """How a paper's options were located: a count per layout and the diagram-label questions."""
+    counts = Counter(ob.layout for ob in options.values())
+    return {
+        "layouts": dict(sorted(counts.items())),
+        "scatter_questions": sorted(
+            (q for q, ob in options.items() if ob.layout == "scatter"), key=int
+        ),
+    }
 
 
 # ------------------------------------------------------------------------- drawing
@@ -588,14 +857,26 @@ def jpeg_bytes(img: Image.Image, quality: int) -> bytes:
     return buf.getvalue()
 
 
-def make_paper(plan: PaperPlan, pdf_path: Path, out_dir: Path, seed: int) -> dict[str, Any]:
-    """Draw one paper's marks, distort the pages, write the images and a PDF; return its record."""
-    key = load_key(plan.stem)
+def make_paper(
+    plan: PaperPlan,
+    pdf_path: Path,
+    out_dir: Path,
+    seed: int,
+    scheme_dir: Path | None = None,
+    geometry_sink: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Draw one paper's marks, distort the pages, write the images and a PDF; return its record.
+
+    ``geometry_sink`` (optional) receives ``{stem: geometry_summary}``; it never changes the record.
+    """
+    key = load_key(plan.stem, scheme_dir)
     digest = hashlib.sha256(f"{seed}:{plan.stem}".encode()).hexdigest()
     rng = random.Random(int(digest[:16], 16))  # noqa: S311
     prof = PROFILES[plan.profile]
     with fitz.open(pdf_path) as doc:
         options = locate_options(doc)
+        if geometry_sink is not None:
+            geometry_sink[plan.stem] = geometry_summary(options)
         truth = plan_answers(plan, key, rng)
         by_page: dict[int, list[str]] = {}
         for q, ob in options.items():
@@ -676,17 +957,27 @@ def make_paper(plan: PaperPlan, pdf_path: Path, out_dir: Path, seed: int) -> dic
     }
 
 
-def cmd_generate(pdfs: Path, out: Path, seed: int, only: list[str] | None) -> int:
+def cmd_generate(
+    pdfs: Path,
+    out: Path,
+    seed: int,
+    only: list[str] | None,
+    *,
+    plan_set: str = "0625",
+    scheme_dir: Path | None = None,
+    geometry_report: Path | None = None,
+) -> int:
     out.mkdir(parents=True, exist_ok=True)
     papers: list[dict[str, Any]] = []
-    for plan in PLANS:
+    geometry: dict[str, Any] = {}
+    for plan in PLAN_SETS[plan_set]:
         if only and plan.stem not in only:
             continue
         pdf = pdfs / qp_filename(plan.stem)
         if not pdf.exists():
-            print(f"missing {pdf.name}; run fetch first", file=sys.stderr)
+            print(f"missing {pdf.name}; run fetch or stage first", file=sys.stderr)
             return 2
-        rec = make_paper(plan, pdf, out, seed)
+        rec = make_paper(plan, pdf, out, seed, scheme_dir, geometry)
         papers.append(rec)
         print(
             f"{plan.stem}: {rec['pages']} pages, {rec['profile']}, pen {plan.pen}, "
@@ -700,23 +991,54 @@ def cmd_generate(pdfs: Path, out: Path, seed: int, only: list[str] | None) -> in
                 fh.write(json.dumps(row, sort_keys=True) + "\n")
     summary = [{k: v for k, v in rec.items() if k != "rows"} for rec in papers]
     (out / "papers.json").write_text(json.dumps(summary, indent=1, sort_keys=True) + "\n")
+    if geometry_report is not None:
+        geometry_report.write_text(json.dumps(geometry, indent=1, sort_keys=True) + "\n")
     return 0
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=cast("str", __doc__).split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
-    f = sub.add_parser("fetch", help="download the public question papers")
+    plan_sets = sorted(PLAN_SETS)
+    f = sub.add_parser("fetch", help="download the public question papers (0625 only)")
     f.add_argument("--dest", type=Path, required=True)
+    f.add_argument("--plan-set", choices=plan_sets, default="0625")
+    st = sub.add_parser("stage", help="copy a plan set's question papers from local directories")
+    st.add_argument("--plan-set", choices=plan_sets, required=True)
+    st.add_argument("--from", dest="sources", type=Path, nargs="+", required=True)
+    st.add_argument("--dest", type=Path, required=True, help="a new, empty directory")
     g = sub.add_parser("generate", help="draw marks, distort, write images, PDFs and truth.jsonl")
+    g.add_argument("--plan-set", choices=plan_sets, default="0625")
     g.add_argument("--pdfs", type=Path, required=True)
     g.add_argument("--out", type=Path, required=True)
-    g.add_argument("--seed", type=int, default=20261204)
+    g.add_argument(
+        "--scheme-dir", type=Path, default=None, help="det-parsed schemes (default: corpus)"
+    )
+    g.add_argument(
+        "--seed", type=int, default=None, help="drawing seed (default: the plan set's fixed seed)"
+    )
     g.add_argument("--only", nargs="*", default=None, help="paper stems, e.g. 0625_s23_22")
+    g.add_argument(
+        "--geometry-report",
+        type=Path,
+        default=None,
+        help="write how each paper's options were found",
+    )
     args = ap.parse_args(argv)
     if args.cmd == "fetch":
-        return cmd_fetch(args.dest)
-    return cmd_generate(args.pdfs, args.out, args.seed, args.only)
+        return cmd_fetch(args.dest, args.plan_set)
+    if args.cmd == "stage":
+        return cmd_stage(args.plan_set, args.sources, args.dest)
+    seed = DEFAULT_SEEDS[args.plan_set] if args.seed is None else args.seed
+    return cmd_generate(
+        args.pdfs,
+        args.out,
+        seed,
+        args.only,
+        plan_set=args.plan_set,
+        scheme_dir=args.scheme_dir,
+        geometry_report=args.geometry_report,
+    )
 
 
 if __name__ == "__main__":
