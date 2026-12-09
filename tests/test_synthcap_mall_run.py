@@ -260,24 +260,21 @@ def test_a_live_run_halts_at_each_stop_and_needs_a_fresh_flag_to_go_on(
     reader.current_paper = STEM
     monkeypatch.setattr(guard_module, "build_gateway_client", lambda *_a, **_k: _Gateway(reader))
     out = tmp_path / "out"
-    # Half a dollar already settled on the ledger, as if an earlier part of the programme ran.
-    ledger = DurableLedger(live_env, 15.0)
-    ledger.init()
-    ledger.settle(ledger.reserve(ALLOWED_MODEL, 0.5, tag="earlier"), 0.5)
-    stop_one, stop_two = 0.5, 0.5 + 1e-7
 
-    # S1 is already reached by settled spend: the run halts before anything is sent.
-    monkeypatch.setattr(run_smoke, "LIVE_STOPS", (("S1", stop_one), ("S2", stop_two), ("S3", 8.0)))
+    # S1 is far below any one request's hold: the run halts before anything is sent.
+    monkeypatch.setattr(run_smoke, "LIVE_STOPS", (("S1", 0.001), ("S2", 5.0), ("S3", 8.0)))
     assert _run_live(data, out) == 0
     err = capsys.readouterr().err
     assert "HALTED at S1" in err and "--confirm-step S1" in err
     meta = json.loads((out / "meta.json").read_text("utf-8"))
     assert meta["stopped"] == "halted at step stop S1" and meta["guard_attempts"] == 0
     assert reader.requests == []  # nothing reached the gateway
-    hold = meta["guard_refusals"][0]["estimate_usd"] * guard_module.UPSTREAM_ATTEMPT_FACTOR
+    estimate = meta["guard_refusals"][0]["estimate_usd"]
+    hold = estimate * guard_module.UPSTREAM_ATTEMPT_FACTOR
     runs = _jsonl(out / "runs.jsonl")
     assert runs[0]["error"].startswith("CostCeilingError") and "not_run" in runs[1]
-    assert ledger.status()["halted"] == ["S1"] and ledger.status()["requests"] == 1
+    ledger = DurableLedger(live_env, 15.0)
+    assert ledger.status()["halted"] == ["S1"] and ledger.status()["requests"] == 0
 
     # Started again with no flag: refused, the same halt. Another stop's flag does not help.
     assert _run_live(data, out, resume=True) == 2
@@ -286,26 +283,22 @@ def test_a_live_run_halts_at_each_stop_and_needs_a_fresh_flag_to_go_on(
     assert "S2 cannot be confirmed before S1" in capsys.readouterr().err
     assert ledger.status()["confirmed"] == [] and reader.requests == []
 
-    # S1 confirmed: S2 is a hair above S1, so the run sends the request in front of it, whose
-    # charge takes settled spend past S2, and halts at S2 before it sends another.
+    # S1 confirmed; S2 sits just under one hold, so the run halts again, at S2, before sending.
+    monkeypatch.setattr(run_smoke, "LIVE_STOPS", (("S1", 0.001), ("S2", hold * 0.9), ("S3", 8.0)))
     assert _run_live(data, out, "--confirm-step", "S1", resume=True) == 0
     assert "HALTED at S2" in capsys.readouterr().err
     assert ledger.status()["halted"] == ["S1", "S2"] and ledger.status()["confirmed"] == ["S1"]
-    sent_at_halt = len(reader.requests)
-    assert sent_at_halt >= 1
-    over = ledger.status()["settled_usd"] - stop_two
-    assert 0 < over < hold  # overshoot: the requests in flight when it crossed, never a hold more
+    assert reader.requests == []
 
     # S1's flag again lifts nothing; S2 is confirmed with its own flag and the run completes.
     assert _run_live(data, out, "--confirm-step", "S1", resume=True) == 2
-    assert len(reader.requests) == sent_at_halt
+    assert reader.requests == []
     assert _run_live(data, out, "--confirm-step", "S2", resume=True) == 0
     final = json.loads((out / "meta.json").read_text("utf-8"))
     assert final["stopped"] is None
     assert [r["confirm_step"] for r in final["resumes"]] == ["S1", "S2"]  # each part that ran
     assert ledger.status()["confirmed"] == ["S1", "S2"] and ledger.status()["held_requests"] == 0
-    assert len(reader.requests) > sent_at_halt
-    assert 0.5 < ledger.committed_usd() < 0.5 + hold  # only the priced replies join the half dollar
+    assert 0 < ledger.committed_usd() < hold  # only the three priced replies are on the ledger
     # Every request that reached the gateway named Haiku, in the provider-pinned wire form.
     assert reader.requests and {model for model, _, _ in reader.requests} == {GATEWAY_WIRE_MODEL}
     latest = run_smoke.latest_attempt_rows(_jsonl(out / "results.jsonl"))

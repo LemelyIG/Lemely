@@ -10,10 +10,9 @@ created). A request is **reserved before it is sent** and **settled after it ret
 kinds (``init``, ``reserve``, ``settle``) are the ones the mark-acc2 ledger and the first
 ``/home/sico/.cache/lemely-synth/scratch/synthcap/ledger.jsonl`` line use:
 
-* ``reserve`` refuses when committed spend plus the new reservation would pass the cap, when
-  settled spend has reached the step stop now in force, when the model is not ``ALLOWED_MODEL``,
-  or when the amount is not a positive finite number. A refusal writes nothing, except the
-  ``halt`` line below.
+* ``reserve`` refuses when committed spend plus the new reservation would pass the cap or the
+  step stop now in force, when the model is not ``ALLOWED_MODEL``, or when the amount is not a
+  positive finite number. A refusal writes nothing, except the ``halt`` line below.
 * ``settle(id, usd)`` replaces the reservation with the proven charge. ``settle(id, None)`` keeps
   the whole reservation (a failed or ambiguous call). A later ``settle`` for the same id wins, so
   proof found afterwards (gateway usage) can lower a held charge, with the evidence in ``note``.
@@ -22,22 +21,15 @@ kinds (``init``, ``reserve``, ``settle``) are the ones the mark-acc2 ledger and 
 * An unreadable line anywhere fails closed (``LedgerError``): nothing is sent against a ledger
   that cannot be read, because it might hide a hold.
 
-Step stops (``STEP_STOPS``): cumulative totals, S1 $1.00, S2 $4.50, S3 $8.60, S4 $14.20, then
-the hard cap. The stop in force is the first one not yet confirmed.
-
-A stop trips on SETTLED spend, not on settled spend plus the next request's hold: the seed lines
-plus every request that has a settle line, at its proven charge (a failed call, settled with no
-proof, at its full hold). Requests with no settle line yet (in flight, or their process died) do
-not count towards a stop. Once settled spend is at or past the stop, the next ``reserve`` is
-refused with ``StepStop`` and a ``halt`` line recording the step. So a stop does not hold the run
-back before it is reached; the run overshoots it by at most the requests in flight when settled
-spend crossed it (at most the run's concurrency, each at its real cost, bounded by its hold). The
-hard cap is separate and stricter: it counts every reservation, in flight or not, at its full
-hold, and refuses a request that would take committed spend past it.
-
-``confirm(step)`` (the run's ``--confirm-step``) lifts exactly that one stop, only after the run
-really halted there and every earlier stop was confirmed. A confirmation is one line in the
-ledger, never a flag that carries over to the next stop.
+Step stops (``STEP_STOPS``): cumulative totals, S1 $1.00, S2 $4.50, S3 $8.60, S4 $14.20, then the
+hard cap. Each stop is a CEILING the run must never cross: a reservation is refused when settled
+spend plus every hold still in flight (a reservation with no settle line, or a failed call kept at
+its hold) plus this request's own reservation would pass the stop in force. At a stop the run
+starts nothing new; calls already in flight finish and settle. The stop in force is the first
+one not yet confirmed. A reservation that would pass it is refused with ``StepStop`` and a
+``halt`` line recording the step; ``confirm(step)`` (the run's ``--confirm-step``) lifts exactly
+that one stop, only after the run really halted there and every earlier stop was confirmed. A
+confirmation is one line in the ledger, never a flag that carries over to the next stop.
 """
 
 from __future__ import annotations
@@ -217,11 +209,6 @@ class DurableLedger:
     def _committed(fold: _Fold) -> float:
         return fold.seeds + sum(r.charge_usd for r in fold.by_id.values())
 
-    @staticmethod
-    def _settled(fold: _Fold) -> float:
-        """What the step stops measure: seeds plus every settled request at its charge."""
-        return fold.seeds + sum(r.charge_usd for r in fold.by_id.values() if r.settled)
-
     def _in_force(self, fold: _Fold) -> tuple[str | None, float]:
         """(step, usd) of the stop now in force: the first one not yet confirmed, else the cap."""
         for name, usd in self.stops:
@@ -259,7 +246,6 @@ class DurableLedger:
             "held_usd": sum(r.reserved_usd for r in held),
             "held_requests": len(held),
             "committed_usd": fold.seeds + charged,
-            "settled_usd": self._settled(fold),
             "room_usd": fold.cap_usd - (fold.seeds + charged),
             "stop_step": step,
             "stop_usd": limit,
@@ -321,15 +307,13 @@ class DurableLedger:
                     f"committed ${committed:.6f} + reserve ${usd:.6f} > cap ${fold.cap_usd:.2f}"
                 )
             step, limit = self._in_force(fold)
-            settled = self._settled(fold)
-            if step is not None and settled >= limit - EPS:
+            if step is not None and committed + usd > limit + EPS:
                 if step not in fold.halted:
                     self._append_locked(
                         {
                             "kind": "halt",
                             "step": step,
                             "stop_usd": limit,
-                            "settled_usd": round(settled, 8),
                             "committed_usd": round(committed, 8),
                             "refused_usd": round(usd, 8),
                             "tag": tag,
@@ -337,8 +321,8 @@ class DurableLedger:
                     )
                 raise StepStop(
                     step,
-                    f"step stop {step}: settled ${settled:.6f} has reached stop ${limit:.2f}; "
-                    f"review the run, then rerun with --confirm-step {step}",
+                    f"step stop {step}: committed ${committed:.6f} + reserve ${usd:.6f} > stop "
+                    f"${limit:.2f}; review the run, then rerun with --confirm-step {step}",
                 )
             rid = uuid.uuid4().hex[:12]
             self._append_locked(

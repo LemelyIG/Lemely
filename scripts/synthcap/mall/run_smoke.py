@@ -22,10 +22,8 @@ ceiling, and the durable B10 ledger (``spend_ledger.py``): append-only, fsynced,
 reserved before it is sent and settled after, a hard cap of $15 in total, and four cumulative
 step stops (S1 $1.00, S2 $4.50, S3 $8.60, S4 $14.20). The run HALTS at each stop and goes on only
 when started again with a fresh ``--confirm-step`` for that stop; one flag lifts one stop, only
-after the run halted there. A stop trips when SETTLED spend reaches it (requests still in flight
-do not count), so a run overshoots a stop by at most the requests in flight when it crossed. A
-live run spends against ``spend_ledger.LEDGER_PATH`` and no other file. The shared Gemini ledger is
-never read or written.
+after the run halted there. A live run spends against ``spend_ledger.LEDGER_PATH`` and no other
+file. The shared Gemini ledger is never read or written.
 
 Every model call goes to the local magpie gateway (``guard.GATEWAY_URL``) as
 ``claude-haiku-5-5``; any other model or endpoint is refused. No API key is read: the SDK client
@@ -293,7 +291,7 @@ def open_live_ledger(args: argparse.Namespace) -> tuple[DurableLedger | None, st
     step = status["stop_step"]
     if step in status["halted"]:
         return None, (
-            f"halted at {step} (settled ${status['settled_usd']:.4f}, stop "
+            f"halted at {step} (committed ${status['committed_usd']:.4f}, stop "
             f"${status['stop_usd']:.2f}): review the run, then rerun with --confirm-step {step}"
         )
     return durable, None
