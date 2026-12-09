@@ -13,6 +13,7 @@ from lemely.core import coverage_window as cw
 from lemely.core.schemas import ExamMetadata
 from lemely.db.models.enums import UploadStatus
 from lemely.web.usage import get_usage_meter
+from lemely.web.routers import student
 from tests.sandbox_fixtures import in_process_sandbox  # noqa: F401
 from tests.test_inactive_subject_upload import (
     _correct,
@@ -118,3 +119,46 @@ def test_a_subject_the_catalogue_does_not_know_keeps_todays_behaviour(
     body, pid, _repo = _correct(client, monkeypatch, _meta("May/June", 2018), pg_sessionmaker)
     assert cw.PAPER_TOO_OLD_MESSAGE not in body
     assert _status(pg_sessionmaker, pid) == UploadStatus.complete
+
+
+def test_a_student_with_their_own_scheme_is_marked_on_a_pre_2019_paper(
+    client: tuple[TestClient, str, StudentUploadRepository],
+    pg_sessionmaker: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Owner decision 147: the own scheme lifts "too old" only.
+    _seed_subject(pg_sessionmaker, "0580")
+    monkeypatch.setattr(student, "resolve_mark_scheme", lambda *a, **k: _mcq_scheme())
+    body, pid, _repo = _correct(
+        client, monkeypatch, _meta("May/June", 2017), pg_sessionmaker, scheme_pdf=b"%PDF-1.4 ms"
+    )
+    assert cw.PAPER_TOO_OLD_MESSAGE not in body
+    assert _status(pg_sessionmaker, pid) == UploadStatus.complete
+
+
+def test_a_pre_2019_paper_with_the_built_in_scheme_is_still_refused(
+    client: tuple[TestClient, str, StudentUploadRepository],
+    pg_sessionmaker: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _seed_subject(pg_sessionmaker, "0580")
+    calls = _forbid_student_scheme_work(monkeypatch)
+    body, pid, _repo = _correct(client, monkeypatch, _meta("May/June", 2017), pg_sessionmaker)
+    assert cw.PAPER_TOO_OLD_MESSAGE in body
+    assert _status(pg_sessionmaker, pid) == UploadStatus.failed
+    assert calls == []
+
+
+def test_a_student_own_scheme_does_not_lift_the_too_new_refusal(
+    client: tuple[TestClient, str, StudentUploadRepository],
+    pg_sessionmaker: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _seed_subject(pg_sessionmaker, "0580")
+    calls = _forbid_student_scheme_work(monkeypatch)
+    body, pid, _repo = _correct(
+        client, monkeypatch, _meta("Oct/Nov", 2026), pg_sessionmaker, scheme_pdf=b"%PDF-1.4 ms"
+    )
+    assert cw.PAPER_TOO_NEW_MESSAGE in body
+    assert _status(pg_sessionmaker, pid) == UploadStatus.failed
+    assert calls == []

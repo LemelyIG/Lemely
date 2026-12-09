@@ -164,9 +164,17 @@ def test_an_unread_scan_has_no_refusal(
     assert body == {"paper": None, "schemeSource": "unknown", "refusal": None}
 
 
-def test_attaching_a_scheme_to_a_paper_outside_the_window_still_says_so(
+def _attach_scheme(api: TestClient, pid: uuid.UUID) -> dict[str, object]:
+    return api.put(
+        f"/api/student/uploads/{pid}/mark-scheme",
+        files={"mark_scheme": ("ms.pdf", b"%PDF-1.4 scheme", "application/pdf")},
+    ).json()
+
+
+def test_attaching_your_own_scheme_to_a_pre_2019_paper_lifts_the_too_old_refusal(
     pg_sessionmaker: sessionmaker[Session], tmp_path: Path
 ) -> None:
+    # Owner decision 147: a student's own scheme is marked against whatever year the paper is.
     from lemely.db.upload_repo import StudentUploadRepository
 
     _seed_subject(pg_sessionmaker, "0580")
@@ -174,9 +182,56 @@ def test_attaching_a_scheme_to_a_paper_outside_the_window_still_says_so(
     assert StudentUploadRepository(pg_sessionmaker).set_metadata_if_unset(
         pid, _meta("May/June", 2018)
     )
-    body = api.put(
-        f"/api/student/uploads/{pid}/mark-scheme",
-        files={"mark_scheme": ("ms.pdf", b"%PDF-1.4 scheme", "application/pdf")},
-    ).json()
+    body = _attach_scheme(api, pid)
     assert body["schemeSource"] == "own"
+    assert body["refusal"] is None
+
+
+def test_choosing_a_pre_2019_paper_after_attaching_your_own_scheme_is_not_refused(
+    pg_sessionmaker: sessionmaker[Session], tmp_path: Path
+) -> None:
+    _seed_subject(pg_sessionmaker, "0580")
+    api, _student, pid = _check_client(pg_sessionmaker, tmp_path)
+    _attach_scheme(api, pid)
+    choice = {
+        "subjectCode": "0580",
+        "paperNumber": 4,
+        "variant": 1,
+        "sessionMonth": "May/June",
+        "sessionYear": 2018,
+    }
+    body = api.put(f"/api/student/uploads/{pid}/paper", json=choice).json()
+    assert body["schemeSource"] == "own"
+    assert body["refusal"] is None
+
+
+def test_a_pre_2019_paper_with_no_scheme_of_your_own_is_still_refused(
+    pg_sessionmaker: sessionmaker[Session], tmp_path: Path
+) -> None:
+    _seed_subject(pg_sessionmaker, "0580")
+    api, _student, pid = _check_client(pg_sessionmaker, tmp_path)
+    choice = {
+        "subjectCode": "0580",
+        "paperNumber": 4,
+        "variant": 1,
+        "sessionMonth": "May/June",
+        "sessionYear": 2017,
+    }
+    body = api.put(f"/api/student/uploads/{pid}/paper", json=choice).json()
+    assert body["schemeSource"] != "own"
     assert body["refusal"] == cw.PAPER_TOO_OLD_MESSAGE
+
+
+def test_your_own_scheme_does_not_lift_the_too_new_refusal(
+    pg_sessionmaker: sessionmaker[Session], tmp_path: Path
+) -> None:
+    from lemely.db.upload_repo import StudentUploadRepository
+
+    _seed_subject(pg_sessionmaker, "0580")
+    api, _student, pid = _check_client(pg_sessionmaker, tmp_path)
+    assert StudentUploadRepository(pg_sessionmaker).set_metadata_if_unset(
+        pid, _meta("Oct/Nov", 2026)
+    )
+    body = _attach_scheme(api, pid)
+    assert body["schemeSource"] == "own"
+    assert body["refusal"] == cw.PAPER_TOO_NEW_MESSAGE

@@ -102,13 +102,16 @@ def paper_refusal(
     session_month: str | None = None,
     session_year: int | None = None,
     paper_variant: int | None = None,
+    *,
+    own_scheme: bool = False,
 ) -> str | None:
     """Why a scan of this paper is refused, or ``None`` when it may be marked.
 
     A switched-off subject, a practical test and (when the session is named) a paper outside
-    the subject's window are refused. The check reads three catalogue rows and nothing else,
-    so a caller runs it before any scheme lookup or model call and a refused paper costs
-    nothing.
+    the subject's window are refused; ``own_scheme`` (the caller attached their own mark
+    scheme) lifts the window's "too old" refusal only. The check reads three catalogue rows and
+    nothing else, so a caller runs it before any scheme lookup or model call and a refused
+    paper costs nothing.
     """
     if not is_subject_active(session, code):
         return INACTIVE_UPLOAD_MESSAGE
@@ -122,6 +125,7 @@ def paper_refusal(
             session_year,
             paper_number=paper_number,
             paper_variant=paper_variant,
+            own_scheme=own_scheme,
         )
     return None
 
@@ -152,16 +156,24 @@ class CatalogueService:
         session_month: str | None = None,
         session_year: int | None = None,
         paper_variant: int | None = None,
+        *,
+        own_scheme: bool = False,
     ) -> str | None:
         """Why a paper of this subject cannot be marked, or ``None`` when it can.
 
         Unknown subjects and papers return ``None``: today's behaviour is kept for them. Name
         the session to have the subject's window judged too, and the variant to have a paper no
-        source has judged.
+        source has judged. ``own_scheme`` lifts the window's "too old" refusal only.
         """
         with self._sessionmaker() as session:
             return paper_refusal(
-                session, code, paper_number, session_month, session_year, paper_variant
+                session,
+                code,
+                paper_number,
+                session_month,
+                session_year,
+                paper_variant,
+                own_scheme=own_scheme,
             )
 
     def window_refusal(
@@ -171,8 +183,13 @@ class CatalogueService:
         session_year: int | None,
         paper_number: int | None = None,
         paper_variant: int | None = None,
+        *,
+        own_scheme: bool = False,
     ) -> str | None:
-        """The sentence a paper outside the subject's window is told, or ``None``."""
+        """The sentence a paper outside the subject's window is told, or ``None``.
+
+        ``own_scheme`` lifts the "too old" refusal only.
+        """
         with self._sessionmaker() as session:
             return window_refusal(
                 session,
@@ -181,6 +198,7 @@ class CatalogueService:
                 session_year,
                 paper_number=paper_number,
                 paper_variant=paper_variant,
+                own_scheme=own_scheme,
             )
 
     def is_active(self, code: str) -> bool:

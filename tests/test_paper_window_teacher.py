@@ -8,12 +8,13 @@ from datetime import date
 from typing import TYPE_CHECKING, cast
 
 import pytest
+import sqlalchemy as sa
 
 from lemely.core import coverage_window as cw
 from lemely.core.schemas import ExamMetadata
 from lemely.db.catalogue_repo import CatalogueService
 from lemely.web.deps import get_catalogue_service
-from lemely.web.routers import teacher
+from lemely.web.routers import student, teacher
 from lemely.web.usage import get_usage_meter
 from tests.sandbox_fixtures import in_process_sandbox  # noqa: F401
 from tests.test_inactive_subject_teacher import (
@@ -139,3 +140,147 @@ def test_a_teacher_regrade_outside_the_window_is_refused_before_any_hold(
     assert jobs_for(pg_sessionmaker, teacher_user) == []
     detail = client.get(f"/api/papers/{paper_id}").json()
     assert detail["awardedMarks"] == report.correction.awarded_marks  # the earlier grade stays
+
+
+def test_a_teacher_own_scheme_is_marked_on_a_pre_2019_paper(
+    client: TestClient,
+    paper_repo: TeacherPaperRepository,
+    pg_sessionmaker: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Owner decision 147: the attached scheme lifts "too old" only.
+    _seed_subject(pg_sessionmaker, "0580")
+    _teacher_detects(monkeypatch, client, pg_sessionmaker, _meta("May/June", 2017))
+    resolved: list[str] = []
+
+    def _resolve(*_a: object, **_k: object) -> None:
+        resolved.append("resolve_mark_scheme")
+
+    monkeypatch.setattr(student, "resolve_mark_scheme", _resolve)
+    row = _settle(paper_repo, _upload(client, scheme=True))
+    assert resolved == ["resolve_mark_scheme"]  # the run got past the window check
+    assert row.error != cw.PAPER_TOO_OLD_MESSAGE
+
+
+def test_a_teacher_pre_2019_paper_with_the_built_in_scheme_is_still_refused(
+    client: TestClient,
+    paper_repo: TeacherPaperRepository,
+    pg_sessionmaker: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _seed_subject(pg_sessionmaker, "0580")
+    _teacher_detects(monkeypatch, client, pg_sessionmaker, _meta("May/June", 2017))
+    _forbid_scheme_work(monkeypatch)
+    row = _settle(paper_repo, _upload(client, scheme=False))
+    assert row.error == cw.PAPER_TOO_OLD_MESSAGE
+
+
+def test_a_teacher_own_scheme_does_not_lift_the_too_new_refusal(
+    client: TestClient,
+    paper_repo: TeacherPaperRepository,
+    pg_sessionmaker: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _seed_subject(pg_sessionmaker, "0580")
+    _teacher_detects(monkeypatch, client, pg_sessionmaker, _meta("Oct/Nov", 2026))
+    _forbid_scheme_work(monkeypatch)
+    row = _settle(paper_repo, _upload(client, scheme=True))
+    assert row.error == cw.PAPER_TOO_NEW_MESSAGE
+
+
+def _regrade_with_scheme(
+    client: TestClient,
+    paper_repo: TeacherPaperRepository,
+    storage_backend: FakeStorageBackend,
+    teacher_user: uuid.UUID,
+    sm: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+    month: str,
+    year: int,
+    *,
+    own_scheme: bool,
+) -> tuple[int, str]:
+    _seed_subject(sm, "0580")
+    started: list[str] = []
+    monkeypatch.setattr(teacher, "_start_run_if_claimed", lambda *a, **k: started.append("run"))
+    cast("FastAPI", client.app).dependency_overrides[get_catalogue_service] = lambda: (
+        CatalogueService(sm)
+    )
+    paper_id = _seed_graded_paper(paper_repo, storage_backend, teacher_user, _report())
+    paper_repo.set_metadata(uuid.UUID(paper_id), _meta(month, year))
+    if own_scheme:
+        with sm() as session, session.begin():
+            session.execute(
+                sa.text("UPDATE teacher_papers SET scheme_storage_path = 'teacher/x/ms.pdf'")
+            )
+    response = client.post(f"/api/papers/{paper_id}/regrade")
+    return response.status_code, response.text
+
+
+def test_a_teacher_regrade_with_their_own_scheme_may_mark_a_pre_2019_paper(
+    client: TestClient,
+    paper_repo: TeacherPaperRepository,
+    storage_backend: FakeStorageBackend,
+    teacher_user: uuid.UUID,
+    pg_sessionmaker: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    status, text = _regrade_with_scheme(
+        client,
+        paper_repo,
+        storage_backend,
+        teacher_user,
+        pg_sessionmaker,
+        monkeypatch,
+        "May/June",
+        2017,
+        own_scheme=True,
+    )
+    assert status == 202
+    assert cw.PAPER_TOO_OLD_MESSAGE not in text
+
+
+def test_a_teacher_regrade_without_their_own_scheme_is_still_refused_when_too_old(
+    client: TestClient,
+    paper_repo: TeacherPaperRepository,
+    storage_backend: FakeStorageBackend,
+    teacher_user: uuid.UUID,
+    pg_sessionmaker: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    status, text = _regrade_with_scheme(
+        client,
+        paper_repo,
+        storage_backend,
+        teacher_user,
+        pg_sessionmaker,
+        monkeypatch,
+        "May/June",
+        2017,
+        own_scheme=False,
+    )
+    assert status == 409
+    assert cw.PAPER_TOO_OLD_MESSAGE in text
+
+
+def test_a_teacher_regrade_own_scheme_does_not_lift_the_too_new_refusal(
+    client: TestClient,
+    paper_repo: TeacherPaperRepository,
+    storage_backend: FakeStorageBackend,
+    teacher_user: uuid.UUID,
+    pg_sessionmaker: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    status, text = _regrade_with_scheme(
+        client,
+        paper_repo,
+        storage_backend,
+        teacher_user,
+        pg_sessionmaker,
+        monkeypatch,
+        "Oct/Nov",
+        2026,
+        own_scheme=True,
+    )
+    assert status == 409
+    assert cw.PAPER_TOO_NEW_MESSAGE in text

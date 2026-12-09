@@ -609,8 +609,8 @@ def test_a_paper_check_then_marking_pays_the_detection_once(
     # answer for a paper Lemely marks.
     cast("FastAPI", api.app).dependency_overrides[get_catalogue_service] = lambda: SimpleNamespace(
         subjects=lambda: [],
-        window_refusal=lambda *_a: None,
-        marking_refusal=lambda *_a: None,
+        window_refusal=lambda *_a, **_k: None,
+        marking_refusal=lambda *_a, **_k: None,
     )
     give(pg_sessionmaker, student_id, units=1000)
     paper_id = _upload(api)

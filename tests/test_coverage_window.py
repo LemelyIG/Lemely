@@ -195,3 +195,15 @@ def test_january_sorts_before_the_other_series_of_its_year(
     monkeypatch.setattr(cw, "NOT_PUBLIC_FROM", {"edexcel": (2026, "may_june")})
     assert cw.classify("4MA1", "edexcel", "january", 2026, today=TODAY) == "in_window"
     assert cw.classify("4MA1", "edexcel", "may_june", 2026, today=TODAY) == "too_new"
+
+
+def test_an_own_scheme_lifts_the_too_old_refusal_only() -> None:
+    # Owner decision 147.
+    assert cw.refusal("0580", "caie", "May/June", 2017, today=TODAY) == cw.PAPER_TOO_OLD_MESSAGE
+    assert cw.refusal("0580", "caie", "May/June", 2017, today=TODAY, own_scheme=True) is None
+    assert (
+        cw.refusal("0580", "caie", "Oct/Nov", 2026, today=TODAY, own_scheme=True)
+        == cw.PAPER_TOO_NEW_MESSAGE
+    )
+    named = {"today": TODAY, "paper_number": 4, "paper_variant": 1, "own_scheme": True}
+    assert cw.refusal("0580", "caie", "May/June", 2026, **named) == cw.PAPER_TOO_NEW_MESSAGE

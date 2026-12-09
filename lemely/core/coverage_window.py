@@ -171,12 +171,17 @@ def refusal(
     today: date | None = None,
     paper_number: int | None = None,
     paper_variant: int | None = None,
+    own_scheme: bool = False,
 ) -> str | None:
     """The sentence a paper outside the window is told, or ``None`` when it may go ahead.
 
     ``session_month`` is the display month of an ``ExamMetadata``. A paper that names no year,
     or sits in no series (a specimen), is not judged: nothing says it is outside. Name the
     paper's number and variant to have :data:`NOT_PUBLISHED` judged too.
+
+    ``own_scheme``: the caller brings their own mark scheme, so a paper from before the
+    window's first year is marked against it (owner decision 147). Only "too old" is lifted:
+    a series with no public scheme yet, or none ever, is still refused.
     """
     month = MONTH_OF_LABEL.get(session_month)
     if month is None or session_year is None:
@@ -185,7 +190,7 @@ def refusal(
         subject_code, board, month, session_year, today=today if today is not None else today_utc()
     )
     if verdict == "too_old":
-        return too_old_message(first_year(subject_code))
+        return None if own_scheme else too_old_message(first_year(subject_code))
     if verdict == "too_new":
         return PAPER_TOO_NEW_MESSAGE
     named = paper_number is not None and paper_variant is not None

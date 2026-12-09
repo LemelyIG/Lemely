@@ -29,12 +29,14 @@ def window_refusal(
     today: date | None = None,
     paper_number: int | None = None,
     paper_variant: int | None = None,
+    own_scheme: bool = False,
 ) -> str | None:
     """The sentence a paper outside its subject's window is told, or ``None`` to go ahead.
 
     ``session_month`` is the display month of an ``ExamMetadata`` ("May/June"). An unknown
     subject keeps today's behaviour (no refusal): only a catalogued subject has a window. Name
-    the paper's number and variant to have a paper no source has judged too.
+    the paper's number and variant to have a paper no source has judged too. ``own_scheme``
+    lifts the "too old" refusal only: see :func:`lemely.core.coverage_window.refusal`.
     """
     board = session.scalars(sa.select(Subject.board).where(Subject.code == code)).first()
     if board is None:
@@ -47,4 +49,5 @@ def window_refusal(
         today=today,
         paper_number=paper_number,
         paper_variant=paper_variant,
+        own_scheme=own_scheme,
     )

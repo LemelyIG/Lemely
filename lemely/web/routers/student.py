@@ -1103,15 +1103,22 @@ def _require_markable(
     session_month: str | None = None,
     session_year: int | None = None,
     paper_variant: int | None = None,
+    *,
+    own_scheme: bool = False,
 ) -> None:
     """Stop the run, with the refusal's own sentence, for a paper Lemely does not mark.
 
     A switched-off subject, a practical test, or (when the session is named) a paper outside
-    the subject's window. Called before the scheme is looked up or parsed, so a refused paper
-    costs nothing.
+    the subject's window; the student's own attached scheme lifts the "too old" refusal only.
+    Called before the scheme is looked up or parsed, so a refused paper costs nothing.
     """
     refusal = catalogue.marking_refusal(
-        subject_code, paper_number, session_month, session_year, paper_variant
+        subject_code,
+        paper_number,
+        session_month,
+        session_year,
+        paper_variant,
+        own_scheme=own_scheme,
     )
     if refusal is not None:
         raise PaperRefusedError(refusal)
@@ -1489,6 +1496,7 @@ def student_correct(
                             metadata.session_month,
                             metadata.session_year,
                             metadata.paper_variant,
+                            own_scheme=sibling_scheme is not None,
                         )
                     elif sibling_scheme is not None:
                         require_scheme_paper_markable(catalogue, sibling_scheme)

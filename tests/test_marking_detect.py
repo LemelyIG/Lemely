@@ -70,6 +70,8 @@ class _Catalogue:
         year: int | None,
         number: int | None,
         variant: int | None,
+        *,
+        own_scheme: bool = False,
     ) -> str | None:
         return None
 

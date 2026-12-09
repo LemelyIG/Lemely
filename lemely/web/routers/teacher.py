@@ -677,13 +677,18 @@ class _PaperIdentity(Protocol):
 
 
 def _identity_refusal(
-    catalogue: CatalogueService, identity: _PaperIdentity, *, judge_window: bool
+    catalogue: CatalogueService,
+    identity: _PaperIdentity,
+    *,
+    judge_window: bool,
+    own_scheme: bool = False,
 ) -> str | None:
     """Why a stored or detected identity is refused, or ``None``.
 
     The window is judged only for the identity the paper was picked by (its scan, or the exam
     chosen for it): a scheme or a grade already stored for a paper exists, so it is not too new,
-    and it is not the identity a person picked.
+    and it is not the identity a person picked. A paper with the teacher's own scheme attached
+    is never "too old" (owner decision 147); too new still applies.
     """
     if judge_window:
         return catalogue.marking_refusal(
@@ -692,6 +697,7 @@ def _identity_refusal(
             identity.session_month,
             identity.session_year,
             identity.paper_variant,
+            own_scheme=own_scheme,
         )
     return catalogue.marking_refusal(identity.subject_code, identity.paper_number)
 
@@ -896,7 +902,12 @@ def _run_grading_job(
 
                     def refused(identity: _PaperIdentity | None) -> bool:
                         reason = (
-                            _identity_refusal(catalogue, identity, judge_window=identity is picked)
+                            _identity_refusal(
+                                catalogue,
+                                identity,
+                                judge_window=identity is picked,
+                                own_scheme=sibling is not None,
+                            )
                             if identity is not None
                             else None
                         )
@@ -1861,7 +1872,12 @@ def regrade_paper(
     row = _require_paper(repo, auth, paper_id)
     # Retired subjects are read-only, and that covers re-marking. Before any hold is taken.
     for identity in _stored_identities(row):
-        reason = _identity_refusal(catalogue, identity, judge_window=identity is row.metadata)
+        reason = _identity_refusal(
+            catalogue,
+            identity,
+            judge_window=identity is row.metadata,
+            own_scheme=row.scheme_storage_path is not None,
+        )
         if reason is not None:
             raise HTTPException(status_code=409, detail=reason)
     job = meter.reserve(meter.authorize(request_from_team(actor, MeteredAction.REGRADE)))
