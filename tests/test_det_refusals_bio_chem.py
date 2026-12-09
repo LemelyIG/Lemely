@@ -154,6 +154,20 @@ def test_c4_a_heading_that_carries_the_marks_is_refused() -> None:
     _refused_with([["1", cell, "6"]], "local_max")
 
 
+@pytest.mark.parametrize(
+    "cell",
+    [
+        "put the same volumes ;\nthe final volume adds up to a total of 5 cm\u00b3 ;",
+        "table drawn with two columns ;\nfour correct concentrations linked to any four times ;",
+    ],
+)
+def test_c4_a_quantity_is_not_a_cap(cell: str) -> None:
+    """0610_m24_ms_52 1b_ii ("a total of 5 cm3") and 0610_s25_ms_61 1a_i ("any four times")."""
+    questions, refusals = _parse([["1", cell, "2"]], strict=True)
+    assert refusals == []
+    assert [p.marks for p in _leaf(questions, "1").answer_points] == [1, 1]
+
+
 def test_c4_a_plain_pool_line_is_still_a_pool() -> None:
     questions, refusals = _parse([["1", "any two from:\nA ;\nB ;\nC ;", "2"]], strict=True)
     assert refusals == []

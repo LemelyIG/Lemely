@@ -56,8 +56,13 @@ _POOL_RE = re.compile(
     re.IGNORECASE | re.MULTILINE,
 )
 _MAX_RE = re.compile(r"\bmax(?:imum)?\.?\s*(?:of\s+)?" + _NUMBER + r"\b", re.IGNORECASE)
+# A quantity ("a total of 5 cm³", "any four times") is not a cap.
+_QUANTITY = (
+    r"(?!\s+times\b)"
+    r"(?!\s*(?:(?:cm|mm|dm|km|mg|kg|g|mol|min|s|h|ml|l|v|j|kj|pa|kpa|atm|k)(?![a-z])|°|%))"
+)
 # A cap stated anywhere in a line ("Box 2: any one from", "gaps 2 and 3, any two from:").
-_ANY_N_RE = re.compile(r"\b(?:any|total\s+of)\s+" + _NUMBER + r"\b", re.IGNORECASE)
+_ANY_N_RE = re.compile(r"\b(?:any|total\s+of)\s+" + _NUMBER + r"\b" + _QUANTITY, re.IGNORECASE)
 # A heading line that closes one idea and belongs to the next ("(1)\nhydrogen", ";\noxygen").
 _TRAILING_HEADING_RE = re.compile(r"(?:\(\d\)|;)[^\S\n]*\n[^\S\n]*[A-Za-z][A-Za-z ]{0,25}$")
 # An idea that is only a bracketed note: "(needed to penetrate egg)".
