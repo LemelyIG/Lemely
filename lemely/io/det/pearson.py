@@ -179,7 +179,7 @@ _MODULAR_REF_RE = re.compile(
     r"\b4WM([12])([FH])\)?(?:\s*/|\s+Paper\s*:?)\s*0?1(R?)\b", re.IGNORECASE
 )
 # "4WM1/1F" (a report): the unit code, then the paper label.
-_MODULAR_UNIT_LABEL_RE = re.compile(r"\b4WM[12]\s*/\s*([12])([FH])(R?)\b", re.IGNORECASE)
+_MODULAR_UNIT_LABEL_RE = re.compile(r"\b4WM([12])\s*/\s*([12])([FH])(R?)\b", re.IGNORECASE)
 # "PAPER 1F", "Paper: 2HR", "(4MA1) Paper 1H".
 _LABEL_RE = re.compile(r"\bPaper\s*:?\s*([12])([FH])(R?)\b", re.IGNORECASE)
 # Any sign the cover is a Pearson mathematics one, with or without a paper.
@@ -249,12 +249,23 @@ def _read_paper(text: str, subject_code: str) -> PearsonPaper | None:
     )
     for pattern in (*refs, _LABEL_RE):
         for match in pattern.finditer(text):
-            number, tier, regional = match.groups()
+            *unit, number, tier, regional = match.groups()
+            if unit and unit[0] != number:
+                return None  # "4WM2/1F": the unit and the label disagree, so neither is trusted
             found.add((int(number), PearsonTier(tier.upper()), regional != ""))
     if len(found) != 1:
         return None
     number, tier, regional = next(iter(found))
     return PearsonPaper(subject_code, number, tier, regional)
+
+
+def _printed_tier(text: str) -> PearsonTier | None:
+    """The tier the cover spells out in words, or ``None`` if it prints neither or both."""
+    foundation = _FOUNDATION_RE.search(text) is not None
+    higher = _HIGHER_RE.search(text) is not None
+    if foundation == higher:
+        return None
+    return PearsonTier.FOUNDATION if foundation else PearsonTier.HIGHER
 
 
 def _read_session(text: str) -> PearsonSession | None:
@@ -283,7 +294,11 @@ def read_cover(text: str) -> PearsonCover | None:
     subject = _subject_of(text)
     if subject is None:
         return None
-    return PearsonCover(_read_paper(text, subject), _read_session(text))
+    paper = _read_paper(text, subject)
+    printed = _printed_tier(text)
+    if paper is not None and printed is not None and printed is not paper.tier:
+        paper = None  # "4MA1/1H" under "Foundation Tier": one of the two is a misread
+    return PearsonCover(paper, _read_session(text))
 
 
 def pearson_paper_type(cover_text: str) -> PaperType | None:

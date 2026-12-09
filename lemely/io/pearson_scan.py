@@ -36,7 +36,8 @@ if TYPE_CHECKING:
 #: The details sit on the front cover, so later pages only add image tokens.
 _COVER_PAGES = 2
 
-#: A printed field is a few words; longer is not a cover detail.
+#: A printed field is a few words; a longer one is not a cover detail and is dropped whole.
+#: Cutting it instead could turn a valid longer code into a different valid one (1HR into 1H).
 _FIELD_MAX_CHARS = 80
 
 
@@ -59,7 +60,8 @@ class PearsonCoverReading(BaseModel):  # type: ignore[explicit-any]  # pydantic 
 def cover_from_reading(reading: PearsonCoverReading) -> PearsonCover | None:
     """The paper and series a reading names, or ``None`` when it names no Pearson paper."""
     parts = (reading.paper_reference, reading.paper_title, reading.tier, reading.exam_date)
-    return read_cover("\n".join(part.strip()[:_FIELD_MAX_CHARS] for part in parts if part))
+    fields = [part.strip() for part in parts if part]
+    return read_cover("\n".join(f for f in fields if len(f) <= _FIELD_MAX_CHARS))
 
 
 class PearsonScanReader:
