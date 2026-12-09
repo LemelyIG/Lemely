@@ -108,7 +108,7 @@ def test_the_science_syllabuses_are_the_published_three_plus_o_level_chemistry()
 
 
 def test_every_corpus_scheme_gets_the_default_only_if_it_is_a_science_paper() -> None:
-    """Over all 289 stored schemes, none of which carries principles of its own."""
+    """Over every stored scheme, none of which carries principles of its own."""
     with_default: dict[str, int] = {}
     without: dict[str, int] = {}
     for path in sorted(_SCHEMES.glob("*.json")):
@@ -120,10 +120,15 @@ def test_every_corpus_scheme_gets_the_default_only_if_it_is_a_science_paper() ->
         else:
             assert rules == SCIENCE_DEFAULT_RULES
             with_default[metadata.subject_code] = with_default.get(metadata.subject_code, 0) + 1
-    assert set(with_default) == {"0625"}
+    # 0610 and 5070 are stored for their multiple-choice papers only so far: 0610 papers 1
+    # and 2 (106 schemes) and 5070 paper 1 (30). They are science papers, so they get the
+    # default like 0625.
+    assert set(with_default) == {"0610", "0625", "5070"}
     assert set(without) == _MATHS_CODES
     assert sum(with_default.values()) + sum(without.values()) >= 289
     assert with_default["0625"] >= 143
+    assert with_default["0610"] >= 106
+    assert with_default["5070"] >= 30
     assert without["0580"] >= 130
     assert without["0606"] >= 16
 
