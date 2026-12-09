@@ -9,7 +9,7 @@ rules, and splices the accepted leaves back into the scheme. It is **offline onl
 
 The model writes points and a :class:`~lemely.core.scoring_rules.ScoringRule`; it is never trusted
 for either. A reply is rejected, with a reason code that is logged and never shown to a user, at
-the first of these checks (the design's V1 to V7):
+the first of these checks (the design's V1 to V7, and V8 added by the AI read v4 review):
 
 - V1 the reply is JSON with no extra keys and the reply shape: ``invalid_reply``
 - V2 the question id (punctuation and case aside: ``1(b)(iii)`` is ``1b_iii``) and tariff equal
@@ -23,6 +23,8 @@ the first of these checks (the design's V1 to V7):
 - V6 the printed phrases (each section, max N, either/OR, "3, 4 and 5" slots) appear as the
   nodes they mean: ``trigger_1`` to ``trigger_4``
 - V7 the refusal's reason is met by the shape the rule has: ``reason_shape``
+- V8 a table with no marker per row, or with a printed band ("all three correct = 1 mark"), has no
+  more points than its tariff and no sum capped below its points: ``reason_shape``
 
 Only V1 failures are retried, once, with the error named; a retry after V2 to V7 would tune the
 answer to the checker. A cell is ``accepted`` only when every repeat validates and the repeats'
@@ -123,6 +125,8 @@ TYPE: Final = "type"
 TEXT_NOT_IN_SOURCE: Final = "text_not_in_source"
 POINTS_MISSING: Final = "points_missing"
 REASON_SHAPE: Final = "reason_shape"
+#: The refusal reason for marks printed once against several rows that carry no marker of their own.
+_UNMARKED_ROWS: Final = "unmarked_rows"
 #: Outcomes that are not a validation verdict: nothing usable came back from the call.
 REFUSED: Final = "refused"
 CALL_FAILED: Final = "call_failed"
@@ -521,6 +525,24 @@ def _number(token: str) -> int:
     return int(token) if token.isdigit() else _NUMBER_WORDS[token.lower()]
 
 
+# A band is a mark printed against a number of right answers in a table whose rows carry no marker
+# ("all three correct = 1 mark", "4 correct = 2 marks; 2 or 3 correct = 1 mark"). The rule grammar
+# has no band node, so the only safe reads are one point worth the tariff or no read at all. A
+# count of one is a single answer, not a band; "any two correct ..." is a pick-N list.
+_BAND_COUNT = r"(?:all|both|[2-9]|\d\d+|two|three|four|five|six|seven|eight|nine|ten)"
+_BAND_PHRASE = (
+    rf"(?<!\bany )\b{_BAND_COUNT}(?:\s+(?:or|to)\s+\w+|\s*-\s*\d+)?(?:\s+{_BAND_COUNT})?"
+    r"\s+(?:correct|right)\b"
+)
+_BAND_MARK = r"(?:\d+|one|two|three|four|five|six)"
+_BAND = re.compile(
+    # "<count> correct [word] = 1 mark" / "<count> correct 2 marks"
+    rf"{_BAND_PHRASE}(?:(?:\s+\w+){{0,2}}?\s*(?:=|:|-)\s*\d|(?:\s+\w+){{0,2}}?\s*\(?\s*{_BAND_MARK}\s*marks?\b)"
+    # "1 mark for <count> correct"
+    rf"|\bmarks?\s+(?:for|if)\s+{_BAND_PHRASE}"
+)
+
+
 def printed_marker_count(text: str) -> int:
     """The marks the cell prints as markers: ``;`` marks, ``M1``/``B1`` codes, numbered slots.
 
@@ -762,6 +784,36 @@ def _check_extras(reply: AiReadReply, source: str) -> None:
             )
 
 
+def _check_unmarked_table(
+    refusal: StructureRefusal, source: str, reply: AiReadReply, rule: ScoringRule
+) -> None:
+    """V8: a table with no marker per row, or with a printed band, is not credited per row.
+
+    Marks printed once for several rows are one mark per row only when the rows are as many as the
+    tariff; a band ("all three correct = 1 mark") gives the marks for the whole table. The rule
+    grammar cannot say a band, so such a reply must not hold more points than the tariff, and no
+    sum may be capped below the number of points it holds (a cap that makes some rows count once).
+    """
+    if refusal.reason != _UNMARKED_ROWS and _BAND.search(source) is None:
+        return
+    positive = {point.id for point in reply.points if point.marks > 0}
+    if len(positive) > refusal.marks:
+        raise AiReadRejected(
+            REASON_SHAPE,
+            f"{len(positive)} points worth marks outnumber the tariff {refusal.marks} of a table "
+            "with no marker per row or a printed band: keep it one point worth the tariff",
+        )
+    for node in _walk(rule.root):
+        if isinstance(node, ScoringSum) and node.cap is not None:
+            held = {n.point_id for n in _walk(node) if isinstance(n, ScoringPoint)} & positive
+            if node.cap < len(held):
+                raise AiReadRejected(
+                    REASON_SHAPE,
+                    f"a sum capped at {node.cap} holds {len(held)} points of a table with no "
+                    "marker per row or a printed band",
+                )
+
+
 def validate(cell: AiReadCell, reply: AiReadReply) -> Question:
     """The reply as a ``Question`` for the refused leaf, or an :class:`AiReadRejected`."""
     refusal = cell.refusal
@@ -832,11 +884,12 @@ def validate(cell: AiReadCell, reply: AiReadReply) -> Question:
         raise AiReadRejected(code, "a printed phrase has no matching node in the rule")
     if not _reason_shape_ok(refusal.reason, rule, refusal.text, refusal.marks):
         raise AiReadRejected(REASON_SHAPE, f"the rule has no node for {refusal.reason}")
+    _check_unmarked_table(refusal, source, reply, rule)
     return question
 
 
 def check_reply(cell: AiReadCell, text: str) -> Question:
-    """V1 to V7 on a reply's text."""
+    """V1 to V8 on a reply's text."""
     return validate(cell, parse_reply(text))
 
 

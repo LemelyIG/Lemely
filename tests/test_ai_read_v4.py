@@ -295,6 +295,131 @@ def test_the_precheck_checklist_asks_that_no_reject_or_ignore_string_is_creditab
     assert "no reject / ignore string is a creditable answer" in checklist
 
 
+# --- B2 (review of PR #483): a banded table is never credited one mark per row ------------------
+
+BAND_ROWS = "evaporation\ncondensation\nfiltration"
+BAND_TEXTS = ["evaporation", "condensation", "filtration"]
+FOUR_ROWS = "river\nsea\nlake\npond"
+FOUR_TEXTS = ["river", "sea", "lake", "pond"]
+
+
+def band_cell(
+    text: str, marks: int, *, guidance: str | None = None, reason: str = "unmarked_rows"
+) -> Any:
+    return cell_of(refusal(text, qid="2", marks=marks, reason=reason, guidance=guidance))
+
+
+def per_row(texts: list[str], marks: int) -> dict[str, Any]:
+    """The reply the old O3 line asks for: one 1-mark point per row, capped at the tariff."""
+    points = [pt(n) for n in range(1, len(texts) + 1)]
+    return reply("2", marks, texts, sm(*points, cap=marks))
+
+
+def whole_table(text: str, marks: int) -> dict[str, Any]:
+    """One point holding the table, worth the tariff: all or nothing."""
+    return reply("2", marks, [text], pt(1), point_marks={1: marks})
+
+
+def test_a_table_printed_with_all_three_correct_is_not_credited_one_mark_per_row() -> None:
+    cell = band_cell(f"{BAND_ROWS}\nall three correct = 1 mark", 1)
+    caught = rejects_with(cell, per_row(BAND_TEXTS, 1))
+    assert caught.code == "reason_shape"
+    assert "outnumber" in caught.detail
+
+
+def test_the_same_band_in_the_guidance_column_is_read_the_same_way() -> None:
+    cell = band_cell(BAND_ROWS, 1, guidance="all three correct = 1 mark", reason="table_cells")
+    assert rejects_with(cell, per_row(BAND_TEXTS, 1)).code == "reason_shape"
+
+
+def test_a_banded_table_kept_as_one_point_worth_the_tariff_is_accepted() -> None:
+    cell = band_cell(f"{BAND_ROWS}\nall three correct = 1 mark", 1)
+    question = check_reply(cell, json.dumps(whole_table("evaporation condensation filtration", 1)))
+    assert [p.marks for p in question.answer_points] == [1]
+
+
+def test_four_correct_two_marks_and_two_or_three_correct_one_mark_is_not_per_row() -> None:
+    band = "4 correct = 2 marks; 2 or 3 correct = 1 mark"
+    cell = band_cell(FOUR_ROWS, 2, guidance=band, reason="table_cells")
+    assert rejects_with(cell, per_row(FOUR_TEXTS, 2)).code == "reason_shape"
+    kept = check_reply(cell, json.dumps(whole_table("river sea lake pond", 2)))
+    assert kept.marks == 2
+
+
+def test_unmarked_rows_whose_points_outnumber_the_tariff_are_refused() -> None:
+    cell = band_cell(FOUR_ROWS, 3)
+    assert rejects_with(cell, per_row(FOUR_TEXTS, 3)).code == "reason_shape"
+
+
+def test_unmarked_rows_equal_to_the_tariff_are_still_one_mark_per_row() -> None:
+    cell = band_cell(BAND_ROWS, 3)
+    question = check_reply(cell, json.dumps(per_row(BAND_TEXTS, 3)))
+    assert [p.marks for p in question.answer_points] == [1, 1, 1]
+
+
+def test_a_banded_sum_capped_below_its_own_point_count_is_refused() -> None:
+    # Valid on its face (attainable 3 = tariff, three points for 3 marks), yet "b or c" scores once.
+    cell = band_cell(BAND_ROWS, 3, guidance="all correct = 3 marks", reason="table_cells")
+    payload = reply(
+        "2",
+        3,
+        BAND_TEXTS,
+        sm(pt(1), sm(pt(2), pt(3), cap=1), cap=3),
+        point_marks={1: 2},
+    )
+    assert rejects_with(cell, payload).code == "reason_shape"
+
+
+@pytest.mark.parametrize(
+    "printed",
+    [
+        "all three correct = 1 mark",
+        "all 3 correct = 1 mark",
+        "all correct = 2 marks",
+        "both correct = 1 mark",
+        "4 correct = 2 marks; 2 or 3 correct = 1 mark",
+        "2-3 correct = 1 mark",
+        "3 correct 2 marks",
+        "four correct: 3 marks",
+        "1 mark for all three correct",
+        "2 marks for 4 correct",
+    ],
+)
+def test_the_band_phrases_cambridge_prints_are_recognised(printed: str) -> None:
+    from lemely.io import ai_read
+
+    assert ai_read._BAND.search(ai_read._fold(printed)) is not None
+
+
+@pytest.mark.parametrize(
+    "printed",
+    [
+        "any two correct answers from the list",
+        "any two correct points - 1 mark each",
+        "any 3 correct = 3 marks",
+        "one correct answer = 1 mark",
+        "correct answer for 1 mark",
+        "3 correct answers from the following list = 3 marks",
+        "the rate is correct",
+    ],
+)
+def test_ordinary_any_n_and_single_answer_phrases_are_not_bands(printed: str) -> None:
+    from lemely.io import ai_read
+
+    assert ai_read._BAND.search(ai_read._fold(printed)) is None
+
+
+def test_an_any_two_correct_list_keeps_its_capped_sum() -> None:
+    text = (
+        "any two correct points from:\nthe rate increases\nmore collisions\nhigher energy\n"
+        "more ions"
+    )
+    cell = band_cell(text, 2, reason="local_max")
+    texts = ["the rate increases", "more collisions", "higher energy", "more ions"]
+    question = check_reply(cell, json.dumps(reply("2", 2, texts, sm(*map(pt, range(1, 5)), cap=2))))
+    assert question.marks == 2
+
+
 # --- C5.3: a tick table with "R each additional tick" is a penalty node -------------------------
 
 
