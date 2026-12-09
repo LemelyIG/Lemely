@@ -552,7 +552,7 @@ def _rebuilt_page_tables(page: Any, number: int, max_mark: int) -> list[Extracte
 
 
 def _contains(outer: Any, inner: Any, slack: float = 2.0) -> bool:
-    return (
+    return bool(
         outer[0] - slack <= inner[0]
         and outer[1] - slack <= inner[1]
         and inner[2] <= outer[2] + slack
@@ -679,7 +679,9 @@ def _cell_with_grids(page: Any, chars: list[_Char], grids: list[Any]) -> tuple[s
 
 def _inside(char: _Char, bbox: Any) -> bool:
     x0, top, x1, bottom = bbox
-    return x0 <= (float(char["x0"]) + float(char["x1"])) / 2 < x1 and top <= _centre(char) < bottom
+    return bool(
+        x0 <= (float(char["x0"]) + float(char["x1"])) / 2 < x1 and top <= _centre(char) < bottom
+    )
 
 
 # --- answer grids -----------------------------------------------------------------------------
