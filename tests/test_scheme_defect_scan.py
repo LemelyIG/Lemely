@@ -536,6 +536,31 @@ REAL: dict[str, dict[str, Any]] = {
             {"id": "p5", "point": "\u2022 well judged line and thin line 1", "marks": 1},
         ],
     },
+    "0610_w20_ms_62:1d_i": {
+        "id": "1d_i",
+        "marks": 2,
+        "answer_points": [
+            {"id": "p1", "point": "hydrogencarbonate (indicator)", "marks": 1, "is_optional": True},
+            {"id": "p2", "point": "yellow / orange (colour)", "marks": 1, "is_optional": True},
+            {"id": "p3", "point": "or\nlimewater", "marks": 1, "is_optional": True},
+            {
+                "id": "p4",
+                "point": "cloudy / white / milky / chalky",
+                "marks": 1,
+                "is_optional": True,
+            },
+        ],
+    },
+    "5070_s22_ms_42:4b_ii": {
+        "id": "4b_ii",
+        "marks": 4,
+        "answer_points": [
+            {"id": "p1", "point": "oxygen\nM1 glowing splint (1)", "marks": 1},
+            {"id": "p2", "point": "M2 relights (1)\nhydrogen", "marks": 1},
+            {"id": "p3", "point": "M3 burning splint (1)", "marks": 1},
+            {"id": "p4", "point": "M4 pop (1)", "marks": 1},
+        ],
+    },
 }
 
 
@@ -575,6 +600,8 @@ FLAGGED = [
     ("0610_w25_ms_33:4b_i", "S6"),  # "/ propulsion" carries its own mark
     ("0610_w19_ms_42:6b", "S6"),  # the 2 marks sit on "gaps 2 and 3, any two from:"
     ("0610_m25_ms_52:2a_iii", "S6"),  # ", is smooth ..."
+    ("0610_w20_ms_62:1d_i", "S6"),  # "or\nlimewater": the route lost its structure
+    ("5070_s22_ms_42:4b_ii", "S6"),  # "hydrogen" slid into M2, M3/M4 carry no gas
     ("0610_w19_ms_42:1a_ii", "S7"),  # Box 2 any one / Box 3 any one in one flat pool
     ("0610_m20_ms_32:1c", "S8"),  # "R each additional tick" with no penalty node
     ("5070_s19_ms_21:3d", "S11"),  # one 3-mark point, three printed processes

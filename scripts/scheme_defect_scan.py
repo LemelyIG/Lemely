@@ -25,8 +25,9 @@ JSON-side rules (no PDF needed):
   superscript of a power of ten printed inline).
 * ``S5 label_cluster``: two or more one- or two-character points in one leaf (a table that lost
   its row labels), or repeated point texts in one leaf.
-* ``S6 stray_start``: a point that starts with ``,`` ``/`` or ``)``, or a point that is only a
-  heading (``gaps 2 and 3, any two from:``).
+* ``S6 stray_start``: a point that starts with ``,`` ``/`` or ``)``, a point that is only a heading
+  (``gaps 2 and 3, any two from:``), a route ``or`` line kept inside a point, or a bare heading word
+  that ends a point and belongs to the ``M3`` point after it (``M2 relights (1)``, ``hydrogen``).
 * ``S7 cap_unconsumed``: ``any N from`` / ``max N`` / ``total of N`` in a point's text that neither
   the point's own marks (a non-optional point worth N), a ``scoring_rule`` cap, ``select_count``
   nor a single flat pool of N carries.
@@ -262,12 +263,29 @@ def rule_label_cluster(scheme: Scheme) -> Iterator[tuple[str, str]]:
 
 def rule_stray_start(scheme: Scheme) -> Iterator[tuple[str, str]]:
     for leaf in scheme.leaves():
-        for point in _points(leaf):
+        points = _points(leaf)
+        for index, point in enumerate(points):
             text = _text(point).strip()
+            lines = [line.strip() for line in text.split("\n") if line.strip()]
+            following = _text(points[index + 1]).strip() if index + 1 < len(points) else ""
             if re.match(r"[,/)]", text):
                 yield leaf["id"], f"{point.get('id')}: starts with {text[0]!r}: {text[:50]!r}"
             elif re.fullmatch(r"[^\n]*\bfrom\s*:?\s*;*", text) and len(text) <= 80:
                 yield leaf["id"], f"{point.get('id')}: heading only {text[:60]!r}"
+            elif len(lines) > 1 and lines[0].lower() == "or":
+                yield (
+                    leaf["id"],
+                    f"{point.get('id')}: route 'or' kept inside the point {lines[1][:40]!r}",
+                )
+            elif (
+                len(lines) > 1
+                and re.fullmatch(r"[a-z]{3,}", lines[-1])
+                and re.match(r"M\d", following)
+            ):
+                yield (
+                    leaf["id"],
+                    f"{point.get('id')}: heading {lines[-1]!r} sits before {following[:2]}",
+                )
 
 
 def _cap_phrases(texts: Iterable[str]) -> list[int]:
