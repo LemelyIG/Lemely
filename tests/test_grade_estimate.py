@@ -235,7 +235,7 @@ class TestLookup:
 
 
 class TestPearsonTiersNeverBlend:
-    """4MA1/4XMA1 key the tier in paper_variant: F=1, H=2, FR=3, HR=4."""
+    """4MA1/4WM key the tier in paper_variant: F=1, H=2, FR=3, HR=4."""
 
     def _reference(self) -> Reference:
         return build_reference(
