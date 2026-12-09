@@ -169,7 +169,7 @@ def test_upload_claim_run_in_and_the_ordinary_claim_exclude_each_other(
 def test_claim_run_in_sends_the_ordinary_claims_update_and_adds_the_progress_attempt(
     pg_sessionmaker: sessionmaker[Session],  # noqa: F811
 ) -> None:
-    """An ordinary caller is unchanged: ``claim_run`` is develop's row lock and one token ``UPDATE``.
+    """An ordinary caller is unchanged: ``claim_run`` is develop's row lock and one ``UPDATE``.
 
     ``claim_run_in`` sends that same ``UPDATE`` (the same ``SET`` and ``WHERE``, stamped with the
     moment of admission; it returns the row id, where the ordinary claim returns the token) and
@@ -182,7 +182,7 @@ def test_claim_run_in_sends_the_ordinary_claims_update_and_adds_the_progress_att
         assert StudentUploadRepository(sm).claim_run(first, stale_after=STALE) is not None
     with recorded_sql(sm) as split, sm.begin() as session:
         assert upload_repo.claim_run_in(session, second, stale_after=STALE) == 1
-    # develop's claim reads the clock after the row lock (see ``StudentUploadRepository.claim_run``):
+    # develop's claim reads the clock after the row lock (``StudentUploadRepository.claim_run``):
     # a lock, then one UPDATE, and neither touches the progress row.
     assert len(ordinary) == 2
     assert ordinary[0].startswith("select uploads.id") and " for no key update" in ordinary[0]
