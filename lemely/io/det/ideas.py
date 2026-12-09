@@ -272,9 +272,6 @@ def _refuse_misplaced_text(ideas: list[Idea]) -> None:
             raise Ambiguous("an idea that starts mid-phrase or is only a note", LABEL_SLIDE)
         if index + 1 < len(ideas) and _TRAILING_HEADING_RE.search(body):
             raise Ambiguous("an idea that ends in the heading of the next", LABEL_SLIDE)
-        first, _, rest = body.partition("\n")
-        if index and rest.strip() and len(first) <= 12 and _RESIDUE_RE.fullmatch(first.strip()):
-            raise Ambiguous("an idea that starts with a stray sub/superscript line", LABEL_SLIDE)
 
 
 def _split_ideas(text: str, marks: int) -> list[Idea] | None:
