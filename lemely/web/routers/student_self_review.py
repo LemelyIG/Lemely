@@ -228,6 +228,7 @@ def _question_dto(row: AttemptQuestion) -> QuestionResultDTO:
     """
     return QuestionResultDTO(
         questionId=row.question_id,
+        notCounted=row.not_counted,
         awardedMarks=row.effective_marks,
         maxMarks=row.maximum_marks,
         markerSource=_marker_source(row.marker_source),

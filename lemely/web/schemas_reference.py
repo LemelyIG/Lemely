@@ -88,6 +88,8 @@ class ReferenceDTO(ApiModel):
     """Everything the frontend used to hardcode."""
 
     subjects: list[SubjectCatalogueDTO]
+    retiredSubjectCodes: list[str] = Field(default_factory=list)
+    """Catalogued subjects that are switched off; a code the catalogue never held is not listed."""
     targetGradeVocabularies: list[TargetGradeVocabularyDTO] = Field(default_factory=list)
     qualificationLevels: list[LabelledValueDTO]
     sessionMonths: list[LabelledValueDTO]

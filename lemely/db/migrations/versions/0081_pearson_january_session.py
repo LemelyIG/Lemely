@@ -1,7 +1,7 @@
 """sessionmonth: add `january` for Pearson Edexcel's January series (launch lane L9a).
 
 Revision ID: 0081_pearson_january_session
-Revises: 0075_paper_retry_state
+Revises: 0080_paper_selection
 Create Date: 2026-12-08 00:00:00.000000
 
 Pearson 4MA1 sat a January series up to January 2023, inside the 2019 window, and
@@ -23,10 +23,10 @@ still holds ``january``. With none, it does nothing: the value stays in the type
 harmless because code that predates it never writes it and no row reads it. The next upgrade
 finds it already there.
 
-**Revision chain.** ``down_revision`` is develop's head when this lane was cut. The migrations
-queued ahead of it (0076, 0077-0079, 0080) are not on develop yet; at merge time this file must
-be re-parented onto whatever the head is then (a one-line ``down_revision`` change, no schema
-change), or the single-head gate fails.
+**Revision chain.** ``down_revision`` is ``0080_paper_selection``, develop's head when this was
+re-parented (0076 and 0080 are on develop; 0077-0079 come with #444, which lands after this).
+If develop's head moves again before this merges, it is a one-line ``down_revision`` change, no
+schema change, or the single-head gate fails.
 
 NEEDS USER APPROVAL before it runs against any shared database. Approved as decision 123.
 """
@@ -37,7 +37,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "0081_pearson_january_session"
-down_revision = "0075_paper_retry_state"
+down_revision = "0080_paper_selection"
 branch_labels = None
 depends_on = None
 

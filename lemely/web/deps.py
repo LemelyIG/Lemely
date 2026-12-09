@@ -387,6 +387,22 @@ def get_marking_enqueuer(
     return enqueuer
 
 
+def get_student_marking_enqueuer(
+    settings: Annotated[Settings, Depends(get_settings)],
+    enqueuer: Annotated[TaskEnqueuer, Depends(get_task_enqueuer)],
+) -> TaskEnqueuer:
+    """Where student paper marking runs: the worker queue only with ``student_marking_via_tasks``.
+
+    The student twin of :func:`get_marking_enqueuer`, on its own switch so student papers and
+    quizzes can each be cut back alone. With the flag off a Cloud Tasks enqueuer is never
+    handed out, so no student task can reach the queue. Any non-Cloud enqueuer (inline, a
+    test fake) is used as given.
+    """
+    if isinstance(enqueuer, CloudTasksEnqueuer) and not settings.tasks.student_marking_via_tasks:
+        return get_inline_enqueuer()
+    return enqueuer
+
+
 @lru_cache(maxsize=1)
 def get_email_provider() -> EmailProvider:
     """Return the process-wide :class:`EmailProvider`, built once by :func:`_build_email_provider`.

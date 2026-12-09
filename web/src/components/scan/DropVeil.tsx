@@ -1,12 +1,19 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
 import { useEffect, useState } from "react"
+import { blockFileNavigation } from "@/lib/scan/fileDrop"
+import { useCameraAllowed } from "@/lib/scan/entryMode"
 import { OverlayPortal } from "./OverlayPortal"
 
-/** True while files are dragged anywhere over the window (fine pointers only). */
+/** True while files are dragged anywhere over the window. Fine pointers only: a phone or
+ * tablet has no drop target, so it never listens. */
 export function useFileDragOver(enabled: boolean): boolean {
   const [over, setOver] = useState(false)
+  const touch = useCameraAllowed()
+  const active = enabled && !touch
+  // No target on a touch screen, but a file dragged in from another app must not navigate away.
+  useEffect(() => (touch ? blockFileNavigation() : undefined), [touch])
   useEffect(() => {
-    if (!enabled) return
+    if (!active) return
     let depth = 0
     const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes("Files")
     const enter = (e: DragEvent) => { if (hasFiles(e)) { depth += 1; setOver(true) } }
@@ -25,13 +32,14 @@ export function useFileDragOver(enabled: boolean): boolean {
       window.removeEventListener("dragover", hover)
       window.removeEventListener("drop", drop)
     }
-  }, [enabled])
-  return over
+  }, [active])
+  return over && active
 }
 
 /** The veil over a dimmed page (mock `.veil`). `inShell` clears the portal sidebar column. */
 export function DropVeil({ show, onDropFiles, inShell = false }: { show: boolean; onDropFiles: (files: File[]) => void; inShell?: boolean }) {
-  if (!show) return null
+  const touch = useCameraAllowed()
+  if (!show || touch) return null
   return (
     <OverlayPortal>
     <div

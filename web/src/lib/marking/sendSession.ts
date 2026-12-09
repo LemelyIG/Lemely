@@ -9,9 +9,10 @@ import type { UploadResponse } from "@/lib/teacherTypes"
 /** A file the teacher handed over, with the paper it became and the batch it is going up into once that is open. */
 export type SentFile = ReceivedFile & { paperId?: string; batchId?: string }
 type Crops = ReturnType<typeof pageCrops>
-export interface SendItem { key: string; file: File; crops?: Crops }
+/** `ownerId` is the account that began the upload: a retry after another account signs in is refused, not sent under it. */
+export interface SendItem { key: string; file: File; crops?: Crops; ownerId?: string }
 /** A file that failed to go up, with the row that offers its Retry. */
-export interface FailedRow extends FailedUpload { row: RecentRow; file: File; crops?: Crops }
+export interface FailedRow extends FailedUpload { row: RecentRow; file: File; crops?: Crops; ownerId?: string }
 
 /** The two lists of the screen, as updaters, so the flow runs against React state or plain variables alike. */
 export interface SendState {
@@ -21,7 +22,7 @@ export interface SendState {
 
 export interface SendApi {
   createBatch: BulkApi["createBatch"]
-  upload: (file: File, opts: { batchId: string; crops?: Crops; onProgress?: (progress: UploadProgress) => void }) => Promise<unknown>
+  upload: (file: File, opts: { batchId: string; crops?: Crops; idempotencyKey?: string; ownerId?: string; onProgress?: (progress: UploadProgress) => void }) => Promise<unknown>
 }
 
 export interface SendInput {
@@ -65,7 +66,11 @@ export async function sendBatchFiles({ items, joinBatch, markScheme, group, api,
         state.setReceived(stamp(created.batchId))
         return created
       },
-      upload: (file, opts) => api.upload(file, { batchId: opts.batchId, crops: byFile.get(file)?.crops, onProgress: opts.onProgress }),
+      // The file's own key is its Idempotency-Key, so a retry of the same file is the same upload to the server.
+      upload: (file, opts) => {
+        const item = byFile.get(file)
+        return api.upload(file, { batchId: opts.batchId, crops: item?.crops, idempotencyKey: item?.key, ownerId: item?.ownerId, onProgress: opts.onProgress })
+      },
     },
     onProgress: (key, p) =>
       state.setReceived((files) => files.map((f) => (f.key === key ? { ...f, progress: p.total ? Math.min(1, p.loaded / p.total) : undefined } : f))),
@@ -84,6 +89,7 @@ export async function sendBatchFiles({ items, joinBatch, markScheme, group, api,
           key,
           file: item.file,
           crops: item.crops,
+          ownerId: item.ownerId,
           group,
           batchId,
           closed: isBatchClosed(err),

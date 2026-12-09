@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from lemely.db.models.enums import SessionMonth
+from lemely.io.det.profiles import get_profile
 from lemely.runtime.errors import ExternalServiceError
 
 if TYPE_CHECKING:
@@ -41,6 +42,9 @@ _SESSIONS: dict[str, tuple[SessionMonth, str]] = {
 #: The payload marks "not available at this tier" as -1, mirroring the en dash
 #: the PDF prints. An absence, never a threshold.
 _NOT_APPLICABLE = -1
+
+# ciegt's own route key per profile level (its subjectList uses "olevel").
+_QUALIFICATION_SLUGS = {"igcse": "igcse", "o_level": "olevel"}
 
 _GRADES = ("A", "B", "C", "D", "E", "F", "G")
 
@@ -96,7 +100,18 @@ def gt_pdf_url(subject_code: str, month: SessionMonth, year: int) -> str:
     return f"{_PAPACAMBRIDGE}/{subject_code}_{session_filename_code(month, year)}_gt.pdf"
 
 
-def ciegt_page_url(subject_code: str, *, qualification: str = "igcse") -> str:
+def ciegt_qualification(subject_code: str) -> str:
+    """The ciegt route segment for a syllabus, from its profile's level.
+
+    ciegt lists Cambridge syllabuses only, so a profile of another board has no route.
+    """
+    level = get_profile(subject_code).level
+    if level not in _QUALIFICATION_SLUGS:
+        raise ValueError(f"ciegt has no listing for {subject_code} ({level})")
+    return _QUALIFICATION_SLUGS[level]
+
+
+def ciegt_page_url(subject_code: str, *, qualification: str | None = None) -> str:
     """The human-checkable ciegt page for one syllabus.
 
     Distinct from the ``__data.json`` route :func:`fetch_rows` calls: this is a
@@ -104,7 +119,7 @@ def ciegt_page_url(subject_code: str, *, qualification: str = "igcse") -> str:
     row the official PDF never confirmed — naming Cambridge for a number
     Cambridge was never checked against would misattribute it.
     """
-    return f"{_BASE}/{qualification}/{subject_code}"
+    return f"{_BASE}/{qualification or ciegt_qualification(subject_code)}/{subject_code}"
 
 
 def _unflatten(pool: list[Any], index: Any) -> Any:
@@ -165,7 +180,7 @@ def rows_from_payload(payload: dict[str, Any], subject_code: str) -> list[Compon
 def fetch_rows(
     subject_code: str,
     *,
-    qualification: str = "igcse",
+    qualification: str | None = None,
     fetch: Callable[[str], bytes] | None = None,
 ) -> list[ComponentRow]:
     """Fetch and decode one syllabus's rows. One request per syllabus.
@@ -174,7 +189,7 @@ def fetch_rows(
     :class:`~lemely.io.safe_fetch.SafeFetch`, whose errors propagate as they
     are. Without it the script's plain ``urllib`` request is made.
     """
-    url = f"{_BASE}/{qualification}/{subject_code}/__data.json"
+    url = f"{_BASE}/{qualification or ciegt_qualification(subject_code)}/{subject_code}/__data.json"
     try:
         body = fetch(url) if fetch is not None else _urllib_get(url)
         payload = json.loads(body.decode())

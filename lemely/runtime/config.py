@@ -67,6 +67,13 @@ def _blank_to_none(value: object) -> object:
 _ENVIRONMENTS = frozenset({"staging", "production"})
 
 
+def _empty_is_none(value: object) -> object:
+    """An empty or blank string is an unset value (an exported but empty variable)."""
+    if isinstance(value, str) and not value.strip():
+        return None
+    return value
+
+
 def _known_environment(value: object) -> object:
     """``staging``/``production``, else ``None`` (read only), never a boot failure (D1).
 
@@ -192,19 +199,39 @@ def _shipped_claude_effort_for() -> dict[str, ClaudeEffort]:
 
 class GeminiSettings(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    # Sub-project C flip: every task tag but mark_scheme defaults to claude-haiku-5-5. The
+    # Sub-project C flip: every task tag defaults to claude-haiku-5-5. The
     # screened tags (extraction, correction, scan_metadata, the binder) passed the real-split
     # judgement (BUILD/accuracy-runs/claude-c-2026-10-26-live3/FLIP.md); generation, study_plan,
     # self_review_judge and question_validity (the `model` fallback) passed a live smoke
     # test (.superpowers/sdd/c-p4-smoke.md). The Gemini names these replaced:
     # gemini-2.5-flash (model), gemini-3.5-flash-lite (extraction, generation,
-    # scan_metadata), gemini-3.1-flash-lite (correction). A gemini- model still works, by config.
+    # scan_metadata), gemini-3.1-flash-lite (correction). A gemini- model still works, by config,
+    # for every tag but mark_scheme.
     model: str = "claude-haiku-5-5"
     # Per-task model overrides — each falls back to `model` when unset.
-    # Stays on Gemini: Haiku's LLM parse did not match the deterministic parser on theory
-    # schemes (total 83 vs 80 after a failed first attempt; an extra leaf), so the parity
-    # check failed (.superpowers/sdd/c-p4-ms-parity.md). Needs GEMINI_API_KEY.
-    mark_scheme_model: str | None = "gemini-2.5-flash"
+    # mark_scheme: the fin4 parse (docs/fin4-scheme-parse.md) runs on Claude Haiku, like
+    # correction_model. Gemini is retired for scheme parsing: a gemini- value fails startup
+    # (`_scheme_model_is_claude`). The fallback itself is off until `mark_scheme_fallback_enabled`.
+    mark_scheme_model: str | None = "claude-haiku-5-5"
+    # Rollout kill switch for the LLM mark-scheme fallback (fin4). Off in every environment
+    # until it is turned on deliberately: a deterministic parse failure then reaches the user
+    # as it always has. LEMELY_GEMINI__MARK_SCHEME_FALLBACK_ENABLED.
+    mark_scheme_fallback_enabled: bool = False
+    # The most one scheme parse may spend in all its calls together, USD: observed charges plus
+    # a conservative bound on the next call must stay under it. A starting value, to be
+    # calibrated from the staging measurement; the first call alone bounds near $0.16 deployed.
+    mark_scheme_budget_usd: float = Field(default=1.5, gt=0, allow_inf_nan=False)
+    # The wall-clock envelope of one scheme parse. ``mark_scheme_wall_seconds`` is the most a
+    # parse may take from its start, page render included, over all its calls (provisional,
+    # from the measured holdout maximum of 228 s). A student request also ends the parse early:
+    # ``mark_scheme_request_seconds`` is the public service's request limit, counted from route
+    # entry, and the parse stops ``mark_scheme_marking_reserve_seconds`` (what marking needs
+    # afterwards; provisional until measured on staging) plus
+    # ``mark_scheme_service_margin_seconds`` before it.
+    mark_scheme_wall_seconds: float = Field(default=245.0, gt=0, allow_inf_nan=False)
+    mark_scheme_request_seconds: float = Field(default=300.0, gt=0, allow_inf_nan=False)
+    mark_scheme_marking_reserve_seconds: float = Field(default=45.0, ge=0, allow_inf_nan=False)
+    mark_scheme_service_margin_seconds: float = Field(default=15.0, ge=0, allow_inf_nan=False)
     extraction_model: str | None = "claude-haiku-5-5"
     correction_model: str | None = "claude-haiku-5-5"
     generation_model: str | None = "claude-haiku-5-5"
@@ -303,6 +330,17 @@ class GeminiSettings(BaseModel):
     # (about 135 DPI on A4). Gemini calls do not read either.
     claude_image_token_budget: int = Field(default=95_000, gt=0)
     claude_image_floor_px: int = Field(default=1568, ge=256)
+    # Flow C1: Haiku 5.5 bills every token of a request at 5x once its TOTAL input (pages,
+    # text, cache reads and writes) passes 100k. No request is sent above this many
+    # estimated tokens (lemely.io.llm.token_budget): its pages are stepped down to fit (never
+    # below the floor), and a script that cannot fit at the floor is read in chunks. Under
+    # 100k on purpose: the estimate is checked against the count endpoint, not trusted.
+    claude_request_token_ceiling: int = Field(default=90_000, gt=0, lt=100_000)
+    # No page is sent larger than this long edge. Measured through the gateway (2026-12-08): a
+    # page costs the same 3.75k tokens at 2576, 2200 or 2000 px, so a larger page buys nothing
+    # if the API holds it to 2000 and costs 5-60% more tokens if it does not; at 2000 the
+    # formula (w * h / 750) is exact either way. Enhancement is tuned to this scale.
+    claude_image_max_px: int = Field(default=2000, ge=256)
     # Spec §2a: page images for a claude- call go through Claude's Files API, uploaded
     # once per job (1 h expiry, deleted at job end) and referenced by id. Files API
     # storage is not ZDR-eligible; the key must belong to a dedicated workspace.
@@ -395,6 +433,32 @@ class GeminiSettings(BaseModel):
                     f"claude_cache_for[{tag!r}]: at most 4 distinct spots, got {spots}"
                 )
         return value
+
+    @model_validator(mode="after")
+    def _scheme_model_is_claude(self) -> GeminiSettings:
+        """The scheme parse is Claude-only: a stale Gemini model fails here, at startup."""
+        model = self.mark_scheme_model
+        if model is None:
+            if not self.model.startswith("claude-"):
+                raise ValueError(
+                    "[gemini] mark_scheme_model is unset and falls back to the global "
+                    f"[gemini] model {self.model!r}, which is not a claude- model: the mark-scheme "
+                    "parse runs on Claude only. Set mark_scheme_model "
+                    "(LEMELY_GEMINI__MARK_SCHEME_MODEL) to claude-haiku-5-5."
+                )
+        elif not model.startswith("claude-"):
+            raise ValueError(
+                f"[gemini] mark_scheme_model is {model!r}: the mark-scheme parse runs on Claude "
+                "only. Update mark_scheme_model (LEMELY_GEMINI__MARK_SCHEME_MODEL) to "
+                "claude-haiku-5-5, or remove the override."
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _max_edge_not_below_floor(self) -> GeminiSettings:
+        if self.claude_image_max_px < self.claude_image_floor_px:
+            raise ValueError("claude_image_max_px cannot be below claude_image_floor_px")
+        return self
 
     @model_validator(mode="after")
     def _reason_first_excludes_citations(self) -> GeminiSettings:
@@ -497,6 +561,18 @@ class GeminiSettings(BaseModel):
     reread_concurrency: int = Field(default=4, ge=1, le=16)
     reread_budget_seconds: float = Field(default=45.0, gt=0, allow_inf_nan=False)
     upload_concurrency: int = Field(default=4, ge=1, le=16)
+    # Flow step S1: how many leaves ``correct_paper`` marks at once. Only unrelated question
+    # groups overlap -- sibling leaves still go one after another, because each is told its
+    # earlier siblings' marks -- and the first call runs alone so it writes the paper's shared
+    # prefix into the provider's cache before the rest read it. 6 matches the plan's measured
+    # fan-out (marking p50 563 s -> ~90-150 s); 1 restores strictly one-at-a-time marking. It is
+    # bounded by the provider's rate limit, not the CPU: a 429 backs off per call
+    # (``max_retries``, ``backoff_seconds``, and the provider's ``Retry-After``, never retried
+    # sooner; a longer ask than 60 s, the Anthropic SDK's own limit, ends that call). Each call
+    # promises its projected cost against the USD and token ceilings before it is sent, so with
+    # calls in flight no new one starts once the promises would cross a ceiling; the ones in
+    # flight finish. A leaf whose call fails is flagged for review, never marked 0 silently.
+    marking_concurrency: int = Field(default=6, ge=1, le=16)
 
     def model_for(self, task_tag: str) -> str:
         """Resolve the Gemini model name for a task, falling back to the global default.
@@ -639,7 +715,16 @@ class DetParserSettings(BaseModel):
 
     # Words on a cover-page line that indicate it is NOT the subject name.
     skip_line_tokens: frozenset[str] = frozenset(
-        {"cambridge", "igcse", "mark scheme", "©", "maximum", "published", "confidential"}
+        {
+            "cambridge",
+            "igcse",
+            "o level",
+            "mark scheme",
+            "©",
+            "maximum",
+            "published",
+            "confidential",
+        }
     )
 
     # Reconciliation: compare leaf-mark total to metadata.maximum_mark.
@@ -655,12 +740,16 @@ class DetParserSettings(BaseModel):
     # (paper_id, question_id) per DA6, so duplicates COLLAPSE two questions
     # into one leaf and silently narrow every downstream denominator.
     #
-    # Reported, not blocking, and deliberately so: arming routes the paper to
-    # the Gemini fallback, which #166 measured failing on ~50% of the schemes
-    # det cannot parse and 100% of 0606. That trades a silently-wrong paper for
-    # a probably-absent one — a cost and coverage decision, not a tidy-up.
+    # Blocking. A scheme that prints the same label twice (`5070_s21_ms_31`
+    # prints "2(b)(iii)" twice) reconciles on its total while one of the two
+    # parts is marked against the other's tariff. Rejecting sends the paper to
+    # the fallback parser; a wrong mark is worse than an absent scheme.
     # See lemely.io.det.reconcile.check for the measured prevalence.
-    escalate_on_duplicate_leaf_ids: bool = False
+    escalate_on_duplicate_leaf_ids: bool = True
+    # Emit ``Question.scoring_rule`` for compensation ladders and alternative
+    # routes the mark scheme's own text proves (lemely.io.det.routes). Off, a
+    # question that needs a rule is rejected as before.
+    emit_scoring_rules: bool = True
     # #39 bullet 1: a leaf question whose FILTERED primary point sum exceeds its
     # tariff. The invariant is already written, and correctly, on
     # Question.validate_mark_point_sum — but it never RUNS on det output,
@@ -1494,7 +1583,9 @@ class TasksSettings(BaseModel):
     except with ``backend="cloud"``, where the sweep is a self-rescheduling task on that route
     (``POST /sweep``) and the in-process loop is off.
     ``marking_via_tasks`` sends quiz marking to the worker queue; with it false, ``backend="cloud"``
-    leaves marking on a thread in the API process. The backend routes check the secret and a
+    leaves marking on a thread in the API process. ``student_marking_via_tasks`` is the same
+    switch for student paper marking alone (off by default; quiz marking is unaffected, and
+    either can be turned off without the other). The backend routes check the secret and a
     verified OIDC token for ``backend_url`` from ``invoker_service_account``; unset, they 404.
     Deployed, every field is a ``LEMELY_TASKS__*`` environment variable; never put
     ``secret`` in ``lemely.toml``.
@@ -1513,6 +1604,7 @@ class TasksSettings(BaseModel):
     serve_worker_routes: bool = False
     serve_task_routes: bool = False
     marking_via_tasks: bool = False
+    student_marking_via_tasks: bool = False
     # Cloud Tasks allows 15 s to 30 min for HTTP targets; the worker's --timeout matches.
     dispatch_deadline_seconds: int = Field(default=1800, ge=15, le=1800)
 
@@ -1881,6 +1973,14 @@ class Settings(BaseSettings):
         default=None,
         validation_alias=AliasChoices("LEMELY_ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY"),
     )
+    # The Claude gateway the local wrapper supplies (a base URL plus the key above). The
+    # mark-scheme call goes through it when ``environment`` is unset, as ``claude/<model>``;
+    # deployed (staging, production) it goes to the API directly on the bare model id. An
+    # empty value counts as unset.
+    anthropic_base_url: Annotated[str | None, BeforeValidator(_empty_is_none)] = Field(
+        default=None,
+        validation_alias=AliasChoices("LEMELY_ANTHROPIC_BASE_URL", "ANTHROPIC_BASE_URL"),
+    )
 
     @model_validator(mode="after")
     def _a_charge_ends_inside_the_sweep_lock(self) -> Settings:
@@ -1936,10 +2036,19 @@ def anthropic_key_missing_tags(settings: Settings, models: Mapping[str, str]) ->
     (``ExternalServiceError``, not retried), so every paper dies late. Callers
     that run at startup (``lemely doctor``, the web lifespan) use this to say so
     up front. Empty when a key is configured or no tag routes to Anthropic.
+
+    ``mark_scheme`` is Claude-only but counts only once the fallback is switched on
+    (``[gemini] mark_scheme_fallback_enabled``): while it is off the tag is never called, so a
+    deployment that runs the rest of its tags on Gemini needs no Anthropic key for it.
     """
     if settings.anthropic_api_key is not None and settings.anthropic_api_key.get_secret_value():
         return []
-    return [tag for tag, model in models.items() if model.startswith("claude-")]
+    return [
+        tag
+        for tag, model in models.items()
+        if model.startswith("claude-")
+        and (tag != "mark_scheme" or settings.gemini.mark_scheme_fallback_enabled)
+    ]
 
 
 def llm_key_configured(settings: Settings, task_tag: str) -> bool:

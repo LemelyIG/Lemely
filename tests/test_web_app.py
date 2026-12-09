@@ -744,10 +744,14 @@ def _startup_claude_errors(
 
 
 def _pin_every_tag_to_gemini(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Every task tag and the binder on a gemini- model (the shipped ones are claude-)."""
+    """Every task tag and the binder on a gemini- model (the shipped ones are claude-).
+
+    The mark-scheme parse is Claude-only, so it stays on Claude; with its fallback off it
+    does not count towards the Anthropic key.
+    """
     for name, model in {
         "LEMELY_GEMINI__MODEL": "gemini-2.5-flash",
-        "LEMELY_GEMINI__MARK_SCHEME_MODEL": "gemini-2.5-flash",
+        "LEMELY_GEMINI__MARK_SCHEME_MODEL": "claude-haiku-5-5",
         "LEMELY_GEMINI__EXTRACTION_MODEL": "gemini-3.5-flash-lite",
         "LEMELY_GEMINI__CORRECTION_MODEL": "gemini-3.1-flash-lite",
         "LEMELY_GEMINI__GENERATION_MODEL": "gemini-3.5-flash-lite",

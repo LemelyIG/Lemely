@@ -8,6 +8,7 @@ per-subject basis without code changes.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Literal
 
 from lemely.core.loose_schemas import PaperType
 
@@ -45,6 +46,11 @@ class SubjectProfile:
     code: str
     name: str
     paper_type_by_number: dict[int, PaperType] = field(default_factory=dict)
+    #: A multi-mark point whose ideas cannot each carry a mark stays one point of its tariff
+    #: instead of refusing the leaf. The published 0580 and 0625 schemes read that way (owner
+    #: decision 129); a newer subject is refused until its keys are read with a rule.
+    keeps_multi_idea_points_whole: bool = False
+    level: Literal["igcse", "o_level", "pearson"] = "igcse"
 
     def paper_type(self, paper_number: int, cover_text: str = "") -> PaperType:
         """Resolve PaperType from the cover text, falling back to paper number.
@@ -81,6 +87,7 @@ class SubjectProfile:
 _PHYSICS_PROFILE = SubjectProfile(
     code="0625",
     name="Physics",
+    keeps_multi_idea_points_whole=True,
     paper_type_by_number={
         1: PaperType.MCQ,
         # 0625 Paper 2 is "Multiple Choice (Extended)". This read THEORY_CORE
@@ -134,6 +141,7 @@ _PHYSICS_PROFILE = SubjectProfile(
 _MATHEMATICS_PROFILE = SubjectProfile(
     code="0580",
     name="Mathematics",
+    keeps_multi_idea_points_whole=True,
     paper_type_by_number={
         # 0580 has no MCQ component: 1/3 are non-calculator/calculator Core,
         # 2/4 are non-calculator/calculator Extended.
@@ -154,6 +162,42 @@ _ADDITIONAL_MATHEMATICS_PROFILE = SubjectProfile(
     },
 )
 
+_BIOLOGY_PROFILE = SubjectProfile(
+    code="0610",
+    name="Biology",
+    paper_type_by_number={
+        1: PaperType.MCQ,
+        2: PaperType.MCQ,
+        3: PaperType.THEORY_CORE,
+        4: PaperType.THEORY_EXTENDED,
+        5: PaperType.PRACTICAL,
+        6: PaperType.ALTERNATIVE_PRACTICAL,
+    },
+)
+
+_CHEMISTRY_O_LEVEL_PROFILE = SubjectProfile(
+    code="5070",
+    name="Chemistry",
+    level="o_level",
+    paper_type_by_number={
+        1: PaperType.MCQ,
+        2: PaperType.THEORY_EXTENDED,
+        3: PaperType.PRACTICAL,
+        4: PaperType.ALTERNATIVE_PRACTICAL,
+    },
+)
+
+# Pearson Edexcel International GCSE Mathematics A (4MA1) and its modular sibling (4XMA1).
+# This is only a guard, not Pearson support: the default profile below says paper 1 is
+# multiple choice, which is true of no Pearson mathematics paper, so a 4MA1/4XMA1 scheme must
+# never fall through to it. Every component is written; the tier (Foundation or Higher) is
+# not a paper number, so the table stays empty and a paper resolves to the written fallback.
+_PEARSON_MATHEMATICS_A_PROFILE = SubjectProfile(
+    code="4MA1",
+    name="Mathematics A",
+    level="pearson",
+)
+
 _DEFAULT_PROFILE = SubjectProfile(
     code="0000",
     name="",
@@ -167,12 +211,26 @@ _REGISTRY: dict[str, SubjectProfile] = {
     "0625": _PHYSICS_PROFILE,
     "0580": _MATHEMATICS_PROFILE,
     "0606": _ADDITIONAL_MATHEMATICS_PROFILE,
+    "0610": _BIOLOGY_PROFILE,
+    "5070": _CHEMISTRY_O_LEVEL_PROFILE,
+    "4MA1": _PEARSON_MATHEMATICS_A_PROFILE,
+    "4XMA1": _PEARSON_MATHEMATICS_A_PROFILE,
 }
 
 
 def get_profile(subject_code: str) -> SubjectProfile:
     """Return the profile for *subject_code*, or the default profile if unknown."""
     return _REGISTRY.get(subject_code, _DEFAULT_PROFILE)
+
+
+def exam_label(subject_code: str | None) -> str:
+    """Qualification name for prompts: O Level, Pearson or Cambridge IGCSE (the default)."""
+    level = get_profile(subject_code).level if subject_code is not None else "igcse"
+    if level == "o_level":
+        return "Cambridge O Level"
+    if level == "pearson":
+        return "Pearson Edexcel International GCSE"
+    return "Cambridge IGCSE"
 
 
 def register_profile(profile: SubjectProfile) -> None:

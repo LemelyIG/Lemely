@@ -15,17 +15,18 @@ from lemely.core.history import is_grade_bearing
 from lemely.web.schemas_student import GoalLineDTO, PaperAttemptDTO
 
 if TYPE_CHECKING:
+    from lemely.core.exam_codes import SessionMonthLabel
     from lemely.core.history import PaperRecord
-    from lemely.core.schemas import ExamMetadata
-    from lemely.io.grade_boundaries import BoundarySource
+    from lemely.core.schemas import BoundarySourceTag, ExamMetadata
 
 GOAL_GRADE = "A*"
 
-_SESSION_SHORT: dict[str, str] = {
+_SESSION_SHORT: dict[SessionMonthLabel, str] = {
     "May/June": "May/Jun",
     "Oct/Nov": "Oct/Nov",
     "Feb/Mar": "Feb/Mar",
     "Specimen": "Specimen",
+    "January": "Jan",
 }
 
 _FALLBACK_SOURCE_LABEL: dict[str, str] = {
@@ -55,7 +56,7 @@ def paper_code_label(metadata: ExamMetadata) -> str:
 
 def goal_line(
     boundaries: dict[str, float],
-    source: BoundarySource,
+    source: BoundarySourceTag,
     metadata: ExamMetadata,
     maximum: int,
 ) -> GoalLineDTO | None:
@@ -64,13 +65,15 @@ def goal_line(
     ``boundaries`` is :meth:`GradeBoundaryStore.resolve`'s percentage map for
     the paper's latest attempt; ``maximum`` is that attempt's maximum marks.
     """
-    if not boundaries or maximum <= 0:
+    if not boundaries or maximum <= 0 or source == "unavailable":
         return None
     grade = GOAL_GRADE if GOAL_GRADE in boundaries else max(boundaries, key=boundaries.__getitem__)
     marks = _half_up(boundaries[grade] / 100.0 * maximum)
+    # An interpolated boundary (a series nobody published) reads like any other: no screen
+    # words the estimate. The older fallback rungs keep their labels for stored data.
     label = (
         f"{session_label(metadata)} boundary"
-        if source == "exact"
+        if source in ("exact", "interpolated")
         else _FALLBACK_SOURCE_LABEL[source]
     )
     return GoalLineDTO(grade=grade, marks=marks, outOf=maximum, source=source, sourceLabel=label)

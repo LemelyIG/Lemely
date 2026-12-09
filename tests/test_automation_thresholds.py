@@ -287,6 +287,35 @@ def test_new_verified_session_is_drafted_and_not_published(
     assert sum(r.needs_review for r in results) == 0
 
 
+def test_o_level_subject_is_listed_on_the_o_level_route(
+    db: sessionmaker[Session], worker: Worker
+) -> None:
+    """5070 is an O Level syllabus: ciegt serves it under ``olevel``, not ``igcse``."""
+    with db.begin() as s:
+        s.execute(
+            sa.text(
+                "INSERT INTO subjects (code, name, active, qualification_level) "
+                "VALUES ('5070', 'Chemistry', true, 'o_level')"
+            )
+        )
+    o_level = "https://ciegt.pooruli.com/olevel/5070/__data.json"
+    pdf_5070 = gt_pdf_url("5070", SessionMonth.may_june, 2026)
+    fetch = Fetch({LISTING: listing(), PDF: PDF_BYTES, o_level: listing(), pdf_5070: PDF_BYTES})
+    run(db, fetch)
+    assert o_level in fetch.calls and pdf_5070 in fetch.calls
+    assert "https://ciegt.pooruli.com/igcse/5070/__data.json" not in fetch.calls
+    with db() as s:
+        sources = set(
+            s.scalars(
+                sa.text(
+                    "SELECT payload->>'sourceUrl' FROM reference_drafts "
+                    "WHERE status = 'pending' AND payload->>'subjectCode' = '5070'"
+                )
+            )
+        )
+    assert sources == {pdf_5070}
+
+
 def test_unverified_row_is_a_draft(db: sessionmaker[Session], worker: Worker) -> None:
     worker.result = parsed(with_42=False)
     _, results = run(db, Fetch({LISTING: listing(), PDF: PDF_BYTES}))

@@ -79,6 +79,7 @@ import sqlalchemy as sa
 from sqlalchemy import func, select
 
 from lemely.core.placement import syllabus_group, topic_sort_key
+from lemely.db.catalogue_repo import is_subject_active
 from lemely.db.models.academic import Paper
 from lemely.db.models.attempts import Attempt, QuestionResult, WeaknessRecord
 from lemely.db.models.enums import (
@@ -145,6 +146,9 @@ class PracticeUnavailableReason(StrEnum):
     """``weak_topics_only`` was requested but the caller has no ``WeaknessRecord``
     row for this subject yet — falling back to "no topic filter" here would
     silently defeat the entire point of the mode rather than say so."""
+
+    inactive_subject = "inactive_subject"
+    """The subject is retired: it stays readable, but no new practice is assembled."""
 
     insufficient_pool = "insufficient_pool"
     """The pool matched at least one question but fewer than requested.
@@ -693,6 +697,14 @@ class PracticeService:
     def _preview(
         self, session: Session, student_uuid: uuid.UUID, request: PracticeRequest
     ) -> PracticePreview:
+        if not is_subject_active(session, request.subject_code):
+            return PracticePreview(
+                available=False,
+                reason=PracticeUnavailableReason.inactive_subject.value,
+                requested_count=request.count,
+                available_count=0,
+                topics=[],
+            )
         if request.weak_topics_only:
             topics = self._weak_topics_for(session, student_uuid, request.subject_code)
             if not topics:
