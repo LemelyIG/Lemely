@@ -253,6 +253,8 @@ def _key_shape(node: Mapping[str, Any]) -> Shape | None:
     if kind == "point":
         return ("p", int(node["marks"]))
     if kind == "pool":
+        if node.get("points") is None:
+            return None  # an open list: only a top-level pool can be compared (see key_signature)
         return ("sum", node.get("cap"), _points(int(node["points"])))
     if kind in ("sum", "best"):
         children = [_key_shape(child) for child in node["children"]]
@@ -267,10 +269,37 @@ def _key_shape(node: Mapping[str, Any]) -> Shape | None:
     return None  # banded, unspecified: a key leaf the grammar cannot compare
 
 
+OPEN_POOL = "open_pool:"
+
+
 def key_signature(structure: Mapping[str, Any]) -> str | None:
-    """A key leaf's structure as the same signature a read leaf has, or None if not comparable."""
+    """A key leaf's structure as the same signature a read leaf has, or None if not comparable.
+
+    A top-level pool of an open list ("any 2 from", number of listed points not recorded) is
+    ``open_pool:<cap>``; a read leaf matches it when it is a capped sum of that cap over
+    one-mark points (see :func:`signature_matches`).
+    """
+    if structure.get("kind") == "pool" and structure.get("points") is None:
+        cap = structure.get("cap")
+        return None if cap is None else f"{OPEN_POOL}{int(cap)}"
     shape = _key_shape(structure)
     return None if shape is None else shape_signature(shape)
+
+
+def signature_matches(got: str | None, expected: str) -> bool:
+    """Whether a leaf's signature is the key's (an open pool matches any capped unit-point sum)."""
+    if not expected.startswith(OPEN_POOL):
+        return got == expected
+    if got is None:
+        return False
+    node = json.loads(got)
+    cap = int(expected.removeprefix(OPEN_POOL))
+    return (
+        isinstance(node, list)
+        and node[0] == "sum"
+        and node[1] == cap
+        and all(child == ["p", 1] for child in node[2])
+    )
 
 
 @dataclass(frozen=True)
@@ -326,7 +355,7 @@ def score_paper(key: Mapping[str, Any], leaves: Sequence[LeafOut] | None) -> Pap
             if leaf.ai_read:
                 not_comparable.append(qid)
             continue
-        if leaf.signature != expected:
+        if not signature_matches(leaf.signature, expected):
             structure_ok = False
             if leaf.ai_read:
                 mismatch.append(qid)
@@ -350,8 +379,10 @@ def summarise(scores: Sequence[PaperScore], *, usd: float, p95_seconds: float) -
     """One subject's numbers against the L6 holdout bar (design §6.3)."""
     papers = len(scores)
     exact = sum(1 for s in scores if s.exact)
-    matching = sum(s.tariffs_matching for s in scores)
-    total = sum(s.tariffs_total for s in scores)
+    # a blocked paper made no scheme: it is a parse failure (counted above), not a wrong tariff
+    built = [s for s in scores if not s.blocked]
+    matching = sum(s.tariffs_matching for s in built)
+    total = sum(s.tariffs_total for s in built)
     silent = [f"{s.stem}/{q}" for s in scores for q in s.silently_wrong]
     accuracy = matching / total if total else 0.0
     return {

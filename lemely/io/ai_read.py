@@ -640,7 +640,22 @@ def structure_signature(question: Question) -> str:
     if question.scoring_rule is None:
         return shape_signature(("flat",))
     marks = {point.id: point.marks for point in question.answer_points}
-    return shape_signature(_shape(question.scoring_rule.root, marks))
+    shape = _normalise(_shape(question.scoring_rule.root, marks))
+    if _is_flat(shape, question.marks):
+        return shape_signature(("flat",))
+    return shape_signature(shape)
+
+
+def _is_flat(shape: Shape, tariff: int) -> bool:
+    """A rule that adds up its points and nothing else scores the same as no rule."""
+    if shape[0] == "p":
+        return int(shape[1]) == tariff
+    return (
+        shape[0] == "sum"
+        and shape[1] is None
+        and all(child[0] == "p" for child in shape[2])
+        and _attainable(shape) == tariff
+    )
 
 
 # ---------------------------------------------------------------------------

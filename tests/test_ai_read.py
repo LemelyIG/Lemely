@@ -1104,6 +1104,26 @@ def test_the_key_grammar_is_compared_by_signature() -> None:
     assert sig(each_plus_any) == section
 
 
+def test_an_open_list_pool_in_a_key_matches_any_capped_unit_point_sum() -> None:
+    script = _load_script()
+    expected = script.key_signature({"kind": "pool", "cap": 2, "points": None})
+    assert expected is not None
+    matches = script.signature_matches
+
+    def read(cap: int | None, n: int = 4) -> str:
+        root = sm(*(pt(i) for i in range(1, n + 1)), cap=cap)
+        return structure_signature(check_reply(_four_cell(), json.dumps(_four_reply(root))))
+
+    assert matches(read(2), expected)
+    assert not matches(read(3), expected)
+    assert not matches(structure_signature(_flat("9")), expected)
+    assert not matches(None, expected)
+    nested = {"kind": "sum", "cap": None, "children": [{"kind": "pool", "cap": 1, "points": None}]}
+    assert script.key_signature(nested) is None
+    assert script.signature_matches("same", "same")
+    assert not script.signature_matches("same", "other")
+
+
 def test_the_scorer_counts_exact_tariff_and_silently_wrong_leaves() -> None:
     script = _load_script()
     LeafOut = script.LeafOut
@@ -1181,3 +1201,33 @@ def test_the_summary_applies_the_holdout_bar() -> None:
     assert (
         script.summarise([ok, silent], usd=0.0, p95_seconds=1.0)["bar"]["silently_wrong"] is False
     )
+
+
+def test_a_blocked_paper_is_a_parse_failure_not_a_wrong_tariff() -> None:
+    script = _load_script()
+    Score = script.PaperScore
+    ok = Score("a", True, True, 4, 4, [], [], False)
+    blocked = Score("b", False, False, 0, 9, [], [], True)
+    summary = script.summarise([ok, blocked], usd=0.0, p95_seconds=1.0)
+    assert summary["blocked_papers"] == 1
+    assert summary["leaf_tariff_accuracy"] == pytest.approx(1.0)
+    assert summary["bar"]["exact_papers"] is True  # one paper not exact is within the bar
+    two = script.summarise([ok, blocked, blocked], usd=0.0, p95_seconds=1.0)
+    assert two["bar"]["exact_papers"] is False
+
+
+def test_a_rule_that_only_adds_its_points_has_the_signature_of_a_flat_leaf() -> None:
+    cell = cell_of(refusal(_THREE, qid="1", marks=3, reason="other"))
+
+    def sig(root: dict[str, Any], marks: int = 3) -> str:
+        payload = reply("1", marks, _THREE_TEXTS, root)
+        return structure_signature(check_reply(cell, json.dumps(payload)))
+
+    flat = structure_signature(_flat("1", 3))
+    assert sig(sm(pt(1), pt(2), pt(3))) == flat
+    assert sig(sm(sm(pt(1), pt(2)), pt(3))) == flat
+    # a cap is structure, however the points add up
+    two_of_three = cell_of(refusal(_THREE, qid="1", marks=2, reason="other"))
+    payload = reply("1", 2, _THREE_TEXTS, sm(pt(1), pt(2), pt(3), cap=2))
+    capped = structure_signature(check_reply(two_of_three, json.dumps(payload)))
+    assert capped != structure_signature(_flat("1", 2))

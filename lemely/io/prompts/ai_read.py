@@ -30,7 +30,7 @@ __all__ = [
 ]
 
 #: Bump with any change to :data:`AI_READ_SYSTEM`; a measured run records it beside the sha.
-AI_READ_PROMPT_VERSION: Final = "ai-read-2"
+AI_READ_PROMPT_VERSION: Final = "ai-read-3"
 
 #: Why the parser could not score a leaf, in words a reader of the page can check.
 REASON_PLAIN: Final = {
@@ -245,6 +245,12 @@ POINTS
 - Section or route headings ("apparatus", "independent variable", "either - reducing sugar method") \
 are never points.
 - "accept" and "underlined" hold text printed as accepted or underlined, nothing else.
+- "AVP" (any valid point) followed by N ";" is N separate 1-mark points, each with the text "AVP". \
+Never drop it.
+- A cell that is only a table or a list of values or readings: copy the printed values as the \
+point text. Never describe, label or summarise them.
+- A heading that carries marks (for example "method ;;;" or "constant variables ;;") is never a \
+point; its marks cap the lines under it (see below).
 - Never invent, merge or drop a point.
 
 RULE GRAMMAR (exact JSON)
@@ -261,8 +267,10 @@ PRINTED PHRASE -> NODE
 each child a sum of that section's points.
 - "either ... OR ..." whole methods -> best of sums, one sum per method; a point printed in both \
 methods is repeated with a new id in each.
-- numbered slots such as "3, 4 and 5 variables kept constant ;;;" -> each listed option is a \
-1-mark point, grouped in a sum with "cap": 3.
+- numbered slots such as "3, 4 and 5 variables kept constant ;;;" or "7,8 type of juice / volume" \
+-> each listed option is its own 1-mark point, grouped in a sum with "cap" = the number of slots.
+- a heading ending in ";;" or ";;;" over a list of lines -> a sum with "cap" = the number of ";" \
+over exactly the lines listed under that heading. The other marked lines stay outside that sum.
 - two separately marked lines joined by OR where only one may score -> best. "A / B" or "A OR B" \
 inside one marked line -> one point holding both wordings.
 - "-1 for each extra / incorrect answer beyond N" -> penalty: "base" scores the right answers, \
