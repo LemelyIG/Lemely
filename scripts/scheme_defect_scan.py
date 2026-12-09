@@ -10,8 +10,10 @@ Usage::
     python scripts/scheme_defect_scan.py --list-rules
 
 Prints one line per hit (``stem  question id  rule  detail``), then a summary, and exits 1 when any
-hit is left (0 clean, 2 usage error). A hit is a leaf a reader must look at, not proof of a wrong
-scheme: a hit that is judged fine needs a recorded disposition (``--baseline`` takes those).
+hit is left, 0 when clean. The gate fails closed: it exits 2, without a verdict, when it checked
+nothing (no scheme found, a path that is missing) or was asked for a rule it does not have (a typo
+in ``--rules``). A hit is a leaf a reader must look at, not proof of a wrong scheme: a hit that is
+judged fine needs a recorded disposition (``--baseline`` takes those).
 
 JSON-side rules (no PDF needed):
 
@@ -21,8 +23,9 @@ JSON-side rules (no PDF needed):
 * ``S3 empty_point``: a point with no content (``;`` or glyph noise only), or a table answer
   reduced to labels and a ``;`` run (``P Q R S T ;;;``).
 * ``S4 residue``: a subscript or fraction denominator that spilled onto its own line (a point that
-  starts with ``2 2`` or ``2``, an interior digits-only line after a formula) or ``x 1021`` (the
-  superscript of a power of ten printed inline).
+  starts with ``2 2`` or ``2``, an interior digits-only line after a formula, a line that is just
+  ``4`` or ``2+`` after a line ending in an element symbol or a charge sign: ``NH +`` / ``4``) or
+  ``x 1021`` (the superscript of a power of ten printed inline).
 * ``S5 label_cluster``: two or more one- or two-character points in one leaf (a table that lost
   its row labels), or repeated point texts in one leaf.
 * ``S6 stray_start``: a point that starts with ``,`` ``/`` or ``)``, a point that is only a heading
@@ -61,6 +64,7 @@ import re
 import sys
 from collections import Counter
 from dataclasses import asdict, dataclass
+from itertools import pairwise
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -105,6 +109,12 @@ _BRACKET_MARK_RE = re.compile(r"(?<![\d.])\((\d)\)|(?<=\d)\((\d)\)(?=[^\S\n]*$)"
 _EXPONENT_FLAT_RE = re.compile(r"\u00d7\s*10(?:[1-3]\d)\b")
 _DIGITS_LINE_RE = re.compile(r"[\d ]+")
 _SUBSCRIPT_LINE_RE = re.compile(r"\d(?:\s+\d{1,2})+")
+# A subscript or a charge alone on its line ("4", "2+") ...
+_LONE_DIGIT_LINE_RE = re.compile(r"\d[+\u2212\u2013]?")
+# ... after a line that ends in an element symbol or a charge sign ("NH +", "CH / AVP ;"). The
+# trailing ';' and inline "(n)" mark of the line are not part of the formula.
+_LINE_TAIL_RE = re.compile(r"(?:[\s;]|\(\d\))+$")
+_FORMULA_END_RE = re.compile(r"(?:[A-Z][a-z]?|[+\u2212\u2013])$")
 _NOISE_RE = re.compile("[\\s;.,:\u03a0\u2713\u2717\u00d7\u2013_-]+")
 _LABELLED_RE = re.compile(r"^\s*[\w ./()+-]{1,40}:\s*\S")
 _RULE_KINDS_FOR_GUIDANCE = frozenset({"penalty", "best", "cover"})
@@ -221,6 +231,16 @@ def rule_empty_point(scheme: Scheme) -> Iterator[tuple[str, str]]:
                 )
 
 
+def _lone_subscript(lines: list[str]) -> str:
+    """The first line that is only a digit after a line ending in an element or charge, with it."""
+    for before, line in pairwise(lines):
+        if _LONE_DIGIT_LINE_RE.fullmatch(line.strip()):
+            tail = _LINE_TAIL_RE.sub("", before.strip())
+            if _FORMULA_END_RE.search(tail):
+                return f"{line.strip()!r} after {tail[-20:]!r}"
+    return ""
+
+
 def rule_residue(scheme: Scheme) -> Iterator[tuple[str, str]]:
     for leaf in scheme.leaves():
         points = _points(leaf)
@@ -237,6 +257,9 @@ def rule_residue(scheme: Scheme) -> Iterator[tuple[str, str]]:
             ]
             if interior:
                 yield leaf["id"], f"{point.get('id')}: detached subscript line {interior[0]!r}"
+                continue
+            if lone := _lone_subscript(lines):
+                yield leaf["id"], f"{point.get('id')}: lone digit line, {lone}"
                 continue
             if _EXPONENT_FLAT_RE.search(text):
                 yield (
@@ -586,6 +609,25 @@ def _load_baseline(path: Path | None) -> set[str]:
     return {str(k) for k in json.loads(path.read_text(encoding="utf-8"))}
 
 
+#: Rule codes only the PDF-side rules carry (``S12`` is both: a JSON check and ``cover_max``).
+PDF_ONLY_CODES = ("S1", "S10")
+
+
+def _parse_rules(raw: str | None) -> frozenset[str] | None:
+    """``--rules`` as canonical codes; a stray space is dropped, a code that is not one raises."""
+    if raw is None:
+        return None
+    known = {code.lower(): code for code in [*(r.code for r in RULES), *PDF_ONLY_CODES]}
+    names = [name.strip() for name in raw.split(",") if name.strip()]
+    listing = ", ".join(sorted(known.values()))
+    if not names:
+        raise ValueError(f"--rules names no rule (known: {listing})")
+    unknown = [name for name in names if name.lower() not in known]
+    if unknown:
+        raise ValueError(f"unknown rule code(s) {', '.join(unknown)} (known: {listing})")
+    return frozenset(known[name.lower()] for name in names)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n")[0])
     parser.add_argument("paths", nargs="*", type=Path, help="scheme JSON files or directories")
@@ -610,7 +652,18 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if not args.paths:
         parser.error("give at least one scheme file or directory")
-    wanted = frozenset(args.rules.split(",")) if args.rules else None
+    try:
+        wanted = _parse_rules(args.rules)
+    except ValueError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 2
+    if wanted and wanted & set(PDF_ONLY_CODES) and args.pdf_dir is None:
+        print(f"error: {sorted(wanted & set(PDF_ONLY_CODES))} need --pdf-dir", file=sys.stderr)
+        return 2
+    missing = [str(p) for p in args.paths if not p.exists()]
+    if missing:
+        print(f"error: path does not exist: {', '.join(missing)}", file=sys.stderr)
+        return 2
     baseline = _load_baseline(args.baseline)
     files = _scheme_files(args.paths)
     hits: list[Hit] = []
@@ -634,6 +687,13 @@ def main(argv: list[str] | None = None) -> int:
                 if wanted is None or h.rule.split()[0] in wanted
             )
         hits.extend(found)
+    if len(files) == len(skipped):
+        print(
+            f"error: no schemes found under {', '.join(map(str, args.paths))} "
+            f"({len(skipped)} JSON files skipped as not schemes): nothing was checked",
+            file=sys.stderr,
+        )
+        return 2
     open_hits = [h for h in hits if h.key not in baseline]
     for hit in open_hits:
         print(f"{hit.stem}\t{hit.qid or '-'}\t{hit.rule}\t{hit.detail}")

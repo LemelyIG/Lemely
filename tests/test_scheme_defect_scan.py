@@ -561,6 +561,33 @@ REAL: dict[str, dict[str, Any]] = {
             {"id": "p4", "point": "M4 pop (1)", "marks": 1},
         ],
     },
+    # The review of PR #482 (B2): a lone subscript digit on its own line inside a point, the most
+    # common shape of the bleed. All three are leaves of the 159 schemes of PR #477 (read from
+    # content/launch-0610-5070 @ 4cae80de6), unchanged apart from the keys the scan does not read.
+    "5070_s20_ms_31:2a_ii": {  # "NH +\n4": the line before ends in a charge sign
+        "id": "2a_ii",
+        "marks": 2,
+        "answer_points": [
+            {"id": "p1", "point": "Cations in R are\naluminium / Al3+", "marks": 1},
+            {"id": "p2", "point": "ammonium / NH +\n4", "marks": 1},
+        ],
+    },
+    "0610_m23_ms_32:6f_ii": {  # "CH / AVP ;\n4": the line before ends in an element and a ';'
+        "id": "6f_ii",
+        "marks": 1,
+        "answer_points": [{"id": "p1", "point": "methane / CH / AVP ;\n4", "marks": 1}],
+    },
+    "5070_s22_ms_21:5c": {  # "H\n2 ... O\n2": two lone digits after element symbols
+        "id": "5c",
+        "marks": 1,
+        "answer_points": [
+            {
+                "id": "p1",
+                "point": "cathode \u2013 hydrogen / H\n2\nAND\nanode \u2013 oxygen / O\n2",
+                "marks": 1,
+            }
+        ],
+    },
 }
 
 
@@ -596,6 +623,9 @@ FLAGGED = [
     ("0610_m23_ms_42:4c", "S4"),  # "6CO + 6H O ...\n2 2 6 12 6 2"
     ("5070_s19_ms_21:8b", "S4"),  # "PCl\n5 5 3 2 2 3\ndecrease"
     ("5070_w25_ms_21:6b_i", "S4"),  # "3.01 x 1021"
+    ("5070_s20_ms_31:2a_ii", "S4"),  # "ammonium / NH +\n4": the 4 of NH4+ is on its own line
+    ("0610_m23_ms_32:6f_ii", "S4"),  # "methane / CH / AVP ;\n4"
+    ("5070_s22_ms_21:5c", "S4"),  # "hydrogen / H\n2" and "oxygen / O\n2"
     ("0610_s19_ms_32:4a", "S5"),  # 'E', 'cervix', 'D', 'umbilical cord', 'F'
     ("0610_w25_ms_33:4b_i", "S6"),  # "/ propulsion" carries its own mark
     ("0610_w19_ms_42:6b", "S6"),  # the 2 marks sit on "gaps 2 and 3, any two from:"
@@ -780,6 +810,46 @@ def test_rules_selection() -> None:
     assert hits == []
 
 
+def _s4_details(*texts: str) -> list[str]:
+    points = [{"id": f"p{i}", "point": t, "marks": 1} for i, t in enumerate(texts, start=1)]
+    leaf = {"id": "1", "marks": len(points), "answer_points": points}
+    hits = mod.scan_scheme("s", _scheme(leaf), rules=frozenset({"S4"}))
+    return [h.detail for h in hits]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "ammonium / NH +\n4",  # the line before ends in a charge sign
+        "Anion in R is sulfate / SO 2\u2013\n4",  # an en dash charge
+        "permanganate / MnO \u2212\n4",  # a minus sign charge
+        "H+ + OH\u2212 \u2192 H O\n2",  # an element, then the digit
+        "empirical formula CHO\n2",
+        "methane / CH / AVP ;\n4",  # a ';' between the element and the digit
+        "hydrogen / H (1)\n2",  # an inline mark between them
+        "marks for NH\n4+",  # the charge sits on the digit line
+        "M3 ammonia / NH\n3\nM4 water",
+    ],
+)
+def test_a_lone_subscript_digit_line_after_a_formula_is_residue(text: str) -> None:
+    (detail,) = _s4_details(text)
+    assert "lone digit line" in detail
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "any two from\n2",  # the line before is prose, not a formula
+        "mass of sample in grams\n2",
+        "number of moles = 0.5\n2",  # a number, not an element
+        "2\nH O",  # the digit comes first: no formula in front of it
+        "H O\n2 marks",  # not a lone digit
+    ],
+)
+def test_prose_before_a_digit_line_is_not_residue(text: str) -> None:
+    assert _s4_details(text) == []
+
+
 # ---------------------------------------------------------------- the PDF side
 
 
@@ -923,3 +993,65 @@ def test_cli_reports_schemes_without_a_pdf(
     _write(tmp_path, "0610_s24_ms_42", _scheme(REAL["0610_s24_ms_42:2b_iii"]))
     assert mod.main([str(tmp_path), "--pdf-dir", str(tmp_path / "none")]) == 0
     assert "no PDF for 1 schemes" in capsys.readouterr().err
+
+
+# ---------------------------------------------------------------- the gate fails closed (B1)
+
+
+def test_cli_exits_two_when_no_scheme_was_scanned(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert mod.main([str(tmp_path)]) == 2  # an empty directory
+    assert "no schemes" in capsys.readouterr().err
+    (tmp_path / "manifest.json").write_text('{"file_sha256": {}}', encoding="utf-8")
+    assert mod.main([str(tmp_path)]) == 2  # only a manifest
+    assert "no schemes" in capsys.readouterr().err
+    assert mod.main([str(tmp_path / "missing")]) == 2  # a path that is not there
+    assert "does not exist" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("rules", "unknown"),
+    [("S4,X9", "X9"), ("X9", "X9"), ("S3,,S99", "S99"), ("S33", "S33")],
+)
+def test_cli_exits_two_on_an_unknown_rule_code(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], rules: str, unknown: str
+) -> None:
+    _write(tmp_path, "0610_s24_ms_31", _scheme(REAL["0610_s24_ms_31:7b"]))
+    assert mod.main([str(tmp_path), "--rules", rules]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert unknown in captured.err
+
+
+@pytest.mark.parametrize("rules", ["", " ", ",", " , "])
+def test_cli_exits_two_when_the_rules_list_names_no_rule(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], rules: str
+) -> None:
+    _write(tmp_path, "0610_s24_ms_31", _scheme(REAL["0610_s24_ms_31:7b"]))
+    assert mod.main([str(tmp_path), "--rules", rules]) == 2
+    assert "no rule" in capsys.readouterr().err
+
+
+def test_cli_rules_are_stripped_and_case_insensitive(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _write(
+        tmp_path,
+        "0610_s19_ms_32",
+        _scheme(REAL["5070_s24_ms_22:8e"], REAL["0610_s19_ms_32:4a"]),
+    )
+    assert mod.main([str(tmp_path), "--rules", "S4, S5"]) == 1
+    rules = {line.split("\t")[2] for line in capsys.readouterr().out.splitlines()}
+    assert rules == {"S4 residue", "S5 label_cluster"}
+    assert mod.main([str(tmp_path), "--rules", " s5 ,"]) == 1
+    rules = {line.split("\t")[2] for line in capsys.readouterr().out.splitlines()}
+    assert rules == {"S5 label_cluster"}
+
+
+def test_cli_exits_two_on_a_pdf_only_rule_without_a_pdf_dir(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _write(tmp_path, "0610_s24_ms_31", _scheme(REAL["0610_s24_ms_31:7b"]))
+    assert mod.main([str(tmp_path), "--rules", "S1"]) == 2
+    assert "--pdf-dir" in capsys.readouterr().err
