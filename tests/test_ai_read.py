@@ -1494,3 +1494,130 @@ def test_a_leading_number_is_stripped_only_where_the_cell_prints_it_as_a_label()
     plain = cell_of(refusal("idea A ;\nidea B ;", qid="1", marks=2, reason="other"))
     numbered = reply("1", 2, ["1 idea A", "idea B"], sm(pt(1), pt(2)))
     assert rejected_code(plain, numbered) == "text_not_in_source"
+
+
+# --- review fix B2: accept, underlined and owtte are checked against the cell --------------------
+
+_SALT_TEXT = (  # 5070_s26_ms_41, leaf 4 (stored cell and reply)
+    "Apparatus\n• Thermometer and balance\nMethod\nAny three from:\n"
+    "• Measure the initial temperature of some ice and the\nlowest / minimum temperature reached\n"
+    "• Add a measured mass of salt to the ice\n• Stir\n• Repeat with different masses of salt\n"
+    "• Repeats and takes an average with same mass of salt\nVariable\n"
+    "• Use a constant mass of ice / keep mass of ice constant\nConclusion\n"
+    "• If the temperature is lower when a greater mass of salt\nis used then the student is correct"
+)
+_SALT_GUIDANCE = (
+    "ALLOW initial and final temperature\nALLOW amount for mass\n"
+    "ALLOW highest / biggest / greatest temperature\nchange / difference in temperature"
+)
+_SALT_POINTS = [
+    "Thermometer and balance",
+    "Measure the initial temperature of some ice and the lowest / minimum temperature reached",
+    "Add a measured mass of salt to the ice",
+    "Stir",
+    "Repeat with different masses of salt",
+    "Repeats and takes an average with same mass of salt",
+    "Use a constant mass of ice / keep mass of ice constant",
+    "If the temperature is lower when a greater mass of salt is used then the student is correct",
+]
+
+
+def _salt_cell(guidance: str | None = _SALT_GUIDANCE) -> AiReadCell:
+    r = refusal(_SALT_TEXT, qid="4", marks=6, reason="other", guidance=guidance)
+    return cell_of(r, stem="5070_s26_ms_41")
+
+
+def _salt_reply(**by_point: dict[str, Any]) -> dict[str, Any]:
+    """The stored reply; ``by_point`` sets accept / underlined / owtte on a point (p2, p7 ...)."""
+    root = sm(pt(1), sm(pt(2), pt(3), pt(4), pt(5), pt(6), cap=3), pt(7), pt(8))
+    payload = reply("4", 6, _SALT_POINTS, root)
+    for point in payload["points"]:
+        point.update(by_point.get(point["id"], {}))
+    return payload
+
+
+def test_the_accept_lists_of_a_stored_reply_are_in_the_cell_or_its_guidance() -> None:
+    stored = _salt_reply(
+        p2={"accept": ["initial and final temperature"]},
+        p7={"accept": ["amount for mass"]},
+        p8={
+            "accept": [
+                "highest / biggest / greatest temperature change / difference in temperature"
+            ]
+        },
+    )
+    assert check_reply(_salt_cell(), json.dumps(stored)).id == "4"
+
+
+def test_an_accept_string_the_cell_does_not_print_is_rejected() -> None:
+    invented = _salt_reply(p2={"accept": ["initial and final temperature", "room temperature"]})
+    assert rejected_code(_salt_cell(), invented) == "text_not_in_source"
+    # the guidance column is part of the source: without it the printed allowance is not there
+    printed = _salt_reply(p2={"accept": ["initial and final temperature"]})
+    assert rejected_code(_salt_cell(guidance=None), printed) == "text_not_in_source"
+
+
+def test_an_underlined_string_must_be_printed_and_inside_its_point() -> None:
+    ok = _salt_reply(p1={"underlined": ["thermometer"]}, p3={"underlined": ["mass of salt"]})
+    assert check_reply(_salt_cell(), json.dumps(ok)).id == "4"
+    absent = _salt_reply(p1={"underlined": ["thermocouple"]})
+    assert rejected_code(_salt_cell(), absent) == "text_not_in_source"
+    # printed in the cell, but not in this point
+    elsewhere = _salt_reply(p4={"underlined": ["salt"]})
+    assert rejected_code(_salt_cell(), elsewhere) == "text_not_in_source"
+
+
+def test_owtte_is_set_only_when_the_cell_prints_it() -> None:
+    claimed = _salt_reply(p3={"owtte": True})
+    assert rejected_code(_salt_cell(), claimed) == "text_not_in_source"
+    for marker in ("owtte", "OWTTE", "or words to that effect", "ORA", "AW"):
+        printed = _salt_cell(guidance=f"{_SALT_GUIDANCE}\n{marker}")
+        assert check_reply(printed, json.dumps(claimed)).id == "4"
+
+
+def test_the_precheck_tree_shows_accept_underlined_and_owtte_and_the_packet_the_guidance(
+    tmp_path: Path,
+) -> None:
+    script = _load_script()
+    stored = _salt_reply(
+        p2={"accept": ["initial and final temperature"]},
+        p1={"underlined": ["thermometer"]},
+        p3={"owtte": True},
+    )
+    cell = _salt_cell(guidance=f"{_SALT_GUIDANCE}\nowtte")
+    question = check_reply(cell, json.dumps(stored))
+    tree = script.render_tree(question)
+    assert 'accept: "initial and final temperature"' in tree
+    assert 'underlined: "thermometer"' in tree
+    assert "owtte" in tree.split("- p3 ")[1].split("\n")[0]
+    assert "accept:" not in tree.split("- p4 ")[1].split("\n")[0]
+    # the packet carries the guidance the accept strings come from
+    run_dir = tmp_path / "run"
+    (run_dir / "schemes").mkdir(parents=True)
+    ref = cell.refusal
+    (run_dir / "schemes" / "5070_s26_ms_41.refusals.json").write_text(
+        json.dumps(
+            [
+                {
+                    "question_id": ref.question_id,
+                    "marks": ref.marks,
+                    "reason": ref.reason,
+                    "pages": list(ref.pages),
+                    "text": ref.text,
+                    "guidance": ref.guidance,
+                }
+            ]
+        )
+    )
+    row = {
+        "stem": "5070_s26_ms_41",
+        "question_id": "4",
+        "status": "accepted",
+        "reply_sha256": "ab",
+        "question": question.model_dump(mode="json"),
+    }
+    (run_dir / "verdicts.jsonl").write_text(json.dumps(row) + "\n")
+    (packet,) = script.write_packets(run_dir)
+    body = packet.read_text()
+    assert "ALLOW amount for mass" in body
+    assert 'accept: "initial and final temperature"' in body

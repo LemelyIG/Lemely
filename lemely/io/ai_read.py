@@ -339,6 +339,12 @@ def _fold(text: str) -> str:
     return re.sub(r" ?/ ?", "/", " ".join(folded.replace(";", " ").split()))
 
 
+#: What a cell prints to say an answer may be worded another way (folded text).
+_OWTTE_PRINTED = re.compile(
+    r"\b(?:owtte|aw|ora)\b|words to (?:that|similar|the same) effect|alternative wording"
+    r"|reverse argument"
+)
+
 _ID_PUNCTUATION = re.compile(r"[^0-9a-z]")
 
 
@@ -375,12 +381,15 @@ def _printed(text: str, source: str) -> bool:
     return False
 
 
-def _in_source(point: str, source: str) -> bool:
-    if not point:
+def _contained(needle: str, haystack: str) -> bool:
+    """``needle`` is plain text inside ``haystack`` (both folded), word stems included."""
+    if not needle:
         return False
-    if point in source:
-        return True
-    return _squash(point) in _squash(source)
+    return needle in haystack or _squash(needle) in _squash(haystack)
+
+
+def _in_source(point: str, source: str) -> bool:
+    return _contained(point, source)
 
 
 def _squash(text: str) -> str:
@@ -554,6 +563,30 @@ def _reason_shape_ok(reason: str, rule: ScoringRule, text: str, marks: int) -> b
 # ---------------------------------------------------------------------------
 
 
+def _check_extras(reply: AiReadReply, source: str) -> None:
+    """V4 for what a point carries beside its text: every ``accept`` and ``underlined`` string.
+
+    An ``accept`` string is printed in the cell (or its guidance). An ``underlined`` string is
+    printed there too and is part of its own point (a word stem such as "decomposi" counts, so it
+    is matched as plain text). ``owtte`` is set only when the cell prints "owtte", "AW" or "ora".
+    """
+    for point in reply.points:
+        for item in point.accept:
+            if not _printed(item, source):
+                raise AiReadRejected(TEXT_NOT_IN_SOURCE, f"point {point.id} accept: {_short(item)}")
+        text = _fold(point.text)
+        for item in point.underlined:
+            underlined = _fold(item)
+            if not (_contained(underlined, text) and _contained(underlined, source)):
+                raise AiReadRejected(
+                    TEXT_NOT_IN_SOURCE, f"point {point.id} underlined: {_short(item)}"
+                )
+        if point.owtte and _OWTTE_PRINTED.search(source) is None:
+            raise AiReadRejected(
+                TEXT_NOT_IN_SOURCE, f"point {point.id} owtte: the cell prints no owtte, AW or ora"
+            )
+
+
 def validate(cell: AiReadCell, reply: AiReadReply) -> Question:
     """The reply as a ``Question`` for the refused leaf, or an :class:`AiReadRejected`."""
     refusal = cell.refusal
@@ -595,6 +628,8 @@ def validate(cell: AiReadCell, reply: AiReadReply) -> Question:
         folded[point.id] = _fold_point(point.text)
         if not _printed(point.text, source):
             raise AiReadRejected(TEXT_NOT_IN_SOURCE, f"point {point.id}: {_short(point.text)}")
+
+    _check_extras(reply, source)
 
     paths = _route_paths(rule)
     capacity: dict[tuple[tuple[int, ...], str], int] = {}

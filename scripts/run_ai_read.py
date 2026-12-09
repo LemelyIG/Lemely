@@ -37,7 +37,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 
-from lemely.core.loose_schemas import MarkScheme, Question
+from lemely.core.loose_schemas import AnswerPoint, MarkScheme, Question
 from lemely.core.scoring_rules import (
     ScoringBest,
     ScoringCover,
@@ -477,6 +477,18 @@ def score_run(
 # ---------------------------------------------------------------------------
 
 
+def _point_extras(point: AnswerPoint) -> str:
+    """What a point carries beside its text, shown so the pre-check can test it against the page."""
+    extras = []
+    if point.accept:
+        extras.append("accept: " + ", ".join(f'"{item}"' for item in point.accept))
+    if point.underlined_required:
+        extras.append("underlined: " + ", ".join(f'"{item}"' for item in point.underlined_required))
+    if point.owtte:
+        extras.append("owtte")
+    return f"  [{'; '.join(extras)}]" if extras else ""
+
+
 def render_tree(question: Question) -> str:
     """The points and rule of an AI-read leaf as an indented tree."""
     marks = {p.id: p for p in question.answer_points}
@@ -486,7 +498,7 @@ def render_tree(question: Question) -> str:
         pad = "  " * depth
         if isinstance(node, ScoringPoint):
             point = marks[node.point_id]
-            lines.append(f"{pad}- {point.id} [{point.marks}] {point.point}")
+            lines.append(f"{pad}- {point.id} [{point.marks}] {point.point}{_point_extras(point)}")
         elif isinstance(node, ScoringBest):
             lines.append(f"{pad}best of (exclusive routes):")
             for child in node.children:
@@ -528,6 +540,11 @@ with one line of reason:
 """
 
 
+def _guidance_block(guidance: str | None) -> str:
+    """The guidance column an accept string may come from (it is part of what V4 checks against)."""
+    return f"Guidance column, as extracted:\n```\n{guidance}\n```\n\n" if guidance else ""
+
+
 def write_packets(run_dir: Path) -> list[Path]:
     """Blind pre-check packets (at most ``BATCH`` cells each) for a run's accepted cells."""
     rows = [
@@ -561,6 +578,7 @@ def write_packets(run_dir: Path) -> list[Path]:
                 f"Why det refused it: {refusal['reason']}\n"
                 f"Page images: {', '.join(images)}\n\n"
                 f"As extracted:\n```\n{refusal['text']}\n```\n\n"
+                f"{_guidance_block(refusal.get('guidance'))}"
                 f"AI read, as a tree:\n```\n{render_tree(question)}\n```\n\n"
                 "Checks it passed: reply shape, identity, rule validity, text in source, "
                 "mark markers, printed phrases, reason shape.\n"
