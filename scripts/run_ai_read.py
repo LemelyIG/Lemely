@@ -633,9 +633,11 @@ def _p95(values: Sequence[float]) -> float:
     return ordered[min(len(ordered) - 1, math.ceil(0.95 * len(ordered)) - 1)]
 
 
-#: The two reasons a reject or ignore string is refused (details of ``ai_read._check_lists``).
+#: The three reasons a reject or ignore string is refused (details of ``ai_read._check_lists``).
 _LIST_NOT_MARKED = re.compile(r"^(?:reject|ignore): .* does not follow an R / I / not on its line$")
 _LIST_CREDITED = re.compile(r"^(?:reject|ignore): .* is a credited answer$")
+_LIST_MARK_RULE = re.compile(r"^(?:reject|ignore): .* states a mark rule, not an answer")
+_LIST_KEYS = ("not_after_marker", "credited_answer", "mark_rule")
 
 
 def list_refusals(rows: Sequence[Mapping[str, Any]]) -> dict[str, dict[str, int]]:
@@ -644,23 +646,52 @@ def list_refusals(rows: Sequence[Mapping[str, Any]]) -> dict[str, dict[str, int]
     ``not_after_marker``: the string is not printed on a line with an R / I / not before it (this
     includes an A line smuggled in as a reject). ``credited_answer``: it equals or lies inside a
     credited point, including a genuine Cambridge "R volume" beside a credited "volume of gas
-    produced", which is refused by design. Read it beside the cell counts to size what the check
-    costs.
+    produced", which is refused by design. ``mark_rule``: it states a rule about marks ("each
+    additional tick"), which belongs in the rule tree. Read it beside the cell counts to size what
+    the check costs.
     """
     tally: dict[str, dict[str, int]] = {}
     for row in rows:
         if row.get("status") != REJECTED or row.get("reason") != ai_read.TEXT_NOT_IN_SOURCE:
             continue
         detail = str(row.get("detail") or "")
-        counts = tally.setdefault(
-            str(row["stem"])[:4], {"not_after_marker": 0, "credited_answer": 0}
-        )
-        for key, pattern in (
-            ("not_after_marker", _LIST_NOT_MARKED),
-            ("credited_answer", _LIST_CREDITED),
+        counts = tally.setdefault(str(row["stem"])[:4], dict.fromkeys(_LIST_KEYS, 0))
+        for key, pattern in zip(
+            _LIST_KEYS, (_LIST_NOT_MARKED, _LIST_CREDITED, _LIST_MARK_RULE), strict=True
         ):
             if pattern.match(detail):
                 counts[key] += 1
+    return tally
+
+
+#: The details of the refusals a printed band or a table with no marker per row causes
+#: (``ai_read._check_unmarked_table``, reason ``reason_shape``), by what they say.
+_BAND_KEYS = ("graded", "printed_band", "unmarked_rows")
+_BAND_DETAILS = (
+    re.compile(r"^a graded band cannot be read"),
+    re.compile(r"^a printed band is one point worth the tariff"),
+    re.compile(r"(?:with no marker per row|printed rows and a tariff)"),
+)
+
+
+def band_refusals(rows: Sequence[Mapping[str, Any]]) -> dict[str, dict[str, int]]:
+    """Per subject, how many reads were refused over a band or a table with no marker per row.
+
+    ``graded``: a graded band, which no rule can say. ``printed_band``: a printed band read as
+    anything but one point worth the tariff. ``unmarked_rows``: marks printed once for several rows,
+    read as more points than the tariff allows or than the printed rows. Counts are reads (two per
+    cell), as in ``cells.jsonl``.
+    """
+    tally: dict[str, dict[str, int]] = {}
+    for row in rows:
+        if row.get("status") != REJECTED or row.get("reason") != ai_read.REASON_SHAPE:
+            continue
+        detail = str(row.get("detail") or "")
+        counts = tally.setdefault(str(row["stem"])[:4], dict.fromkeys(_BAND_KEYS, 0))
+        for key, pattern in zip(_BAND_KEYS, _BAND_DETAILS, strict=True):
+            if pattern.search(detail):
+                counts[key] += 1
+                break
     return tally
 
 
@@ -759,10 +790,10 @@ def score_run(
         if subject in subjects
     }
     refused = list_refusals(rows)
+    banded = band_refusals(rows)
     for subject, summary in result.items():
-        summary["list_refusals"] = refused.get(
-            subject, {"not_after_marker": 0, "credited_answer": 0}
-        )
+        summary["list_refusals"] = refused.get(subject, dict.fromkeys(_LIST_KEYS, 0))
+        summary["band_refusals"] = banded.get(subject, dict.fromkeys(_BAND_KEYS, 0))
     (run_dir / "score.json").write_text(json.dumps(result, indent=2, sort_keys=True))
     return result
 

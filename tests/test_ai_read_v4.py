@@ -29,7 +29,7 @@ TICK_POINTS = [
     "muscular development ✓",
 ]
 
-GUIDANCE = "R each additional tick\nIGNORE one which goes milkier\nA gas collected"
+GUIDANCE = "R decreases\nIGNORE one which goes milkier\nA gas collected"
 
 PLAIN_TEXT = """\
 volume of gas produced ;
@@ -74,9 +74,9 @@ def test_a_leaf_with_no_guidance_has_no_notes() -> None:
 
 
 def test_reject_and_ignore_become_the_leafs_rejected_and_ignored_answers() -> None:
-    payload = plain_reply(reject=["each additional tick"], ignore=["one which goes milkier"])
+    payload = plain_reply(reject=["decreases"], ignore=["one which goes milkier"])
     question = check_reply(plain_cell(), json.dumps(payload))
-    assert question.rejected_answers == ["each additional tick"]
+    assert question.rejected_answers == ["decreases"]
     assert question.ignored_answers == ["one which goes milkier"]
 
 
@@ -125,9 +125,7 @@ def test_an_accept_string_after_a_negation_is_still_refused() -> None:
 
 
 def test_reject_and_ignore_must_be_lists_of_strings() -> None:
-    assert rejects_with(plain_cell(), plain_reply(reject="each additional tick")).code == (
-        "invalid_reply"
-    )
+    assert rejects_with(plain_cell(), plain_reply(reject="decreases")).code == ("invalid_reply")
     assert rejects_with(plain_cell(), plain_reply(ignore=[1])).code == "invalid_reply"
 
 
@@ -139,9 +137,7 @@ def test_reject_and_ignore_are_not_part_of_the_structure_signature() -> None:
     from lemely.io.ai_read import structure_signature
 
     bare = check_reply(plain_cell(), json.dumps(plain_reply()))
-    listed = check_reply(
-        plain_cell(), json.dumps(plain_reply(reject=["each additional tick"], ignore=[]))
-    )
+    listed = check_reply(plain_cell(), json.dumps(plain_reply(reject=["decreases"], ignore=[])))
     assert structure_signature(bare) == structure_signature(listed)
 
 
@@ -856,6 +852,33 @@ def test_the_a_of_vitamin_a_is_not_an_allow_token() -> None:
     assert rejects_with(cell, rows_reply(reject=["thermal energy"])).code == "text_not_in_source"
 
 
+@pytest.mark.parametrize(
+    ("guidance", "label", "marker_word"),
+    [
+        ("do not credit heat", "reject", "not"),
+        ("R heat", "reject", "R"),
+        ("R heat", "reject", "r."),
+        ("IGNORE units", "ignore", "I"),
+        ("IGNORE units", "ignore", "ignore"),
+        ("do not credit heat", "reject", "do not"),
+    ],
+)
+def test_a_string_that_is_only_a_marker_word_is_no_reject_or_ignore_string(
+    guidance: str, label: str, marker_word: str
+) -> None:
+    cell = rows_cell(PLAIN_TEXT, guidance)
+    caught = rejects_with(cell, rows_reply(**{label: [marker_word]}))
+    assert caught.code == "text_not_in_source"
+    assert "does not follow" in caught.detail
+
+
+def test_a_string_that_starts_with_a_marker_and_says_more_is_still_listed() -> None:
+    question = check_reply(
+        rows_cell(PLAIN_TEXT, "not heat"), json.dumps(rows_reply(reject=["not heat"]))
+    )
+    assert question.rejected_answers == ["not heat"]
+
+
 def two_repeats(cell: Any, first: dict[str, Any], second: dict[str, Any]) -> Any:
     from lemely.io.ai_read import agree, outcome_from_reply
 
@@ -867,42 +890,40 @@ def two_repeats(cell: Any, first: dict[str, Any], second: dict[str, Any]) -> Any
 
 
 def test_the_shipped_lists_are_what_both_repeats_listed() -> None:
-    cell = plain_cell("R each additional tick\nreject decreases\nIGNORE units\nIGNORE one milkier")
-    first = plain_reply(
-        reject=["each additional tick", "decreases"], ignore=["units", "one milkier"]
-    )
-    second = plain_reply(reject=["decreases", "each additional tick"], ignore=["units"])
+    cell = plain_cell("R falls\nreject decreases\nIGNORE units\nIGNORE one milkier")
+    first = plain_reply(reject=["falls", "decreases"], ignore=["units", "one milkier"])
+    second = plain_reply(reject=["decreases", "falls"], ignore=["units"])
     verdict, outcomes = two_repeats(cell, first, second)
     assert verdict.status == "accepted"
-    assert verdict.question.rejected_answers == ["each additional tick", "decreases"]
+    assert verdict.question.rejected_answers == ["falls", "decreases"]
     assert verdict.question.ignored_answers == ["units"]
     # the repeat's own question is left as it was read
     assert outcomes[0].question.ignored_answers == ["units", "one milkier"]
 
 
 def test_a_list_only_one_repeat_made_is_dropped_and_the_signatures_still_agree() -> None:
-    cell = plain_cell("R each additional tick")
-    verdict, _ = two_repeats(cell, plain_reply(reject=["each additional tick"]), plain_reply())
+    cell = plain_cell("R decreases")
+    verdict, _ = two_repeats(cell, plain_reply(reject=["decreases"]), plain_reply())
     assert verdict.status == "accepted"
     assert verdict.question.rejected_answers == []
     assert verdict.question.ignored_answers == []
 
 
 def test_the_lists_are_matched_folded_and_keep_the_first_repeats_wording() -> None:
-    cell = plain_cell("R each additional tick")
-    first = plain_reply(reject=["each additional tick"])
-    second = plain_reply(reject=["Each  Additional Tick."])
+    cell = plain_cell("R decreases")
+    first = plain_reply(reject=["decreases"])
+    second = plain_reply(reject=["  Decreases."])
     verdict, _ = two_repeats(cell, first, second)
-    assert verdict.question.rejected_answers == ["each additional tick"]
+    assert verdict.question.rejected_answers == ["decreases"]
 
 
 def test_a_single_repeat_ships_its_own_lists() -> None:
     from lemely.io.ai_read import agree, outcome_from_reply
 
-    cell = plain_cell("R each additional tick")
-    outcome = outcome_from_reply(cell, json.dumps(plain_reply(reject=["each additional tick"])))
+    cell = plain_cell("R decreases")
+    outcome = outcome_from_reply(cell, json.dumps(plain_reply(reject=["decreases"])))
     verdict = agree(cell, [outcome])
-    assert verdict.question.rejected_answers == ["each additional tick"]
+    assert verdict.question.rejected_answers == ["decreases"]
 
 
 def test_the_score_counts_the_reads_refused_over_a_reject_or_ignore_string() -> None:
@@ -918,10 +939,67 @@ def test_the_score_counts_the_reads_refused_over_a_reject_or_ignore_string() -> 
         {"stem": "5070_s24_41", "status": "rejected", "reason": "reason_shape", "detail": "x"},
         {"stem": "5070_s24_42", "status": "accepted", "reason": None, "detail": ""},
     ]  # fmt: skip
+    rows.append(
+        {"stem": "0610_s24_43", "status": "rejected", "reason": "text_not_in_source",
+         "detail": "reject: each additional tick states a mark rule, not an answer the cell "
+                   "does not credit"},
+    )  # fmt: skip
     assert script().list_refusals(rows) == {
-        "0610": {"not_after_marker": 1, "credited_answer": 2},
-        "5070": {"not_after_marker": 0, "credited_answer": 0},
+        "0610": {"not_after_marker": 1, "credited_answer": 2, "mark_rule": 1},
+        "5070": {"not_after_marker": 0, "credited_answer": 0, "mark_rule": 0},
     }
+
+
+def test_the_score_counts_the_reads_refused_over_a_band() -> None:
+    rows = [
+        {"stem": "0610_s24_41", "status": "rejected", "reason": "reason_shape",
+         "detail": "a graded band cannot be read: 2 bands are printed (x; y). One point"},
+        {"stem": "0610_s24_41", "status": "rejected", "reason": "reason_shape",
+         "detail": "a graded band cannot be read: 2 bands are printed (x; y). One point"},
+        {"stem": "0610_s24_42", "status": "rejected", "reason": "reason_shape",
+         "detail": "a printed band is one point worth the tariff 2, not 2 point(s) worth marks"},
+        {"stem": "5070_s24_41", "status": "rejected", "reason": "reason_shape",
+         "detail": "4 points worth marks outnumber the tariff 2 of a table of 4 rows with no "
+                   "marker per row or a printed band: keep it one point worth the tariff"},
+        {"stem": "5070_s24_41", "status": "rejected", "reason": "reason_shape",
+         "detail": "2 point(s) worth marks for 4 printed rows and a tariff of 2 with no marker"},
+        {"stem": "5070_s24_42", "status": "rejected", "reason": "trigger_2", "detail": "x"},
+        {"stem": "5070_s24_42", "status": "accepted", "reason": None, "detail": ""},
+    ]  # fmt: skip
+    assert script().band_refusals(rows) == {
+        "0610": {"graded": 2, "printed_band": 1, "unmarked_rows": 0},
+        "5070": {"graded": 0, "printed_band": 0, "unmarked_rows": 2},
+    }
+
+
+def test_score_run_writes_both_refusal_tallies_for_each_subject(tmp_path: Any) -> None:
+    run = tmp_path / "run"
+    run.mkdir()
+    stem = "0610_s21_ms_41"
+    cells = [
+        {"stem": stem, "status": "rejected", "reason": "reason_shape", "seconds": 1.0, "usd": 0.001,
+         "detail": "a graded band cannot be read: x"},
+        {"stem": stem, "status": "rejected", "reason": "text_not_in_source", "seconds": 2.0,
+         "usd": 0.001, "detail": "reject: only once states a mark rule, not an answer"},
+    ]  # fmt: skip
+    (run / "cells.jsonl").write_text("".join(json.dumps(row) + "\n" for row in cells))
+    keys = tmp_path / "keys-root"
+    (keys / "keys").mkdir(parents=True)
+    key = {
+        "stem": stem,
+        "subject": "0610",
+        "leaves": {"1": {"tariff": 1, "structure": {"kind": "flat"}}},
+    }
+    (keys / "keys" / f"{stem}.json").write_text(json.dumps(key))
+    result = script().score_run(run, keys, subjects=("0610",))
+    summary = result["0610"]
+    assert summary["list_refusals"] == {
+        "not_after_marker": 0,
+        "credited_answer": 0,
+        "mark_rule": 1,
+    }
+    assert summary["band_refusals"] == {"graded": 1, "printed_band": 0, "unmarked_rows": 0}
+    assert json.loads((run / "score.json").read_text())["0610"]["band_refusals"]["graded"] == 1
 
 
 # --- C5.3: a tick table with "R each additional tick" is a penalty node -------------------------
@@ -944,11 +1022,63 @@ def test_the_tick_table_with_a_penalty_passes_the_checker() -> None:
             "per": 1,
         },
         point_marks={4: 0, 5: 0, 6: 0},
-        reject=["each additional tick"],
     )
     question = check_reply(cell, json.dumps(payload))
+    # the rule is the penalty node and the printed guidance: it is not also a reject string
     assert question.notes == "R each additional tick"
-    assert question.rejected_answers == ["each additional tick"]
+    assert question.rejected_answers == []
+
+
+def test_a_penalty_rule_listed_as_a_reject_string_is_refused() -> None:
+    # Fix round 3 (S-i): the marker is told not to credit a reject form, so "each additional tick"
+    # in "reject" would stop an extra tick from ever being awarded: the penalty would never apply.
+    cell = cell_of(
+        refusal(TICK_TEXT, qid="3c_ii", marks=3, reason="other", guidance="R each additional tick")
+    )
+    texts = [*TICK_POINTS, "breasts develop", "menstruation begins", "pelvis widens"]
+    penalty = {
+        "kind": "penalty",
+        "base": sm(pt(1), pt(2), pt(3)),
+        "extras": [pt(4), pt(5), pt(6)],
+        "allowed": 3,
+        "per": 1,
+    }
+    payload = reply(
+        "3c_ii", 3, texts, penalty, point_marks={4: 0, 5: 0, 6: 0}, reject=["each additional tick"]
+    )
+    caught = rejects_with(cell, payload)
+    assert caught.code == "text_not_in_source"
+    assert "mark rule" in caught.detail
+
+
+@pytest.mark.parametrize(
+    "rule",
+    [
+        "each additional tick",
+        "any additional answer",
+        "every extra tick",
+        "per extra answer",
+        "not in combination with MP3",
+        "only once",
+        "max 2",
+        "maximum of 3",
+        "max. two",
+    ],
+)
+def test_a_mark_rule_is_no_reject_or_ignore_string(rule: str) -> None:
+    for label, marker in (("reject", "R"), ("ignore", "IGNORE")):
+        cell = rows_cell(PLAIN_TEXT, f"{marker} {rule}")
+        caught = rejects_with(cell, rows_reply(**{label: [rule]}))
+        assert caught.code == "text_not_in_source", (label, rule)
+        assert "mark rule" in caught.detail, (label, rule)
+
+
+@pytest.mark.parametrize("answer", ["maximum temperature", "an extra layer", "each tick", "once"])
+def test_a_reject_string_that_only_sounds_like_a_mark_rule_is_listed(answer: str) -> None:
+    question = check_reply(
+        rows_cell(PLAIN_TEXT, f"R {answer}"), json.dumps(rows_reply(reject=[answer]))
+    )
+    assert question.rejected_answers == [answer]
 
 
 # --- the prompt: ai-read-3 stays frozen, ai-read-4 is its own version ----------------------------
@@ -1153,7 +1283,7 @@ def test_a_spliced_leaf_keeps_its_notes_and_lists() -> None:
 
     refused = refusal(PLAIN_TEXT, qid="3", marks=3, reason="other", guidance=GUIDANCE)
     cell = cell_of(refused)
-    payload = plain_reply(reject=["each additional tick"])
+    payload = plain_reply(reject=["decreases"])
     from tests.test_ai_read import FakeClient
 
     verdict = agree(cell, [read_cell(FakeClient([payload]), cell)])
@@ -1162,7 +1292,7 @@ def test_a_spliced_leaf_keeps_its_notes_and_lists() -> None:
     leaf = result.get_question_by_id("3")
     assert leaf is not None
     assert leaf.notes == GUIDANCE
-    assert leaf.rejected_answers == ["each additional tick"]
+    assert leaf.rejected_answers == ["decreases"]
 
 
 # --- outcome_from_reply: a reply already received is checked again, no call ----------------------
@@ -1788,9 +1918,9 @@ def test_settle_open_charges_a_killed_call_at_its_reservation_and_never_less(tmp
 
 
 def test_the_precheck_tree_shows_the_reject_and_ignore_lists() -> None:
-    payload = plain_reply(reject=["each additional tick"], ignore=["one which goes milkier"])
+    payload = plain_reply(reject=["decreases"], ignore=["one which goes milkier"])
     tree = script().render_tree(check_reply(plain_cell(), json.dumps(payload)))
-    assert 'reject: "each additional tick"' in tree
+    assert 'reject: "decreases"' in tree
     assert 'ignore: "one which goes milkier"' in tree
 
 

@@ -570,9 +570,25 @@ def _occurs_after_marker(point: str, hay: str) -> bool:
     return False
 
 
+#: What may stand beside a marker without being an answer: "do not", "is not", "not the".
+_MARKER_FILLER = frozenset(
+    {"do", "does", "did", "is", "are", "be", "the", "a", "an", "accept", "allow", "credit", "award"}
+)
+
+
+def _only_a_marker(folded: str) -> bool:
+    """The text is a marker word and nothing else ("not", "R", "do not"): no answer is named."""
+    return all(word in _MARKER_FILLER for word in _REJECT_MARKER.sub(" ", folded).split())
+
+
 def _listed(item: str, segments: Sequence[str]) -> bool:
-    """``item`` is printed on a line, after an R / I / not on that same line, and no A before it."""
+    """``item`` is printed on a line, after an R / I / not on that same line, and no A before it.
+
+    A string that is only a marker word ("not", "R") names no answer and is never listed.
+    """
     folded = _edge_stripped(_fold(item))
+    if _only_a_marker(folded):
+        return False
     return any(
         _occurs_after_marker(folded, segment)
         or _occurs_after_marker(_squash(folded), _squash(segment))
@@ -865,15 +881,31 @@ def _reason_shape_ok(reason: str, rule: ScoringRule, text: str, marks: int) -> b
 # ---------------------------------------------------------------------------
 
 
+#: A string that states a rule about marks, not an answer the cell does not credit: "each
+#: additional tick", "per extra answer", "not in combination with MP3", "only once", "max 2".
+#: The marker is told not to credit a reject form, so such a string in "reject" would stop an extra
+#: tick from ever being awarded and the penalty or combination node that holds the rule from ever
+#: applying. The rule is a node of the rule tree; the printed guidance stays on the question.
+_MARK_RULE = re.compile(
+    r"\b(?:each|any|every|per)\s+(?:additional|extra)\b|\bin\s+combination\b|\bonly\s+once\b"
+)
+
+
+def _states_mark_rule(folded: str) -> bool:
+    return _MARK_RULE.search(folded) is not None or _MAX_N.search(folded) is not None
+
+
 def _check_lists(reply: AiReadReply, rows: str, guidance: str) -> None:
     """V4 for the reject and ignore lists: each string is printed text the cell does NOT credit.
 
     A string is not a creditable answer, which is what the marker would otherwise be told to
     refuse. So (a) it is printed, in the guidance column or in the rows, on a line that carries an
-    R, I, "reject", "ignore" or "not" before it (within 40 characters, with no A / allow / accept
-    between: see :func:`_segments`); a row of the answer cell with no such marker is a credited
-    answer, not an R line. And (b) no string equals, or lies inside, the text or an ``accept``
-    string of a point that is worth marks, compared without the punctuation at either end.
+    R, I, "reject", "ignore" or "not" before it (within 40 characters, with no A / allow / accept /
+    credit / award, ";" or bracket end between: see :func:`_segments`); a row of the answer cell
+    with no such marker is a credited answer, not an R line. And (b) no string equals, or lies
+    inside, the text or an ``accept`` string of a point that is worth marks, compared without the
+    punctuation at either end. And (c) no string states a rule about marks ("each additional
+    tick", "only once", "max 2"): that is a node of the rule, see :data:`_MARK_RULE`.
     """
     credited: list[str] = []
     for point in reply.points:
@@ -883,6 +915,12 @@ def _check_lists(reply: AiReadReply, rows: str, guidance: str) -> None:
     segments = [*_segments(guidance), *_segments(rows)]
     for label, listed in (("reject", reply.reject), ("ignore", reply.ignore)):
         for item in listed:
+            if _states_mark_rule(_fold(item)):
+                raise AiReadRejected(
+                    TEXT_NOT_IN_SOURCE,
+                    f"{label}: {_short(item)} states a mark rule, not an answer the cell does "
+                    "not credit",
+                )
             if not _listed(item, segments):
                 raise AiReadRejected(
                     TEXT_NOT_IN_SOURCE,
