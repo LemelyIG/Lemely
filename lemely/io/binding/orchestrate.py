@@ -65,6 +65,7 @@ from lemely.core.binding_gate import (
     GateThresholds,
     SkippedParts,
     all_multiple_choice,
+    check_answer_coverage,
     check_duplicate_ids,
     check_label_coverage,
     check_second_read,
@@ -318,14 +319,22 @@ def _skipped(read: _Read | None, other: _Read | None, mark_scheme: MarkScheme) -
 def _legacy_checks(
     answers: list[ExtractedAnswer], mark_scheme: MarkScheme, thresholds: GateThresholds
 ) -> list[BindingCheck]:
-    """G1, G2, G6 and G7. The legacy extractor reports no labels, so G5 has nothing to read."""
+    """G1, G2, G6 and G7, and G10 for an all-multiple-choice paper.
+
+    The legacy extractor reports no labels, so G5 has nothing to read. G6 and G7 leave
+    multiple-choice leaves out, so for such a paper G10 is the only check that sees a
+    reply with most answers missing.
+    """
     extracted = _as_extracted(answers)
-    return [
+    checks = [
         check_unknown_ids(extracted, mark_scheme),
         check_duplicate_ids(extracted),
         check_shape(extracted, mark_scheme, thresholds),
         *check_shift(extracted, mark_scheme, thresholds),
     ]
+    if all_multiple_choice(mark_scheme):
+        checks.append(check_answer_coverage(extracted, mark_scheme, thresholds))
+    return checks
 
 
 def _question_scope_ids(checks: list[BindingCheck]) -> frozenset[str]:
