@@ -147,6 +147,17 @@ def _read_node(
     return min(node.cap, total), answers
 
 
+def attainable(node: ScoringNode, point_marks: Mapping[str, int]) -> int:
+    """The most *node* can score: every point under it awarded, no penalty extra given.
+
+    The same walk marking and :func:`validate_scoring_rule` use, so a cap, a cover and a
+    penalty are honoured; the question maximum is not applied. Every point under *node* must
+    be in *point_marks*.
+    """
+    score, _ = _read_node(node, point_marks.__getitem__, lambda _: False)
+    return score
+
+
 def evaluate_scoring_rule(
     rule: ScoringRule,
     point_marks: Mapping[str, int],

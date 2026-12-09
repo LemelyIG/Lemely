@@ -25,9 +25,9 @@ from lemely.core.loose_schemas import MathMarkType
 from lemely.core.scoring_rules import (
     ScoringBest,
     ScoringNode,
-    ScoringPenalty,
     ScoringPoint,
     ScoringSum,
+    attainable,
 )
 
 if TYPE_CHECKING:
@@ -160,16 +160,7 @@ def _units(
 
 def _attainable(points: list[AnswerPoint], units: list[_Unit]) -> int:
     marks = {point.id: point.marks for point in points}
-    return sum(_full(unit.node, marks) for unit in units)
-
-
-def _full(node: Node, marks: dict[str, int]) -> int:
-    if isinstance(node, ScoringPoint):
-        return marks[node.point_id]
-    if isinstance(node, ScoringPenalty):
-        return _full(node.base, marks)  # the best case gives no extra answer
-    scores = [_full(child, marks) for child in node.children]
-    return max(scores) if isinstance(node, ScoringBest) else sum(scores)
+    return sum(attainable(unit.node, marks) for unit in units)
 
 
 def _ends_on_answer(points: list[AnswerPoint], indexes: list[int]) -> bool:
