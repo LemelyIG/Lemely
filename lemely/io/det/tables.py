@@ -954,8 +954,16 @@ def _emphasised_runs(chars: list[_Char], bbox: Any, rects: list[Any]) -> tuple[s
             for r in inside
         )
 
+    alnum = [c for c in glyphs if c["text"].isalnum()]
+    # A cell printed wholly in bold (a column heading, a mark) singles out no word.
+    whole_bold = bool(alnum) and all(_is_bold(c) for c in alnum)
     marked = [
-        {**c, "emph": (not c["text"].isspace()) and (_is_bold(c) or underlined(c))} for c in chars
+        {
+            **c,
+            "emph": (not c["text"].isspace())
+            and ((_is_bold(c) and not whole_bold) or underlined(c)),
+        }
+        for c in chars
     ]
     if not any(c["emph"] for c in marked):
         return ()

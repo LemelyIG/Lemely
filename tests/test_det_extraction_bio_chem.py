@@ -23,6 +23,9 @@ from lemely.io.det.symbols import (
     desymbolize_char,
 )
 from lemely.io.det.tables import (
+    _cell_text,
+    _emphasised_runs,
+    _nested_in_cells,
     render_answer_grid,
     required_words_in,
     select_tables_with_emphasis,
@@ -145,6 +148,152 @@ def test_required_words_in_returns_the_emphasised_runs_the_point_holds() -> None
     emphasis = ("excess", "kinetic", "particles")
     assert required_words_in("use excess magnesium", emphasis) == ["excess"]
     assert required_words_in("none here", emphasis) == []
+
+
+# --- synthetic characters: scripts, glyphs, emphasis (no PDF needed) ----------------------------
+
+
+def _char(
+    text: str, x0: float, *, top: float = 100.0, size: float = 11.0, font: str = "Arial"
+) -> dict:
+    """A pdfplumber-style character: width 0.55 of its size, height equal to its size."""
+    return {
+        "text": text,
+        "x0": x0,
+        "x1": x0 + 0.55 * size,
+        "top": top,
+        "bottom": top + size,
+        "doctop": top,
+        "size": size,
+        "fontname": font,
+        "upright": True,
+    }
+
+
+def _line(spec: list[tuple[str, str]]) -> list[dict]:
+    """Characters laid out left to right; kind is "n" (body), "sub" or "sup"."""
+    out: list[dict] = []
+    x = 50.0
+    for text, kind in spec:
+        if kind == "n":
+            c = _char(text, x)
+        elif kind == "sub":
+            c = _char(text, x, top=104.2, size=7.0)
+        else:
+            c = _char(text, x, top=100.0, size=7.0)  # bottom well above the base's bottom
+        out.append(c)
+        x = c["x1"]
+    return out
+
+
+def _text(spec: list[tuple[str, str]]) -> str:
+    return _cell_text(_line(spec))[0]
+
+
+def test_subscript_digits_stay_inline_as_plain_digits() -> None:
+    spec = [
+        ("C", "n"),
+        ("O", "n"),
+        ("2", "sub"),
+        (" ", "n"),
+        ("+", "n"),
+        (" ", "n"),
+        ("H", "n"),
+        ("2", "sub"),
+        ("O", "n"),
+    ]
+    assert _text(spec) == "CO2 + H2O"
+
+
+def test_superscript_digits_and_charges_become_unicode() -> None:
+    assert _text([("1", "n"), ("0", "n"), ("2", "sup"), ("1", "sup")]) == "10²¹"
+    assert _text([("F", "n"), ("e", "n"), ("3", "sup"), ("+", "sup")]) == "Fe³⁺"
+    assert _text([("c", "n"), ("m", "n"), ("-", "sup"), ("3", "sup")]) == "cm⁻³"
+
+
+def test_superscript_letters_use_modifier_letters_and_fall_back_to_a_caret() -> None:
+    assert _text([("I", "n"), ("A", "sup")]) == "Iᴬ"
+    assert _text([("X", "n"), ("C", "sup")]) == "X^C"  # no Unicode form for a raised capital C
+
+
+def test_a_lone_raised_o_is_the_degree_sign() -> None:
+    assert _text([("3", "n"), ("0", "n"), ("o", "sup"), ("C", "n")]) == "30°C"
+
+
+def test_text_that_is_merely_small_is_left_alone() -> None:
+    small = [_char("a", 50.0, size=7.0), _char("b", 54.0, size=7.0)]
+    assert _cell_text(small)[0] == "ab"
+    level = [_char("x", 50.0), _char("2", 56.0, top=102.0, size=7.0)]  # centre within 0.1 x size
+    assert _cell_text(level)[0] == "x2"
+
+
+def test_a_script_with_nothing_to_its_left_is_not_attached() -> None:
+    chars = [_char("2", 50.0, top=104.2, size=7.0), _char("C", 55.0), _char("a", 61.0)]
+    assert "2" not in _cell_text(chars)[0].splitlines()[0]
+
+
+def test_a_small_space_does_not_open_a_line_or_add_a_gap() -> None:
+    chars = _line([("3", "n"), ("0", "n")])
+    thin = _char("\u2009", chars[-1]["x1"], top=104.0, size=2.0)
+    degree = _char("°", thin["x1"])
+    assert _cell_text([*chars, thin, degree])[0] == "30°"
+
+
+def test_a_wingdings_tick_is_read_in_its_font_and_an_unknown_glyph_is_marked() -> None:
+    tick = _char("", 50.0, font="ABCDEF+Wingdings2")
+    odd = _char("", 60.0, font="ABCDEF+Wingdings")
+    assert _cell_text([tick])[0] == TICK
+    assert contains_unmapped_glyph(_cell_text([odd])[0])
+
+
+def test_bold_and_underlined_words_are_emphasised_but_a_wholly_bold_cell_is_not() -> None:
+    bbox = (0.0, 90.0, 400.0, 130.0)
+    words = []
+    x = 50.0
+    for word in ["use", "excess", "magnesium"]:
+        for ch in word:
+            font = "Arial-BoldMT" if word == "excess" else "ArialMT"
+            c = _char(ch, x, font=font)
+            words.append(c)
+            x = c["x1"]
+        space = _char(" ", x)
+        words.append(space)
+        x = space["x1"]
+    assert _emphasised_runs(words, bbox, []) == ("excess",)
+    all_bold = [{**c, "fontname": "Arial-BoldMT"} for c in words]
+    assert _emphasised_runs(all_bold, bbox, []) == ()
+    magnesium = [c for c in words if c["x0"] >= words[11]["x0"]]
+    rule = {
+        "x0": magnesium[0]["x0"],
+        "x1": magnesium[-1]["x1"],
+        "top": 110.2,
+        "bottom": 110.8,
+        "height": 0.6,
+        "width": 40.0,
+    }
+    assert _emphasised_runs(words, bbox, [rule]) == ("excess magnesium",)
+    border = {"x0": 0.0, "x1": 399.0, "top": 110.2, "bottom": 110.8, "height": 0.6, "width": 399.0}
+    assert _emphasised_runs(words, bbox, [border]) == ("excess",)
+
+
+class _Cells:
+    def __init__(
+        self,
+        bbox: tuple[float, float, float, float],
+        cells: list[tuple[float, float, float, float] | None],
+    ):
+        self.bbox = bbox
+        self.rows = [type("Row", (), {"cells": cells})()]
+
+
+def test_a_table_inside_another_tables_cell_is_nested_but_a_sibling_is_not() -> None:
+    outer = _Cells((0, 0, 400, 300), [(0, 0, 100, 300), (100, 0, 400, 300)])
+    grid = _Cells((150, 50, 350, 150), [(150, 50, 350, 150)])
+    sibling = _Cells((0, 400, 400, 500), [(0, 400, 400, 500)])
+    assert _nested_in_cells([outer, grid, sibling]) == {1: (0, 0, 1)}
+    # A table that is the whole of the outer table's only cell is not nested in it.
+    wrapper = _Cells((0, 0, 400, 300), [(0, 0, 400, 300)])
+    assert _nested_in_cells([wrapper, _Cells((10, 10, 390, 290), [(10, 10, 390, 290)])]) == {}
 
 
 # --- real PDFs: the red cases of the L8 repair plan --------------------------------------------
