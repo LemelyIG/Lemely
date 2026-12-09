@@ -107,6 +107,24 @@ describe("totals", () => {
     expect(isBlocked(alt, s, "y", 5)).toBe(true)
     expect(toggleTick(alt, s, "y", 5)).toBe(s)
   })
+  it("treats a best:n group like an either/or group: one tick, an 'or' between members, no stacking", () => {
+    // The 0625 "A3 / C2 / C1" ladder once the exclusive flag moves it from
+    // alt:1 to best:1. The server pays only the highest awarded member, so the
+    // teacher must never be walked to C2 + C1.
+    const ladder = markPointsFrom([
+      wire({ markPointId: "a3", markType: "A", tariff: 3, groupKey: "best:1", groupMaxMarks: 3, ordinal: 0 }),
+      wire({ markPointId: "c2", markType: "C", tariff: 2, groupKey: "best:1", groupMaxMarks: 3, ordinal: 1 }),
+      wire({ markPointId: "c1", markType: "C", tariff: 1, groupKey: "best:1", groupMaxMarks: 3, ordinal: 2 }),
+    ])
+    const s = toggleTick(ladder, initialMarkState(ladder, 0), "c2", 3)
+    expect(s.ticked).toEqual(["c2"])
+    expect(isBlocked(ladder, s, "c1", 3)).toBe(true)
+    expect(toggleTick(ladder, s, "c1", 3)).toBe(s)
+    expect(totalOf(ladder, s, 3)).toBe(2)
+    expect(orBefore(ladder, 1)).toBe(true)
+    expect(orBefore(ladder, 2)).toBe(true)
+    expect(orBefore(ladder, 0)).toBe(false)
+  })
   it("blocks unticked points once the question maximum is reached", () => {
     const three = markPointsFrom([
       wire({ markPointId: "a", ordinal: 0 }),

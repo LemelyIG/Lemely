@@ -462,6 +462,20 @@ describe("groupPoints / groupLabel", () => {
     expect(groupLabel(groups[0]!)).toBe("One of these, worth up to 2 marks in total")
   })
 
+  it("shows an exclusive best:n group as alternatives, never 'These together'", () => {
+    // The 0625 "A3 / C2 / C1" ladder once flagged: the server pays only the
+    // highest awarded member, so C2 + C1 can never add up.
+    const ladder = [
+      groupablePoint({ markPointId: "a3", groupKey: "best:1", groupMaxMarks: 3, tariff: 3 }),
+      groupablePoint({ markPointId: "c2", groupKey: "best:1", groupMaxMarks: 3, tariff: 2 }),
+      groupablePoint({ markPointId: "c1", groupKey: "best:1", groupMaxMarks: 3, tariff: 1 }),
+    ]
+    const groups = groupPoints(ladder)
+    expect(groups).toHaveLength(1)
+    expect(groups[0]!.kind).toBe("alternative")
+    expect(groupLabel(groups[0]!)).toBe("One of these, worth up to 3 marks in total")
+  })
+
   it("says 'worth up to N', not a guarantee, for a mixed-tariff alternative (Task 13/14 re-review, R-15)", () => {
     // The exact case R-15 named: an alternative of a 2-mark branch and a
     // 1-mark branch is capped at 2 (`_group_points` scores the group at its

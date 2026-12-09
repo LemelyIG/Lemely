@@ -22,9 +22,10 @@ export interface SelfReviewPendingPoint {
   isOptional: boolean
   /**
    * Scheme group, derived server-side at correction time (Task 6a): `alt:n`
-   * for an either/or run, `pool:n` for an "any N from" pool, null when the
-   * point stands alone. Points sharing a key are one unit worth at most
-   * `groupMaxMarks` — never render them as independently earnable.
+   * for an either/or run (`best:n` when its members are never added
+   * together), `pool:n` for an "any N from" pool, null when the point stands
+   * alone. Points sharing a key are one unit worth at most `groupMaxMarks` —
+   * never render them as independently earnable.
    */
   groupKey: string | null
   groupMaxMarks: number | null
