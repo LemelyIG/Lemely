@@ -231,7 +231,11 @@ class RequestShapeTests(_TransportCase):
         client, fake = self.client(_message())
         client.complete_mark_scheme(_request(system="THE SYSTEM"), deadline=self.deadline())
         assert fake.messages.calls[0]["system"] == [
-            {"type": "text", "text": "THE SYSTEM", "cache_control": {"type": "ephemeral"}}
+            {
+                "type": "text",
+                "text": "THE SYSTEM",
+                "cache_control": {"type": "ephemeral", "ttl": "5m"},
+            }
         ]
 
     def test_adaptive_thinking_low_effort_16000_tokens_and_nothing_else(self) -> None:

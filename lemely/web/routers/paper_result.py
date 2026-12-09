@@ -38,12 +38,18 @@ from lemely.io.storage import StorageBackend  # noqa: TC001 - FastAPI resolves i
 from lemely.runtime.config import Settings  # noqa: TC001 - FastAPI resolves it at runtime
 from lemely.web.deps import (
     AuthContext,
+    get_auth_context,
     get_paper_result_service,
     get_settings,
     get_storage_backend,
     require_role,
 )
-from lemely.web.scan_crop import NO_STORE_HEADERS, render_scan_crop
+from lemely.web.scan_crop import (
+    NO_STORE_HEADERS,
+    PAGE_IMAGE_TARGET,
+    PAGE_PDF_TARGET,
+    render_scan_crop,
+)
 from lemely.web.schemas_paper_result import (
     ChallengeRequestDTO,
     PaperResultDTO,
@@ -228,12 +234,17 @@ def get_paper_result(
 def get_answer_crop(
     attempt_id: str,
     question_result_id: str,
-    auth: Annotated[AuthContext, Depends(require_role(Role.student, Role.parent))],
+    auth: Annotated[AuthContext, Depends(get_auth_context)],
     settings: Annotated[Settings, Depends(get_settings)],
     service: Annotated[PaperResultService, Depends(get_paper_result_service)],
     storage: Annotated[StorageBackend, Depends(get_storage_backend)],
 ) -> Response:
-    """The region of the scan this answer was read from. A ``def`` route: storage blocks."""
+    """The region of the scan this answer was read from. A ``def`` route: storage blocks.
+
+    Authenticated only, not role-gated: any other role (a teacher, an admin) is a 404 from
+    :class:`PaperResultService` with the same body as an attempt that is not theirs, so
+    an image route never answers "forbidden" for a role and "not found" for an id.
+    """
     try:
         object_path, box = service.get_crop_source(
             auth.user_id, auth.role, attempt_id, question_result_id
@@ -247,6 +258,46 @@ def get_answer_crop(
         box,
         event_prefix="answer_crop",
         absent_detail=CROP_ABSENT_DETAIL,
+        attempt_id=attempt_id,
+        question_result_id=question_result_id,
+    )
+    return Response(content=png, media_type="image/png", headers=NO_STORE_HEADERS)
+
+
+@router.get(
+    "/{attempt_id}/questions/{question_result_id}/page",
+    responses={
+        200: {"content": {"image/png": {}}, "description": "The whole page, answer outlined"}
+    },
+)
+def get_answer_page(
+    attempt_id: str,
+    question_result_id: str,
+    auth: Annotated[AuthContext, Depends(get_auth_context)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    service: Annotated[PaperResultService, Depends(get_paper_result_service)],
+    storage: Annotated[StorageBackend, Depends(get_storage_backend)],
+) -> Response:
+    """The whole page this answer is on, its region outlined (the review route's "Whole page").
+
+    Same visibility rule, stored box, absences, refusals and ``no-store`` as
+    :func:`get_answer_crop`; the page is the stored box's own, never a client-supplied index.
+    """
+    try:
+        object_path, box = service.get_crop_source(
+            auth.user_id, auth.role, attempt_id, question_result_id
+        )
+    except PaperResultError as exc:
+        _raise_for(exc, auth.role)
+    png = render_scan_crop(
+        storage,
+        settings.storage.bucket,
+        object_path,
+        box,
+        event_prefix="answer_page",
+        absent_detail=CROP_ABSENT_DETAIL,
+        pdf_target=PAGE_PDF_TARGET,
+        image_target=PAGE_IMAGE_TARGET,
         attempt_id=attempt_id,
         question_result_id=question_result_id,
     )

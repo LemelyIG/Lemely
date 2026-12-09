@@ -31,7 +31,7 @@ from tenacity import (
 )
 
 from lemely.io.cost_ledger import CostLedger
-from lemely.io.llm import price_overrides
+from lemely.io.llm import price_overrides, token_budget
 from lemely.io.llm.cost_meter import record_llm_cost, usd_decimal
 from lemely.io.llm.errors import CapTruncatedError as _CapTruncatedError
 from lemely.io.llm.errors import SchemeDeadlineExceeded
@@ -1278,10 +1278,18 @@ class ImageUploads:
                 self._claude = ClaudeImageUploads(
                     lambda: client._anthropic.raw,
                     self._images,
-                    token_budget=g.claude_image_token_budget,
+                    # Fitted once for every call of the job, so under the ceiling with the
+                    # text the job's calls add (flow C1), not under the image budget alone.
+                    token_budget=min(
+                        g.claude_image_token_budget,
+                        token_budget.job_image_budget(
+                            g.claude_request_token_ceiling, images=len(self._images)
+                        ),
+                    ),
                     floor_px=g.claude_image_floor_px,
                     enhance=g.claude_image_enhance is True,
                     concurrency=self._concurrency,
+                    max_edge=g.claude_image_max_px,
                 )
             return self._claude
 
@@ -1646,6 +1654,8 @@ class GeminiClient:
                 image_token_budget=self._settings.gemini.claude_image_token_budget,
                 image_floor_px=self._settings.gemini.claude_image_floor_px,
                 image_enhance=self._settings.gemini.claude_image_enhance is True,
+                image_max_px=self._settings.gemini.claude_image_max_px,
+                request_ceiling=self._settings.gemini.claude_request_token_ceiling,
                 response_schema=response_schema,
                 image_count=n_images,
                 box_convention=_call_box_convention.get(),

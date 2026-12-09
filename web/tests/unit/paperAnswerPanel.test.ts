@@ -34,7 +34,7 @@ describe("PaperAnswerPanel", () => {
     expect(html).toContain("No confidence score")
     expect(html).not.toContain('role="tablist"')
     expect(imageHook).toHaveBeenCalledWith(undefined, "crop", false)
-    expect(imageHook).toHaveBeenCalledWith(undefined, "page", false)
+    expect(imageHook).toHaveBeenCalledWith(undefined, "page", false, 0)
     expect(html).not.toContain('data-testid="primary-action"')
   })
 

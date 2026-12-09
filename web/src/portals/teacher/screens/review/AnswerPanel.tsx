@@ -1,9 +1,10 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S5 R4 V4 */
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react"
 import { Link } from "react-router-dom"
-import { Flag, TextAlignLeft } from "@phosphor-icons/react"
+import { ArrowsOutSimple, Flag, TextAlignLeft } from "@phosphor-icons/react"
 import { useCan, useDeniedReason } from "@/components/acting/acting-state"
 import { KeyRing } from "@/components/redesign"
+import { PageViewer } from "@/components/ui/page-viewer"
 import { Textarea } from "@/components/ui/textarea"
 import { relativeTime } from "@/lib/utils"
 import type { AnswerView } from "./answerView"
@@ -66,8 +67,11 @@ const FRAME = "m-0 grid gap-1.5 rounded-2xl bg-surface-container-lowest p-3.5 sh
 export function AnswerPanel({ view, images, nav, onBack, marking, showShortcuts, onScanNotice, hideResolutionStatus = false, hideSelfReview = false, resetViewOnAnswerChange = false }: AnswerPanelProps) {
   const [mode, setMode] = useState<"crop" | "page">("crop")
   const [seenAnswer, setSeenAnswer] = useState(view.key)
+  // The full-screen page viewer belongs to the answer it was opened on.
+  const [viewerOpen, setViewerOpen] = useState(false)
   if (seenAnswer !== view.key) {
     setSeenAnswer(view.key)
+    setViewerOpen(false)
     if (resetViewOnAnswerChange) setMode("crop")
   }
   const [dismissNote, setDismissNote] = useState("")
@@ -77,6 +81,8 @@ export function AnswerPanel({ view, images, nav, onBack, marking, showShortcuts,
   const markDenied = useDeniedReason("mark")
   const tabRefs = useRef<Record<"crop" | "page", HTMLButtonElement | null>>({ crop: null, page: null })
   const pick = (m: "crop" | "page") => { setMode(m); if (m === "page") images.requestPage() }
+  const openViewer = () => { images.requestPage(); setViewerOpen(true) }
+  const viewerFrame = pageFrame(images)
   const onTabKey = (e: KeyboardEvent<HTMLButtonElement>) => {
     const to = e.key === "ArrowRight" || e.key === "ArrowLeft" ? (mode === "crop" ? "page" : "crop") : e.key === "Home" ? "crop" : e.key === "End" ? "page" : null
     if (!to) return
@@ -168,7 +174,10 @@ export function AnswerPanel({ view, images, nav, onBack, marking, showShortcuts,
       ) : view.hasScan ? (
         <figure className={`${FRAME} min-w-0 gap-2.5`}>
           {cropFrame === "image" ? (
-            <img src={images.cropUrl ?? undefined} alt="The region of the student's scan this question's answer was read from" onError={images.onCropError} decoding="async" className="max-h-[360px] w-auto max-w-full justify-self-start rounded-row object-contain" />
+            <button type="button" aria-haspopup="dialog" aria-label="This answer, cut from the scan. Open the whole page" onClick={openViewer} className={`group relative max-w-full cursor-zoom-in justify-self-start rounded-row ${FOCUS}`}>
+              <img src={images.cropUrl ?? undefined} alt="The region of the student's scan this question's answer was read from" onError={images.onCropError} decoding="async" className="max-h-[360px] w-auto max-w-full rounded-row object-contain" />
+              <span aria-hidden="true" className="absolute bottom-2 end-2 inline-flex min-h-8 items-center gap-1.5 rounded-full bg-surface-container-lowest px-3 text-dense font-bold text-primary shadow-[inset_0_0_0_1px_var(--color-outline)] transition-colors duration-150 group-hover:bg-primary-container motion-reduce:transition-none"><ArrowsOutSimple size={14} weight="bold" />Whole page</span>
+            </button>
           ) : cropFrame === "failed" ? (
             <p aria-hidden="true" dir="auto" className="grid min-h-24 place-items-center rounded-row bg-surface-container px-4 text-center text-sm text-on-surface-variant">Couldn't show the scan.</p>
           ) : (
@@ -264,6 +273,18 @@ export function AnswerPanel({ view, images, nav, onBack, marking, showShortcuts,
           ) : null}
         </footer>
       ) : null}
+      <PageViewer
+        open={viewerOpen && view.hasScan}
+        onClose={() => setViewerOpen(false)}
+        title="Whole page"
+        label={view.title}
+        hint="The answer is outlined."
+        src={images.pageUrl}
+        failed={viewerFrame === "failed"}
+        alt="The whole page this answer is on, with the answer outlined"
+        onRetry={() => images.retryPage?.()}
+        onImageError={images.onPageError}
+      />
     </article>
   )
 }

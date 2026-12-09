@@ -547,6 +547,43 @@ jobs:
           echo "::error::worker ping still failing after 6 attempts (last HTTP $CODE): check run.invoker on the worker, TASKS_SECRET"
           exit 1
 
+      # Only when student paper marking is about to move to the queue (STUDENT_MARKING_VIA_TASKS
+      # is true): proves the worker serves the student marking route before the backend, deployed
+      # next, can enqueue to it. An empty JSON body is refused by the route's payload validation
+      # (422) after the secret and the identity token are accepted, so 422 means "the route is
+      # mounted and guarded" and spends nothing. A 404 means this worker revision lacks the route:
+      # the step fails and the backend is not deployed. Same retries, masking and time bound as
+      # the ping above (a 401/403 may be a new run.invoker binding still propagating).
+      - name: Smoke the student marking worker route
+        if: ${{ vars.TASKS_BACKEND == 'cloud' && vars.STUDENT_MARKING_VIA_TASKS == 'true' }}
+        env:
+          TASKS_SECRET: ${{ secrets.TASKS_SECRET }}
+          WORKER_URL: ${{ steps.worker-url.outputs.url }}
+          ID_TOKEN: ${{ steps.worker-token.outputs.id_token }}
+        run: |
+          set -euo pipefail
+          set +x
+          echo "::add-mask::$TASKS_SECRET"
+          echo "::add-mask::$ID_TOKEN"
+          for ATTEMPT in 1 2 3 4 5 6; do
+            CODE="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' -X POST \
+              --connect-timeout 10 --max-time 30 \
+              -H "Authorization: Bearer $ID_TOKEN" \
+              -H "X-Cron-Secret: $TASKS_SECRET" \
+              -H "Content-Type: application/json" \
+              --data '{}' \
+              "$WORKER_URL/api/internal/tasks/student-marking" || true)"
+            case "$CODE" in
+              422) echo "student marking route: $CODE (mounted, payload refused)"; exit 0 ;;
+              404) echo "::error::the worker does not serve /api/internal/tasks/student-marking (HTTP 404; the route is missing from this revision, or TASKS_SECRET is unset on it): not deploying a backend that would enqueue to it"; exit 1 ;;
+              401|403|000|5*) echo "student marking route attempt $ATTEMPT: HTTP $CODE, retrying in 10 s" ;;
+              *) echo "::error::student marking route answered HTTP $CODE, expected 422"; exit 1 ;;
+            esac
+            sleep 10
+          done
+          echo "::error::student marking route still failing after 6 attempts (last HTTP $CODE): check run.invoker on the worker, TASKS_SECRET"
+          exit 1
+
       # The new revision answers 403 to a flashcard job without an identity token; the revision
       # still serving checks only its secret header and ignores the token. So the existing jobs
       # get their identity here, before the new revision can take traffic, for `inline` too: a
@@ -797,6 +834,7 @@ jobs:
             LEMELY_TASKS__WORKER_URL=${{ vars.TASKS_BACKEND == 'cloud' && steps.worker-url.outputs.url || '' }}
             LEMELY_TASKS__MARKING_VIA_TASKS=${{ vars.TASKS_BACKEND == 'cloud' && vars.MARKING_VIA_TASKS == 'true' && 'true' || 'false' }}
             LEMELY_GEMINI__MARK_SCHEME_FALLBACK_ENABLED=${{ vars.MARK_SCHEME_FALLBACK_ENABLED == 'true' && 'true' || 'false' }}
+            LEMELY_TASKS__STUDENT_MARKING_VIA_TASKS=${{ vars.TASKS_BACKEND == 'cloud' && vars.STUDENT_MARKING_VIA_TASKS == 'true' && 'true' || 'false' }}
 
       # Asserts what is SERVING, not what was created. `revision_traffic` above
       # should have sent 100% to the new revision; this step does not trust that.

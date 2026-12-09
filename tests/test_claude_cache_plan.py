@@ -29,7 +29,7 @@ from tests.test_extraction_binding import _items, _Model, _pages, _run
 _HAIKU = "claude-haiku-5-5"
 _LONG = "x" * 4_000  # 1,000 estimated tokens
 _ROOT = Path(__file__).resolve().parents[1]
-_EPHEMERAL = {"type": "ephemeral"}
+_EPHEMERAL = {"type": "ephemeral", "ttl": "5m"}
 
 
 def _page() -> bytes:

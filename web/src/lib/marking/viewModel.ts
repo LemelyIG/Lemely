@@ -176,6 +176,15 @@ export function binnyFor(view: MarkingView, role: "student" | "teacher"): { mood
   }
 }
 
+/**
+ * Where a student's finished, followed run opens. The result is addressed by its attempt: the
+ * upload id the board holds is not a position in the student's history, so it opens nothing.
+ * Without an attempt (the student deleted it) there is no result to open, so go home.
+ */
+export function finishedRunPath(progress: MarkingProgress | undefined): string {
+  return progress?.attemptId ? `/student/result/${encodeURIComponent(progress.attemptId)}` : "/student"
+}
+
 export const SAFE_TO_LEAVE = "Safe to leave. We’ll let you know when it’s ready."
 
 export function footerFor(view: MarkingView): string | null {

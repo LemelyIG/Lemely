@@ -21,10 +21,15 @@ from lemely.io.scan_render import (
     CROP_RENDER_DPI,
     EXIF_ORIENTATION_TAG,
     MAX_CROP_PX,
+    PAGE_OUTLINE_RGB,
     PREVIEW_LONG_EDGE_PX,
     RenderRefused,
     crop_image_scan,
     crop_pdf_scan,
+    outline_box_png,
+    outline_stroke_px,
+    page_image_scan,
+    page_pdf_scan,
     pdf_crop_plan,
     render_preview_png,
 )
@@ -429,28 +434,82 @@ class RenderRefusedTests(unittest.TestCase):
         self.assertEqual(exc.args, ("m", "page_too_large", {"width_px": 1.0}))
 
 
+def _white_png(width: int, height: int) -> bytes:
+    buf = io.BytesIO()
+    Image.new("RGB", (width, height), (255, 255, 255)).save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def _contrast_against_white(rgb: tuple[int, int, int]) -> float:
+    """WCAG 2 contrast ratio of ``rgb`` on white."""
+
+    def channel(v: int) -> float:
+        c = v / 255
+        return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+
+    r, g, b = (channel(v) for v in rgb)
+    return 1.05 / (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05)
+
+
+def test_the_page_outline_is_the_owners_pale_blue() -> None:
+    assert PAGE_OUTLINE_RGB == (0xB9, 0xCE, 0xDC)
+    # Pale on white (about 1.6:1): the stroke, not a darker colour, keeps it visible.
+    assert 1.5 < _contrast_against_white(PAGE_OUTLINE_RGB) < 1.7
+
+
 def test_outline_box_png_draws_the_outline_around_the_box_and_leaves_the_rest() -> None:
-    import io as _io
-
-    from PIL import Image
-
-    from lemely.io.scan_render import PAGE_OUTLINE_RGB, outline_box_png
-
-    blank = Image.new("RGB", (1000, 500), (255, 255, 255))
-    buf = _io.BytesIO()
-    blank.save(buf, format="PNG")
     # box = [ymin, xmin, ymax, xmax] on a 0-1000 grid -> x 200..400, y 50..150 px
-    out = Image.open(_io.BytesIO(outline_box_png(buf.getvalue(), [100, 200, 300, 400]))).convert(
-        "RGB"
-    )
+    out = Image.open(io.BytesIO(outline_box_png(_white_png(1000, 500), [100, 200, 300, 400])))
+    out = out.convert("RGB")
 
     assert out.size == (1000, 500)
-    stroke = max(3, round(500 / 220))
-    pad = stroke * 2
-    left_edge = (200 - pad + stroke // 2, 100)
-    assert out.getpixel(left_edge) == PAGE_OUTLINE_RGB
+    stroke = outline_stroke_px(1000, 500)
+    assert stroke == 6, "a heavy stroke: the pale colour is kept exact, not darkened"
+    pad = stroke + stroke // 2
+    mid_y = 100
+    band = [out.getpixel((x, mid_y)) for x in range(200 - pad - 4, 200 - pad + stroke + 4)]
+    assert [px == PAGE_OUTLINE_RGB for px in band].count(True) == stroke
+    assert set(band) == {PAGE_OUTLINE_RGB, (255, 255, 255)}, "no ring of any other colour"
+    assert out.getpixel((200 - 1, mid_y)) == (255, 255, 255), "the stroke stays off the box itself"
     assert out.getpixel((300, 100)) == (255, 255, 255), "the box interior stays untouched"
     assert out.getpixel((800, 400)) == (255, 255, 255), "the page outside stays untouched"
+    colours = {colour for _, colour in out.getcolors(maxcolors=1000 * 500) or []}
+    assert colours == {PAGE_OUTLINE_RGB, (255, 255, 255)}, "only the outline colour is added"
+
+
+def test_outline_stroke_grows_with_the_page_and_never_thins_below_six_pixels() -> None:
+    assert outline_stroke_px(300, 400) == 6
+    assert outline_stroke_px(1240, 1754) == 11
+    assert outline_stroke_px(2480, 3508) == 23
+
+
+def test_a_crop_is_the_answer_unframed_while_the_page_view_is_outlined() -> None:
+    """The outline is the whole-page view's: no crop render ever draws it."""
+    image = Image.new("RGB", (600, 300), (255, 255, 255))
+    ImageDraw.Draw(image).rectangle((150, 75, 299, 149), fill=(0, 0, 0))
+    buf = io.BytesIO()
+    image.save(buf, format="PNG")
+    scan = buf.getvalue()
+    box = [200, 200, 600, 700]
+
+    crop = Image.open(io.BytesIO(crop_image_scan(scan, box))).convert("RGB")
+    page = Image.open(io.BytesIO(page_image_scan(scan, box))).convert("RGB")
+
+    def outline_pixels(img: Image.Image) -> int:
+        return sum(
+            n
+            for n, colour in img.getcolors(img.width * img.height) or []
+            if colour == PAGE_OUTLINE_RGB
+        )
+
+    assert outline_pixels(crop) == 0, "the crop carries no outline"
+    assert outline_pixels(page) > 0, "the whole page does"
+
+    pdf = _pdf()
+    pdf_crop = Image.open(io.BytesIO(crop_pdf_scan(pdf, 0, box))).convert("RGB")
+    pdf_page = Image.open(io.BytesIO(page_pdf_scan(pdf, 0, box))).convert("RGB")
+    assert outline_pixels(pdf_crop) == 0
+    assert outline_pixels(pdf_page) > 0
 
 
 if __name__ == "__main__":

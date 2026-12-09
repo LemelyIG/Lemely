@@ -330,6 +330,17 @@ class GeminiSettings(BaseModel):
     # (about 135 DPI on A4). Gemini calls do not read either.
     claude_image_token_budget: int = Field(default=95_000, gt=0)
     claude_image_floor_px: int = Field(default=1568, ge=256)
+    # Flow C1: Haiku 5.5 bills every token of a request at 5x once its TOTAL input (pages,
+    # text, cache reads and writes) passes 100k. No request is sent above this many
+    # estimated tokens (lemely.io.llm.token_budget): its pages are stepped down to fit (never
+    # below the floor), and a script that cannot fit at the floor is read in chunks. Under
+    # 100k on purpose: the estimate is checked against the count endpoint, not trusted.
+    claude_request_token_ceiling: int = Field(default=90_000, gt=0, lt=100_000)
+    # No page is sent larger than this long edge. Measured through the gateway (2026-12-08): a
+    # page costs the same 3.75k tokens at 2576, 2200 or 2000 px, so a larger page buys nothing
+    # if the API holds it to 2000 and costs 5-60% more tokens if it does not; at 2000 the
+    # formula (w * h / 750) is exact either way. Enhancement is tuned to this scale.
+    claude_image_max_px: int = Field(default=2000, ge=256)
     # Spec §2a: page images for a claude- call go through Claude's Files API, uploaded
     # once per job (1 h expiry, deleted at job end) and referenced by id. Files API
     # storage is not ZDR-eligible; the key must belong to a dedicated workspace.
@@ -441,6 +452,12 @@ class GeminiSettings(BaseModel):
                 "only. Update mark_scheme_model (LEMELY_GEMINI__MARK_SCHEME_MODEL) to "
                 "claude-haiku-5-5, or remove the override."
             )
+        return self
+
+    @model_validator(mode="after")
+    def _max_edge_not_below_floor(self) -> GeminiSettings:
+        if self.claude_image_max_px < self.claude_image_floor_px:
+            raise ValueError("claude_image_max_px cannot be below claude_image_floor_px")
         return self
 
     @model_validator(mode="after")
@@ -1545,7 +1562,9 @@ class TasksSettings(BaseModel):
     except with ``backend="cloud"``, where the sweep is a self-rescheduling task on that route
     (``POST /sweep``) and the in-process loop is off.
     ``marking_via_tasks`` sends quiz marking to the worker queue; with it false, ``backend="cloud"``
-    leaves marking on a thread in the API process. The backend routes check the secret and a
+    leaves marking on a thread in the API process. ``student_marking_via_tasks`` is the same
+    switch for student paper marking alone (off by default; quiz marking is unaffected, and
+    either can be turned off without the other). The backend routes check the secret and a
     verified OIDC token for ``backend_url`` from ``invoker_service_account``; unset, they 404.
     Deployed, every field is a ``LEMELY_TASKS__*`` environment variable; never put
     ``secret`` in ``lemely.toml``.
@@ -1564,6 +1583,7 @@ class TasksSettings(BaseModel):
     serve_worker_routes: bool = False
     serve_task_routes: bool = False
     marking_via_tasks: bool = False
+    student_marking_via_tasks: bool = False
     # Cloud Tasks allows 15 s to 30 min for HTTP targets; the worker's --timeout matches.
     dispatch_deadline_seconds: int = Field(default=1800, ge=15, le=1800)
 
