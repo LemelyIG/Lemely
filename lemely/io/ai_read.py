@@ -568,8 +568,10 @@ def _number(token: str) -> int:
 
 # A band is a mark printed against a number of right answers in a table whose rows carry no marker
 # ("all three correct = 1 mark", "4 correct = 2 marks; 2 or 3 correct = 1 mark"). The rule grammar
-# has no band node, so the only safe reads are one point worth the tariff or no read at all. A
-# count of one is a single answer, not a band; "any two correct ..." is a pick-N list.
+# has no band node, so the only safe reads are one point worth the tariff (an all-or-nothing band)
+# or no read at all (a graded band: see :func:`_graded_band`). A count of one is a single answer,
+# not a band; "any two correct ..." is a pick-N list. Each alternative names the group that holds
+# the marks it prints (``m1``, ``m2``, ...), so :func:`_band_marks` can say how many.
 _BAND_COUNT = r"(?:all|both|[2-9]|\d\d+|two|three|four|five|six|seven|eight|nine|ten)"
 _BAND_NUMBER = r"(?:two|three|four|five|six|seven|eight|nine|ten|\d+)"
 _BAND_PHRASE = (
@@ -581,17 +583,54 @@ _BAND_AWARD = r"(?:scores?|earns?|gets?|gains?|receives?|gives?|awards?|is worth
 _BAND = re.compile(
     # "<count> correct [word] = 1 mark" / "<count> correct 2 marks" / "<count> correct (1)" /
     # "<count> correct scores 2"
-    rf"{_BAND_PHRASE}(?:(?:\s+\w+){{0,2}}?\s*(?:=|:|-)\s*\d"
-    rf"|(?:\s+\w+){{0,2}}?\s*\(?\s*{_BAND_MARK}\s*marks?\b"
-    rf"|\s*\(\s*\d+\s*\)|\s+{_BAND_AWARD}\s+{_BAND_MARK}\b)"
+    rf"{_BAND_PHRASE}(?:(?:\s+\w+){{0,2}}?\s*(?:=|:|-)\s*(?P<m1>\d+)"
+    rf"|(?:\s+\w+){{0,2}}?\s*\(?\s*(?P<m2>{_BAND_MARK})\s*marks?\b"
+    rf"|\s*\(\s*(?P<m3>\d+)\s*\)|\s+{_BAND_AWARD}\s+(?P<m4>{_BAND_MARK})\b)"
     # "1 mark for <count> correct" / "award 1 mark if all are correct"
-    rf"|\bmarks?\s+(?:for|if)\s+{_BAND_PHRASE}"
+    rf"|(?:(?P<m5>{_BAND_MARK})\s+)?\bmarks?\s+(?:for|if)\s+{_BAND_PHRASE}"
     # "all three needed for the mark"
     rf"|\b(?:all|both)(?:\s+{_BAND_NUMBER})?\s+(?:are\s+)?(?:needed|required)"
-    r"\s+for\s+(?:the|a|an|\d+|one)\s+marks?\b"
-    # "all three for 2 marks"
-    rf"|\b(?:all|both)(?:\s+{_BAND_NUMBER})?\s+for\s+{_BAND_MARK}\s+marks?\b"
+    r"\s+for\s+(?P<m6>the|a|an|\d+|one)\s+marks?\b"
+    # "all three for 2 marks", "two for 1 mark"
+    rf"|(?<!\bany )\b{_BAND_COUNT}(?:\s+{_BAND_NUMBER})?\s+for\s+(?P<m7>{_BAND_MARK})\s+marks?\b"
+    r"(?!\s+each\b)"
 )
+
+
+def _mark_value(token: str) -> int | None:
+    word = token.casefold()
+    if word.isdigit():
+        return int(word)
+    if word in ("the", "a", "an"):
+        return 1
+    return _NUMBER_WORDS.get(word)
+
+
+def _band_marks(found: re.Match[str]) -> int | None:
+    """The marks a printed band awards, or ``None`` when the match prints no number."""
+    for token in found.groupdict().values():
+        if token is not None:
+            return _mark_value(token)
+    return None
+
+
+def _graded_band(source: str, tariff: int) -> str | None:
+    """Why the printed bands are graded (a lower mark for fewer right answers), or ``None``.
+
+    A band that gives the whole tariff for all the rows is one all-or-nothing point. Two bands
+    ("4 correct = 2 marks; 2 or 3 correct = 1 mark"), or a band that prints fewer marks than the
+    tariff, give a smaller mark for a partial answer; one point worth the tariff scores nothing
+    for it, and the rule grammar has no band node. The same wording printed twice is one band.
+    """
+    bands: dict[str, int | None] = {}
+    for found in _BAND.finditer(source):
+        bands.setdefault(" ".join(found.group().split()), _band_marks(found))
+    if len(bands) >= 2:
+        return f"{len(bands)} bands are printed ({'; '.join(bands)})"
+    for text, marks in bands.items():
+        if marks is not None and marks < tariff:
+            return f"the band '{text}' prints {marks} mark(s) for a tariff of {tariff}"
+    return None
 
 
 def printed_marker_count(text: str) -> int:
@@ -849,6 +888,12 @@ def _check_unmarked_table(
     if refusal.reason != _UNMARKED_ROWS and not banded:
         return
     tariff = refusal.marks
+    if banded and (graded := _graded_band(source, tariff)) is not None:
+        raise AiReadRejected(
+            REASON_SHAPE,
+            f"a graded band cannot be read: {graded}. One point worth the tariff scores nothing "
+            "for a partial answer that the scheme gives a mark, and the rule has no band node",
+        )
     worth = {point.id: point.marks for point in reply.points if point.marks > 0}
     one_point = len(worth) == 1 and next(iter(worth.values())) == tariff
     rows = sum(1 for line in refusal.text.splitlines() if _fold(line))

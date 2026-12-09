@@ -339,11 +339,15 @@ def test_a_banded_table_kept_as_one_point_worth_the_tariff_is_accepted() -> None
 
 
 def test_four_correct_two_marks_and_two_or_three_correct_one_mark_is_not_per_row() -> None:
+    # Fix round 3 (Y1): this pin used to expect the whole table kept as ONE 2-mark point. That
+    # point scores 0 for a student with 2 or 3 rows right, where the scheme gives 1: a graded band
+    # cannot be said in the rule grammar, so neither read is allowed and the leaf is refused.
     band = "4 correct = 2 marks; 2 or 3 correct = 1 mark"
     cell = band_cell(FOUR_ROWS, 2, guidance=band, reason="table_cells")
     assert rejects_with(cell, per_row(FOUR_TEXTS, 2)).code == "reason_shape"
-    kept = check_reply(cell, json.dumps(whole_table("river sea lake pond", 2)))
-    assert kept.marks == 2
+    caught = rejects_with(cell, whole_table("river sea lake pond", 2))
+    assert caught.code == "reason_shape"
+    assert "graded band" in caught.detail
 
 
 def test_unmarked_rows_whose_points_outnumber_the_tariff_are_refused() -> None:
@@ -490,9 +494,76 @@ def test_unmarked_rows_equal_to_the_tariff_in_points_but_not_in_rows_are_refused
     assert rejects_with(cell, per_row(["river", "sea", "lake"], 3)).code == "reason_shape"
 
 
+# --- fix round 3 (Y1): a graded band cannot be read as one all-or-nothing point -----------------
+
+GRADED_FOUR = "river\nsea\nlake\npond"
+GRADED_BAND = "4 correct = 2 marks; 2 or 3 correct = 1 mark"
+
+
+def test_a_graded_band_read_as_one_two_mark_point_is_refused() -> None:
+    # Probe S1: a student with 2 or 3 rows right would score 0 where the scheme gives 1.
+    cell = band_cell(GRADED_FOUR, 2, guidance=GRADED_BAND, reason="other")
+    caught = rejects_with(cell, whole_table("river sea lake pond", 2))
+    assert caught.code == "reason_shape"
+    assert "graded band" in caught.detail
+
+
+def test_a_graded_band_printed_in_the_rows_is_refused_the_same_way() -> None:
+    cell = band_cell(f"{GRADED_FOUR}\n{GRADED_BAND}", 2, reason="other")
+    caught = rejects_with(cell, whole_table("river sea lake pond", 2))
+    assert caught.code == "reason_shape"
+    assert "graded band" in caught.detail
+
+
+def test_all_three_for_two_marks_and_two_for_one_mark_is_graded() -> None:
+    # Probe S2: a count that is not "all" or "both" printed against a smaller mark.
+    cell = band_cell(ELEMENTS, 2, guidance="all three for 2 marks; two for 1 mark", reason="other")
+    caught = rejects_with(cell, whole_table(" ".join(ELEMENT_TEXTS), 2))
+    assert caught.code == "reason_shape"
+    assert "graded band" in caught.detail
+
+
+def test_a_band_that_prints_fewer_marks_than_the_tariff_is_graded() -> None:
+    # One band, one mark, a tariff of 2: the other mark is scored some other way.
+    cell = band_cell(ELEMENTS, 2, guidance="all three correct = 1 mark", reason="other")
+    caught = rejects_with(cell, whole_table(" ".join(ELEMENT_TEXTS), 2))
+    assert caught.code == "reason_shape"
+    assert "graded band" in caught.detail
+
+
+def test_three_graded_levels_are_refused_whatever_the_reply_holds() -> None:
+    band = "all four = 3 marks; three correct = 2 marks; two correct = 1 mark"
+    cell = band_cell(GRADED_FOUR, 3, guidance=band, reason="other")
+    assert rejects_with(cell, whole_table("river sea lake pond", 3)).code == "reason_shape"
+    assert rejects_with(cell, per_row(FOUR_TEXTS[:3], 3)).code == "reason_shape"
+
+
+def test_one_band_worth_the_tariff_is_still_one_point_worth_the_tariff() -> None:
+    # Green control: nothing graded, the whole table is all or nothing.
+    cell = band_cell(ELEMENTS, 2, guidance="all three correct = 2 marks", reason="other")
+    question = check_reply(cell, json.dumps(whole_table(" ".join(ELEMENT_TEXTS), 2)))
+    assert [p.marks for p in question.answer_points] == [2]
+
+
+def test_the_same_band_printed_twice_is_not_a_graded_band() -> None:
+    # Green control: the rows and the guidance both print "all three correct = 2 marks".
+    cell = band_cell(
+        f"{ELEMENTS}\nall three correct = 2 marks",
+        2,
+        guidance="all three correct = 2 marks",
+        reason="other",
+    )
+    question = check_reply(cell, json.dumps(whole_table(" ".join(ELEMENT_TEXTS), 2)))
+    assert [p.marks for p in question.answer_points] == [2]
+
+
 def test_the_precheck_checklist_asks_that_a_printed_band_is_one_point_worth_the_tariff() -> None:
     checklist = " ".join(script()._CHECKLIST.split())
-    assert "a printed band (all three correct = N) is one point worth the tariff" in checklist
+    assert (
+        "a printed all-or-nothing band is one point worth the tariff; a graded band "
+        "(N correct = 2, M correct = 1) is refused"
+    ) in checklist
+    assert "not one point per row" not in checklist
 
 
 @pytest.mark.parametrize(
