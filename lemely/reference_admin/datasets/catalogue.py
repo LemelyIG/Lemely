@@ -378,8 +378,13 @@ class CatalogueDataset(TableDataset):
         live: Mapping[str, RowState],
         *,
         context: Sequence[Change] = (),
+        restoring: bool = False,
     ) -> list[Issue]:
-        issues: list[Issue] = self._switch_on_issues(session, parsed, live, context)
+        # A rollback puts back a subject that was live, whatever its window now lacks: it must
+        # always work, or students stay locked out of a subject an admin switched off by mistake.
+        issues: list[Issue] = (
+            [] if restoring else self._switch_on_issues(session, parsed, live, context)
+        )
         upserts = [(i, c) for i, _, c, _model in parsed if c.op == "upsert"]
         deletes = [(i, c) for i, _, c, _model in parsed if c.op == "delete"]
 

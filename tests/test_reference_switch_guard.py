@@ -209,6 +209,20 @@ def test_changes_in_the_same_publish_count_as_ready(sm: sessionmaker[Session]) -
     assert _errors(sm, staging=False, context=[carried]) == []
 
 
+def test_a_rollback_puts_back_a_live_subject_whatever_its_window_lacks(
+    sm: sessionmaker[Session],
+) -> None:
+    # An admin switched a live subject off by mistake; a cell has since gone red. Putting it
+    # back must still work, while a normal switch-on of the same subject is refused.
+    _syllabus(sm, 1)  # red everywhere
+    _switched_off(sm)
+    with sm() as s:
+        restored = CATALOGUE.validate(s, [_switch()], restoring=True)
+        normal = CATALOGUE.validate(s, [_switch()])
+    assert [i for i in restored if i.level == "error"] == []
+    assert [i for i in normal if i.level == "error" and i.field == "active"]
+
+
 def test_a_subject_already_on_is_not_blocked_by_other_edits(sm: sessionmaker[Session]) -> None:
     _syllabus(sm, 1)  # red everywhere, and the subject is already on
     assert _errors(sm, staging=True) == []

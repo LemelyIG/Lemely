@@ -1051,7 +1051,9 @@ class TableDataset:
         if staging:
             issues.extend(self.draft_rules(session, parsed, live))
         else:
-            issues.extend(self.cross_rules(session, parsed, live, context=context))
+            issues.extend(
+                self.cross_rules(session, parsed, live, context=context, restoring=restoring)
+            )
         return issues
 
     def draft_rules(
@@ -1074,9 +1076,14 @@ class TableDataset:
         live: Mapping[str, RowState],
         *,
         context: Sequence[Change] = (),
+        restoring: bool = False,
     ) -> builtins.list[Issue]:
-        """Rules spanning several changes of one request, or of other datasets in it."""
-        del session, parsed, live, context
+        """Rules spanning several changes of one request, or of other datasets in it.
+
+        ``restoring``: a rollback puts back rows that were live, so a rule that only holds
+        for new data (not one on the data as a whole) is skipped.
+        """
+        del session, parsed, live, context, restoring
         return []
 
     # -- writes ----------------------------------------------------------------
