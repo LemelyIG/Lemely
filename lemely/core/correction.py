@@ -14,11 +14,10 @@ from lemely.core.schemas import (
 
 _ANSWER_RE = re.compile(r"^\s*(?P<question>[A-Za-z0-9_().-]+)\s*[:.)-]?\s*(?P<answer>\S+)\s*$")
 
-# OWNER APPROVAL PENDING (user-facing copy). The note a student sees on a discounted
-# question, carried in ``CorrectedQuestion.feedback``. It stays ``None`` until the owner
-# approves a text, so nothing new reaches a student before then. Proposed text:
-# "This question was removed from the paper. Everyone gets the mark."
-DISCOUNTED_QUESTION_NOTE: str | None = None
+# User-facing copy (approved, decision 133). The note a student sees on a discounted
+# question, carried in ``CorrectedQuestion.feedback``. Plain, no dashes and no exclamation
+# marks (the web copy gate's rules), and nothing about how the mark scheme was parsed.
+DISCOUNTED_QUESTION_NOTE = "This question was removed from the paper. Everyone gets the mark."
 
 
 def credit_discounted_question(

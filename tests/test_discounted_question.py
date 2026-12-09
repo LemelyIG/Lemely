@@ -164,13 +164,27 @@ def _mark(extracted: ExtractedAnswers) -> CorrectionResult:
     return correct_paper(discounted_scheme(), extracted, gemini_client=None, mcq_only=True)
 
 
+def test_the_student_note_is_the_approved_text() -> None:
+    assert DISCOUNTED_QUESTION_NOTE == (
+        "This question was removed from the paper. Everyone gets the mark."
+    )
+    assert not set(DISCOUNTED_QUESTION_NOTE) & set("!\u2014\u2013")
+
+
+def test_a_discounted_row_carries_the_note_and_an_ordinary_one_does_not() -> None:
+    result = _mark(_answers(q1="A", q3="D"))
+    assert _row(result, "2").feedback == DISCOUNTED_QUESTION_NOTE
+    assert _row(result, "1").feedback is None
+    assert _row(result, "3").feedback is None
+
+
 def _assert_credited(row: CorrectedQuestion) -> None:
     assert row.awarded_marks == 1
     assert row.maximum_marks == 1
     assert row.needs_teacher_review is False
     assert row.review_reason is None
     assert row.marker_source == "deterministic"
-    assert row.feedback == DISCOUNTED_QUESTION_NOTE
+    assert row.feedback == "This question was removed from the paper. Everyone gets the mark."
 
 
 class TestCorrectPaperCreditsEveryone:
