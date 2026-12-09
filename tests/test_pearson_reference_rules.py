@@ -130,7 +130,44 @@ def test_an_option_row_follows_the_same_january_rule_and_keeps_its_a_star() -> N
     assert findings({**option, "sessionMonth": "january"}) == [
         ("sessionMonth", "only Edexcel sits a January series")
     ]
-    assert findings({**option, "board": "edexcel", "sessionMonth": "january"}) == []
+    assert (
+        findings({**option, "board": "edexcel", "subjectCode": "4MA1", "sessionMonth": "january"})
+        == []
+    )
+
+
+def test_an_edexcel_row_with_a_cambridge_subject_gets_neither_january_nor_a_star() -> None:
+    # The board column alone must not unlock Pearson-only rules: 0580 is a Cambridge code.
+    cambridge_code = component(board="edexcel", subjectCode="0580")
+    assert check({**cambridge_code, "sessionMonth": "january"}) == [
+        ("sessionMonth", "only Edexcel sits a January series", "error")
+    ]
+    assert check({**cambridge_code, "thresholds": {"A*": 60, "C": 40}}) == [
+        ("thresholds", NO_A_STAR, "error")
+    ]
+    option = OptionPayload.model_validate(
+        {
+            "kind": "option",
+            "board": "edexcel",
+            "subjectCode": "0580",
+            "sessionMonth": "january",
+            "sessionYear": 2024,
+            "optionCode": "42",
+            "componentNumbers": [2, 4],
+            "maxMarkAfterWeighting": 200,
+            "thresholds": {"A": 130},
+            "parseIncomplete": False,
+            "sourceUrl": "https://www.cambridgeinternational.org/x.pdf",
+        }
+    )
+    assert [(f.field, f.message) for f in OptionKind().rules(NO_SESSION, option, None)] == [
+        ("sessionMonth", "only Edexcel sits a January series")
+    ]
+
+
+def test_a_pearson_subject_code_is_matched_in_any_case() -> None:
+    edexcel = component(board="edexcel", subjectCode="4ma1")
+    assert check({**edexcel, "sessionMonth": "january", "thresholds": {"A*": 61, "C": 16}}) == []
 
 
 # --- exam dates -------------------------------------------------------------------------------

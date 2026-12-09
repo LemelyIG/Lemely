@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, ClassVar, Literal
 
 from lemely.db.models.enums import ExamBoard, SessionMonth
 from lemely.db.models.thresholds import ComponentThreshold, OptionThreshold
+from lemely.db.pearson_paper import is_pearson_subject
 from lemely.reference_admin.datasets._table import Finding, Kind, Payload, TableDataset
 from lemely.reference_admin.urls import https_host, on_domain
 
@@ -86,9 +87,14 @@ def threshold_findings(
     return findings
 
 
-def january_findings(board: Board, month: BoundaryMonth) -> list[Finding]:
-    """Only Edexcel sits a January series; no other board's row may name one."""
-    if month == "january" and board != "edexcel":
+def is_pearson_row(board: Board, subject_code: str) -> bool:
+    """An Edexcel row for one of Pearson's subjects: the board column alone proves nothing."""
+    return board == "edexcel" and is_pearson_subject(subject_code)
+
+
+def january_findings(board: Board, subject_code: str, month: BoundaryMonth) -> list[Finding]:
+    """Only Pearson's Edexcel subjects sit a January series; no other row may name one."""
+    if month == "january" and not is_pearson_row(board, subject_code):
         return [Finding("sessionMonth", "only Edexcel sits a January series")]
     return []
 
@@ -127,9 +133,11 @@ class ComponentKind(Kind):
             findings.append(Finding("maxMark", "max mark must be positive"))
         # Cambridge's component tables have no A*; a Pearson Higher paper reaches it.
         findings += threshold_findings(
-            model.thresholds, max(model.max_mark, 1), allow_a_star=model.board == "edexcel"
+            model.thresholds,
+            max(model.max_mark, 1),
+            allow_a_star=is_pearson_row(model.board, model.subject_code),
         )
-        findings += january_findings(model.board, model.session_month)
+        findings += january_findings(model.board, model.subject_code, model.session_month)
         return findings + source_findings(model.source_url, verified=model.verified)
 
 
@@ -153,7 +161,7 @@ class OptionKind(Kind):
             findings.append(Finding("maxMarkAfterWeighting", "must be positive when known"))
             ceiling = None
         findings += threshold_findings(model.thresholds, ceiling, allow_a_star=True)
-        findings += january_findings(model.board, model.session_month)
+        findings += january_findings(model.board, model.subject_code, model.session_month)
         return findings + source_findings(model.source_url, verified=False)
 
 
