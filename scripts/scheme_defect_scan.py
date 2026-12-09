@@ -33,7 +33,8 @@ JSON-side rules (no PDF needed):
   that ends a point and belongs to the ``M3`` point after it (``M2 relights (1)``, ``hydrogen``).
 * ``S7 cap_unconsumed``: ``any N from`` / ``max N`` / ``total of N`` in a point's text that neither
   the point's own marks (a non-optional point worth N), a ``scoring_rule`` cap, ``select_count``
-  nor a single flat pool of N carries.
+  nor a single flat pool of N carries; the same phrase in the leaf's ``notes`` or
+  ``marking_guidance`` when N is below the leaf's marks and no cap or ``select_count`` is N.
 * ``S8 guidance_no_rule``: ``R each additional`` / ``not in combination`` / ``only once`` /
   ``no more than`` in text or notes with no penalty, best or cover node in the leaf's rule.
 * ``S11 unmarked_rows``: a multi-mark single point whose cell prints at least as many rows as
@@ -343,13 +344,21 @@ def rule_cap_unconsumed(scheme: Scheme) -> Iterator[tuple[str, str]]:
         points = _points(leaf)
         phrased = [(p, _cap_phrases([_text(p)])) for p in points]
         phrased = [(p, ns) for p, ns in phrased if ns]
-        if not phrased:
+        # The same phrases in the notes and the marking guidance: "any two from" moved off the
+        # header row, "no reference to particles = max 3".
+        side_caps = {
+            name: _cap_phrases([str(leaf.get(name) or "")])
+            for name in ("notes", "marking_guidance")
+        }
+        if not phrased and not any(side_caps.values()):
             continue
         carried = {n.get("cap") for n in _rule_nodes(leaf) if n.get("cap")} | {
             leaf.get("select_count")
         }
         pool_cap = marks - sum(int(p.get("marks") or 0) for p in points if not p.get("is_optional"))
         pool_phrases = [(p, n) for p, ns in phrased if p.get("is_optional") for n in ns]
+        has_pool = any(p.get("is_optional") for p in points)
+        how = "scoring_rule" if leaf.get("scoring_rule") else "flat pool, no scoring_rule"
         loose: list[int] = []
         for point, ns in phrased:
             for n in ns:
@@ -361,11 +370,23 @@ def rule_cap_unconsumed(scheme: Scheme) -> Iterator[tuple[str, str]]:
                     continue
                 loose.append(n)
         if loose:
-            how = "scoring_rule" if leaf.get("scoring_rule") else "flat pool, no scoring_rule"
             yield (
                 leaf["id"],
                 f"cap phrase {loose} is carried by neither a point's marks nor a cap ({how})",
             )
+        for name, caps in side_caps.items():
+            # A phrase at or above the leaf's marks cannot bind; the flat pool of optional
+            # points already stops at ``pool_cap``.
+            unbound = [
+                n
+                for n in caps
+                if n not in carried and n < marks and not (has_pool and n == pool_cap)
+            ]
+            if unbound:
+                yield (
+                    leaf["id"],
+                    f"cap phrase {unbound} in {name} is carried by no cap or select_count ({how})",
+                )
 
 
 def rule_guidance_no_rule(scheme: Scheme) -> Iterator[tuple[str, str]]:

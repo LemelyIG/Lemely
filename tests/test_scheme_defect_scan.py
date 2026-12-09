@@ -561,6 +561,85 @@ REAL: dict[str, dict[str, Any]] = {
             {"id": "p4", "point": "M4 pop (1)", "marks": 1},
         ],
     },
+    # The review of PR #482 (should-fix 3): the cap sits in the notes, not in a point's text.
+    "0610_w20_ms_41:5a": {  # "max. three from either section", 9 optional 1-mark points, 4 marks
+        "id": "5a",
+        "marks": 4,
+        "answer_points": [
+            {
+                "id": "p1",
+                "point": "calcium:\n(formation of) bones",
+                "marks": 1,
+                "is_optional": True,
+            },
+            {"id": "p2", "point": "(formation of) teeth", "marks": 1, "is_optional": True},
+            {"id": "p3", "point": "prevents rickets", "marks": 1, "is_optional": True},
+            {"id": "p4", "point": "AVP", "marks": 1, "is_optional": True},
+            {
+                "id": "p5",
+                "point": "protein:\nrepair, cells / tissues",
+                "marks": 1,
+                "is_optional": True,
+            },
+            {"id": "p6", "point": "growth", "marks": 1, "is_optional": True},
+            {
+                "id": "p7",
+                "point": "used to make, muscle / enzyme / antibodies / protein, channels / carrier",
+                "marks": 1,
+                "is_optional": True,
+            },
+            {"id": "p8", "point": "prevents marasmus", "marks": 1, "is_optional": True},
+            {"id": "p9", "point": "AVP", "marks": 1, "is_optional": True},
+        ],
+        "notes": "max. three from either section",
+    },
+    "0610_s26_ms_31:5a": {  # the notes cap the leaf at 3 of 4 when particles are not mentioned
+        "id": "5a",
+        "marks": 4,
+        "answer_points": [
+            {
+                "id": "p1",
+                "point": "(in, beaker B / higher temperature)\n"
+                "1 dye particles are more spread out / AW",
+                "marks": 1,
+                "is_optional": True,
+            },
+            {"id": "p2", "point": "2 ref. to diffusion", "marks": 1, "is_optional": True},
+            {
+                "id": "p3",
+                "point": "3 particles / dye, move faster",
+                "marks": 1,
+                "is_optional": True,
+            },
+            {
+                "id": "p4",
+                "point": "4 ref. to random movement (of particles)",
+                "marks": 1,
+                "is_optional": True,
+            },
+            {
+                "id": "p5",
+                "point": "5 (particles) have, more / higher, kinetic energy",
+                "marks": 1,
+                "is_optional": True,
+            },
+            {
+                "id": "p6",
+                "point": "6 increased temperature increases the rate (of diffusion)",
+                "marks": 1,
+                "is_optional": True,
+            },
+            {
+                "id": "p7",
+                "point": "7 dye / particles, moves from high(er) concentration to low(er)\n"
+                "concentration",
+                "marks": 1,
+                "is_optional": True,
+            },
+        ],
+        "notes": "No reference to particles or molecules =\nmax 3\nA ora for MP 1,3 and 5\n"
+        "A molecules for particles\nA KE for kinetic energy\nA move down a concentration gradient.",
+    },
     # The review of PR #482 (B2): a lone subscript digit on its own line inside a point, the most
     # common shape of the bleed. All three are leaves of the 159 schemes of PR #477 (read from
     # content/launch-0610-5070 @ 4cae80de6), unchanged apart from the keys the scan does not read.
@@ -633,6 +712,8 @@ FLAGGED = [
     ("0610_w20_ms_62:1d_i", "S6"),  # "or\nlimewater": the route lost its structure
     ("5070_s22_ms_42:4b_ii", "S6"),  # "hydrogen" slid into M2, M3/M4 carry no gas
     ("0610_w19_ms_42:1a_ii", "S7"),  # Box 2 any one / Box 3 any one in one flat pool
+    ("0610_w20_ms_41:5a", "S7"),  # "max. three from either section" only in the notes
+    ("0610_s26_ms_31:5a", "S7"),  # "no reference to particles = max 3" only in the notes
     ("0610_m20_ms_32:1c", "S8"),  # "R each additional tick" with no penalty node
     ("5070_s19_ms_21:3d", "S11"),  # one 3-mark point, three printed processes
     ("5070_w22_ms_22:9a_iii", "S11"),  # one 2-mark point, two parallel lines
@@ -696,6 +777,41 @@ def test_greek_whitelist_only_for_0610_and_5070() -> None:
     assert mod.scan_scheme("s", _scheme(leaf, subject="5070"))
     assert not mod.scan_scheme("s", _scheme(leaf, subject="0625"))
     assert not mod.scan_scheme("s", _scheme(delta, subject="5070"))
+
+
+def _notes_cap(*, marks: int, notes: str, **extra: Any) -> dict[str, Any]:
+    points = [
+        {"id": f"p{i}", "point": f"idea {i}", "marks": 1, "is_optional": True}
+        for i in range(1, marks + 3)
+    ]
+    return {"id": "1", "marks": marks, "answer_points": points, "notes": notes, **extra}
+
+
+def _s7(leaf: dict[str, Any]) -> list[str]:
+    hits = mod.scan_scheme("s", _scheme(leaf), rules=frozenset({"S7"}))
+    return [h.detail for h in hits]
+
+
+def test_a_cap_in_the_notes_that_no_cap_node_carries_is_a_hit() -> None:
+    (detail,) = _s7(_notes_cap(marks=4, notes="max. three from either section"))
+    assert "notes" in detail
+    (detail,) = _s7(_notes_cap(marks=4, notes="x", marking_guidance="Any 2 from the list"))
+    assert "marking_guidance" in detail
+
+
+def test_a_cap_in_the_notes_that_is_carried_or_cannot_bind_is_not_a_hit() -> None:
+    rule = {
+        "version": 1,
+        "root": {
+            "kind": "sum",
+            "cap": 3,
+            "children": [{"kind": "point", "point_id": f"p{i}"} for i in range(1, 7)],
+        },
+    }
+    assert _s7(_notes_cap(marks=4, notes="max 3 from either section", scoring_rule=rule)) == []
+    assert _s7(_notes_cap(marks=4, notes="max 3", select_count=3)) == []
+    assert _s7(_notes_cap(marks=3, notes="max 3 marks")) == []  # the leaf's marks are the cap
+    assert _s7(_notes_cap(marks=2, notes="any 3 from the list")) == []  # looser than the marks
 
 
 def test_rule_that_carries_the_cap_is_not_a_hit() -> None:
