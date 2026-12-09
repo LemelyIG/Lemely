@@ -739,3 +739,62 @@ def test_a_text_grid_row_with_only_a_label_is_kept_bare_not_called_none() -> Non
     rows = [["1.1", "", ""], ["A", "nucleus", "stores DNA"]]
     out = render_answer_grid(rows, header, empty_as_none=False)
     assert out == "1.1\nA: name nucleus, function stores DNA"
+
+
+# --- review fixes: rendered and fallback grid cells are told apart ---------------------------
+
+
+def test_a_rendered_grid_cell_is_not_a_fallback_cell(monkeypatch: pytest.MonkeyPatch) -> None:
+    page, table, grids = _grid_row_fixture()
+    monkeypatch.setattr(det_tables, "_render_inner_grid", lambda _page, _grid: "P: x\nQ: y")
+    built = det_tables._rebuilt_rows(page, table, grids, 40)
+    assert set(built.grid_cells) == {(0, 1), (1, 1)}
+    assert built.grid_fallback_cells == []
+
+
+def test_an_unreadable_grid_makes_its_cell_a_fallback_cell(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    page, table, grids = _grid_row_fixture()
+    monkeypatch.setattr(det_tables, "_render_inner_grid", lambda _page, _grid: None)
+    built = det_tables._rebuilt_rows(page, table, grids, 40)
+    assert set(built.grid_cells) == set(built.grid_fallback_cells) != set()
+
+
+def test_the_whole_cell_fallback_is_visible_not_silent(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The grid reads, but the text beside it cannot be placed line by line: the cell is flattened
+    # (the rendered grid is thrown away), so the caller must be told the cell is a fallback.
+    page, _, _ = _grid_row_fixture()
+    grid = SimpleNamespace(bbox=(60.0, 92.0, 240.0, 120.0))
+    chars = [c for c in page.chars if 50.0 <= c["x0"] < 250.0]
+    monkeypatch.setattr(det_tables, "_render_inner_grid", lambda _page, _grid: "P: x\nQ: y")
+    monkeypatch.setattr(det_tables, "_cell_text", lambda cs: ("flat" if cs else "", []))
+    cell = det_tables._cell_with_grids(page, chars, [grid])
+    assert cell.text == "flat"
+    assert cell.rendered is False
+    ok = det_tables._cell_with_grids(page, [], [grid])
+    assert ok.rendered is True
+
+
+def test_extracted_table_has_a_grid_fallback_field() -> None:
+    table = det_tables.ExtractedTable(page=1, rows=[])
+    assert table.grid_fallback_cells == frozenset()
+
+
+def test_real_pdf_rendered_grids_are_not_fallback_cells() -> None:
+    with _pdf("0610_w22_ms_32") as pdf:
+        tables = select_tables_with_emphasis(pdf, 2)
+    assert any(t.grid_cells for t in tables)
+    assert all(not t.grid_fallback_cells for t in tables)
+
+
+def test_real_pdf_an_unrenderable_grid_is_a_fallback_cell() -> None:
+    # 0610_s19_ms_31 p10 holds a grid whose layout cannot be read (it stays flattened text); the
+    # grid on p11 is rendered.
+    with _pdf("0610_s19_ms_31") as pdf:
+        tables = select_tables_with_emphasis(pdf, 2)
+    fallback = {(t.page, rc) for t in tables for rc in t.grid_fallback_cells}
+    grids = {(t.page, rc) for t in tables for rc in t.grid_cells}
+    assert (10, (7, 3)) in fallback
+    assert fallback < grids
+    assert any(page == 11 for page, _ in grids - fallback)

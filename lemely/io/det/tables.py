@@ -303,8 +303,12 @@ class ExtractedTable:
     #: DEPRECATED, use ``underlined``. ``emphasis[r][c]``: the underlined or bold runs printed in
     #: that cell, in printed order (adjacent underlined and bold words form one run).
     emphasis: list[list[tuple[str, ...]]] = field(default_factory=list)
-    #: ``(r, c)`` of every cell whose text was rebuilt from an inner answer grid.
+    #: ``(r, c)`` of every cell that held an inner answer grid (rendered or not).
     grid_cells: frozenset[tuple[int, int]] = frozenset()
+    #: The subset of ``grid_cells`` whose grid was NOT fully rendered, so the cell is flattened
+    #: text (a grid whose layout could not be read, or a cell whose rendered grid had to be
+    #: discarded). The other ``grid_cells`` hold rendered "label: ..." lines.
+    grid_fallback_cells: frozenset[tuple[int, int]] = frozenset()
     #: ``underlined[r][c]``: the underlined runs printed in that cell, in printed order. This is
     #: the only channel to build required words from.
     underlined: list[list[tuple[str, ...]]] = field(default_factory=list)
@@ -579,6 +583,7 @@ def _rebuilt_page_tables(page: Any, number: int, max_mark: int) -> list[Extracte
                 rows=built.rows,
                 emphasis=built.emphasis,
                 grid_cells=frozenset(built.grid_cells),
+                grid_fallback_cells=frozenset(built.grid_fallback_cells),
                 underlined=built.underlined,
                 bold=built.bold,
             )
@@ -639,6 +644,7 @@ class _Rebuilt:
     underlined: list[list[tuple[str, ...]]] = field(default_factory=list)
     bold: list[list[tuple[str, ...]]] = field(default_factory=list)
     grid_cells: list[tuple[int, int]] = field(default_factory=list)
+    grid_fallback_cells: list[tuple[int, int]] = field(default_factory=list)
 
 
 def _rebuilt_rows(
@@ -656,6 +662,7 @@ def _rebuilt_rows(
         texts: list[str | None] = []
         runs: list[_Channels] = []
         grid_columns: list[int] = []
+        fallback_columns: list[int] = []
         for c, bbox in enumerate(row.cells):
             if bbox is None:
                 texts.append(None)
@@ -668,7 +675,10 @@ def _rebuilt_rows(
             runs.append(_emphasis_channels(seated, bbox, rects))
             if (r, c) in grids:
                 grid_columns.append(c)
-                text, lines = _cell_with_grids(page, chars, grids[(r, c)])
+                grid_cell = _cell_with_grids(page, chars, grids[(r, c)])
+                text, lines = grid_cell.text, grid_cell.lines
+                if not grid_cell.rendered:
+                    fallback_columns.append(c)
             texts.append(text)
             cells.append(lines)
         split = None
@@ -679,8 +689,11 @@ def _rebuilt_rows(
         parts: list[list[str | None]] = (
             [texts] if split is None else [[cell or None for cell in part] for part in split]
         )
-        built.grid_cells.extend(
-            _grid_cell_positions(len(built.rows), parts, grid_columns, split=split is not None)
+        is_split = split is not None
+        first = len(built.rows)
+        built.grid_cells.extend(_grid_cell_positions(first, parts, grid_columns, split=is_split))
+        built.grid_fallback_cells.extend(
+            _grid_cell_positions(first, parts, fallback_columns, split=is_split)
         )
         for part in parts:
             built.rows.append(part)
@@ -722,30 +735,43 @@ def _row_is_stacked(row: list[str | None], max_mark: int) -> bool:
     return any(_is_stacked_marks((cell or "").splitlines(), max_mark) for cell in row[1:])
 
 
-def _cell_with_grids(page: Any, chars: list[_Char], grids: list[Any]) -> tuple[str, list[Line]]:
+class _GridCell(NamedTuple):
+    """A cell that held inner grids: its text and lines, and whether every grid was rendered."""
+
+    text: str
+    lines: list[Line]
+    #: False when a grid could not be read (its text stays flattened in the cell) or the cell had
+    #: to be flattened whole: the text is then not the "label: ..." form.
+    rendered: bool
+
+
+def _cell_with_grids(page: Any, chars: list[_Char], grids: list[Any]) -> _GridCell:
     """A cell's text with each inner answer grid replaced by its rendered rows.
 
     The text above and below a grid stays where it is. A grid that cannot be read is left as the
-    text pdfplumber flattens it to: that is still the cell's truth, and the caller knows the
-    cell held a grid.
+    text pdfplumber flattens it to: that is still the cell's truth, but the result says it is not
+    fully ``rendered``, so the caller can tell such a cell from a rendered one.
     """
     lines: list[Line] = []
     rest = chars
+    rendered_all = True
     for grid in grids:
         rendered = _render_inner_grid(page, grid)
         if rendered is None:
+            rendered_all = False
             continue
         rest = [c for c in rest if not _inside(c, grid.bbox)]
         top = float(grid.bbox[1])
         lines.extend((top + 0.001 * k, line) for k, line in enumerate(rendered.splitlines()))
     _, rest_lines = _cell_text(rest)
     # Spaces left beside a grid are not text: only printed glyphs that cannot be placed force the
-    # whole-cell fallback (the grids rendered above are then thrown away).
+    # whole-cell fallback. It throws every rendered grid away, so it is reported, never silent.
     if any(not c["text"].isspace() for c in rest) and not rest_lines:
-        return _cell_text(chars)
+        text, flat_lines = _cell_text(chars)
+        return _GridCell(text, flat_lines, rendered=False)
     lines.extend(rest_lines)
     lines.sort(key=itemgetter(0))
-    return "\n".join(text for _, text in lines), lines
+    return _GridCell("\n".join(text for _, text in lines), lines, rendered_all)
 
 
 def _inside(char: _Char, bbox: Any) -> bool:
