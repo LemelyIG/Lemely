@@ -18,16 +18,19 @@ import pytest
 import sqlalchemy as sa
 from sqlalchemy.exc import IntegrityError
 
-from lemely.db.models.enums import Role
+from lemely.db.models.enums import Role, UploadStatus
 from lemely.db.models.teacher_papers import TeacherPaper
 from lemely.db.teacher_paper_repo import TeacherPaperRepository
 from lemely.web.deps import get_teacher_paper_repo
+from lemely.web.routers import teacher as teacher_router
 from lemely.web.usage import get_usage_meter
 from tests.bulk_upload_fixtures import PDF, Bulk, bulk  # noqa: F401
 from tests.cover_link_fixtures import repo_for
 from tests.marking_fixtures import pg_sessionmaker, seed_user  # noqa: F401
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from fastapi.testclient import TestClient
     from sqlalchemy.orm import Session, sessionmaker
 
@@ -134,6 +137,38 @@ def test_a_conflict_that_is_not_the_key_is_not_swallowed(
         _create(repo, owner, "upload-0002-bbbb", paper_id=pid)
 
 
+def test_only_a_pending_paper_no_run_ever_claimed_awaits_its_first_run(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    sm = pg_sessionmaker
+    repo, owner = repo_for(sm), seed_user(sm, Role.teacher)
+    fresh = _create(repo, owner, KEY)
+    assert repo.awaiting_first_run(fresh) is True
+    assert repo.awaiting_first_run(uuid.uuid4()) is False
+
+    assert repo.claim_run(fresh) is True
+    assert repo.awaiting_first_run(fresh) is False
+
+    # A lost run ends ``failed`` with no token: that is a stopped paper, not an unstarted one.
+    lost = _create(repo, owner, None)
+    with sm.begin() as session:
+        session.execute(
+            sa.update(TeacherPaper)
+            .where(TeacherPaper.id == lost)
+            .values(status=UploadStatus.failed, run_started_at=None)
+        )
+    assert repo.awaiting_first_run(lost) is False
+
+    gone = _create(repo, owner, None)
+    with sm.begin() as session:
+        session.execute(
+            sa.update(TeacherPaper)
+            .where(TeacherPaper.id == gone)
+            .values(deleted_at=datetime.now(UTC))
+        )
+    assert repo.awaiting_first_run(gone) is False
+
+
 # -- the route -------------------------------------------------------------------------------
 
 
@@ -160,6 +195,31 @@ class _Meter:
         with self.lock:
             self.jobs.append(job)
         return job
+
+
+@pytest.fixture(autouse=True)
+def _a_started_run_claims_the_row(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Make the route tests' recorded run claim its row, as the real start does.
+
+    ``bulk``'s stand-in only records the paper id, which leaves every paper ``pending`` for ever
+    and would hide a retry that starts a run a second time.
+    """
+    if "bulk" not in request.fixturenames:
+        return
+    state: Bulk = request.getfixturevalue("bulk")
+
+    def start(
+        paper_id: uuid.UUID, _settings: object, repo: TeacherPaperRepository, *_rest: object, job: Any
+    ) -> bool:
+        if not repo.claim_run(paper_id):
+            job.release()
+            return False
+        state.started.append(paper_id)
+        return True
+
+    monkeypatch.setattr(teacher_router, "_start_run_if_claimed", start)
 
 
 def _client(state: Bulk, owner: uuid.UUID, meter: _Meter, repo: Any = None) -> TestClient:
@@ -275,3 +335,106 @@ def test_two_requests_with_one_key_make_one_paper_and_keep_its_scan(
     # One run, for the winner. The loser's hold was given back, the winner's kept for its run.
     assert bulk.started == [paper.id]
     assert sorted(j.released for j in meter.jobs) == [0, 1]
+
+
+def _fail_the_first_start(monkeypatch: pytest.MonkeyPatch) -> Callable[[], int]:
+    """Make the first run start raise (as a failed claim or a refused pool submit does).
+
+    Returns a reader of how many starts were attempted.
+    """
+    real = teacher_router._start_run_if_claimed
+    attempts = 0
+
+    def flaky(*args: Any, **kwargs: Any) -> bool:
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise RuntimeError("the run could not be started")
+        return real(*args, **kwargs)  # type: ignore[no-any-return]
+
+    monkeypatch.setattr(teacher_router, "_start_run_if_claimed", flaky)
+    return lambda: attempts
+
+
+def test_a_retry_of_an_upload_whose_run_never_started_starts_it(
+    bulk: Bulk,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The row was committed and the run start failed: the retry is the only chance to mark it."""
+    meter = _Meter()
+    api = _client(bulk, bulk.w.t1, meter)
+    attempts = _fail_the_first_start(monkeypatch)
+
+    with pytest.raises(RuntimeError):
+        _post(api, KEY)
+    (paper,) = _rows(bulk.sm, bulk.w.t1)
+    assert paper.status is UploadStatus.pending
+    assert paper.run_started_at is None
+    assert bulk.started == []
+    assert [j.released for j in meter.jobs] == [1]
+
+    retry = _post(api, KEY)
+
+    assert retry.status_code == 200
+    assert retry.json()["paperId"] == str(paper.id)
+    assert len(_rows(bulk.sm, bulk.w.t1)) == 1
+    assert len(_scans(bulk)) == 1
+    assert attempts() == 2
+    assert bulk.started == [paper.id]
+    assert bulk.row(paper.id).status is UploadStatus.processing
+    # The retry held the estimate afresh, and its run keeps that hold.
+    assert [j.released for j in meter.jobs] == [1, 0]
+
+
+def test_a_second_retry_after_the_run_started_starts_nothing(
+    bulk: Bulk,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Only one run, however many times the client retries: the claim is the single gate."""
+    meter = _Meter()
+    api = _client(bulk, bulk.w.t1, meter)
+    _fail_the_first_start(monkeypatch)
+    with pytest.raises(RuntimeError):
+        _post(api, KEY)
+
+    first_retry = _post(api, KEY)
+    second_retry = _post(api, KEY)
+
+    assert (first_retry.status_code, second_retry.status_code) == (200, 200)
+    assert second_retry.json() == first_retry.json()
+    assert bulk.started == [uuid.UUID(first_retry.json()["paperId"])]
+    # Two holds in all (the failed first request's, given back, and the first retry's); the
+    # second retry reserved nothing.
+    assert [j.released for j in meter.jobs] == [1, 0]
+
+
+def test_a_retry_that_loses_the_claim_gives_its_hold_back(
+    bulk: Bulk,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The first request's run claimed the row between the retry's look and its claim."""
+    meter = _Meter()
+    api = _client(bulk, bulk.w.t1, meter)
+    _fail_the_first_start(monkeypatch)
+    with pytest.raises(RuntimeError):
+        _post(api, KEY)
+    (paper,) = _rows(bulk.sm, bulk.w.t1)
+    # Someone else claimed the run after the retry's lookup said "unstarted".
+    claim_after_the_look = threading.Event()
+
+    class _Looked(TeacherPaperRepository):
+        def awaiting_first_run(self, paper_id: uuid.UUID) -> bool:
+            unstarted = super().awaiting_first_run(paper_id)
+            assert unstarted is True
+            assert self.claim_run(paper_id) is True
+            claim_after_the_look.set()
+            return unstarted
+
+    repo = _Looked(bulk.sm, stale_after=timedelta(minutes=15))
+    retry = _post(_client(bulk, bulk.w.t1, meter, repo), KEY)
+
+    assert retry.status_code == 200
+    assert claim_after_the_look.is_set()
+    assert bulk.started == []
+    assert [j.released for j in meter.jobs] == [1, 1]
+    assert bulk.row(paper.id).status is UploadStatus.processing

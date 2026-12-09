@@ -1156,6 +1156,42 @@ def _student_delta(history: StudentHistory) -> float | None:
 # ---------------------------------------------------------------------------
 
 
+async def _start_run_a_failed_upload_left_unstarted(
+    paper_id: uuid.UUID,
+    actor: TeamActor,
+    settings: Settings,
+    repo: TeacherPaperRepository,
+    storage: StorageBackend,
+    history_store: HistoryStoreProtocol,
+    gemini_client: GeminiClient,
+    corpus: SchemeCorpusRepository,
+    meter: UsageMeter,
+) -> None:
+    """Start the run of a paper an earlier request committed but never began marking.
+
+    The first request's row was stored and its run failed to start (the claim or the pool
+    submit raised, the hold was given back, the client saw a 500), so its retry finds a
+    ``pending`` paper nothing will mark. This holds the estimate again and starts that run;
+    nothing is read or stored. ``claim_run`` is one conditional ``UPDATE``, so a retry that
+    races the first request, or another retry, still starts exactly one run: the loser's
+    hold is released.
+    """
+    if not await anyio.to_thread.run_sync(repo.awaiting_first_run, paper_id):
+        return
+    usage = await anyio.to_thread.run_sync(
+        meter.authorize, request_from_team(actor, MeteredAction.MARK_PAPER)
+    )
+    job = await anyio.to_thread.run_sync(meter.reserve, usage)
+    try:
+        _start_run_if_claimed(
+            paper_id, settings, repo, storage, history_store, gemini_client, corpus, job=job
+        )
+    except BaseException:
+        with anyio.CancelScope(shield=True):
+            await anyio.to_thread.run_sync(job.release)
+        raise
+
+
 @router.post("/papers/upload", response_model=UploadResponseDTO)
 async def upload_paper(
     actor: Annotated[TeamActor, Depends(_TEAM_MARK)],
@@ -1220,6 +1256,9 @@ async def upload_paper(
             )
         )
         if first is not None:
+            await _start_run_a_failed_upload_left_unstarted(
+                first, actor, settings, repo, storage, history_store, gemini_client, corpus, meter
+            )
             return UploadResponseDTO(jobId=str(first), paperId=str(first), detected=[])
     batch: BatchRow | None = None
     if batch_id is not None:

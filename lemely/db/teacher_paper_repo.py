@@ -666,6 +666,23 @@ class TeacherPaperRepository:
         with self._sm() as session:
             return session.scalars(stmt).first()
 
+    def awaiting_first_run(self, paper_id: uuid.UUID) -> bool:
+        """``True`` iff the live paper is ``pending`` and no run has ever claimed it.
+
+        What an upload leaves behind when its row was committed but the run never started
+        (the claim or the pool submit failed): a paper nothing will mark. A claimed paper
+        carries a ``run_started_at`` for good, so a finished, failed or running one is never
+        this.
+        """
+        stmt = select(TeacherPaper.id).where(
+            TeacherPaper.id == paper_id,
+            TeacherPaper.deleted_at.is_(None),
+            TeacherPaper.status == UploadStatus.pending,
+            TeacherPaper.run_started_at.is_(None),
+        )
+        with self._sm() as session:
+            return session.scalars(stmt).first() is not None
+
     def claim_run(self, paper_id: uuid.UUID) -> bool:
         """Atomically move the row to ``processing``; ``True`` iff this caller now owns the run.
 
