@@ -211,7 +211,11 @@ def _a_started_run_claims_the_row(
     state: Bulk = request.getfixturevalue("bulk")
 
     def start(
-        paper_id: uuid.UUID, _settings: object, repo: TeacherPaperRepository, *_rest: object, job: Any
+        paper_id: uuid.UUID,
+        _settings: object,
+        repo: TeacherPaperRepository,
+        *_rest: object,
+        job: Any,
     ) -> bool:
         if not repo.claim_run(paper_id):
             job.release()
