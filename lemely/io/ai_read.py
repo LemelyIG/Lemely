@@ -376,7 +376,8 @@ def _printed(text: str, source: str) -> bool:
         return False
     label = re.escape(lead["label"])
     for printed, tail in ((source, rest), (_squash(source), _squash(rest))):
-        if re.search(rf"(?<![\w.,]){label}[\s.:)\-]*{re.escape(tail)}", printed):
+        pattern = re.compile(rf"(?<![\w.,]){label}[\s.:)\-]*{re.escape(tail)}")
+        if any(_right_ok(tail[-1], printed, found.end()) for found in pattern.finditer(printed)):
             return True
     return False
 
@@ -388,13 +389,73 @@ def _contained(needle: str, haystack: str) -> bool:
     return needle in haystack or _squash(needle) in _squash(haystack)
 
 
+#: A word that turns what follows it into something the cell does NOT accept, straight before a
+#: match (a filler such as "the" may sit between): "not oxygen", "reject decreases", "do not
+#: credit". A reply that carries the negation itself ("not oxygen") matches from the negation.
+_NEGATED = re.compile(
+    r"(?:\b(?:not|no|never|without|neither|nor|ignore|reject|except)\b|n't\b)"
+    r"(?:\s+(?:accept|allow|award|credit|count|give))?(?:\s+(?:the|a|an|any|that|this))*\s*$"
+)
+_WORD = re.compile(r"\w")
+
+
+def _left_ok(first: str, hay: str, start: int) -> bool:
+    """No word, decimal or minus sign runs into the start of a match at ``start``."""
+    if start == 0 or _WORD.match(first) is None:
+        return True
+    prev = hay[start - 1]
+    if _WORD.match(prev):
+        return False
+    if first.isdigit():
+        before = hay[start - 2] if start >= 2 else ""
+        if prev == "." or (prev == "," and before.isdigit()):
+            return False  # the end of a longer number
+        if prev in "-\u2212" and not (_WORD.match(before) or before in ".,"):
+            return False  # a minus sign
+    return True
+
+
+def _right_ok(last: str, hay: str, end: int) -> bool:
+    """No word or decimal digit runs on from the end of a match that ends at ``end``."""
+    if end >= len(hay) or _WORD.match(last) is None:
+        return True
+    following = hay[end]
+    if _WORD.match(following):
+        return False
+    return not (last.isdigit() and following in ".," and hay[end + 1 : end + 2].isdigit())
+
+
+def _occurs(point: str, hay: str) -> bool:
+    """``point`` is in ``hay`` as whole words or numbers and not straight after a negation."""
+    if not point:
+        return False
+    at = hay.find(point)
+    while at != -1:
+        end = at + len(point)
+        if (
+            _left_ok(point[0], hay, at)
+            and _right_ok(point[-1], hay, end)
+            and _NEGATED.search(hay[max(0, at - 40) : at]) is None
+        ):
+            return True
+        at = hay.find(point, at + 1)
+    return False
+
+
 def _in_source(point: str, source: str) -> bool:
-    return _contained(point, source)
+    return _occurs(point, source) or _occurs(_squash(point), _squash(source))
+
+
+#: A hyphen that starts a token before a number is a minus sign, not a joining hyphen.
+_MINUS = re.compile(r"(?<![\w.,])-(?=\.?\d)")
 
 
 def _squash(text: str) -> str:
-    """Drop hyphens, read ``/`` as a space (a model may join table rows or alternatives with it)."""
-    return " ".join(text.replace("-", "").replace("/", " ").split())
+    """Drop hyphens, read ``/`` as a space (a model may join table rows or alternatives with it).
+
+    A minus sign stays (as U+2212): "-3.2" is not "3.2".
+    """
+    return " ".join(_MINUS.sub("\u2212", text).replace("-", "").replace("/", " ").split())
 
 
 _NUMBER_WORDS: Final = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6}

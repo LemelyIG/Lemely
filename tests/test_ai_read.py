@@ -1621,3 +1621,63 @@ def test_the_precheck_tree_shows_accept_underlined_and_owtte_and_the_packet_the_
     body = packet.read_text()
     assert "ALLOW amount for mass" in body
     assert 'accept: "initial and final temperature"' in body
+
+
+# --- review fix S2: a text is matched on word and number boundaries, not after a negation --------
+
+
+@pytest.mark.parametrize(
+    ("printed", "taken"),
+    [
+        ("idea A ;\nnot oxygen ;", "oxygen"),
+        ("idea A ;\nreject oxygen ;", "oxygen"),
+        ("idea A ;\nIGNORE oxygen ;", "oxygen"),
+        ("idea A ;\ndo not credit oxygen ;", "oxygen"),
+        ("idea A ;\nDon't accept the oxygen ;", "oxygen"),
+        ("idea A ;\nwithout oxygen ;", "oxygen"),
+        ("idea A ;\nno change ;", "change"),
+        ("idea A ;\nincreases (1) ; reject decreases ;", "decreases"),
+        ("idea A ;\ntemperature = -3.2 °C ;", "3.2 °C"),
+        ("idea A ;\ntemperature = 13.2 °C ;", "3.2 °C"),
+        ("idea A ;\nvolume = 3.25 cm3 ;", "volume = 3.2"),
+        ("idea A ;\nthe dioxide is made ;", "oxide is made"),
+        ("idea A ;\nmass of 12 g ;", "2 g"),
+        ("idea A ;\nmass of 0.5 g ;", "5 g"),
+        ("idea A ;\nvolume = 3.25 cm3 ;", "volume = 3"),
+        ("1 idea A ;\nidea B ;", "1. ide"),
+    ],
+)
+def test_a_text_taken_from_a_negation_a_longer_word_or_a_longer_number_is_rejected(
+    printed: str, taken: str
+) -> None:
+    cell = cell_of(refusal(printed, qid="1", marks=2, reason="other"))
+    taken_reply = reply("1", 2, [taken, "idea A"], sm(pt(1), pt(2)))
+    assert rejected_code(cell, taken_reply) == "text_not_in_source"
+
+
+def test_a_negation_the_reply_carries_itself_or_a_clean_second_occurrence_is_not_a_miss() -> None:
+    own = cell_of(refusal("idea A ;\nnot oxygen ;", qid="1", marks=2, reason="other"))
+    kept = reply("1", 2, ["idea A", "not oxygen"], sm(pt(1), pt(2)))
+    assert check_reply(own, json.dumps(kept)).id == "1"
+    twice = cell_of(refusal("idea A ;\nnot oxygen ;\noxygen ;", qid="1", marks=3, reason="other"))
+    both = reply("1", 3, ["idea A", "not oxygen", "oxygen"], sm(pt(1), pt(2), pt(3)))
+    assert check_reply(twice, json.dumps(both)).id == "1"
+    minus = cell_of(refusal("x = -3.2 °C ;\nidea B ;", qid="1", marks=2, reason="other"))
+    signed = reply("1", 2, ["x = -3.2 °C", "idea B"], sm(pt(1), pt(2)))
+    assert check_reply(minus, json.dumps(signed)).id == "1"
+    stem = cell_of(refusal("a decimal 3.2 °C ;\nidea B ;", qid="1", marks=2, reason="other"))
+    plain = reply("1", 2, ["3.2 °C", "idea B"], sm(pt(1), pt(2)))
+    assert check_reply(stem, json.dumps(plain)).id == "1"
+
+
+def test_a_negation_guard_reaches_the_accept_strings_too() -> None:
+    def accepted(guidance: str) -> dict[str, Any]:
+        cell = refusal("idea A ;\nidea C ;", qid="1", marks=2, reason="other", guidance=guidance)
+        payload = reply("1", 2, ["idea A", "idea C"], sm(pt(1), pt(2)))
+        payload["points"][0]["accept"] = ["idea B"]
+        return {"cell": cell_of(cell), "payload": payload}
+
+    allowed = accepted("ALLOW idea B")
+    assert check_reply(allowed["cell"], json.dumps(allowed["payload"])).id == "1"
+    refused = accepted("DO NOT ALLOW idea B")
+    assert rejected_code(refused["cell"], refused["payload"]) == "text_not_in_source"
