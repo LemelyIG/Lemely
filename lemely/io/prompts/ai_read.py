@@ -61,6 +61,10 @@ REASON_PLAIN: Final = {
     "unmarked_rows": (
         "marks are printed once for several rows or lines, and no line carries a marker of its own"
     ),
+    "label_slide": (
+        "a heading, a subscript or a denominator was printed in the next point, so the "
+        "boundaries between the points are wrong"
+    ),
 }
 
 

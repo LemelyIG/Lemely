@@ -1251,9 +1251,22 @@ def test_every_refusal_reason_has_plain_words_and_the_new_codes_are_named() -> N
 
     plain = prompts().REASON_PLAIN
     assert set(REFUSAL_REASONS) <= set(plain)
-    assert {"table_cells", "guidance_rule", "unmarked_rows"} <= set(plain)
-    for code in ("table_cells", "guidance_rule", "unmarked_rows"):
+    new_codes = ("table_cells", "guidance_rule", "unmarked_rows", "label_slide")
+    assert set(new_codes) <= set(plain)
+    for code in new_codes:
         assert plain[code] != plain["other"]
+
+
+def test_a_label_slide_refusal_is_asked_about_in_plain_words_and_its_shape_is_not_checked() -> None:
+    # Lane B's parser (PR #485) refuses a leaf whose boundaries slid with this reason.
+    from lemely.io.ai_read import build_request
+
+    cell = cell_of(refusal(PLAIN_TEXT, qid="3", marks=3, reason="label_slide"))
+    user = build_request(cell).user
+    assert "a heading, a subscript or a denominator was printed in the next point" in user
+    assert "the marks and points do not line up in a way it can prove" not in user
+    question = check_reply(cell, json.dumps(plain_reply()))
+    assert question.marks == 3
 
 
 def test_the_v4_request_names_the_guidance_column_apart_from_the_rows() -> None:
