@@ -50,7 +50,8 @@ Matching rules (plan §3.2):
   line is written; under ``isw`` a wrong line written after the A's correct answer is ignored (as
   for ``nfww``), one written before it still costs the A. ``chem`` compares a point's evidence
   lines as chemical formulae or equations (:mod:`chem`): subscripts, charges, species order,
-  coefficients and state symbols, as that point's spec says.
+  coefficients and state symbols, as that point's spec says, also for a ``first_n`` member and in
+  the point's table ``cell``.
 * Kinds: ``B`` (evidence or an independent value), ``M`` and ``C`` (evidence),
   ``A`` (value, gated by ``depends_on`` unless ``standalone``, ``cao`` or it
   only ``implies`` compensatory points), ``dep`` (gated by ``depends_on``,
@@ -562,13 +563,8 @@ class Point(_Model):
         if self.chem is not None:
             if self.kind not in ("B", "M", "C", "dep"):
                 raise ValueError(f"{name}: only B, M, C and dep points take chem")
-            if (
-                self.slot is not None
-                or self.cell is not None
-                or self.target is not None
-                or self.criteria
-            ):
-                raise ValueError(f"{name}: a chem point takes no slot, cell, target or criteria")
+            if self.slot is not None or self.target is not None or self.criteria:
+                raise ValueError(f"{name}: a chem point takes no slot, target or criteria")
             if not self.evidence_any:
                 raise ValueError(f"{name}: a chem point needs evidence_any")
         if self.after_zero and self.kind in ("A", "SC"):
@@ -785,13 +781,18 @@ def _check_first_n(group: Group, by_id: Mapping[str, Point]) -> None:
                 f"first_n group member {member!r} must be a B point with evidence_any "
                 "and no slot or cell"
             )
-    owned = {
-        _normalise(text)
+    owned = [
+        (by_id[member], text)
         for member in group.members
         for text in (*by_id[member].evidence_any, *by_id[member].contradicts_any)
-    }
+    ]
     for text in group.ignore_any:
-        if _normalise(text) in owned:
+        # a chem member owns every respelling of its forms: compare an ignore form as chemistry
+        if any(
+            _normalise(text) == _normalise(form)
+            or (point.chem is not None and chem.matches(text, form, point.chem))
+            for point, form in owned
+        ):
             raise ValueError(
                 f"group {group.id!r}: ignore_any form {text!r} is also evidence or a "
                 "contradiction of a member"
@@ -1071,14 +1072,9 @@ def _check_expressions(rubric: Rubric) -> None:
 def _check_chem(rubric: Rubric) -> None:
     """A chem point's evidence must be forms the chemistry matcher can read, so each can match."""
     display = {name: _display(value) for name, value in rubric.inputs.items()}
-    listed = {
-        member for group in rubric.groups if group.kind == "first_n" for member in group.members
-    }
     for point in rubric.points:
         if point.chem is None:
             continue
-        if point.id in listed:
-            raise ValueError(f"point {point.id!r}: a chem point cannot join a first_n group")
         for text in (*point.evidence_any, *point.contradicts_any):
             if (why := chem.evidence_problem(_fill(text, display), point.chem)) is not None:
                 raise ValueError(f"point {point.id!r}: chem evidence {text!r}: {why}")
@@ -1735,16 +1731,19 @@ def _cell_status(
     cells: Mapping[tuple[int, int], list[_Line]],
     display: Mapping[str, str],
 ) -> tuple[bool, str]:
-    """The point's evidence must be what is written in its own table cell, and nowhere else."""
+    """The point's evidence must be what is written in its own table cell, and nowhere else.
+
+    A chem point reads the cell's lines as chemistry (a respelled formula or equation counts).
+    """
     where = f"cell ({cell[0]}, {cell[1]})"
     lines = cells.get(cell, [])
     if not lines:
         return False, f"nothing written in {where}"
     texts = {line.text for line in lines}
-    found = next((e for e in point.evidence_any if _fill(e, display) in texts), None)
+    found = next((e for e in point.evidence_any if _seen(point, e, display, texts)), None)
     if found is None:
         return False, f"evidence not written in {where}"
-    against = next((c for c in point.contradicts_any if _fill(c, display) in texts), None)
+    against = next((c for c in point.contradicts_any if _seen(point, c, display, texts)), None)
     if against is not None:
         return False, f"contradicted by {_fill(against, display)!r} in {where}"
     return True, f"evidence {_fill(found, display)!r} in {where}"
@@ -1945,11 +1944,20 @@ def _responses(count: int, joins: Sequence[Sequence[int]]) -> list[list[int]]:
     return [found[root] for root in sorted(found)]
 
 
+def _is_form(point: Point, line: str, forms: Iterable[str]) -> bool:
+    """The line is one of the point's filled forms; a chem point reads it as chemistry."""
+    if point.chem is None:
+        return line in forms
+    return any(chem.matches(line, form, point.chem) for form in forms)
+
+
 def _first_n_denied(
     rubric: Rubric, answers: Sequence[_Line], display: Mapping[str, str]
 ) -> dict[str, str]:
     """Per ``first_n`` group, the members with no evidence among its first n responses, and why.
 
+    A chem member's evidence and contradiction lines are matched as formulae or equations, a plain
+    member's as whole lines; ``ignore_any`` lines are always whole lines.
     The responses are the answer lines in order, minus the group's ``ignore_any`` lines. A
     member's evidence line and its ``contradicts_any`` lines merge into one incorrect response at
     the earliest of them (Cambridge: two contradicting responses are a single incorrect one,
@@ -1970,11 +1978,16 @@ def _first_n_denied(
 
         forms = {m: written(by_id[m].evidence_any) for m in group.members}
         against = {m: written(by_id[m].contradicts_any) for m in group.members}
-        owner = [next((m for m in group.members if text in forms[m]), None) for text in lines]
+        owner = [
+            next((m for m in group.members if _is_form(by_id[m], text, forms[m])), None)
+            for text in lines
+        ]
         joins = []
         for member in group.members:
             right = [i for i, who in enumerate(owner) if who == member]
-            wrong = [i for i, text in enumerate(lines) if text in against[member]]
+            wrong = [
+                i for i, text in enumerate(lines) if _is_form(by_id[member], text, against[member])
+            ]
             if right and wrong:
                 joins.append([*right, *wrong])
         responses = _responses(len(lines), joins)
