@@ -187,7 +187,11 @@ CROSS = "\u2717"
 # Wingdings 2 and Wingdings, keyed by the low byte of the 0xF0xx codepoint. Only glyphs the
 # schemes print are listed; the rest stay unmapped (and so refused) rather than guessed.
 _WINGDINGS2_MAP: dict[int, str] = {0x20: " ", 0x50: TICK, 0x4F: CROSS, 0x53: CROSS}
-_WINGDINGS_MAP: dict[int, str] = {0x20: " ", 0xFC: TICK, 0xFB: CROSS}
+# Wingdings 0xE0 is the reaction arrow in 5070_s20_ms_21 ("MnCO3 -> MnO + CO2") and
+# 0610_w20_ms_43 ("protein -> amino acids").
+_WINGDINGS_MAP: dict[int, str] = {0x20: " ", 0xFC: TICK, 0xFB: CROSS, 0xE0: "\u2192"}
+# Symbol 0xF8F7 sits where a division sign belongs in 0610_w19_ms_41 p8 ("575 / 320 = 1.797").
+_SYMBOL_EXTRA: dict[int, str] = {0xF8F7: "\u00f7"}
 _ZAPF_DINGBATS_MAP: dict[int, str] = {0x20: " ", 0x33: TICK, 0x34: TICK, 0x37: CROSS, 0x38: CROSS}
 
 
@@ -237,6 +241,8 @@ def desymbolize_char(ch: str, fontname: str) -> str:
     if not 0xE000 <= cp <= 0xF8FF:
         return ch
     table = _glyph_table(fontname)
+    if table is SYMBOL_FONT_MAP and cp in _SYMBOL_EXTRA:
+        return _SYMBOL_EXTRA[cp]
     if table is None or not 0xF000 <= cp <= 0xF0FF:
         return UNMAPPED_GLYPH
     return table.get(cp - 0xF000, UNMAPPED_GLYPH)
