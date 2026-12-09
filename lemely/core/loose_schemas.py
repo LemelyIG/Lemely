@@ -750,6 +750,17 @@ class Question(BaseModel):
         default=None,
         description="Correct answer letter for MCQ questions. Null for all others.",
     )
+    # Kept out of the JSON Schema and out of the dump while false, like ``scoring_rule``:
+    # that schema is the AI scheme parsers' reply format (they are not taught this field),
+    # and stored schemes and the golden-corpus digest are built from the dump. A model
+    # that writes it anyway is not trusted with it (lemely/io/scheme_parse_post.py).
+    discounted: SkipJsonSchema[bool] = Field(
+        default=False,
+        description="True when the mark scheme prints 'Question Discounted': the "
+        "question was removed after the paper was sat, and every candidate is credited "
+        "its mark. Only a one-mark-or-more MCQ leaf with no answer letter may be "
+        "discounted.",
+    )
 
     # ------------------------------------------------------------------
     # Levels-based fields
@@ -887,6 +898,22 @@ class Question(BaseModel):
             or self.parts
         )
 
+        if self.discounted:
+            # A discounted question is credited to everyone, so it carries its mark and
+            # nothing that could be marked: no letter, no points, no sub-parts.
+            if (
+                t != QuestionType.MCQ
+                or self.marks < 1
+                or self.mcq_answer is not None
+                or self.answer_points
+                or self.parts
+            ):
+                raise ValueError(
+                    f"Question '{self.id}': a discounted question must be an MCQ leaf "
+                    "with marks, no mcq_answer, no answer_points and no parts."
+                )
+            return self
+
         # MCQ must have an answer letter
         if t == QuestionType.MCQ and self.mcq_answer is None:
             raise ValueError(f"Question '{self.id}': MCQ questions must set mcq_answer.")
@@ -965,11 +992,14 @@ class Question(BaseModel):
         """A question with no scoring rule dumps as it did before the field existed.
 
         Stored schemes and the golden-corpus digest are built from this dump, so a
-        flat question must not gain a ``scoring_rule: null`` key.
+        flat question must not gain a ``scoring_rule: null`` key, nor a
+        ``discounted: false`` one.
         """
         data: dict[str, Any] = handler(self)
         if self.scoring_rule is None:
             data.pop("scoring_rule", None)
+        if not self.discounted:
+            data.pop("discounted", None)
         return data
 
     @model_validator(mode="after")
