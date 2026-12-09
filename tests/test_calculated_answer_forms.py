@@ -23,6 +23,7 @@ def _verify(
     working: str | None = None,
     *,
     accept: list[str] | None = None,
+    sig_figs: int | None = None,
 ) -> list[str]:
     q = Question.model_construct(
         id="1",
@@ -34,7 +35,7 @@ def _verify(
                 point="final value",
                 marks=1,
                 accept=accept or [],
-                calculated_answer=CalculatedAnswer(value=value),
+                calculated_answer=CalculatedAnswer(value=value, sig_figs=sig_figs),
             )
         ],
         parts=[],
@@ -187,3 +188,23 @@ def test_numbers_the_accept_list_does_not_print_as_answers_still_lose_the_mark(
     answer: str, value: float, accept: list[str]
 ) -> None:
     assert _verify(answer, value, accept=accept) != []
+
+
+@pytest.mark.parametrize(
+    ("answer", "value", "accept"),
+    [
+        ("2.05 m", 2.0, ["2.0(5) (m)"]),  # the bracketed digit is part of one printed form
+        ("2.0 m", 1.0, ["2.0(5) (m)"]),  # ... and absent from the other
+    ],
+)
+def test_optional_bracketed_digits_in_an_accept_value_are_read_both_ways(
+    answer: str, value: float, accept: list[str]
+) -> None:
+    assert _verify(answer, value, accept=accept) == []
+
+
+def test_accept_value_is_compared_with_the_points_own_precision() -> None:
+    # sig_figs=1 on the point: 7400 rounds to the printed 7000, as the scheme value would.
+    assert _verify("7400 J", 3.0, accept=["7000 (J)"], sig_figs=1) == []
+    # without the precision the same pair is 5% apart, so the mark is cut
+    assert _verify("7400 J", 3.0, accept=["7000 (J)"]) != []
