@@ -1,10 +1,11 @@
-"""`GradeBoundaryStore`'s chain, read from Postgres: published, interpolated, unavailable.
+"""`GradeBoundaryStore`'s chain, read from Postgres.
 
-A series nobody published is estimated from the same syllabus, component and variant's
-neighbouring series, never from another variant's or another subject's rows. With nothing
-to estimate from there is no boundary at all, and the caller shows the mark without a grade.
-`attempts.boundary_source` records which rung answered, so the distinction is a stored fact
-about every graded paper, not an implementation detail free to change.
+Published, then interpolated from the same variant's neighbouring series, then from the
+paper's other variants, then the average of every Cambridge paper; a tiered syllabus
+(Pearson) stops after its own tier, and with nothing at all there is no boundary and the
+caller shows the mark without a grade. `attempts.boundary_source` records which rung
+answered, so the distinction is a stored fact about every graded paper, not an
+implementation detail free to change.
 """
 
 from __future__ import annotations
@@ -14,7 +15,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from lemely.core.schemas import ExamMetadata
-from lemely.db.models.enums import SessionMonth
+from lemely.db.models.enums import ExamBoard, SessionMonth
 from lemely.db.models.thresholds import ComponentThreshold
 from lemely.io.grade_boundaries import GradeBoundaryStore, invalidate_reference_cache
 from lemely.runtime.errors import EmptyGradeBoundaryStoreError
@@ -98,25 +99,53 @@ def test_an_unpublished_series_is_interpolated_from_its_neighbour(
     assert boundaries == {"C": 50.0, "D": 45.0, "E": 40.0}
 
 
-def test_another_variant_is_never_a_neighbour(
+def test_a_variant_with_no_series_of_its_own_is_estimated_from_the_papers_other_variants(
     migrated_sessionmaker: sessionmaker[Session],
 ) -> None:
     invalidate_reference_cache()
     _seed(migrated_sessionmaker)
     store = GradeBoundaryStore(sessionmaker=migrated_sessionmaker)
+    # Variant 9 never sat; variant 2 of the same paper published this very series.
     boundaries, source = store.resolve(
         ExamMetadata(
             subject_code="0625",
             session_month="May/June",
-            session_year=2099,
+            session_year=2024,
             paper_number=1,
             paper_variant=9,
+        )
+    )
+    assert source == "interpolated"
+    assert boundaries == {"C": 50.0, "D": 45.0, "E": 40.0}
+
+
+def test_a_tiers_variant_is_never_another_tiers_neighbour(
+    migrated_sessionmaker: sessionmaker[Session],
+) -> None:
+    invalidate_reference_cache()
+    _seed(migrated_sessionmaker)  # a Cambridge row, so the store loads
+    # Another board's syllabus, whose variant is a tier: variant 2 has rows, variant 1 none.
+    _add_row(
+        migrated_sessionmaker,
+        subject_code="9998",
+        board=ExamBoard.edexcel,
+        thresholds={"C": 20, "D": 18, "E": 16},
+        verified=True,
+    )
+    store = GradeBoundaryStore(sessionmaker=migrated_sessionmaker)
+    boundaries, source = store.resolve(
+        ExamMetadata(
+            subject_code="9998",
+            session_month="May/June",
+            session_year=2099,
+            paper_number=1,
+            paper_variant=1,
         )
     )
     assert (boundaries, source) == ({}, "unavailable")
 
 
-def test_an_unknown_subject_has_no_boundaries_and_does_not_raise(
+def test_an_unknown_subject_gets_the_average_of_every_cambridge_paper(
     migrated_sessionmaker: sessionmaker[Session],
 ) -> None:
     invalidate_reference_cache()
@@ -131,7 +160,8 @@ def test_an_unknown_subject_has_no_boundaries_and_does_not_raise(
             paper_variant=1,
         )
     )
-    assert (boundaries, source) == ({}, "unavailable")
+    assert source == "global_default"
+    assert boundaries == {"C": 50.0, "D": 45.0, "E": 40.0}
 
 
 # ── Unverified rows must never grade (Finding 1) ────────────────────────────
@@ -141,6 +171,7 @@ def _add_row(
     sm: sessionmaker[Session],
     *,
     subject_code: str = "0625",
+    board: ExamBoard = ExamBoard.caie,
     session_year: int = 2024,
     paper_number: int = 1,
     paper_variant: int = 2,
@@ -151,6 +182,7 @@ def _add_row(
     with sm.begin() as s:
         s.add(
             ComponentThreshold(
+                board=board,
                 subject_code=subject_code,
                 session_month=SessionMonth.may_june,
                 session_year=session_year,
@@ -196,8 +228,7 @@ def test_a_paper_whose_only_row_is_unverified_does_not_resolve_as_exact(
         )
     )
     assert source != "exact"
-    # No verified row for this component, and no other component's rows are borrowed.
-    assert source == "unavailable"
+    assert source == "global_default"  # no other verified row for this paper number
 
 
 def test_a_verified_row_still_resolves_as_exact(

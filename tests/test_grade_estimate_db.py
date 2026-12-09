@@ -2,7 +2,9 @@
 
 Marking, storing, a teacher override and the result screen all resolve boundaries through
 :class:`~lemely.io.grade_boundaries.GradeBoundaryStore`. For June 2020 (no thresholds were
-published) the store interpolates; with no neighbour at all the mark stands with no grade.
+published) the store interpolates, falling back to the paper's other variants and then to the
+average of every Cambridge paper; where none of those may apply (a tiered syllabus whose own
+tier has no neighbour) the mark stands with no grade.
 """
 
 from __future__ import annotations
@@ -30,7 +32,7 @@ from lemely.db.attempt_repo import AttemptRepository
 from lemely.db.base import Base
 from lemely.db.models import User
 from lemely.db.models.attempts import Attempt, QuestionResult
-from lemely.db.models.enums import AttemptOrigin, BoundarySource, Role, SessionMonth
+from lemely.db.models.enums import AttemptOrigin, BoundarySource, ExamBoard, Role, SessionMonth
 from lemely.db.models.thresholds import ComponentThreshold
 from lemely.db.review_repo import recompute_attempt_totals
 from lemely.io.grade_boundaries import GradeBoundaryStore, invalidate_reference_cache
@@ -103,24 +105,43 @@ def _fresh_reference_cache() -> Iterator[None]:
     invalidate_reference_cache()
 
 
-def _seed_thresholds(sm: sessionmaker[Session], subject: str, years: list[int]) -> None:
-    """Published June series of 0625 paper 2 variant 1: the boundary rises 4 points a year."""
+#: A syllabus of another board, whose ``paper_variant`` is a tier (Pearson's Foundation and
+#: Higher), under a code ``ExamMetadata`` accepts.
+TIERED = "9998"
+
+
+def _seed_thresholds(
+    sm: sessionmaker[Session],
+    subject: str,
+    years: list[int],
+    *,
+    variant: int = 1,
+    board: ExamBoard = ExamBoard.caie,
+) -> None:
+    """Published June series of paper 2 of a syllabus: the boundary rises 4 points a year."""
     with sm.begin() as session:
         for year in years:
             base = 40 + 4 * (year - 2019)
             session.add(
                 ComponentThreshold(
+                    board=board,
                     subject_code=subject,
                     session_month=SessionMonth.may_june,
                     session_year=year,
                     paper_number=2,
-                    paper_variant=1,
+                    paper_variant=variant,
                     max_mark=100,
                     thresholds={"A": base + 30, "B": base + 15, "C": base},
                     verified=True,
                     source_url="https://example.invalid/fixture",
                 )
             )
+
+
+def _seed_tiered_without_this_tier(sm: sessionmaker[Session]) -> None:
+    """Cambridge rows (so the store loads) and a tiered syllabus with only its other tier."""
+    _seed_thresholds(sm, "0625", [2019, 2021])
+    _seed_thresholds(sm, TIERED, [2019, 2021], variant=2, board=ExamBoard.edexcel)
 
 
 def _store(sm: sessionmaker[Session]) -> GradeBoundaryStore:
@@ -181,13 +202,38 @@ def test_a_published_series_is_still_exact(pg_sessionmaker: sessionmaker[Session
     assert (source, boundaries["C"]) == ("exact", 44.0)
 
 
-def test_no_neighbour_resolves_to_nothing_and_does_not_raise(
+def test_another_variants_series_stands_in_for_one_nobody_published(
+    pg_sessionmaker: sessionmaker[Session],
+) -> None:
+    # Variant 3 published 2019 and 2021; variant 1, the paper marked, never did.
+    _seed_thresholds(pg_sessionmaker, "0625", [2019, 2021], variant=3)
+    boundaries, source = _store(pg_sessionmaker).resolve(_correction().metadata)
+    assert source == "interpolated"
+    assert boundaries == {"A": 74.0, "B": 59.0, "C": 44.0}
+
+
+def test_a_paper_nothing_else_answers_for_gets_the_average_of_every_paper(
     pg_sessionmaker: sessionmaker[Session],
 ) -> None:
     _seed_thresholds(pg_sessionmaker, "0625", [2019, 2021])
-    # Another syllabus has rows, this one has none: nothing is borrowed from it.
+    # 0580 has no rows of its own and no variant to lean on: the old global default, so a
+    # live subject never loses the grade it had.
     boundaries, source = _store(pg_sessionmaker).resolve(
         _correction(subject="0580", year=2020).metadata
+    )
+    assert source == "global_default"
+    assert boundaries == {"A": 74.0, "B": 59.0, "C": 44.0}
+
+
+def test_no_neighbour_in_its_own_tier_resolves_to_nothing_and_does_not_raise(
+    pg_sessionmaker: sessionmaker[Session],
+) -> None:
+    _seed_thresholds(pg_sessionmaker, "0625", [2019, 2021])
+    # A tiered syllabus: variant 2 (Higher) has rows, variant 1 (Foundation) has none. Neither
+    # the other tier nor another board's average is borrowed.
+    _seed_thresholds(pg_sessionmaker, TIERED, [2019, 2021], variant=2, board=ExamBoard.edexcel)
+    boundaries, source = _store(pg_sessionmaker).resolve(
+        _correction(subject=TIERED, year=2020).metadata
     )
     assert (boundaries, source) == ({}, "unavailable")
 
@@ -218,8 +264,8 @@ def test_a_published_series_is_not_flagged_as_estimated(
 def test_no_neighbour_shows_the_mark_without_a_grade(
     pg_sessionmaker: sessionmaker[Session],
 ) -> None:
-    _seed_thresholds(pg_sessionmaker, "0625", [2019, 2021])
-    prediction = _report(_store(pg_sessionmaker), subject="0580").grade_prediction
+    _seed_tiered_without_this_tier(pg_sessionmaker)
+    prediction = _report(_store(pg_sessionmaker), subject=TIERED).grade_prediction
     assert (prediction.awarded_marks, prediction.maximum_marks) == (3, 4)
     assert prediction.percentage == 75.0
     assert prediction.grade == ""
@@ -242,8 +288,8 @@ def test_an_estimated_attempt_is_stored_with_its_grade_and_a_non_exact_source(
 def test_an_attempt_with_no_neighbour_is_stored_with_its_mark_and_no_grade(
     pg_sessionmaker: sessionmaker[Session],
 ) -> None:
-    _seed_thresholds(pg_sessionmaker, "0625", [2019, 2021])
-    report = _report(_store(pg_sessionmaker), subject="0580")
+    _seed_tiered_without_this_tier(pg_sessionmaker)
+    report = _report(_store(pg_sessionmaker), subject=TIERED)
     attempt = _attempt(pg_sessionmaker, _persist(pg_sessionmaker, report))
     assert (attempt.awarded_marks, attempt.maximum_marks, attempt.percentage) == (3, 4, 75.0)
     assert attempt.grade is None
@@ -281,9 +327,9 @@ def test_an_override_regrades_an_estimated_paper_from_the_same_estimate(
 def test_an_override_leaves_a_paper_with_no_neighbour_without_a_grade(
     pg_sessionmaker: sessionmaker[Session],
 ) -> None:
-    _seed_thresholds(pg_sessionmaker, "0625", [2019, 2021])
+    _seed_tiered_without_this_tier(pg_sessionmaker)
     store = _store(pg_sessionmaker)
-    attempt_id = _persist(pg_sessionmaker, _report(store, subject="0580"))
+    attempt_id = _persist(pg_sessionmaker, _report(store, subject=TIERED))
     _override(pg_sessionmaker, attempt_id, store)
     attempt = _attempt(pg_sessionmaker, attempt_id)
     assert (attempt.awarded_marks, attempt.percentage) == (2, 50.0)

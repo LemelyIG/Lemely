@@ -4,15 +4,17 @@ Cambridge published no thresholds for June 2020, and a series can be missing for
 reasons (Pearson has no boundary documents for November 2019, June 2020, June 2021 or
 November 2022). The estimate takes the nearest published series of the same syllabus,
 component and variant on each side, interpolates each grade's boundary as a percentage of
-the component maximum, and falls back to the nearest single side. With no neighbour there
-is no grade, and nothing raises.
+the component maximum, and falls back to the nearest single side. A Cambridge paper with
+no such series is estimated from its other variants, then from the average of every
+Cambridge paper, so a live subject never loses a grade it had. A tiered syllabus (Pearson)
+never leaves its tier: with no neighbour there is no grade. Nothing raises.
 """
 
 from __future__ import annotations
 
 import pytest
 
-from lemely.db.models.enums import SessionMonth
+from lemely.db.models.enums import ExamBoard, SessionMonth
 from lemely.db.models.thresholds import ComponentThreshold
 from lemely.io.grade_boundaries import (
     PublishedSeries,
@@ -24,6 +26,7 @@ from lemely.io.grade_boundaries import (
 )
 
 JUNE, NOV, MARCH = SessionMonth.may_june, SessionMonth.oct_nov, SessionMonth.feb_mar
+PEARSON = ExamBoard.edexcel
 
 
 def _at(month: SessionMonth, year: int, boundaries: dict[str, float]) -> PublishedSeries:
@@ -42,8 +45,10 @@ def _row(
     *,
     max_mark: int = 100,
     verified: bool = True,
+    board: ExamBoard = ExamBoard.caie,
 ) -> ComponentThreshold:
     return ComponentThreshold(
+        board=board,
         subject_code=subject,
         session_month=month,
         session_year=year,
@@ -193,19 +198,6 @@ class TestLookup:
         assert source == "interpolated"
         assert boundaries == {"A": 70.0, "B": 56.0}
 
-    def test_no_neighbours_at_all_gives_no_boundaries_and_does_not_raise(self) -> None:
-        # Paper 3 variant 2 was never published, and nor was any paper of another syllabus.
-        for code, number, variant in (("0625", 3, 2), ("0580", 2, 1), ("9999", 1, 1)):
-            boundaries, source = lookup_boundaries(
-                self._reference(),
-                subject_code=code,
-                paper_number=number,
-                paper_variant=variant,
-                month=JUNE,
-                year=2020,
-            )
-            assert (boundaries, source) == ({}, "unavailable")
-
     def test_an_unverified_row_is_never_a_neighbour(self) -> None:
         reference = build_reference(
             [
@@ -248,10 +240,12 @@ class TestPearsonTiersNeverBlend:
     def _reference(self) -> Reference:
         return build_reference(
             [
-                _row("4MA1", 1, 1, JUNE, 2019, {"C": 40}),  # Foundation
-                _row("4MA1", 1, 1, JUNE, 2021, {"C": 44}),
-                _row("4MA1", 1, 2, JUNE, 2019, {"C": 20}),  # Higher
-                _row("4MA1", 1, 2, JUNE, 2021, {"C": 24}),
+                _row("4MA1", 1, 1, JUNE, 2019, {"C": 40}, board=PEARSON),  # Foundation
+                _row("4MA1", 1, 1, JUNE, 2021, {"C": 44}, board=PEARSON),
+                _row("4MA1", 1, 2, JUNE, 2019, {"C": 20}, board=PEARSON),  # Higher
+                _row("4MA1", 1, 2, JUNE, 2021, {"C": 24}, board=PEARSON),
+                # A Cambridge paper, so a Cambridge average exists to be (not) borrowed.
+                _row("0580", 1, 1, JUNE, 2019, {"C": 60}),
             ]
         )
 
@@ -282,3 +276,130 @@ class TestPearsonTiersNeverBlend:
                 month=NOV,
                 year=2019,
             ) == ({}, "unavailable")
+
+    def test_a_tier_is_not_estimated_from_the_cambridge_average(self) -> None:
+        for variant in (3, 4):
+            boundaries, source = lookup_boundaries(
+                self._reference(),
+                subject_code="4MA1",
+                paper_number=1,
+                paper_variant=variant,
+                month=NOV,
+                year=2019,
+            )
+            assert (boundaries, source) == ({}, "unavailable")
+
+    def test_the_catalogue_can_name_a_tiered_syllabus_that_has_no_rows_yet(self) -> None:
+        reference = build_reference(
+            [_row("0580", 1, 1, JUNE, 2019, {"C": 60})], tiered_subjects=["4MA1"]
+        )
+        assert lookup_boundaries(
+            reference,
+            subject_code="4MA1",
+            paper_number=1,
+            paper_variant=1,
+            month=JUNE,
+            year=2020,
+        ) == ({}, "unavailable")
+
+    def test_a_tiers_rows_stay_out_of_the_cambridge_average(self) -> None:
+        reference = build_reference(
+            [
+                _row("0580", 1, 1, JUNE, 2019, {"C": 60}),
+                _row("4MA1", 1, 1, JUNE, 2019, {"C": 10}, board=PEARSON),
+            ]
+        )
+        assert reference.global_default == {"C": 60.0}
+
+
+class TestFallbackChain:
+    """What a Cambridge paper falls back to, best first, so no live paper loses its grade."""
+
+    def _lookup(
+        self, rows: list[ComponentThreshold], *, variant: int = 1, year: int = 2020
+    ) -> tuple[dict[str, float], str]:
+        return lookup_boundaries(
+            build_reference(rows),
+            subject_code="0625",
+            paper_number=2,
+            paper_variant=variant,
+            month=JUNE,
+            year=year,
+        )
+
+    def test_a_sibling_variant_that_published_this_series_stands_in(self) -> None:
+        rows = [_row("0625", 2, 2, JUNE, 2020, {"A": 60, "B": 50})]
+        assert self._lookup(rows) == ({"A": 60.0, "B": 50.0}, "interpolated")
+
+    def test_the_variants_own_neighbours_come_before_a_sibling(self) -> None:
+        rows = [
+            _row("0625", 2, 1, JUNE, 2019, {"A": 50}),
+            _row("0625", 2, 1, JUNE, 2021, {"A": 70}),
+            _row("0625", 2, 2, JUNE, 2020, {"A": 99}),
+        ]
+        assert self._lookup(rows) == ({"A": 60.0}, "interpolated")
+
+    def test_siblings_that_published_this_series_are_blended(self) -> None:
+        rows = [
+            _row("0625", 2, 2, JUNE, 2020, {"A": 60, "B": 50}),
+            _row("0625", 2, 3, JUNE, 2020, {"A": 70, "B": 52}),
+        ]
+        assert self._lookup(rows) == ({"A": 65.0, "B": 51.0}, "interpolated")
+
+    def test_a_grade_only_some_siblings_award_is_left_out(self) -> None:
+        rows = [
+            _row("0625", 2, 2, JUNE, 2020, {"A": 60, "B": 50}),
+            _row("0625", 2, 3, JUNE, 2020, {"B": 54}),
+        ]
+        assert self._lookup(rows) == ({"B": 52.0}, "interpolated")
+
+    def test_a_siblings_neighbouring_series_stand_in_when_none_published_this_one(self) -> None:
+        rows = [
+            _row("0625", 2, 2, JUNE, 2019, {"A": 60}),
+            _row("0625", 2, 2, JUNE, 2021, {"A": 70}),
+        ]
+        assert self._lookup(rows) == ({"A": 65.0}, "interpolated")
+
+    def test_a_published_sibling_series_comes_before_a_siblings_neighbours(self) -> None:
+        rows = [
+            _row("0625", 2, 2, JUNE, 2020, {"A": 80}),
+            _row("0625", 2, 3, JUNE, 2019, {"A": 10}),
+            _row("0625", 2, 3, JUNE, 2021, {"A": 20}),
+        ]
+        assert self._lookup(rows) == ({"A": 80.0}, "interpolated")
+
+    def test_another_papers_variants_are_not_siblings(self) -> None:
+        # Paper 3 is a different paper: only the average of every paper can answer for paper 2.
+        rows = [_row("0625", 3, 2, JUNE, 2020, {"C": 55})]
+        assert self._lookup(rows) == ({"C": 55.0}, "global_default")
+
+    def test_a_paper_nothing_else_answers_for_gets_the_average_of_every_paper(self) -> None:
+        rows = [
+            _row("0625", 3, 1, JUNE, 2019, {"A": 60, "B": 50}),
+            _row("0580", 1, 1, JUNE, 2019, {"A": 80, "B": 70}),
+        ]
+        assert self._lookup(rows) == ({"A": 70.0, "B": 60.0}, "global_default")
+
+    def test_the_average_leaves_out_unverified_rows(self) -> None:
+        rows = [
+            _row("0625", 3, 1, JUNE, 2019, {"A": 60}),
+            _row("0580", 1, 1, JUNE, 2019, {"A": 99}, verified=False),
+        ]
+        assert self._lookup(rows) == ({"A": 60.0}, "global_default")
+
+    def test_nothing_at_all_is_unavailable_and_does_not_raise(self) -> None:
+        assert self._lookup([]) == ({}, "unavailable")
+        only_another_board = [_row("4MA1", 1, 1, JUNE, 2019, {"C": 40}, board=PEARSON)]
+        assert self._lookup(only_another_board) == ({}, "unavailable")
+
+    def test_a_series_with_no_place_still_gets_a_grade(self) -> None:
+        rows = [_row("0625", 2, 2, JUNE, 2019, {"A": 60})]
+        boundaries, source = lookup_boundaries(
+            build_reference(rows),
+            subject_code="0625",
+            paper_number=2,
+            paper_variant=1,
+            month=SessionMonth.specimen,
+            year=None,
+        )
+        assert (boundaries, source) == ({"A": 60.0}, "interpolated")

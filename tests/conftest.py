@@ -45,8 +45,6 @@ if TYPE_CHECKING:
     from fastapi.testclient import TestClient
     from sqlalchemy.orm import Session, sessionmaker
 
-    from lemely.db.models.thresholds import ComponentThreshold
-
 # The post-settle hooks registered before any test module is collected. Captured here, at
 # conftest import, because pytest imports conftest before it imports a test module: a module that
 # calls ``create_app()`` at import (the authz route tables do, to parametrize over the routes)
@@ -582,51 +580,6 @@ def _isolated_ambient_database() -> Iterator[None]:
             sys.stderr.write(f"could not drop throwaway database {throwaway.name}: {exc}\n")
 
 
-def _neighbour_rows_for_tests() -> list[ComponentThreshold]:
-    """Ambient rows for the components the web tests mark, beyond ``BOUNDARY_FIXTURE_ROWS``.
-
-    A series nobody published is graded from the *same* component's neighbouring series:
-    never another variant's, never another subject's (``lemely.io.grade_boundaries``). The
-    shared fixture rows sit at variant 1, but most tests mark 0625 variant 2, so it gets
-    twins of the 0625 rows. ``"9999"`` is the stand-in subject for "a paper whose
-    boundaries the test does not care about"; its one row, in a session no test marks,
-    gives it a ladder close to what the old subject-wide average gave those tests.
-    """
-    from lemely.db.models.enums import SessionMonth
-    from lemely.db.models.thresholds import ComponentThreshold
-    from scripts.e2e_fixtures import BOUNDARY_FIXTURE_ROWS
-
-    twins = [
-        ComponentThreshold(
-            subject_code=subject,
-            session_month=SessionMonth.may_june,
-            session_year=year,
-            paper_number=paper,
-            paper_variant=2,
-            max_mark=max_mark,
-            thresholds=thresholds,
-            verified=True,
-            source_url=source_url.replace("test-fixture", "test-neighbour").replace(
-                ".pdf", "_v2.pdf"
-            ),
-        )
-        for subject, year, paper, max_mark, thresholds, source_url in BOUNDARY_FIXTURE_ROWS
-        if subject == "0625"
-    ]
-    stand_in = ComponentThreshold(
-        subject_code="9999",
-        session_month=SessionMonth.may_june,
-        session_year=2019,
-        paper_number=1,
-        paper_variant=1,
-        max_mark=100,
-        thresholds={"A": 75, "B": 64, "C": 59, "D": 51, "E": 43, "F": 35, "G": 26},
-        verified=True,
-        source_url="https://example.invalid/test-neighbour/9999_s19_p11.pdf",
-    )
-    return [*twins, stand_in]
-
-
 @pytest.fixture(scope="session", autouse=True)
 def _seed_ambient_grade_boundaries(_isolated_ambient_database: None) -> Iterator[None]:
     """Seed `component_thresholds` on the *ambient* database (once, session-wide).
@@ -661,13 +614,14 @@ def _seed_ambient_grade_boundaries(_isolated_ambient_database: None) -> Iterator
     - 0625 paper 1 is Core-tier only (C-G, no A/B) on every recent session --
       see `lemely.io.grade_boundaries._load`'s own docstring and
       `test_web_parent.py::test_a_core_paper_has_no_reachable_grade_above_its_own_ceiling`.
-    - 0625 paper 2 carries an A boundary (Extended, examined every session) -- what
-      `test_student_correct.py::_mcq_scheme_extended` needs (paper 1, Core, is capped at C
-      and has no A boundary at all -- see that fixture's own docstring), and what
+    - 0625 paper 2's subject-default carries an A boundary (Extended, examined
+      every session) -- what `test_student_correct.py::_mcq_scheme_extended`
+      needs (paper 1, Core, is capped at C and has no A boundary at all -- see
+      that fixture's own docstring), and what
       `test_web_parent.py::test_subject_detail_reports_the_distance_to_the_next_grade_up`
       needs a B boundary from. Deliberately seeded at a *different*
       session/variant than either test's default query (May/June 2020, paper
-      variant 2) so both resolve by interpolation, not `exact` --
+      variant 2) so both resolve via `subject_default`, not `exact` --
       `test_web_student.py::test_result_is_data_backed_with_empty_theory`
       pins that its own May/June 2020 paper-2 query has no exact-match row
       and reports the neutral "dash" provenance, not a fabricated "check".
@@ -675,9 +629,10 @@ def _seed_ambient_grade_boundaries(_isolated_ambient_database: None) -> Iterator
       `lemely.db.models.thresholds.ComponentThreshold`'s docstring ("Grade A*
       does not exist at this level").
 
-    A series nobody published is graded from the same component's neighbouring series, so
-    `_neighbour_rows_for_tests` adds the variant-2 twins and a stand-in subject the web
-    tests mark; see its docstring.
+    A third, otherwise-unused subject code carries a full A-G range so the
+    global-default rung (every code path that resolves a subject/paper this
+    fixture does not know about) has more than a Core-only vocabulary to draw
+    on.
 
     Reachability is checked the same way `pg_sessionmaker` fixtures already do
     across the router test files: unreachable Postgres means every one of
@@ -732,7 +687,6 @@ def _seed_ambient_grade_boundaries(_isolated_ambient_database: None) -> Iterator
                 )
                 for subject, year, paper, max_mark, thresholds, source_url in BOUNDARY_FIXTURE_ROWS
             ]
-            rows += _neighbour_rows_for_tests()
             session.add_all(rows)
             session.commit()
             seeded_ids = [row.id for row in rows]

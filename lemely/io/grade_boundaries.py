@@ -14,21 +14,27 @@ at read time (:func:`_percentages`) and never written down, so every stored
 number stays one a human can check against the source PDF.
 
 A series nobody published thresholds for (Cambridge's June 2020, or a Pearson
-series with no boundary document) is not graded from some other component's
-numbers. The boundaries are interpolated from the nearest published series of
-the *same* syllabus, component and variant on either side (:func:`estimate_boundaries`),
-and a component with no published series at all has no grade (``"unavailable"``).
+series with no boundary document) is estimated rather than left ungraded
+(:func:`lookup_boundaries`): from the nearest published series of the same
+syllabus, component and variant on either side (:func:`estimate_boundaries`);
+failing that, from the paper's other variants; failing that, from the average of
+every Cambridge paper. Pearson's variant is a tier (Foundation, Higher), so a tiered
+syllabus never leaves its own tier. Only when nothing at all exists is a grade
+``"unavailable"``.
 """
 
 from __future__ import annotations
 
+from collections import defaultdict
 from dataclasses import dataclass
+from statistics import mean
 from typing import TYPE_CHECKING, Literal, NamedTuple
 
 import sqlalchemy as sa
 
+from lemely.db.models.academic import Subject
 from lemely.db.models.enums import BoundarySource as StoredBoundarySource
-from lemely.db.models.enums import SessionMonth
+from lemely.db.models.enums import ExamBoard, SessionMonth
 from lemely.db.models.thresholds import ComponentThreshold
 from lemely.db.session import get_sessionmaker
 from lemely.io.reference_version import VersionedCache
@@ -73,9 +79,11 @@ _MONTH_NUMBER: dict[SessionMonth, int] = {
     SessionMonth.oct_nov: 11,
 }
 
-#: What :meth:`GradeBoundaryStore.resolve` reports: a published series, one estimated from
-#: its neighbours, or a component with nothing published to estimate from (no grade).
-BoundarySource = Literal["exact", "interpolated", "unavailable"]
+#: What :meth:`GradeBoundaryStore.resolve` reports, best first: a published series; an
+#: estimate from the neighbouring series (of this variant, or of a sibling variant); the
+#: average of every Cambridge paper (``global_default``); or nothing at all
+#: (``unavailable``: an empty map, so the mark stands without a grade).
+BoundarySource = Literal["exact", "interpolated", "global_default", "unavailable"]
 
 
 def _key(subject_code: str, code: str, year: int, paper_number: int, paper_variant: int) -> str:
@@ -153,9 +161,14 @@ class Reference(NamedTuple):
 
     exact: dict[str, dict[str, float]]
     #: ``(subject_code, paper_number, paper_variant)`` -> its published series, oldest first.
-    #: The variant is part of the key, so tiers that share a paper number (Pearson's
-    #: Foundation and Higher, CAIE's Core and Extended variants) never blend.
+    #: The variant is part of the key, so a tiered syllabus's tiers never blend.
     series: dict[tuple[str, int, int], list[PublishedSeries]]
+    #: Syllabuses whose ``paper_variant`` is a tier of the paper (Pearson's Foundation and
+    #: Higher: different papers, not interchangeable variants). They are estimated from
+    #: their own tier's series only.
+    tiered: frozenset[str]
+    #: The average over every Cambridge row, for a paper nothing else can answer for.
+    global_default: dict[str, float]
 
 
 def stored_source(source: str) -> StoredBoundarySource | None:
@@ -229,25 +242,34 @@ def estimate_boundaries(
     }
 
 
-def build_reference(rows: Iterable[ComponentThreshold]) -> Reference:
-    """Index verified rows by series.
+def build_reference(
+    rows: Iterable[ComponentThreshold], tiered_subjects: Iterable[str] = ()
+) -> Reference:
+    """Index verified rows by series, and average them into the global default.
 
     An unverified row (``verified=False``) is a real transcription whose PDF
     could not be read; ``component_thresholds`` stores it as coverage awaiting
     verification, but nothing may cite Cambridge as its source
-    (``lemely/db/models/thresholds.py``). Letting it be exact, or a neighbour an
-    estimate leans on, would report a guess as the published boundary — so unverified
-    rows are skipped here entirely. A series whose only row is unverified is a series
-    nobody published, and is estimated like any other.
+    (``lemely/db/models/thresholds.py``). Letting it be exact, a neighbour an
+    estimate leans on, or part of the average would report a guess as the
+    published boundary -- so unverified rows are skipped here entirely. A series whose
+    only row is unverified is a series nobody published, and is estimated like any other.
 
     A verified row with an empty threshold map is skipped too: it would shadow the
     series with an empty ``exact`` entry and return a grade set of {} as ``"exact"``.
+
+    A syllabus is tiered when its board is not Cambridge (``tiered_subjects`` names the
+    ones the catalogue says so about; a row's own board adds to them). Its rows stay out
+    of the global average, which would blend one tier into another.
     """
+    kept = [row for row in rows if row.verified and row.thresholds]
+    tiered = frozenset(tiered_subjects) | {
+        r.subject_code for r in kept if r.board != ExamBoard.caie
+    }
     exact: dict[str, dict[str, float]] = {}
     series: dict[tuple[str, int, int], list[PublishedSeries]] = {}
-    for row in rows:
-        if not row.verified or not row.thresholds:
-            continue
+    everything: dict[str, list[float]] = defaultdict(list)
+    for row in kept:
         pct = _percentages(row.thresholds, row.max_mark)
         code = _SESSION_CODE_BY_MONTH[row.session_month]
         exact[
@@ -257,9 +279,66 @@ def build_reference(rows: Iterable[ComponentThreshold]) -> Reference:
         if position is not None:
             component = (row.subject_code, row.paper_number, row.paper_variant)
             series.setdefault(component, []).append(PublishedSeries(position, pct))
+        if row.subject_code in tiered:
+            continue
+        for grade, value in pct.items():
+            everything[grade].append(value)
     for published in series.values():
         published.sort(key=lambda s: s.position)
-    return Reference(exact, series)
+    global_default = {g: round(mean(v), 2) for g, v in everything.items()}
+    return Reference(exact, series, tiered, global_default)
+
+
+def _blend(maps: Sequence[dict[str, float]]) -> dict[str, float]:
+    """The mean of boundary maps, over the grades every one of them awards.
+
+    With no grade in common, the first map stands (callers order them nearest first).
+    """
+    shared = set(maps[0]).intersection(*maps[1:])
+    if not shared:
+        return dict(maps[0])
+    return {grade: round(mean(m[grade] for m in maps), 2) for grade in maps[0] if grade in shared}
+
+
+def _from_other_variants(
+    reference: Reference,
+    subject_code: str,
+    paper_number: int,
+    paper_variant: int,
+    when: tuple[str, int] | None,
+    position: int | None,
+) -> dict[str, float] | None:
+    """Boundaries for a paper from its sibling variants, nearest variant number first.
+
+    This series (``when``: session code and year) if a sibling published it, else the
+    siblings' neighbouring series. ``None`` when the paper has no other variant.
+    """
+    siblings = sorted(
+        (
+            variant
+            for (subject, number, variant) in reference.series
+            if subject == subject_code and number == paper_number and variant != paper_variant
+        ),
+        key=lambda variant: (abs(variant - paper_variant), variant),
+    )
+    if when is not None:
+        same_series = [
+            reference.exact[key]
+            for variant in siblings
+            if (key := _key(subject_code, *when, paper_number, variant)) in reference.exact
+        ]
+        if same_series:
+            return _blend(same_series)
+    estimates = [
+        estimate
+        for variant in siblings
+        if (
+            estimate := estimate_boundaries(
+                reference.series[(subject_code, paper_number, variant)], position
+            )
+        )
+    ]
+    return _blend(estimates) if estimates else None
 
 
 def lookup_boundaries(
@@ -271,19 +350,42 @@ def lookup_boundaries(
     month: SessionMonth | None,
     year: int | None,
 ) -> tuple[dict[str, float], BoundarySource]:
-    """Boundaries for one series: published, estimated from its neighbours, or unavailable.
+    """Boundaries for one series, from the best source that has any.
 
-    ``paper_variant`` is whatever the syllabus keys its tier or variant on; the lookup
-    only compares it for equality, which is what keeps one tier's boundaries out of another's.
+    In order: the series itself; its variant's neighbouring series (interpolated, see
+    :func:`estimate_boundaries`); the paper's other variants, in this series and then in
+    their neighbouring ones; every Cambridge paper's average. ``"unavailable"`` with an
+    empty map only when none of them exists.
+
+    A tiered syllabus (Pearson: ``paper_variant`` is Foundation or Higher, different papers
+    rather than variants of one) stops after its own tier's neighbours: every later rung
+    would blend one tier into another.
     """
-    if year is not None and month is not None and month != SessionMonth.specimen:
-        key = _key(subject_code, _SESSION_CODE_BY_MONTH[month], year, paper_number, paper_variant)
+    position = series_position(month, year)
+    # A series with a place has a real month and a year; published series are keyed on both.
+    when = (
+        (_SESSION_CODE_BY_MONTH[month], year)
+        if position is not None and month is not None and year is not None
+        else None
+    )
+    if when is not None:
+        key = _key(subject_code, *when, paper_number, paper_variant)
         if key in reference.exact:
             return reference.exact[key], "exact"
-    published = reference.series.get((subject_code, paper_number, paper_variant), [])
-    estimate = estimate_boundaries(published, series_position(month, year))
+    estimate = estimate_boundaries(
+        reference.series.get((subject_code, paper_number, paper_variant), []), position
+    )
     if estimate:
         return estimate, "interpolated"
+    if subject_code in reference.tiered:
+        return {}, "unavailable"
+    sibling = _from_other_variants(
+        reference, subject_code, paper_number, paper_variant, when, position
+    )
+    if sibling:
+        return sibling, "interpolated"
+    if reference.global_default:
+        return reference.global_default, "global_default"
     return {}, "unavailable"
 
 
@@ -291,17 +393,18 @@ def _load(session: Session) -> Reference:
     """Build the reference from the verified rows.
 
     Raises:
-        EmptyGradeBoundaryStoreError: When zero verified rows exist at all — a
+        EmptyGradeBoundaryStoreError: When zero verified rows exist at all -- a
             fresh or unseeded database. Grading every paper against nothing would
             quietly give none of them a grade; refusing is the correct failure
             mode for a deployment that has not loaded its reference data. A single
             component with nothing published is a different thing and is not an
-            error: it resolves to ``"unavailable"``.
+            error: it is estimated, or resolves to ``"unavailable"``.
     """
-    reference = build_reference(session.scalars(sa.select(ComponentThreshold)))
+    other_boards = session.scalars(sa.select(Subject.code).where(Subject.board != ExamBoard.caie))
+    reference = build_reference(session.scalars(sa.select(ComponentThreshold)), other_boards)
     if not reference.exact:
         raise EmptyGradeBoundaryStoreError(
-            "component_thresholds has no verified rows — refusing to grade against "
+            "component_thresholds has no verified rows -- refusing to grade against "
             "invented boundaries. Run `python scripts/ingest_thresholds.py` to ingest "
             "and verify CAIE grade thresholds before grading any paper."
         )
@@ -319,9 +422,10 @@ def invalidate_reference_cache() -> None:
 class GradeBoundaryStore:
     """Resolver for grade boundaries, backed by ``component_thresholds``.
 
-    Chain: the series itself → an interpolation of its neighbours → nothing.
-    The source tag says which: ``"exact"``, ``"interpolated"`` or ``"unavailable"``
-    (an empty map: the mark stands and there is no grade).
+    Chain, best first (:func:`lookup_boundaries`): the series itself, an interpolation of
+    its neighbours, a sibling variant's boundaries, the average of every Cambridge paper.
+    The source tag says which: ``"exact"``, ``"interpolated"``, ``"global_default"``, or
+    ``"unavailable"`` when none exists (an empty map: the mark stands and there is no grade).
 
     The boundaries are read through the process cache on every call and never
     copied onto the instance: repositories hold one store for the life of the
