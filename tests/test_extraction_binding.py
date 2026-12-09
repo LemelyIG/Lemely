@@ -2174,7 +2174,7 @@ def test_a_scheme_that_is_all_multiple_choice_keeps_the_legacy_binder(
     report = extracted.binding
     assert report is not None
     assert (report.binder, report.verdict, report.retried) == ("legacy", "pass", False)
-    assert {c.id for c in report.checks} == {"G1", "G2", "G6", "G7"}
+    assert {c.id for c in report.checks} == {"G1", "G2", "G6", "G7", "G10"}
     assert len(extracted.answers) == 40
     assert all(a.binding_source == "legacy" for a in extracted.answers)
     # The log line says the binder was chosen by the paper's shape, so that the hold
@@ -2198,6 +2198,98 @@ def test_a_scheme_that_is_all_multiple_choice_keeps_the_legacy_binder(
         "hold",
         True,
     )
+
+
+def _flat_answers(leaves: list[str]) -> dict[str, Any]:
+    """A legacy reply that gives every leaf in ``leaves`` a letter."""
+    return {
+        "answers": [
+            {"question_id": leaf, "answer": "ABCD"[i % 4], "confidence": 0.9}
+            for i, leaf in enumerate(leaves)
+        ]
+    }
+
+
+def test_a_short_read_of_an_all_multiple_choice_paper_is_retried_then_held(
+    tmp_path: Path, scan: Path
+) -> None:
+    # 5070_s25_11: the legacy reader came back with 4 answers of 40 and G1, G2, G6 and G7
+    # all passed (none of them looks at an answer that is missing), so the paper was marked.
+    flat = _flat_scheme()
+    leaves = [q.id for q in flat.all_questions_flat() if not q.parts]
+    full = _flat_answers(leaves)
+    short = {"answers": full["answers"][:4]}
+
+    # Retried once, and the repeat is short as well: held, with the fixed sentence.
+    model = _Model(legacy=short, retry=copy.deepcopy(short))
+    held = _extract(tmp_path, scan, flat, model)
+    assert model.made() == ["legacy", "retry"]
+    assert held.binding is not None
+    assert (held.binding.binder, held.binding.verdict, held.binding.retried) == (
+        "legacy",
+        "hold",
+        True,
+    )
+    assert ("G10", "paper") in [(c.id, c.scope) for c in held.binding.checks if not c.passed]
+    with pytest.raises(grading.BindingHeldError) as refused:
+        grading.ensure_binding_allows_marking(held)
+    assert str(refused.value) == grading.BINDING_HELD_MESSAGE
+    assert refused.value.failed_check_ids == ["G10"]
+
+    # The repeat reads the paper in full: that read is the one used.
+    model = _Model(legacy=short, retry=full)
+    retried = _extract(tmp_path, scan, flat, model)
+    assert model.made() == ["legacy", "retry"]
+    assert retried.binding is not None
+    assert (retried.binding.verdict, retried.binding.retried) == ("pass", True)
+    assert len(retried.answers) == 40
+    grading.ensure_binding_allows_marking(retried)  # does not raise
+
+
+def test_an_all_multiple_choice_read_with_two_blanks_is_not_held(
+    tmp_path: Path, scan: Path
+) -> None:
+    flat = _flat_scheme()
+    leaves = [q.id for q in flat.all_questions_flat() if not q.parts]
+    reply = _flat_answers(leaves)
+    for entry in reply["answers"][13:14] + reply["answers"][20:21]:  # Q14 and Q21 left blank
+        entry["answer"] = ""
+    model = _Model(legacy=reply)
+    extracted = _extract(tmp_path, scan, flat, model)
+    assert model.made() == ["legacy"]  # one call: no retry
+    assert extracted.binding is not None
+    assert (extracted.binding.verdict, extracted.binding.retried) == ("pass", False)
+    assert {c.id for c in extracted.binding.checks} == {"G1", "G2", "G6", "G7", "G10"}
+    assert all(c.passed for c in extracted.binding.checks)
+
+
+def test_an_all_multiple_choice_read_with_two_answers_missing_is_not_held(
+    tmp_path: Path, scan: Path
+) -> None:
+    # Two leaves with no entry at all (fewer than `unread_min_count`, and far below the
+    # rate): the marking flags them as missing, and the paper is not held. The count rule
+    # on its own is pinned in test_binding_gate.
+    flat = _flat_scheme()
+    leaves = [q.id for q in flat.all_questions_flat() if not q.parts]
+    reply = _flat_answers(leaves[:38])  # the last two leaves never came back
+    model = _Model(legacy=reply)
+    extracted = _extract(tmp_path, scan, flat, model)
+    assert model.made() == ["legacy"]
+    assert extracted.binding is not None and extracted.binding.verdict == "pass"
+
+
+def test_a_short_read_of_a_mixed_paper_is_not_judged_by_g10(tmp_path: Path, scan: Path) -> None:
+    # One written question: the paper is not all multiple choice, so G10 is not run. Forced
+    # onto the legacy binder, it keeps the checks it had: a short read still passes them.
+    mixed = _flat_scheme(written=("17",))
+    leaves = [q.id for q in mixed.all_questions_flat() if not q.parts]
+    short = {"answers": _flat_answers(leaves)["answers"][:4]}
+    model = _Model(legacy=short)
+    extracted = _extract(tmp_path, scan, mixed, model, binder="legacy")
+    assert model.made() == ["legacy"]
+    assert extracted.binding is not None
+    assert (extracted.binding.binder, extracted.binding.verdict) == ("legacy", "pass")
+    assert {c.id for c in extracted.binding.checks} == {"G1", "G2", "G6", "G7"}
 
 
 def test_a_scheme_with_one_written_question_uses_the_label_binder(

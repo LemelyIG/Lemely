@@ -13,6 +13,7 @@ from lemely.core.binding import BindingCheck
 from lemely.core.binding_gate import (
     GateThresholds,
     all_multiple_choice,
+    check_answer_coverage,
     check_duplicate_ids,
     check_label_coverage,
     check_off_topic,
@@ -636,6 +637,46 @@ def test_g6_ignores_blank_answers() -> None:
     extracted = _extracted([(str(i), "  ") for i in range(1, 5)])
     check = check_shape(extracted, scheme, DEFAULTS)
     assert check.passed and "0 of 0" not in check.detail
+
+
+def _mcq_paper(n: int = 40) -> MarkScheme:
+    return _scheme([_leaf(str(i), None, mcq=True) for i in range(1, n + 1)])
+
+
+def test_g10_fails_a_paper_that_came_back_with_four_answers_of_forty() -> None:
+    answers = [("9", "D"), ("18", "D"), ("26", "D"), ("28", "B")]  # the 5070_s25_11 repeat-2 read
+    check = check_answer_coverage(_extracted(answers), _mcq_paper(), DEFAULTS)
+    assert (check.id, check.scope, check.passed) == ("G10", "paper", False)
+    assert len(check.question_ids) == 36 and "9" not in check.question_ids
+    assert "36 of 40" in check.detail
+    assert verdict([check], retried=False) == "retry"
+    assert verdict([check], retried=True) == "hold"
+
+
+def test_g10_counts_a_blank_entry_as_unread_and_an_empty_reply_as_unread() -> None:
+    blanks = [(str(i), "") for i in range(1, 41)]
+    assert not check_answer_coverage(_extracted(blanks), _mcq_paper(), DEFAULTS).passed
+    assert not check_answer_coverage(_extracted([]), _mcq_paper(), DEFAULTS).passed
+
+
+def test_g10_leaves_a_normal_read_alone_and_has_a_boundary() -> None:
+    paper = _mcq_paper()
+    normal = [(str(i), "A" if i not in (14, 21) else "") for i in range(1, 41)]  # 2 blanks
+    assert check_answer_coverage(_extracted(normal), paper, DEFAULTS).passed
+    ten = [(str(i), "A") for i in range(1, 11)]  # 30 of 40 unread = exactly 0.75: passes
+    nine = [(str(i), "A") for i in range(1, 10)]  # 31 of 40 unread: fails
+    assert check_answer_coverage(_extracted(ten), paper, DEFAULTS).passed
+    assert not check_answer_coverage(_extracted(nine), paper, DEFAULTS).passed
+
+
+def test_g10_needs_a_minimum_count() -> None:
+    # 2 of 2 unread is 100%, but fewer than `unread_min_count`: a tiny paper is not judged.
+    assert check_answer_coverage(_extracted([]), _mcq_paper(2), DEFAULTS).passed
+    three = replace(DEFAULTS, unread_min_count=3)
+    assert not check_answer_coverage(_extracted([]), _mcq_paper(3), three).passed
+    assert check_answer_coverage(
+        _extracted([]), _mcq_paper(3), replace(three, unread_min_count=4)
+    ).passed
 
 
 def test_g6_skips_mcq_leaves() -> None:
