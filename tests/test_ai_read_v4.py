@@ -1946,3 +1946,59 @@ def test_the_precheck_tree_has_no_list_lines_when_there_are_none() -> None:
 def test_the_precheck_checklist_asks_about_the_reject_and_ignore_lists() -> None:
     checklist = " ".join(script()._CHECKLIST.split())
     assert "accept / underlined / reject / ignore lists hold only printed text" in checklist
+
+
+# --- fix round 4 (B1): a graded band with one visible band is still graded -----------------------
+
+
+@pytest.mark.parametrize(
+    "printed",
+    [
+        "all three = 2 marks, any two = 1 mark",
+        "all three correct = 2 marks; any two correct = 1 mark",
+        "4/4 correct = 2; 3/4 = 1",
+        "all correct = 2 marks, one error = 1 mark",
+        "two marks if all correct, one mark if one mistake",
+    ],
+)
+def test_a_graded_band_whose_lower_band_is_not_recognised_is_refused(printed: str) -> None:
+    # Review 483d B1: _BAND sees only the tariff band, so one point worth the tariff was accepted
+    # and a student with a partial answer scored 0 where the scheme gives 1.
+    for where in ("guidance", "rows"):
+        if where == "guidance":
+            cell = band_cell(ELEMENTS, 2, guidance=printed, reason="other")
+        else:
+            cell = band_cell(f"{ELEMENTS}\n{printed}", 2, reason="other")
+        caught = rejects_with(cell, whole_table(" ".join(ELEMENT_TEXTS), 2))
+        # printed in the rows, "any two = 1 mark" is also a pick-N cap, refused as trigger_2
+        assert caught.code in ("reason_shape", "trigger_2"), (where, printed)
+        if where == "guidance":
+            assert caught.code == "reason_shape", printed
+            assert "graded band" in caught.detail, printed
+
+
+@pytest.mark.parametrize(
+    ("printed", "tariff"),
+    [
+        ("all three correct = 2 marks", 2),
+        ("both correct = 2 marks", 2),
+        ("all 4 correct (2)", 2),
+        ("all three correct = 2 marks, otherwise = 0", 2),
+        ("all three correct = 1 mark", 1),
+        ("both needed for the mark", 1),
+    ],
+)
+def test_an_all_or_nothing_band_with_no_lower_mark_is_still_one_point(
+    printed: str, tariff: int
+) -> None:
+    cell = band_cell(ELEMENTS, tariff, guidance=printed, reason="other")
+    question = check_reply(cell, json.dumps(whole_table(" ".join(ELEMENT_TEXTS), tariff)))
+    assert [p.marks for p in question.answer_points] == [tariff]
+
+
+def test_a_fractional_lower_mark_is_graded() -> None:
+    printed = "all three correct = 2 marks, one error = 0.5"
+    cell = band_cell(ELEMENTS, 2, guidance=printed, reason="other")
+    caught = rejects_with(cell, whole_table(" ".join(ELEMENT_TEXTS), 2))
+    assert caught.code == "reason_shape"
+    assert "graded band" in caught.detail

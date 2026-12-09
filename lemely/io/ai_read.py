@@ -679,6 +679,42 @@ def _band_marks(found: re.Match[str]) -> int | None:
     return None
 
 
+_MARK_WORDS: Final = {
+    **_NUMBER_WORDS,
+    "a": 1,
+    "the": 1,
+    "half": 0.5,
+    "seven": 7,
+    "eight": 8,
+    "nine": 9,
+    "ten": 10,
+}
+#: A mark count a cell prints: after "=", an arrow, ":" or "(" ("= 1", "(1)"; not a fraction such
+#: as "3/4"), or before "mark(s)" ("one mark", "1 mark", "the mark", "0.5 marks").
+_MARK_COUNT = re.compile(
+    r"(?:=>|\u21d2|->|\u2192|=|:|\()\s*(?P<after>\d+(?:[.,]\d+)?)(?![\d.,]*\s*/)\b"
+    r"|\b(?P<before>\d+(?:[.,]\d+)?|half|one|two|three|four|five|six|seven|eight|nine|ten|a|the)"
+    r"\s+marks?\b"
+)
+
+
+def _lower_mark(source: str, tariff: int) -> str | None:
+    """The first mark count the folded source prints that is more than 0 and below the tariff.
+
+    A band is read as one point worth the tariff, which scores 0 for a partial answer. A cell that
+    prints a lower mark anywhere ("any two = 1 mark", "3/4 = 1", "one error = 1 mark", "(1)")
+    gives that mark to a partial answer, whatever words name it. This is deliberately broad: an
+    unrelated "(1)" refuses the leaf too, which is the safe side (see ``band_refusals``). A mark of
+    0 ("otherwise = 0") is what one point already says, so it refuses nothing.
+    """
+    for found in _MARK_COUNT.finditer(source):
+        token = (found["after"] or found["before"]).replace(",", ".")
+        value = _MARK_WORDS[token] if token in _MARK_WORDS else float(token)
+        if 0 < value < tariff:
+            return found.group()
+    return None
+
+
 def _graded_band(source: str, tariff: int) -> str | None:
     """Why the printed bands are graded (a lower mark for fewer right answers), or ``None``.
 
@@ -695,6 +731,8 @@ def _graded_band(source: str, tariff: int) -> str | None:
     for text, marks in bands.items():
         if marks is not None and marks < tariff:
             return f"the band '{text}' prints {marks} mark(s) for a tariff of {tariff}"
+    if bands and (lower := _lower_mark(source, tariff)) is not None:
+        return f"a band is printed beside a lower mark ('{lower}') for a tariff of {tariff}"
     return None
 
 
