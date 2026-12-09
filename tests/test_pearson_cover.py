@@ -9,12 +9,14 @@ from __future__ import annotations
 
 import pytest
 
-from lemely.core.loose_schemas import PaperType, SessionMonth
+from lemely.core.loose_schemas import PaperType
+from lemely.db.models.enums import ExamBoard, SessionMonth, session_month_choices
 from lemely.io.det.pearson import (
     LINEAR_CODE,
     MODULAR_CODE,
     PearsonPaper,
     PearsonSeries,
+    PearsonSession,
     PearsonTier,
     canonical_subject_code,
     pearson_paper_type,
@@ -314,21 +316,12 @@ def test_a_paper_outside_the_qualification_is_refused(code: str, number: int) ->
 # --- January -----------------------------------------------------------------------------
 
 
-def test_january_is_reported_but_not_stored() -> None:
-    """January is read as January; the stores have no January until migration 0081 (L9a).
-
-    Goes red on purpose when ``PearsonSession.storable_month`` maps January; replace then.
-    """
+def test_january_is_read_as_january_and_stores() -> None:
+    """Migration 0081 gave the stores a ``january`` session month; a January cover stores."""
     read = read_cover(MS_JAN_2019_1FR)
     assert read is not None and read.session is not None
     assert read.session.series is PearsonSeries.JANUARY
-    assert read.session.storable_month is None
-    assert list(SessionMonth) == [
-        SessionMonth.MAY_JUNE,
-        SessionMonth.OCT_NOV,
-        SessionMonth.FEB_MAR,
-        SessionMonth.SPECIMEN,
-    ]
+    assert read.session.storable_month is SessionMonth.january
 
 
 def test_the_other_series_are_storable() -> None:
@@ -336,8 +329,17 @@ def test_the_other_series_are_storable() -> None:
     nov = read_cover(QP_NOV_2024_2H)
     assert may is not None and may.session is not None
     assert nov is not None and nov.session is not None
-    assert may.session.storable_month is SessionMonth.MAY_JUNE
-    assert nov.session.storable_month is SessionMonth.OCT_NOV
+    assert may.session.storable_month is SessionMonth.may_june
+    assert nov.session.storable_month is SessionMonth.oct_nov
+
+
+@pytest.mark.parametrize("series", list(PearsonSeries))
+def test_every_series_stores_as_the_month_of_the_same_name(series: PearsonSeries) -> None:
+    """No series maps to ``None``, and each lands on the store month a Pearson subject offers."""
+    stored = PearsonSession(series, 2019).storable_month
+    assert stored is not None
+    assert stored.value == series.value
+    assert stored in session_month_choices(ExamBoard.edexcel)
 
 
 # --- paper type --------------------------------------------------------------------------

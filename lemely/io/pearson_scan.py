@@ -8,7 +8,7 @@ does the rest (paper, tier, R, series), so the same rules read a scan and a mark
 
 Not wired into a route yet: a route calls this once the paper's exam board is known or the
 Cambridge read has found no Cambridge code. A January paper comes back as January
-(``PearsonSession.storable_month`` is ``None`` for it until migration 0081).
+(``PearsonSession.storable_month`` maps it to the stores' ``january`` since migration 0081).
 """
 
 from __future__ import annotations

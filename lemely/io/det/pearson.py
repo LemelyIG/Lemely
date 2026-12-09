@@ -35,9 +35,10 @@ Series
 ======
 
 Pearson sat 4MA1 in January (to January 2023), May/June and Oct/Nov. :class:`PearsonSeries`
-names all three and a cover read reports January as January. The stores cannot hold it yet:
-see :attr:`PearsonSession.storable_month`. The cancelled May/June 2020 series was sat in
-November 2020, so a cover that prints a May or June 2020 date reads as Oct/Nov 2020.
+names all three and a cover read reports January as January; the stores hold it since
+migration 0081 (see :attr:`PearsonSession.storable_month`). The cancelled May/June 2020
+series was sat in November 2020, so a cover that prints a May or June 2020 date reads as
+Oct/Nov 2020.
 """
 
 from __future__ import annotations
@@ -45,8 +46,10 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import Final
 
-from lemely.core.loose_schemas import PaperType, SessionMonth
+from lemely.core.loose_schemas import PaperType
+from lemely.db.models.enums import SessionMonth
 
 LINEAR_CODE = "4MA1"
 MODULAR_CODE = "4WM"
@@ -130,11 +133,18 @@ class PearsonPaper:
 
 
 class PearsonSeries(StrEnum):
-    """The sittings a Pearson cover names. Values match the proposed store names."""
+    """The sittings a Pearson cover names. Values match the stores' month names."""
 
     JANUARY = "january"
     MAY_JUNE = "may_june"
     OCT_NOV = "oct_nov"
+
+
+_STORED_MONTH: Final[dict[PearsonSeries, SessionMonth]] = {
+    PearsonSeries.JANUARY: SessionMonth.january,
+    PearsonSeries.MAY_JUNE: SessionMonth.may_june,
+    PearsonSeries.OCT_NOV: SessionMonth.oct_nov,
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -143,20 +153,13 @@ class PearsonSession:
     year: int
 
     @property
-    def storable_month(self) -> SessionMonth | None:
-        """The session month the stores can hold today, or ``None`` for a January paper.
+    def storable_month(self) -> SessionMonth:
+        """The session month the stores hold for this series (``lemely.db.models.enums``).
 
-        TODO(L9a, migration 0081): ``SessionMonth`` (``lemely/core/loose_schemas.py`` and
-        ``lemely/db/models/enums.py``) has no January member. When migration 0081 adds it,
-        map ``PearsonSeries.JANUARY`` to it here and delete the ``None`` branch; the test
-        ``test_january_is_reported_but_not_stored`` then goes red on purpose and is replaced.
-        Until then a January paper is identified and reported as January, and not stored.
+        Pearson's June series is stored as ``may_june`` and its November series as
+        ``oct_nov``; January is its own month since migration 0081.
         """
-        if self.series is PearsonSeries.MAY_JUNE:
-            return SessionMonth.MAY_JUNE
-        if self.series is PearsonSeries.OCT_NOV:
-            return SessionMonth.OCT_NOV
-        return None
+        return _STORED_MONTH[self.series]
 
 
 @dataclass(frozen=True, slots=True)

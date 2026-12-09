@@ -6,6 +6,7 @@ import hashlib
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+from lemely.db.models.enums import SessionMonth
 from lemely.io.det.pearson import PearsonSeries, PearsonTier
 from lemely.io.pearson_scan import PearsonCoverReading, PearsonScanReader, cover_from_reading
 from lemely.io.prompts.scan_metadata import (
@@ -100,7 +101,7 @@ def test_a_january_scan_is_reported_as_january() -> None:
     assert cover is not None and cover.paper is not None and cover.session is not None
     assert cover.paper.regional and cover.paper.paper_variant == 3
     assert cover.session.series is PearsonSeries.JANUARY
-    assert cover.session.storable_month is None
+    assert cover.session.storable_month is SessionMonth.january
 
 
 def test_an_unreadable_or_non_pearson_reading_names_nothing() -> None:
