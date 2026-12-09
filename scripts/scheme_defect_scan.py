@@ -13,8 +13,9 @@ Usage::
 Prints one line per hit (``stem  question id  rule  detail``), then a summary, and exits 1 when any
 hit is left, 0 when clean. The gate fails closed: it exits 2, without a verdict, when it checked
 nothing (no scheme found, a path that is missing, with ``--require-pdf`` a scheme without its PDF)
-or was asked for a rule it does not have (a typo in ``--rules``). A hit is a leaf a reader must look at, not proof of a wrong scheme: a hit that is
-judged fine needs a recorded disposition (``--baseline`` takes those).
+or was asked for a rule it does not have (a typo in ``--rules``). A hit is a leaf a reader must
+look at, not proof of a wrong scheme: a hit that is judged fine needs a recorded disposition
+(``--baseline`` takes those).
 
 JSON-side rules (no PDF needed):
 
