@@ -88,7 +88,7 @@ export function toSubmission(
 
 /*
  * Scheme groups (Task 13/14 review, IMP-6). `groupKey`/`groupMaxMarks` mark
- * points that share one scheme pool — an either/or pair (`alt:n`) or an
+ * points that share one scheme pool — an either/or pair (`alt:n`, or `best:n`) or an
  * "any N from" pool (`pool:n`) — worth `groupMaxMarks` TOGETHER, never
  * individually: both wire contracts say so (`selfReviewTypes.ts:29-33`,
  * `lemely/web/schemas_student_self_review.py:36-40`). The panel's first
@@ -106,6 +106,15 @@ export function toSubmission(
  */
 
 export type PointGroupKind = "single" | "alternative" | "pool"
+
+/**
+ * An either/or group's key: `alt:n`, or `best:n` once its scheme flags the
+ * members as never added together (server: `BEST_GROUP_PREFIX`). Both show and
+ * tick as "one of these"; only the server's own scoring tells them apart.
+ */
+export function isAlternativeKey(key: string | null | undefined): boolean {
+  return !!key && /^(alt|best):/.test(key)
+}
 
 export interface PointGroup<P> {
   key: string | null
@@ -148,7 +157,7 @@ export function groupPoints<P extends Groupable>(points: readonly P[]): PointGro
       key: point.groupKey,
       points: [point],
       maxMarks: point.groupMaxMarks ?? point.tariff,
-      kind: point.groupKey.startsWith("alt:") ? "alternative" : "pool",
+      kind: isAlternativeKey(point.groupKey) ? "alternative" : "pool",
     }
     byKey.set(point.groupKey, created)
     groups.push(created)

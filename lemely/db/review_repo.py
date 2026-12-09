@@ -107,7 +107,7 @@ from typing import TYPE_CHECKING, Literal, get_args
 
 import sqlalchemy as sa
 import structlog
-from pydantic import ValidationError
+from pydantic import TypeAdapter, ValidationError
 from sqlalchemy import select
 
 from lemely.core.analytics import (
@@ -122,6 +122,7 @@ from lemely.core.schemas import (
     ExamMetadata,
     SourceBox,
 )
+from lemely.core.selection_snapshot import PaperSelectionSnapshot, with_unfit_review_reason
 from lemely.db.models.attempts import Attempt, QuestionResult, Upload, WeaknessRecord
 from lemely.db.models.challenges import MarkChallenge
 from lemely.db.models.deletion import ClassPaperExclusion
@@ -137,7 +138,7 @@ from lemely.db.models.ops import ReviewQueueItem
 from lemely.db.models.teacher_papers import TeacherPaper
 from lemely.db.released_attempt import released_copy_reason
 from lemely.db.teacher_paper_repo import teacher_paper_visible
-from lemely.io.grade_boundaries import GradeBoundaryStore
+from lemely.io.grade_boundaries import GradeBoundaryStore, stored_source
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -1229,7 +1230,7 @@ class ReviewService:
         """Delegates to :func:`recompute_weakness_records`."""
         recompute_weakness_records(session, attempt, results)
 
-    def _boundaries_for(self, attempt: Attempt) -> tuple[dict[str, float], BoundarySource]:
+    def _boundaries_for(self, attempt: Attempt) -> tuple[dict[str, float], BoundarySource | None]:
         """Delegates to :func:`boundaries_for`."""
         return boundaries_for(attempt, self._boundaries)
 
@@ -1329,6 +1330,61 @@ def _unshared_from(
     return unshared
 
 
+_SNAPSHOT_ADAPTER: TypeAdapter[PaperSelectionSnapshot] = TypeAdapter(PaperSelectionSnapshot)
+
+
+def _flag_unfit_results(
+    attempt: Attempt, results: Sequence[QuestionResult], optional: frozenset[str] | None
+) -> None:
+    """Send the optional questions of a paper that does not fit its rubric to a teacher.
+
+    Flags the rows under the optional questions, or every row when none of them is here
+    (or the rubric itself cannot be read, ``optional=None``), so the paper is never left
+    with a silent plain total.
+    """
+    optional = optional or frozenset()
+    flag_all = not any(qr.question_id in optional for qr in results)
+    for qr in results:
+        if flag_all or qr.question_id in optional:
+            qr.needs_teacher_review = True
+            qr.review_reason = with_unfit_review_reason(qr.review_reason)
+    log.warning("paper_selection_rows_unfit", attempt_id=str(attempt.id), rows=len(results))
+
+
+def _paper_total(attempt: Attempt, results: Sequence[QuestionResult]) -> tuple[int, int]:
+    """``(awarded, maximum)`` for the attempt after a mark changed.
+
+    A paper with optional questions (``attempt.selection_snapshot``) chooses the counted
+    ones again from the current ``effective_marks``, sets ``not_counted`` on the others and
+    resets ``attempt.maximum_marks`` to what a candidate who follows the rubric can reach.
+    Other papers sum every question. Rows that no longer fit the snapshot, or a stored
+    snapshot that cannot be read, keep the plain sum and the stored maximum, so a review is
+    never refused over them, and the optional questions are flagged for a teacher instead
+    of being totalled silently.
+    """
+    snapshot = attempt.selection_snapshot
+    outcome = None
+    if snapshot is not None:
+        try:
+            stored = _SNAPSHOT_ADAPTER.validate_python(snapshot)
+        except ValidationError:
+            log.warning("paper_selection_snapshot_unreadable", attempt_id=str(attempt.id))
+            _flag_unfit_results(attempt, results, None)
+        else:
+            outcome = stored.score(
+                (qr.question_id, qr.maximum_marks, qr.effective_marks) for qr in results
+            )
+            if outcome is None:
+                _flag_unfit_results(attempt, results, stored.optional_leaves())
+    if outcome is None:
+        counted = [qr for qr in results if not qr.not_counted]
+        return sum(qr.effective_marks for qr in counted), attempt.maximum_marks
+    attempt.maximum_marks = outcome.available
+    for qr in results:
+        qr.not_counted = qr.question_id in outcome.excluded_leaves
+    return outcome.awarded, outcome.available
+
+
 def recompute_attempt_totals(
     session: Session,
     attempt: Attempt,
@@ -1338,8 +1394,9 @@ def recompute_attempt_totals(
 ) -> None:
     """Recompute the attempt's stored total after a mark changed.
 
-    Sums every question's ``effective_marks`` (teacher override, else student
-    self-mark, else the AI mark) and re-grades it with the same deterministic
+    Sums every counted question's ``effective_marks`` (teacher override, else student
+    self-mark, else the AI mark; see :func:`_paper_total` for papers with optional
+    questions) and re-grades it with the same deterministic
     boundary lookup the original grade used — see the module docstring.
     ``results`` is every :class:`QuestionResult` on this attempt, passed in
     (not re-queried) so the caller can share one fetch with
@@ -1357,14 +1414,15 @@ def recompute_attempt_totals(
     (NULL) and :func:`boundaries_for` is never even called.
     ``awarded_marks``/``percentage`` are still recomputed regardless of origin.
     """
-    awarded = sum(qr.effective_marks for qr in results)
-    maximum = attempt.maximum_marks
+    awarded, maximum = _paper_total(attempt, results)
     percentage = round((awarded / maximum) * 100.0, 2) if maximum else 0.0
     attempt.awarded_marks = awarded
     attempt.percentage = percentage
     if attempt.origin != AttemptOrigin.quiz:
         boundaries, boundary_source = boundaries_for(attempt, boundary_store)
-        grade = grade_for_percentage(percentage, boundaries)
+        # No boundary source means nothing was published to grade against: the total
+        # still moves, the grade stays absent, as it was when the paper was marked.
+        grade = grade_for_percentage(percentage, boundaries) if boundary_source else None
         attempt.grade = grade
         attempt.predicted_grade = grade
         attempt.boundary_source = boundary_source
@@ -1392,6 +1450,7 @@ def recompute_weakness_records(
             maximum_marks=qr.maximum_marks,
         )
         for qr in results
+        if not qr.not_counted
     ]
     fresh_by_topic = {area.topic: area for area in group_weak_areas(items)}
 
@@ -1427,14 +1486,19 @@ def recompute_weakness_records(
 
 def boundaries_for(
     attempt: Attempt, boundary_store: GradeBoundaryStore
-) -> tuple[dict[str, float], BoundarySource]:
+) -> tuple[dict[str, float], BoundarySource | None]:
     """Re-derive the exact boundary map the original grade used.
 
     Pure function of the exam metadata already on ``attempt`` — deterministic,
     so this returns the identical boundaries the marking pipeline resolved at
-    persist time. Falls back to the global default (logged, never raised) if
-    the attempt's metadata cannot round-trip through
-    :class:`~lemely.core.schemas.ExamMetadata`.
+    persist time for a published series. A series nobody published is re-estimated
+    from the neighbours the store has now, so an attempt graded on an estimate can
+    move by more than its changed mark explains once the real boundaries land.
+
+    If the attempt's metadata cannot round-trip through
+    :class:`~lemely.core.schemas.ExamMetadata` the failure is logged, never raised:
+    an attempt stored without a grade (no ``boundary_source``) stays without one, and
+    any other falls back to the global default.
     """
     try:
         metadata = ExamMetadata(
@@ -1447,13 +1511,13 @@ def boundaries_for(
             session_year=attempt.session_year,
         )
         boundaries, source = boundary_store.resolve(metadata)
-        return boundaries, BoundarySource(source)
+        return boundaries, stored_source(source)
     except (ValidationError, ValueError) as exc:
         log.warning("review_boundary_resolution_failed", attempt_id=str(attempt.id), error=str(exc))
-        return (
-            DEFAULT_GRADE_BOUNDARIES,
-            attempt.boundary_source or BoundarySource.global_default,
-        )
+        if attempt.boundary_source is None:
+            # Stored without a grade (nothing was published): do not invent one now.
+            return {}, None
+        return DEFAULT_GRADE_BOUNDARIES, attempt.boundary_source
 
 
 #: The two kinds of row a student opens on their own attempt. On a released teacher copy their

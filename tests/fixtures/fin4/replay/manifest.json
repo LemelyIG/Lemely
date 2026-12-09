@@ -1,0 +1,54 @@
+[
+ {
+  "file": "0625_m22_32.json",
+  "scenario": "junction_targeted_redo_retry",
+  "arm": "fin4_holdout",
+  "paper": "0625_m22_32",
+  "sha256": "6fbc621499b69978201a712841001234ab0b73429fdedfce5e20de45dc49ba80",
+  "printed_maximum": 80,
+  "tags": [
+   "chunk1/1",
+   "chunk1/1:fixq5",
+   "chunk1/1:redo",
+   "chunk1/1:redo:retry"
+  ]
+ },
+ {
+  "file": "0606_s23_23.json",
+  "scenario": "prose_resend_retry",
+  "arm": "fin4_holdout",
+  "paper": "0606_s23_23",
+  "sha256": "17421d383687730974c7f4a217267b517c2f3bd3da51785caeefe4bcf0ad562f",
+  "printed_maximum": 80,
+  "tags": [
+   "chunk1/1",
+   "chunk1/1:resend",
+   "chunk1/1:retry"
+  ]
+ },
+ {
+  "file": "0625_s25_43.json",
+  "scenario": "schema_retry",
+  "arm": "fin4_holdout",
+  "paper": "0625_s25_43",
+  "sha256": "67ade8eaffb86ee5f9a316d4e5dadf5b763b511a823354d7d10cf74d86386a75",
+  "printed_maximum": 80,
+  "tags": [
+   "chunk1/1",
+   "chunk1/1:retry"
+  ]
+ },
+ {
+  "file": "0606_w24_22.json",
+  "scenario": "conflict_patch",
+  "arm": "fin4",
+  "paper": "0606_w24_22",
+  "sha256": "4915cbc78070f78ec7c55506e7e8b8d914b48e7d082188caab2e14fb15a3ef2a",
+  "printed_maximum": 80,
+  "tags": [
+   "chunk1/1",
+   "chunk1/1:fixq20",
+   "verify"
+  ]
+ }
+]

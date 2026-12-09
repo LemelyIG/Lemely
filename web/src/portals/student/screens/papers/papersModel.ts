@@ -67,7 +67,7 @@ export function emptyTip(code: string, subjectName: string): TipView {
 
 /* ---- Filters ------------------------------------------------------------ */
 
-const SESSION_ORDER: Record<string, number> = { "Feb/Mar": 1, "May/Jun": 2, "Oct/Nov": 3 }
+const SESSION_ORDER: Record<string, number> = { Jan: 0, "Feb/Mar": 1, "May/Jun": 2, "Oct/Nov": 3 }
 /** Exam-session order, newest session first ("Oct/Nov 2024" before "May/Jun 2024"), not the order they were attempted in. A label that does not parse goes last. */
 export function sortSessions(sessions: string[]): string[] {
   const key = (s: string) => {

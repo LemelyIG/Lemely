@@ -154,7 +154,14 @@ def test_ceiling_checked_before_the_retry() -> None:
         update={"gemini": base.gemini.model_copy(update={"per_run_token_ceiling": 100})}
     )
     client, genai = _client(settings, _truncated(), mock_response('{"value": "a"}'))
-    with pytest.raises(CostCeilingError):
+    # This pins the check on tokens already RECORDED: the first call is billed past the
+    # ceiling and its retry is refused. A request also promises its projected cost before it
+    # is sent (tests/test_spend_reservation.py); a ceiling of 100 is below any request's
+    # projection, so the promise is made negligible here to let the first call go out.
+    with (
+        patch.object(GeminiClient, "_project_spend", return_value=(0.0, 10)),
+        pytest.raises(CostCeilingError),
+    ):
         _call(client)
     assert genai.models.generate_content.call_count == 1
 
