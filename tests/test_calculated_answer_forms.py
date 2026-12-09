@@ -17,7 +17,13 @@ from lemely.core.loose_schemas import (
 from lemely.io.correction_ai import _verify_calculated_answers
 
 
-def _verify(answer: str, value: float, working: str | None = None) -> list[str]:
+def _verify(
+    answer: str,
+    value: float,
+    working: str | None = None,
+    *,
+    accept: list[str] | None = None,
+) -> list[str]:
     q = Question.model_construct(
         id="1",
         marks=1,
@@ -27,6 +33,7 @@ def _verify(answer: str, value: float, working: str | None = None) -> list[str]:
                 id="p1",
                 point="final value",
                 marks=1,
+                accept=accept or [],
                 calculated_answer=CalculatedAnswer(value=value),
             )
         ],
@@ -87,3 +94,96 @@ def test_wrong_forms_still_lose_the_accuracy_mark(answer: str, value: float) -> 
 
 def test_working_text_is_normalised_too() -> None:
     assert _verify("see working", 1_700_000.0, working="E = 1.7 × 10⁶ J") == []
+
+
+# --- forms added on top of the original set -----------------------------------
+
+
+@pytest.mark.parametrize(
+    ("answer", "value"),
+    [
+        ("14 000 kJ", 14_000_000.0),  # grouped thousands, then an SI prefix
+        ("14 MJ", 14_000_000.0),
+        ("-3.3 × 10⁶ J", -3_300_000.0),  # the sign is kept on a standard form
+        ("\u22122.2 × 10⁻¹⁸", -2.2e-18),  # a Unicode minus sign
+        ("\u2212273 °C", -273.0),  # plain number, Unicode minus (the plain reader drops it)
+        ("-12.5 %", -0.125),
+        ("3.3\u00d710^6 m/s", 3_300_000.0),  # no spaces round the times sign
+        ("3.3 * 10^6", 3_300_000.0),
+        ("3.3 \\times 10^{6}".replace("{", "").replace("}", ""), 3_300_000.0),
+    ],
+)
+def test_signs_and_compound_forms_are_read(answer: str, value: float) -> None:
+    assert _verify(answer, value) == []
+
+
+@pytest.mark.parametrize(
+    ("answer", "value"),
+    [
+        ("-3.3 × 10⁶ J", 3_300_000.0),  # wrong sign on a standard form
+        ("-12.5 %", 0.125),
+        ("11 000 J", 1_100.0),  # grouped thousands are 11 000, not 1 100
+        ("4,400 m", 4.4),  # three digits after the comma are thousands, not a decimal
+        ("points 1,2,3", 1.2),  # a list is not a comma decimal
+        ("1 × 10^999", 5.0),  # an absurd exponent must not raise
+        ("7.1 W", 7_100.0),  # kW vs W: the prefix is not guessed
+        ("7100 W", 7.1),  # a scheme value in kW is not matched by the same quantity in W
+        ("0.125", 12.5),  # the bare scale, no % sign: unchanged, still rejected
+        ("12.5", 0.125),
+    ],
+)
+def test_wrong_signs_and_scales_still_lose_the_accuracy_mark(answer: str, value: float) -> None:
+    assert _verify(answer, value) != []
+
+
+def test_kilowatt_prefix_matches_the_scheme_value_in_watts() -> None:
+    # "7.1 kW" is 7 100 W: the prefix makes the candidate, the unit is never checked.
+    assert _verify("7.1 kW", 7_100.0) == []
+
+
+# --- values the point's own accept list prints (owner decision 142b) ----------
+
+
+@pytest.mark.parametrize(
+    ("answer", "value", "accept"),
+    [
+        ("7300 W", 7_100.0, ["7300 (W) OR 7.3 k(W)"]),
+        ("7.3 kW", 7_100.0, ["7300 (W) OR 7.3 k(W)"]),
+        ("2.7 m/s²", 2.9, ["2.7 (m / s²) if use of g as 10 clearly shown in working"]),
+        ("3.84 × 10⁸ m", 3.8e8, ["3.8(4) × 10⁸ (m)", "384 000 000 (m)"]),
+        ("384 000 000 m", 3.8e8, ["3.8(4) × 10⁸ (m)", "384 000 000 (m)"]),
+        ("3930", 3.93, ["3930 J / (kg °C)"]),
+        ("13 %", 0.125, ["0.13", "13%"]),
+        ("4.6 m/s", 4.5, ["4.4 (m / s) to 4.6 (m / s) inclusive"]),  # a printed end of a range
+        ("4.4 m/s", 4.5, ["4.4 (m / s) to 4.6 (m / s) inclusive"]),
+    ],
+)
+def test_value_printed_in_the_accept_list_keeps_the_accuracy_mark(
+    answer: str, value: float, accept: list[str]
+) -> None:
+    assert _verify(answer, value, accept=accept) == []
+    # the accept list is what rescues it: without it the value is not in the answer
+    assert _verify(answer, value) != []
+
+
+@pytest.mark.parametrize(
+    ("answer", "value", "accept"),
+    [
+        ("7400 W", 7_100.0, ["7300 (W) OR 7.3 k(W)"]),  # a value the scheme does not print
+        ("2.5 m/s²", 2.9, ["2.7 (m / s²) if use of g as 10 clearly shown in working"]),
+        ("2", 66.0, ["any rounding of 66.3265 to more than 2 s.f."]),  # a count, not an answer
+        ("-273.15", -45.0, ["use of –273 or –273.15 for absolute zero"]),  # method, not an answer
+        ("3.9 × 10⁸ m", 3.8e8, ["3.8(4) × 10⁸ (m)", "384 000 000 (m)"]),
+        (
+            "4.55 m/s",
+            4.5,
+            ["4.4 (m / s) to 4.6 (m / s) inclusive"],
+        ),  # between the ends: no range data
+        ("4 marks", 780.0, ["0.78 kJ for 4 marks"]),  # the condition's number is not an answer
+        ("5", 7.0, ["ecf from part (a)", "accept 3 or 5 as the unit"]),  # prose, not a value
+    ],
+)
+def test_numbers_the_accept_list_does_not_print_as_answers_still_lose_the_mark(
+    answer: str, value: float, accept: list[str]
+) -> None:
+    assert _verify(answer, value, accept=accept) != []
