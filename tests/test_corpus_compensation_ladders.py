@@ -6,8 +6,14 @@ substitution scored full marks without the answer. 70 leaves now carry ``exclusi
 rows; 7 leaves whose two ``C1`` rows really add (``A4 / C3 / C1 / C1``) carry a ``scoring_rule``.
 
 Every det group with a repeated lower tariff that could reach the answer mark was read against
-the printed rows; the decision for each is in ``RULED`` and ``FLAGGED_BY_HAND``. A det scheme
-added later with such a group fails ``test_every_repeated_lower_tariff_group_was_reviewed``.
+the printed rows. The 7 that add got a rule (``RULED``); the one that did not (9a_ii) was folded
+back into the printed ladder, so no such group is left and ``REVIEWED_GROUPS`` is empty. A det
+scheme added later with such a group fails
+``test_every_repeated_lower_tariff_group_was_reviewed``, and a decision is recorded per GROUP
+(file, leaf, head point id), so a reviewed group never excuses another group on the same leaf.
+
+Scope: the det files only (``_det_files`` leaves out every fin4 addition). The fin4 files hold
+the other ladder shapes and are covered by another lane, not by this guard.
 """
 
 from __future__ import annotations
@@ -65,9 +71,11 @@ RULED = frozenset(
         ("0625_w23_ms_32", "9b"),
     }
 )
-#: 0625_m23_ms_32 9(a)(ii) prints A3, (C2) and ONE (C1) row; the second C1 point is that row's
-#: "OR number of kW h x cost of 1 kW h" wording, so the rows are levels: the flag, not a rule.
-FLAGGED_BY_HAND = frozenset({("0625_m23_ms_32", "9a_ii")})
+
+#: Groups whose repeated lower rows could reach the answer mark and were judged to add, keyed
+#: (file, leaf id, head point id). None today: every such group was ruled or folded into the
+#: printed ladder, and the guard below fails on any other.
+REVIEWED_GROUPS: frozenset[tuple[str, str, str]] = frozenset()
 
 _EXPECTED_RULE = {
     "version": 1,
@@ -149,18 +157,56 @@ def test_every_det_ladder_pays_its_best_row() -> None:
     assert unflagged == []
 
 
-def test_every_repeated_lower_tariff_group_was_reviewed() -> None:
-    """A group whose repeated lower rows could reach the answer mark needs a recorded decision."""
+def _unreviewed_groups(
+    leaves: list[tuple[str, dict[str, Any]]], reviewed: frozenset[tuple[str, str, str]]
+) -> list[str]:
+    """Each group whose repeated lower rows could reach the answer mark, unless it is reviewed.
+
+    A decision covers one group: ``(file, leaf id, head point id)``, not the whole leaf.
+    """
     unreviewed = []
-    for name, leaf in _det_leaves():
+    for name, leaf in leaves:
         for group in _groups(leaf.get("answer_points") or []):
             head, lower = group[0], [p["marks"] for p in group[1:]]
             repeats = len(lower) != len(set(lower))
             reaches = repeats and sum(lower) >= head["marks"] > 1
-            if reaches and (name, leaf["id"]) not in RULED | FLAGGED_BY_HAND:
-                unreviewed.append(f"{name} {leaf['id']}")
+            if reaches and (name, leaf["id"], head["id"]) not in reviewed:
+                unreviewed.append(f"{name} {leaf['id']} {head['id']}")
+    return unreviewed
 
-    assert unreviewed == []
+
+def test_every_repeated_lower_tariff_group_was_reviewed() -> None:
+    """A det group whose repeated lower rows could reach the answer mark needs a decision."""
+    assert _unreviewed_groups(_det_leaves(), REVIEWED_GROUPS) == []
+
+
+def _two_group_leaf() -> dict[str, Any]:
+    """A leaf with two groups of A2 over C1 + C1, as a scheme with a repeated lower tariff."""
+
+    def point(pid: str, marks: int, *, alt: bool) -> dict[str, Any]:
+        return {"id": pid, "marks": marks, "is_alternative": alt}
+
+    return {
+        "id": "1a",
+        "answer_points": [
+            point("p1", 2, alt=False),
+            point("p2", 1, alt=True),
+            point("p3", 1, alt=True),
+            point("p4", 2, alt=False),
+            point("p5", 1, alt=True),
+            point("p6", 1, alt=True),
+        ],
+    }
+
+
+def test_a_reviewed_group_does_not_excuse_a_second_group_on_the_same_leaf() -> None:
+    leaves = [("0625_x_ms_32", _two_group_leaf())]
+    first = frozenset({("0625_x_ms_32", "1a", "p1")})
+    both = first | {("0625_x_ms_32", "1a", "p4")}
+
+    assert _unreviewed_groups(leaves, frozenset()) == ["0625_x_ms_32 1a p1", "0625_x_ms_32 1a p4"]
+    assert _unreviewed_groups(leaves, first) == ["0625_x_ms_32 1a p4"]
+    assert _unreviewed_groups(leaves, both) == []
 
 
 def _question(name: str, qid: str) -> Question:
@@ -221,7 +267,6 @@ def test_the_edit_touches_the_leaves_it_names() -> None:
     assert len(edited) == 77
     assert sum(1 for _, leaf in edited if leaf.scoring_rule is not None) == len(RULED)
     assert {(n, q.id) for n, q in edited if q.scoring_rule is not None} == RULED
-    assert {(n, q.id) for n, q in edited} >= FLAGGED_BY_HAND
 
 
 def test_no_awarded_set_gains_and_every_set_holding_the_answer_is_unchanged() -> None:
@@ -244,6 +289,26 @@ def test_no_awarded_set_gains_and_every_set_holding_the_answer_is_unchanged() ->
     assert lowered_leaves == 77
 
 
+def test_9a_ii_prints_one_c1_row_so_the_leaf_is_one_ladder() -> None:
+    """The print has A3, (C2) and ONE (C1) row whose second line is the "OR" wording."""
+    leaf = _question("0625_m23_ms_32", "9a_ii")
+
+    assert [(p.math_mark_type, p.marks) for p in leaf.answer_points] == [
+        (MathMarkType.A, 3),
+        (MathMarkType.C, 2),
+        (MathMarkType.C, 1),
+    ]
+    assert leaf.answer_points[2].point.endswith(
+        "power \u00d7 time \u00d7 cost of 1 kW h OR number of kW h \u00d7 cost of 1 kW h"
+    )
+    assert [p.exclusive for p in leaf.answer_points] == [False, True, True]
+    assert leaf.scoring_rule is None
+    # best row: the substitution row and its formula row do not add to the answer mark.
+    assert _group_capped_total(leaf, {"p1"})[0] == 3
+    assert _group_capped_total(leaf, {"p2", "p3"})[0] == 2
+    assert _group_capped_total(leaf, {"p3"})[0] == 1
+
+
 def test_a_flagged_ladder_no_longer_reaches_full_marks_without_the_answer() -> None:
     leaf = _question("0625_s25_ms_32", "2a")  # A3 / C2 / C1
 
@@ -251,7 +316,7 @@ def test_a_flagged_ladder_no_longer_reaches_full_marks_without_the_answer() -> N
     assert _group_capped_total(leaf, {"p2", "p3"})[0] == 2
 
 
-def test_the_data_check_finds_only_the_one_reviewed_group(tmp_path: Path) -> None:
+def test_the_data_check_finds_no_group_left_to_review(tmp_path: Path) -> None:
     for name in EDITED_FILES:
         shutil.copy(_SCHEMES / f"{name}.json", tmp_path / f"{name}.json")
     spec = importlib.util.spec_from_file_location("check_exclusive_flags_corpus", _SCRIPT)
@@ -263,6 +328,5 @@ def test_the_data_check_finds_only_the_one_reviewed_group(tmp_path: Path) -> Non
     counts, mixed, no_effect = check.check(tmp_path)
 
     assert no_effect == []
-    assert len(mixed) == 1
-    assert mixed[0].startswith("0625_m23_ms_32.json: 9a_ii best:")
+    assert mixed == []
     assert counts["flagged_leaves"] == 70
