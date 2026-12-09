@@ -89,6 +89,18 @@ class _BoardCatalogue:
     def subjects(self) -> list[object]:
         return list(self._subjects)
 
+    def window_refusal(
+        self,
+        code: str,
+        month: str,
+        year: int | None,
+        number: int | None,
+        variant: int | None,
+        *,
+        own_scheme: bool = False,
+    ) -> str | None:
+        return None
+
 
 class _Corpus:
     def __init__(self, found: bool) -> None:

@@ -68,7 +68,12 @@ NO_THRESHOLDS: Final[dict[str, frozenset[tuple[str, int]]]] = {
 
 #: The display month an :class:`~lemely.core.schemas.ExamMetadata` carries, as a stored month.
 #: Specimen papers are no series, so they have no entry and are never judged.
-MONTH_OF_LABEL: Final = {"May/June": "may_june", "Oct/Nov": "oct_nov", "Feb/Mar": "feb_mar"}
+MONTH_OF_LABEL: Final = {
+    "January": "january",
+    "May/June": "may_june",
+    "Oct/Nov": "oct_nov",
+    "Feb/Mar": "feb_mar",
+}
 
 # -- Copy (owner-approved wording, 2026-12-08). ------------------------------------------------
 #: What a paper before the subject's first session is told.

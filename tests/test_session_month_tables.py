@@ -22,6 +22,7 @@ from typing import get_args
 
 import pytest
 
+from lemely.core import coverage_window
 from lemely.core.class_exams import ExamIdentity, parse_exam_key
 from lemely.core.exam_codes import SessionMonthLabel
 from lemely.core.schemas import ExamMetadata
@@ -49,6 +50,12 @@ COMPLETE: frozenset[str] = frozenset(
 #: Tables that are Cambridge-only or admin-owned by design, each with the reason.
 _ADMIN = "admin console: january lands with #460"
 EXEMPT: dict[str, str] = {
+    "lemely/core/coverage_window.py::MONTH_OF_LABEL": "display labels; a specimen is no series",
+    "lemely/core/coverage_window.py::NOT_PUBLIC_FROM": "a board's first restricted series",
+    "lemely/core/coverage_window.py::NO_THRESHOLDS": "series whose boundaries were never published",
+    "lemely/core/coverage_window.py::PUBLISHED_AFTER": "stored-month names; checked below",
+    "lemely/core/coverage_window.py::_ORDER": "stored-month names; checked below",
+    "lemely/core/coverage_window.py::_SESSION_LETTER": "stored-month names; checked below",
     "lemely/core/waitlist.py::_SESSION_LABEL": "waitlist sittings: May/June and Oct/Nov only",
     "lemely/db/pearson_paper.py::SESSION_BY_LETTER": "Pearson stem letters: no Feb/Mar or specimen",
     "lemely/io/grade_boundaries.py::_MONTH_NUMBER": "a specimen has no place in the year",
@@ -58,7 +65,6 @@ EXEMPT: dict[str, str] = {
     "lemely/io/timetable_pdf.py::_SESSION_OF": "Cambridge timetable month names",
     "lemely/reference_admin/anomalies/rules.py::_RANK": _ADMIN,
     "lemely/reference_admin/coverage.py::LETTERS": _ADMIN,
-    "lemely/reference_admin/coverage.py::_PUBLISHED": _ADMIN,
     "lemely/reference_admin/coverage.py::_TIMETABLED": _ADMIN,
     "lemely/reference_admin/sources/timetable.py::_WINDOWS": _ADMIN,
     "lemely/web/routers/admin_reference.py::_MONTHS": _ADMIN,
@@ -127,6 +133,32 @@ def test_a_complete_table_holds_every_month_the_database_allows(spec: str) -> No
 def test_the_label_list_and_the_enum_agree() -> None:
     assert set(SESSION_MONTH_LABELS) == set(SessionMonth)
     assert set(SESSION_MONTH_LABELS.values()) == set(LABELS)
+
+
+# --- the coverage window: every real series, January included ----------------------------
+
+
+def test_the_coverage_window_places_every_real_series() -> None:
+    """A month the window cannot place is never judged: a January 2018 paper would slip past
+    the "too old" refusal and be marked. Specimen is no series and is left out on purpose."""
+    series = {month.value for month in SessionMonth} - {SessionMonth.specimen.value}
+    assert set(coverage_window.PUBLISHED_AFTER) == series
+    assert set(coverage_window._ORDER) == series
+    assert set(coverage_window._SESSION_LETTER) == series
+    assert set(coverage_window.MONTH_OF_LABEL.values()) == series
+    assert set(coverage_window.MONTH_OF_LABEL) == {
+        SESSION_MONTH_LABELS[month] for month in SessionMonth if month is not SessionMonth.specimen
+    }
+
+
+def test_a_january_paper_is_judged_against_the_window() -> None:
+    today = coverage_window.date(2026, 12, 1)
+    too_old = coverage_window.refusal("4MA1", "edexcel", "January", 2018, today=today)
+    assert too_old == coverage_window.too_old_message(coverage_window.FIRST_YEAR)
+    assert coverage_window.refusal("4MA1", "edexcel", "January", 2019, today=today) is None
+    assert coverage_window.refusal("4MA1", "edexcel", "January", 2023, today=today) is None
+    own = coverage_window.refusal("4MA1", "edexcel", "January", 2018, today=today, own_scheme=True)
+    assert own is None
 
 
 # --- the class-exam key, for every month and for Pearson codes --------------------------
