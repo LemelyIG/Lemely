@@ -71,6 +71,8 @@ export interface ExamLocation {
 /** Response for `GET /api/reference` (mirrors `ReferenceDTO`). */
 export interface ReferenceData {
   subjects: CatalogueSubject[]
+  /** Codes of catalogued subjects that are switched off. An uncatalogued code is not listed. */
+  retiredSubjectCodes: string[]
   targetGradeVocabularies: TargetGradeVocabulary[]
   qualificationLevels: LabelledValue[]
   sessionMonths: LabelledValue[]

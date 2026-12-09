@@ -7,7 +7,7 @@ import { AppBar } from "./AppBar"
 import { InlineAlert } from "./InlineAlert"
 import { GhostTiles, PageTiles, TileBoard } from "./MarkingBoard"
 import { Icon } from "./scanIcons"
-import { PAGE_HEIGHT, btnOutline, btnPrimary, btnTonal, display30 } from "./styles"
+import { PAGE_COLUMN, PAGE_HEIGHT, btnOutline, btnPrimary, btnTonal, display30 } from "./styles"
 
 export interface MarkingStatesProps {
   view: MarkingView
@@ -98,7 +98,7 @@ export function MarkingStates(props: MarkingStatesProps) {
       body = (
         <>
           <span className="block text-primary"><Icon.WifiOff /></span>
-          <Status title="Saved. Waiting for a connection." body="Your paper is on this phone. It sends by itself when you’re back online." />
+          <Status title="Saved. Waiting for a connection." body="Your paper is saved on this device. It sends by itself when you’re back online." />
           <div className="grid min-w-0 grid-cols-[44px_1fr_auto] items-center gap-3 rounded-tile bg-surface-container-lowest p-3.5 ring-1 ring-inset ring-outline-variant">
             <span className="grid size-11 place-items-center rounded-button bg-primary-container text-primary"><Icon.Pdf /></span>
             <div className="min-w-0">
@@ -179,6 +179,17 @@ export function MarkingStates(props: MarkingStatesProps) {
         </>
       )
       break
+    case "refused":
+      body = (
+        <>
+          <InlineAlert tone="info">{view.message ?? "This paper can’t be marked here."}</InlineAlert>
+          <div className="mt-auto grid gap-2">
+            {props.onScanNew ? <button type="button" className={btnPrimary} onClick={props.onScanNew}>Scan a new paper</button> : null}
+            {props.onChangePaper ? <button type="button" className={btnTonal} onClick={props.onChangePaper}>No, change paper</button> : null}
+          </div>
+        </>
+      )
+      break
     case "status_error":
       body = <InlineAlert action={props.onRetryStatus ? { label: "Try again", onClick: props.onRetryStatus } : undefined}>Couldn’t check on this paper.</InlineAlert>
       break
@@ -188,7 +199,7 @@ export function MarkingStates(props: MarkingStatesProps) {
   }
 
   return (
-    <div className={`flex flex-col bg-surface tablet:mx-auto tablet:w-140 tablet:py-9 ${PAGE_HEIGHT}`}>
+    <div className={`flex flex-col ${PAGE_COLUMN} ${PAGE_HEIGHT}`}>
       <AppBar
         title={props.title ?? titleFor(view)}
         sub={props.sub}

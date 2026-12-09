@@ -41,8 +41,11 @@ from __future__ import annotations
 import base64
 import copy
 import io
+import math
 import time
 from dataclasses import dataclass
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 from typing import TYPE_CHECKING, Any, Literal, TypeVar, cast
 
 import anthropic
@@ -273,11 +276,19 @@ def _usage_of(message: Message) -> Usage:
     u = message.usage
     cache_read = int(u.cache_read_input_tokens or 0)
     creation = getattr(u, "cache_creation", None)
+    written = int(u.cache_creation_input_tokens or 0)
     if creation is not None:
         write_5m = int(creation.ephemeral_5m_input_tokens or 0)
         write_1h = int(creation.ephemeral_1h_input_tokens or 0)
+        if written and write_5m + write_1h != written:
+            # The split must add up to the top-level write count. The gateway's did not (a
+            # 1-hour count repeating the read count: 135,768 tokens priced, tier 2, for a
+            # 73,324-token request), so the top-level count rules and the rest of it is
+            # priced at the dearer, 1-hour rate: a record is never made to look cheaper.
+            write_5m = min(write_5m, written)
+            write_1h = written - write_5m
     else:
-        write_5m, write_1h = int(u.cache_creation_input_tokens or 0), 0
+        write_5m, write_1h = written, 0
     details = u.output_tokens_details
     return Usage(
         input_tokens=int(u.input_tokens) + cache_read + write_5m + write_1h,
@@ -338,7 +349,11 @@ def file_image_blocks(file_ids: Sequence[str]) -> list[ImageBlockParam]:
     ]
 
 
-_EPHEMERAL: CacheControlEphemeralParam = {"type": "ephemeral"}
+# Every breakpoint states its lifetime. The API's default is already 5 minutes, but the gateway
+# the accuracy harnesses measure through writes an unstated one as a 1-hour entry (2x the input
+# price, and never read again on a single-read path); the 2026-12-08 probe showed it honours
+# an explicit "5m" (``lemely.io.llm.request.CachePlan.ttl``).
+_EPHEMERAL: CacheControlEphemeralParam = {"type": "ephemeral", "ttl": "5m"}
 
 
 def labelled_pictures(
@@ -435,6 +450,43 @@ def _request_parts(
     return system, {"role": "user", "content": content}
 
 
+def _retry_after_seconds(exc: anthropic.APIError, *, now: datetime | None = None) -> float | None:
+    """The wait the provider asked for, in seconds, off a failed response's headers.
+
+    ``retry-after-ms`` (the SDK's own preference) before ``retry-after``, which is either a number
+    of seconds or an HTTP-date (RFC 9110): a date is the seconds from ``now`` until it. A value
+    that is neither, a date already past, or a number that is not positive and finite is no hint.
+    """
+    headers = getattr(getattr(exc, "response", None), "headers", None)
+    if headers is None:
+        return None
+    for name, scale in (("retry-after-ms", 0.001), ("retry-after", 1.0)):
+        raw = headers.get(name)
+        if raw is None:
+            continue
+        try:
+            seconds = float(raw) * scale
+        except (TypeError, ValueError):
+            if name == "retry-after" and isinstance(raw, str):
+                seconds = _seconds_until_http_date(raw, now)
+            else:
+                continue
+        if math.isfinite(seconds) and seconds > 0:
+            return seconds
+    return None
+
+
+def _seconds_until_http_date(raw: str, now: datetime | None) -> float:
+    """Seconds from ``now`` (the clock by default) until HTTP-date ``raw``; NaN if it is not one."""
+    try:
+        moment = parsedate_to_datetime(raw)
+    except (TypeError, ValueError, IndexError):
+        return math.nan
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=UTC)
+    return (moment - (now or datetime.now(UTC))).total_seconds()
+
+
 def scheme_content_blocks(
     pages: Sequence[SchemePageLike], *, with_images: bool, user: str
 ) -> list[ContentBlockParam]:
@@ -519,7 +571,9 @@ class AnthropicAdapter:
                 exc, anthropic.APITimeoutError
             )
             if _is_transient(exc) and not timed_out:
-                raise ProviderTransientError(str(exc)) from exc
+                raise ProviderTransientError(
+                    str(exc), retry_after=_retry_after_seconds(exc)
+                ) from exc
             raise ProviderError(str(exc)) from exc
 
     def complete(

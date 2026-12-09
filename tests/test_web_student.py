@@ -733,6 +733,70 @@ def test_result_attempt_id_is_the_records_own_attempt_for_a_db_backed_store(
     assert bodies[0]["attemptId"] != bodies[1]["attemptId"]
 
 
+def _db_client(store: object, uid: uuid.UUID) -> TestClient:
+    app = create_app()
+    app.dependency_overrides[get_history_store] = lambda: store
+    app.dependency_overrides[get_auth_context] = lambda: AuthContext(
+        user_id=str(uid), role=Role.student.value
+    )
+    return TestClient(app)
+
+
+def test_result_opens_by_attempt_id_and_by_history_index(
+    pg_sessionmaker: sessionmaker[Session],
+) -> None:
+    """An attempt id is a stable address for a result; the old positional index still works.
+
+    The marking screen only ever has the attempt's id (the upload it followed is not a
+    position in anyone's history), so the route must answer it. Two records make sure the
+    id picks *its own* attempt, not just any record.
+    """
+    from lemely.db.history_repo import DbHistoryStore
+
+    uid = _seed_pg_user(pg_sessionmaker, Role.student)
+    store = DbHistoryStore(pg_sessionmaker)
+    store.append(str(uid), _record(grade="C", recorded_at="2020-06-01T10:00:00+00:00"))
+    store.append(str(uid), _record(grade="B", recorded_at="2020-06-02T10:00:00+00:00"))
+    local = _db_client(store, uid)
+
+    by_index = [local.get(f"/api/student/result/{index}").json() for index in (0, 1)]
+    assert by_index[0]["attemptId"] != by_index[1]["attemptId"]
+    for body in by_index:
+        by_attempt = local.get(f"/api/student/result/{body['attemptId']}")
+        assert by_attempt.status_code == 200
+        assert by_attempt.json() == body
+
+
+def test_a_student_cannot_open_another_students_attempt(
+    pg_sessionmaker: sessionmaker[Session],
+) -> None:
+    """Another student's attempt id is the same 404 as an id that does not exist."""
+    from lemely.db.history_repo import DbHistoryStore
+
+    owner = _seed_pg_user(pg_sessionmaker, Role.student)
+    other = _seed_pg_user(pg_sessionmaker, Role.student)
+    store = DbHistoryStore(pg_sessionmaker)
+    store.append(str(owner), _record(grade="A", recorded_at="2020-06-01T10:00:00+00:00"))
+    store.append(str(other), _record(grade="C", recorded_at="2020-06-01T10:00:00+00:00"))
+    owner_attempt = _db_client(store, owner).get("/api/student/result/0").json()["attemptId"]
+
+    # Presence before absence: the owner opens it, so the 404 below is about ownership.
+    assert _db_client(store, owner).get(f"/api/student/result/{owner_attempt}").status_code == 200
+
+    absent = uuid.uuid4()
+    foreign = _db_client(store, other).get(f"/api/student/result/{owner_attempt}")
+    missing = _db_client(store, other).get(f"/api/student/result/{absent}")
+    assert foreign.status_code == missing.status_code == 404
+    # Same body shape: nothing in the answer tells a real attempt from a missing one.
+    assert foreign.json() == {"detail": f"No paper {owner_attempt}"}
+    assert missing.json() == {"detail": f"No paper {absent}"}
+
+
+def test_result_attempt_id_on_the_file_store_is_404(client: TestClient) -> None:
+    """The file store has no attempts, so no attempt id opens anything there."""
+    assert client.get(f"/api/student/result/{uuid.uuid4()}").status_code == 404
+
+
 def test_result_unknown_id_is_404(client: TestClient) -> None:
     """An out-of-range or non-numeric paper id returns 404."""
     assert client.get("/api/student/result/99").status_code == 404

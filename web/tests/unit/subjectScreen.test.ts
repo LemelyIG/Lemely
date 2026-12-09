@@ -16,6 +16,7 @@ import { SubjectHeader } from "@/portals/student/screens/subject/SubjectHeader"
 import { SubjectBody } from "@/portals/student/screens/subject/SubjectBody"
 import { SubjectFirstRun } from "@/portals/student/screens/subject/SubjectFirstRun"
 import { SubjectLoading } from "@/portals/student/screens/subject/SubjectLoading"
+import { SubjectRetired } from "@/portals/student/screens/subject/SubjectRetired"
 import { SubjectError } from "@/portals/student/screens/subject/SubjectError"
 import { SubjectRefreshNotice } from "@/portals/student/screens/subject/SubjectRefreshNotice"
 import { GHOST_CHIPS, buildSubjectView, scrollDeltaToReveal, firstRunTip, winRows, type SubjectView, type TopicChipView } from "@/portals/student/screens/subject/subjectModel"
@@ -826,5 +827,15 @@ describe("SubjectRefreshNotice", () => {
     expect(button.disabled).toBe(true)
     const [idle] = propsOf(SubjectRefreshNotice({ name: "Mathematics", onRetry: () => {}, pending: false }), "button")
     expect(idle.disabled).toBe(false)
+  })
+})
+
+describe("SubjectRetired", () => {
+  it("says the subject is no longer offered and offers no upload or practice action", () => {
+    const out = html(SubjectRetired, { name: "Additional Mathematics" })
+    expect(out).toContain("No longer offered")
+    expect(out).toContain("Additional Mathematics")
+    expect(out).toContain("Back to Home")
+    expect(out).not.toMatch(/upload|practi[cs]e|plan/i)
   })
 })

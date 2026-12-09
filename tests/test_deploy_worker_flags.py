@@ -9,6 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+import pytest
 import yaml
 
 _DEPLOY = Path(__file__).resolve().parent.parent / ".github" / "workflows" / "deploy.yml"
@@ -137,12 +138,14 @@ def test_smoke_token_comes_from_the_auth_action_not_gcloud() -> None:
     assert steps.index(mint) < steps.index(smoke)
 
 
-def _smoke_run(*, curl_codes: list[str], tmp: Path) -> tuple[int, int]:
-    """Run the smoke step's shell against a fake curl/sleep; return (exit code, curl calls)."""
+def _smoke_run(
+    *, curl_codes: list[str], tmp: Path, step: str = "Smoke the Cloud Tasks worker"
+) -> tuple[int, int]:
+    """Run a smoke step's shell against a fake curl/sleep; return (exit code, curl calls)."""
     import os
     import subprocess
 
-    run = next(s for s in _steps() if s.get("name") == "Smoke the Cloud Tasks worker")["run"]
+    run = next(s for s in _steps() if s.get("name") == step)["run"]
     counter = tmp / "calls"
     codes = tmp / "codes"
     codes.write_text("\n".join(curl_codes) + "\n")
@@ -217,3 +220,79 @@ def test_rollout_failure_report_covers_the_worker() -> None:
     why = next(s for s in _steps() if s.get("name") == "Why the rollout failed")
     assert "lemely-worker-" in why["run"]
     assert _GATE in why["run"]
+
+
+# --- student paper marking on the queue (off by default) ------------------------------------
+
+_STUDENT_FLAG = "LEMELY_TASKS__STUDENT_MARKING_VIA_TASKS"
+_STUDENT_STEP = "Smoke the student marking worker route"
+_STUDENT_ROUTE = "/api/internal/tasks/student-marking"
+
+
+def test_the_backend_student_marking_flag_is_off_unless_its_own_variable_says_true() -> None:
+    line = _env(_backend_step())[_STUDENT_FLAG]
+    assert line == (
+        f"${{{{ {_GATE} && vars.STUDENT_MARKING_VIA_TASKS == 'true' && 'true' || 'false' }}}}"
+    )
+    # Its own switch: the quiz variable neither turns it on nor off.
+    assert "vars.MARKING_VIA_TASKS" not in line
+    assert (
+        "STUDENT_MARKING_VIA_TASKS" not in _env(_backend_step())["LEMELY_TASKS__MARKING_VIA_TASKS"]
+    )
+
+
+def test_the_worker_carries_no_student_marking_flag() -> None:
+    """The worker runs whatever is delivered, so queued runs still finish after a rollback."""
+    assert _STUDENT_FLAG not in _env(_worker_step())
+    assert "STUDENT_MARKING_VIA_TASKS" not in str(_worker_step())
+
+
+def test_the_student_route_smoke_runs_only_when_the_flag_is_on_and_before_the_backend() -> None:
+    steps = _steps()
+    smoke = next(s for s in steps if s.get("name") == _STUDENT_STEP)
+    assert _GATE in str(smoke["if"])
+    assert "vars.STUDENT_MARKING_VIA_TASKS == 'true'" in str(smoke["if"])
+    ping = next(s for s in steps if s.get("name") == "Smoke the Cloud Tasks worker")
+    assert steps.index(_worker_step()) < steps.index(ping) < steps.index(smoke)
+    assert steps.index(smoke) < steps.index(_backend_step())
+    assert smoke["env"]["TASKS_SECRET"] == "${{ secrets.TASKS_SECRET }}"
+    assert smoke["env"]["ID_TOKEN"] == "${{ steps.worker-token.outputs.id_token }}"
+    run = smoke["run"]
+    assert "::add-mask::$TASKS_SECRET" in run
+    assert "set -x" not in run.replace("set +x", "")
+    assert "${{" not in run  # the secret reaches the shell only as an env var
+    assert f'"$WORKER_URL{_STUDENT_ROUTE}"' in run
+    assert "--data '{}'" in run  # an empty payload: validation refuses it, nothing runs
+
+
+def test_student_smoke_passes_on_422_and_stops_at_once(tmp_path: Path) -> None:
+    code, calls = _smoke_run(curl_codes=["422"], tmp=tmp_path, step=_STUDENT_STEP)
+    assert (code, calls) == (0, 1)
+    argv = (tmp_path / "argv").read_text()
+    assert _STUDENT_ROUTE in argv
+    assert "X-Cron-Secret" in argv and "Authorization: Bearer" in argv
+
+
+def test_student_smoke_retries_auth_and_server_errors_then_passes(tmp_path: Path) -> None:
+    code, calls = _smoke_run(
+        curl_codes=["403", "000", "503", "422"], tmp=tmp_path, step=_STUDENT_STEP
+    )
+    assert (code, calls) == (0, 4)
+
+
+@pytest.mark.parametrize("answer", ["404", "200", "204", "400", "405"])
+def test_student_smoke_fails_at_once_on_anything_but_422(tmp_path: Path, answer: str) -> None:
+    """A 404 (route not mounted) or a 2xx (the empty payload was accepted) must stop the deploy."""
+    code, calls = _smoke_run(curl_codes=[answer], tmp=tmp_path, step=_STUDENT_STEP)
+    assert (code, calls) == (1, 1)
+
+
+def test_student_smoke_retry_window_is_bounded(tmp_path: Path) -> None:
+    code, calls = _smoke_run(curl_codes=["403"] * 50, tmp=tmp_path, step=_STUDENT_STEP)
+    assert code != 0
+    assert 2 <= calls <= 10
+    spent = sum(int(n) for n in (tmp_path / "sleeps").read_text().split())
+    for line in (tmp_path / "argv").read_text().splitlines():
+        args = line.split()
+        spent += int(args[args.index("--max-time") + 1])
+    assert spent <= 300

@@ -17,12 +17,13 @@ describe("Task 8 (B5b) · multi-file picker source wiring", () => {
     expect(source).toContain("onFilesChange")
   })
 
-  it("CorrectPaper.tsx wires the multi-file DropZone and assemblePagesToPdf from lib/pdf", () => {
+  it("CorrectPaper.tsx wires the multi-file DropZone and the shared page assembly from lib/pdf", () => {
     const source = readSource("portals/student/screens/CorrectPaper.tsx")
     expect(readSource("components/scan/DropZone.tsx")).toContain("multiple")
     expect(source).toContain("onFiles")
-    expect(source).toContain('await import("@/lib/pdf/assemblePages")')
-    expect(source).toContain("assemblePagesToPdf")
+    // The screen sends through the shared hook, which is the one place that lazy-loads the PDF assembly.
+    expect(source).toContain("useNormalisedPages")
+    expect(readSource("lib/scan/useNormalisedPages.ts")).toContain('await import("@/lib/pdf/assemblePages")')
   })
 
   it("ScannerCamera.tsx does not define its own assemblePagesToPdf and lazy-loads the scanner", () => {

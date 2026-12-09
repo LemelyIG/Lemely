@@ -83,6 +83,7 @@ class DeterministicMarkSchemeParser:
         # --- Stage 5: pydantic validation ----------------------------------
         try:
             scheme = MarkScheme(metadata=metadata, questions=questions)
+            _revalidate_ruled_leaves(questions)
         except ValidationError as exc:
             raise ParseError(f"MarkScheme validation failed for {pdf_path.name}: {exc}") from exc
 
@@ -328,6 +329,23 @@ class DeterministicMarkSchemeParser:
                 layout = EMBEDDED_LAYOUT
             layouts.append(layout)
         return layouts
+
+
+def _revalidate_ruled_leaves(questions: list[Question]) -> None:
+    """Run ``Question``'s validators over each leaf that carries a scoring rule.
+
+    ``rows.py`` sets a leaf's marks, points and rule after construction, and pydantic does not
+    revalidate a built ``Question`` (``revalidate_instances='never'``), so the rule branch of
+    ``Question.validate_mark_point_sum`` never ran on det output: a rule that disagrees with its
+    leaf's final marks parsed fine and failed on load from storage. A dump and reload runs the
+    validators the way storage does. Flat leaves are left as they are: how a primary-sum breach
+    is treated stays ``DetParserSettings.escalate_on_primary_sum_breach``'s call.
+    """
+    for question in questions:
+        if question.parts:
+            _revalidate_ruled_leaves(question.parts)
+        elif question.scoring_rule is not None:
+            Question.model_validate(question.model_dump(mode="json"))
 
 
 def _append_embedded_table(rows: list[list[str | None]], table: list[list[str | None]]) -> None:
