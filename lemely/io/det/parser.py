@@ -383,17 +383,19 @@ def _rebuilt_cell_facts(
     """The rows that hold a grid-rebuilt cell (by ``id``) and the underlined runs by cell text.
 
     Only underline marks words CAIE requires; bold is scheme structure ("NOTE", "AVP", headings).
+    A text printed in several cells keeps its runs only when every one of them prints the same
+    runs: a cell with no underline must not inherit another's.
     """
     grid_rows: set[int] = set()
-    emphasis: dict[str, tuple[str, ...]] = {}
+    seen: dict[str, tuple[str, ...] | None] = {}
     for table in extracted or []:
         grid_rows.update(id(table.rows[r]) for r, _ in table.grid_cells)
         for r, per_cell in enumerate(table.underlined):
             for c, runs in enumerate(per_cell):
                 text = (table.rows[r][c] or "").strip() if c < len(table.rows[r]) else ""
-                if runs and text:
-                    emphasis.setdefault(text, runs)
-    return grid_rows, emphasis
+                if text:
+                    seen[text] = runs if seen.get(text, runs) == runs else None
+    return grid_rows, {text: runs for text, runs in seen.items() if runs}
 
 
 def _spans_answer_columns(

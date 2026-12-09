@@ -548,3 +548,69 @@ def test_the_codes_this_flag_adds_are_listed_in_one_place() -> None:
         _, refusals = _parse(rows, strict=True, head=head)
         assert refusals
         assert {r.reason for r in refusals} <= REFUSAL_REASONS
+
+
+# --- underlined_required: runs belong to the row they were printed in -----------------
+
+
+def _required(rows: list[list[str]], runs_by_row: list[tuple[str, ...]]) -> list[list[list[str]]]:
+    """The ``underlined_required`` of each point of each leaf, in order (rows have no head)."""
+    full = [HEAD, *rows]
+    underlined = [[(), (), ()], *[[(), runs, ()] for runs in runs_by_row]]
+    table = ExtractedTable(page=1, rows=full, underlined=underlined)
+    questions = DeterministicMarkSchemeParser()._parse_theory_tables(
+        [full], strict_shapes=True, extracted=[table]
+    )
+    out: list[list[list[str]]] = []
+
+    def walk(items: list[Question]) -> None:
+        for q in items:
+            if q.parts:
+                walk(q.parts)
+            else:
+                out.append([p.underlined_required for p in q.answer_points])
+
+    walk(questions)
+    return out
+
+
+@pytest.mark.parametrize(
+    ("cell", "run"),
+    [
+        ("3 (physical digestion) increases surface area", "ase"),  # 0610_s24_ms_42 4c_ii
+        ("3 walls one cell thick", "all"),  # 0610_m26_ms_42 3a_iii
+        ("nitrate (ions)", "ate"),  # 0610_s20_ms_42 6b_i
+    ],
+)
+def test_a_run_inside_a_word_is_not_a_required_word(cell: str, run: str) -> None:
+    assert _required([["1", cell, "1"]], [(run,)]) == [[[]]]
+
+
+def test_a_run_at_the_start_of_a_word_is_required() -> None:
+    assert _required([["1", "the enzymes denature", "1"]], [("enzyme",)]) == [[["enzyme"]]]
+
+
+def test_a_run_belongs_only_to_the_points_of_its_own_row() -> None:
+    """0610_m26_ms_42 3a_iii: "all" was required in every point of the leaf."""
+    rows = [["1", "cell wall ; permeable", "1"], ["", "walls thin ; permeable to gases", "1"]]
+    assert _required(rows, [("permeable",), ()]) == [[["permeable"], []]]
+
+
+def test_a_run_that_two_ideas_of_one_row_hold_is_not_attached_to_either() -> None:
+    """The extraction cannot say which idea it was underlined in, so none is required."""
+    cell = "enzyme binds substrate ;\nenzyme is denatured ;\nactive site ;"
+    assert _required([["1", cell, "3"]], [("enzyme", "active site")]) == [[[], [], ["active site"]]]
+
+
+def test_a_cell_text_printed_twice_with_different_underlines_gives_neither_its_runs() -> None:
+    from lemely.io.det.parser import _rebuilt_cell_facts
+
+    rows = [HEAD, ["1", "water ;", "1"], ["2", "water ;", "1"]]
+    table = ExtractedTable(
+        page=1, rows=rows, underlined=[[(), (), ()], [(), ("water",), ()], [(), (), ()]]
+    )
+    assert _rebuilt_cell_facts([table])[1] == {}
+    same = ExtractedTable(
+        page=1, rows=rows, underlined=[[(), (), ()], [(), ("water",), ()], [(), ("water",), ()]]
+    )
+    assert _rebuilt_cell_facts([same])[1] == {"water ;": ("water",)}

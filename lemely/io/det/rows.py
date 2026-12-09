@@ -52,7 +52,7 @@ from lemely.io.det.refusals import (
     UNMARKED_ROWS,
     StructureRefusal,
 )
-from lemely.io.det.tables import required_words_in, strip_trailing_mark_marker
+from lemely.io.det.tables import strip_trailing_mark_marker
 from lemely.runtime.errors import ParseError, SchemeStructureRefused
 
 if TYPE_CHECKING:
@@ -330,10 +330,33 @@ def _is_required_word(run: str) -> bool:
     return letters >= 3 and run.strip().lower() not in _EMPHASIS_NOTATION
 
 
-def _with_required_words(point: AnswerPoint, runs: list[str]) -> AnswerPoint:
-    """*point* with the emphasised runs of its cell that it prints as ``underlined_required``."""
-    words = [w for w in required_words_in(point.point, tuple(runs)) if _is_required_word(w)]
-    return point.model_copy(update={"underlined_required": words}) if words else point
+def _starts_a_word(text: str, run: str) -> bool:
+    """True when *run* occurs in *text* at the start of a word ("ate" is not in "nitrate")."""
+    return re.search(rf"(?<!\w){re.escape(run)}", text) is not None
+
+
+def _with_required_words(points: list[AnswerPoint]) -> list[AnswerPoint]:
+    """*points* with the emphasised runs of their own row as ``underlined_required``.
+
+    A point is first built holding every run its row printed (``make_point``); the points one
+    row was split into share that list. A run is kept only where it starts a word, and only in the
+    one point of its row that holds it: the extraction cannot say which of two ideas an
+    underline was printed in, and a word the answer is not required to contain under-credits.
+    """
+    groups: dict[int, list[int]] = {}
+    for index, point in enumerate(points):
+        if point.underlined_required:
+            groups.setdefault(id(point.underlined_required), []).append(index)
+    words: dict[int, list[str]] = {index: [] for group in groups.values() for index in group}
+    for group in groups.values():
+        for run in dict.fromkeys(points[group[0]].underlined_required):
+            holders = [i for i in group if _starts_a_word(points[i].point, run)]
+            if len(holders) == 1 and _is_required_word(run):
+                words[holders[0]].append(run)
+    return [
+        point.model_copy(update={"underlined_required": words[index]}) if index in words else point
+        for index, point in enumerate(points)
+    ]
 
 
 def _refuse_unreadable_shapes(leaf: Question, points: list[AnswerPoint], *, grid: bool) -> None:
@@ -533,7 +556,6 @@ def build_questions(
     kept_roots: set[str] = set()  # top-level parents of the leaves left out
     kinds: list[str] = []  # per point: how its mark was printed (see routes)
     row_runs: tuple[str, ...] = ()  # emphasised runs of the row being read (``emphasis``)
-    leaf_runs: list[str] = []  # emphasised runs of every row of the open leaf
     pending_grid = False  # the row being read is part of an answer grid (strict_shapes)
     leaf_grid = False  # a row of the open leaf is part of an answer grid (strict_shapes)
     route_starts: list[_routes.RouteStart] = []
@@ -577,7 +599,6 @@ def build_questions(
                 else:
                     refuse(leaf, failure, printed_points)
         current_points.clear()
-        leaf_runs.clear()
         folded.clear()
         kinds.clear()
         route_starts.clear()
@@ -632,8 +653,8 @@ def build_questions(
             ]
         if strict_shapes:
             _refuse_empty_points(leaf)
-        if leaf_runs:
-            leaf.answer_points = [_with_required_words(p, leaf_runs) for p in leaf.answer_points]
+        if emphasis:
+            leaf.answer_points = _with_required_words(leaf.answer_points)
 
     def refuse(leaf: Question, failure: SchemeStructureRefused, points: list[AnswerPoint]) -> None:
         """Leave *leaf* out of the tree and describe it in ``refusals`` (the first reason wins)."""
@@ -761,7 +782,6 @@ def build_questions(
     ) -> AnswerPoint:
         nonlocal point_idx
         point_idx += 1
-        leaf_runs.extend(row_runs)
         if mark_is_alternative:
             kinds.append(_routes.BRACKETED)
         elif math_type == MathMarkType.C and has_a_mark:
@@ -783,6 +803,7 @@ def build_questions(
             marks_defaulted=marks_int is None,
             math_mark_type=math_type,
             is_alternative=is_alt,
+            underlined_required=list(row_runs),  # the runs of this row, until ``settle``
         )
 
     def continue_previous_point(text: str, marks_int: int | None) -> bool:
@@ -790,9 +811,13 @@ def build_questions(
         if not whole_answer_tariff or marks_int is not None or not stack or stack[-1].parts:
             return False
         if current_points:
-            leaf_runs.extend(row_runs)
             last = current_points[-1]
-            current_points[-1] = last.model_copy(update={"point": f"{last.point}\n{text}"})
+            current_points[-1] = last.model_copy(
+                update={
+                    "point": f"{last.point}\n{text}",
+                    "underlined_required": [*last.underlined_required, *row_runs],
+                }
+            )
             folded.add(len(current_points) - 1)
             return True
         if not q_row_had_answer and (stack[-1].marks or 0) > 0:
@@ -801,7 +826,12 @@ def build_questions(
             nonlocal point_idx
             point_idx += 1
             current_points.append(
-                AnswerPoint(id=f"p{point_idx}", point=text, marks=stack[-1].marks)
+                AnswerPoint(
+                    id=f"p{point_idx}",
+                    point=text,
+                    marks=stack[-1].marks,
+                    underlined_required=list(row_runs),
+                )
             )
             kinds.append(_routes.PLAIN)
             folded.add(len(current_points) - 1)
