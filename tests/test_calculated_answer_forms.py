@@ -24,6 +24,8 @@ def _verify(
     *,
     accept: list[str] | None = None,
     sig_figs: int | None = None,
+    dp: int | None = None,
+    unit: str | None = None,
 ) -> list[str]:
     q = Question.model_construct(
         id="1",
@@ -35,7 +37,9 @@ def _verify(
                 point="final value",
                 marks=1,
                 accept=accept or [],
-                calculated_answer=CalculatedAnswer(value=value, sig_figs=sig_figs),
+                calculated_answer=CalculatedAnswer(
+                    value=value, sig_figs=sig_figs, dp=dp, unit=unit
+                ),
             )
         ],
         parts=[],
@@ -208,3 +212,37 @@ def test_accept_value_is_compared_with_the_points_own_precision() -> None:
     assert _verify("7400 J", 3.0, accept=["7000 (J)"], sig_figs=1) == []
     # without the precision the same pair is 5% apart, so the mark is cut
     assert _verify("7400 J", 3.0, accept=["7000 (J)"]) != []
+
+
+# --- prose accept entries print no answer (review of PR 472, B1) ---------------
+
+
+@pytest.mark.parametrize(
+    ("answer", "working", "value", "accept", "dp"),
+    [
+        ("x = 9", "3 × 3", 6.71, ["allow 2 or 3 s.f."], None),
+        ("x = 9", "2 × 4", 5.37, ["5.37 correct to 2 dp"], None),
+        ("x = 9", "3 + 1", 66.3, ["any rounding of 66.3265 to 3 or more s.f."], None),
+        ("x = 9", "3 × 3", 6.71, ["3sf"], None),
+        ("x = 9", "2 × 3", 6.71, ["2 s f"], None),
+        ("x = 9", "1 + 5", 6.71, ["6.7 to 1 dp"], None),
+        ("x = 9", "0 + 2", 6.71, ["0 if no working"], None),
+        ("2.4", None, 6.0, ["2 s.f."], 0),
+        ("x = 9", "3 + 2", 6.71, ["3 significant figures", "2 decimal places"], None),
+        ("x = 9", "1 + 1", 6.71, ["1 mark if unit missing"], None),
+    ],
+)
+def test_prose_accept_entries_print_no_accepted_value(
+    answer: str, working: str | None, value: float, accept: list[str], dp: int | None
+) -> None:
+    # A count of figures, places or marks is not a printed answer: the small
+    # integer in the student's working must not keep the accuracy mark.
+    assert _verify(answer, value, working, accept=accept, dp=dp) != []
+
+
+def test_one_prose_side_drops_the_whole_accept_entry() -> None:
+    # "5.37" is a printed value, but the entry as a whole is a rounding rule.
+    assert _verify("x = 5.37", 6.0, accept=["5.37 correct to 2 dp"]) != []
+    # an entry whose every side is a value with its unit still counts
+    assert _verify("7.3 kW", 7_100.0, accept=["7300 (W) OR 7.3 k(W)"]) == []
+    assert _verify("4.5 m/s", 9.0, accept=["4.4 (m / s) to 4.6 (m / s) inclusive"]) != []

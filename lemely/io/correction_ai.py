@@ -1388,6 +1388,17 @@ def _extract_normalised_numbers(text: str) -> list[float]:
 _ACCEPT_ALT_SPLIT_RE = re.compile(r"\s+(?:or|to)\s+", re.IGNORECASE)
 #: Conditions a printed accept value may carry; the marker already weighed them.
 _ACCEPT_CONDITION_RE = re.compile(r"\s+(?:for\s+\d+\s+marks?|if\b.*|inclusive)\s*$", re.IGNORECASE)
+#: A condition that says when *nothing* is credited (``0 if no working``): marking
+#: guidance, not a printed answer.
+_ACCEPT_NEGATED_CONDITION_RE = re.compile(
+    r"\b(?:no|not|without|missing|absent|unsupported)\b", re.IGNORECASE
+)
+#: Precision and mark counts (``3sf``, ``2 s.f.``, ``2 s f``, ``1 dp``, ``2 decimal
+#: places``, ``2 marks``): the number beside them is a count, never an answer.
+_ACCEPT_PRECISION_WORD_RE = re.compile(
+    r"(?<![A-Za-z])(?:s\.?\s?f\b\.?|d\.?\s?p\b\.?|sig\w*|figures?|decimals?|places?|marks?)(?![A-Za-z])",
+    re.IGNORECASE,
+)
 #: ``3.8(4)`` and ``-273.1(5)``: the bracketed digits are optional.
 _ACCEPT_OPTIONAL_DIGITS_RE = re.compile(r"(?<=\d)\((\.?\d+)\)")
 #: What may follow the number: a unit, nothing longer than three letters a word.
@@ -1395,34 +1406,56 @@ _ACCEPT_OPTIONAL_DIGITS_RE = re.compile(r"(?<=\d)\((\.?\d+)\)")
 _ACCEPT_UNIT_TAIL_RE = re.compile(r"(?:[\s/()·.*^\-\d]|[A-Za-zµμΩ°]{1,3}(?![A-Za-zµμΩ°]))*")
 
 
+def _accept_side_values(side: str) -> list[float] | None:
+    """The values one side of an accept entry prints, or ``None`` if it is not a clean value.
+
+    A clean side is *a number with its unit*, optionally followed by
+    ``for N marks`` / ``if <condition>`` / ``inclusive``. Anything else
+    (prose, a precision rule, a count of marks) is ``None``.
+    """
+    side = side.strip()
+    condition = _ACCEPT_CONDITION_RE.search(side)
+    if condition is not None:
+        if _ACCEPT_NEGATED_CONDITION_RE.search(condition.group()):
+            return None
+        side = side[: condition.start()]
+    if _ACCEPT_PRECISION_WORD_RE.search(side):
+        return None
+    values: list[float] = []
+    for variant in (
+        _ACCEPT_OPTIONAL_DIGITS_RE.sub("", side),
+        _ACCEPT_OPTIONAL_DIGITS_RE.sub(r"\1", side),
+    ):
+        folded = _fold_superscripts(variant)
+        m = _NUMERIC_FORM_RE.match(folded)
+        tail = folded[m.end() :] if m else ""
+        if m is None or len(tail) > 40 or not _ACCEPT_UNIT_TAIL_RE.fullmatch(tail):
+            continue
+        parsed = _numeric_form_value(m)
+        if parsed is not None and parsed[0] not in values:
+            values.append(parsed[0])
+    return values or None
+
+
 def _extract_accepted_values(accept: Sequence[str]) -> list[float]:
     """Values a point's own ``accept`` list prints as acceptable answers.
 
-    Only an entry (or one side of an ``OR`` / ``to``) that is *a number with its
-    unit* counts, optionally followed by ``for N marks`` / ``if <condition>`` /
-    ``inclusive``. Prose that merely contains numbers (``any rounding of 66.3265
-    to more than 2 s.f.``, ``use of -273.15 for absolute zero``) is skipped:
-    the number is not an answer. A printed range contributes its two printed
-    ends, not the values between them (the schema carries no range data for
-    those; ``CalculatedAnswer.tolerance`` is free text only the note-only
+    An entry counts only if *every* side of it (split on ``OR`` / ``to``) is a
+    number with its unit (see ``_accept_side_values``). One side that is prose
+    drops the whole entry: ``allow 2 or 3 s.f.`` and ``5.37 correct to 2 dp``
+    are rounding rules, and the ``3`` or ``2`` left over is a count, not an
+    answer. A printed range contributes its two printed ends, not the values
+    between them (the schema carries no range data for those;
+    ``CalculatedAnswer.tolerance`` is free text only the note-only
     equivalence module reads).
     """
     out: list[float] = []
     for entry in accept:
-        for side in _ACCEPT_ALT_SPLIT_RE.split(entry):
-            side = _ACCEPT_CONDITION_RE.sub("", side.strip())
-            for variant in (
-                _ACCEPT_OPTIONAL_DIGITS_RE.sub("", side),
-                _ACCEPT_OPTIONAL_DIGITS_RE.sub(r"\1", side),
-            ):
-                folded = _fold_superscripts(variant)
-                m = _NUMERIC_FORM_RE.match(folded)
-                tail = folded[m.end() :] if m else ""
-                if m is None or len(tail) > 40 or not _ACCEPT_UNIT_TAIL_RE.fullmatch(tail):
-                    continue
-                parsed = _numeric_form_value(m)
-                if parsed is not None and parsed[0] not in out:
-                    out.append(parsed[0])
+        sides = [_accept_side_values(side) for side in _ACCEPT_ALT_SPLIT_RE.split(entry)]
+        if any(values is None for values in sides):
+            continue
+        for values in sides:
+            out.extend(v for v in values or [] if v not in out)
     return out
 
 
