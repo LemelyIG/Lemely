@@ -1422,3 +1422,13 @@ def test_an_any_two_within_the_leafs_own_tariff_still_needs_its_cap() -> None:
     assert rejected_code(_spilled_cell(marks=2), uncapped) == "trigger_2"
     capped = reply("4a_i", 2, texts, sm(pt(1), pt(2), cap=2))
     assert check_reply(_spilled_cell(marks=2), json.dumps(capped)).id == "4a_i"
+
+
+def test_a_point_respaced_around_a_slash_is_not_a_second_point() -> None:
+    # the table rows may be joined with a slash, so a text with a slash still matches; but the same
+    # words with the spacing changed are one point, not a way to reach the printed marker count
+    cell = cell_of(refusal("idea A / idea B ;\nidea C ;", qid="1", marks=2, reason="other"))
+    padded = reply("1", 2, ["idea A / idea B", "idea A/idea B"], sm(pt(1), pt(2)))
+    assert rejected_code(cell, padded) == "points_missing"
+    honest = reply("1", 2, ["idea A / idea B", "idea C"], sm(pt(1), pt(2)))
+    assert check_reply(cell, json.dumps(honest)).id == "1"
