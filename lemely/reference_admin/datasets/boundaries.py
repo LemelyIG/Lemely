@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, ClassVar, Literal
 
 from lemely.db.models.enums import ExamBoard, SessionMonth
 from lemely.db.models.thresholds import ComponentThreshold, OptionThreshold
+from lemely.db.pearson_paper import is_pearson_subject
 from lemely.reference_admin.datasets._table import Finding, Kind, Payload, TableDataset
 from lemely.reference_admin.urls import https_host, on_domain
 
@@ -21,6 +22,9 @@ if TYPE_CHECKING:
 
 Board = Literal["caie", "edexcel", "oxford_aqa"]
 Month = Literal["may_june", "oct_nov", "feb_mar", "specimen"]
+#: Pearson's January series (migration 0081). Only boundaries and exam dates take it, and only
+#: for Edexcel (:func:`january_findings`); mark schemes and corpus files keep :data:`Month`.
+BoundaryMonth = Literal["may_june", "oct_nov", "feb_mar", "specimen", "january"]
 
 #: Best first. "U" is the absence of a grade, never a threshold.
 GRADES = ("A*", "A", "B", "C", "D", "E", "F", "G")
@@ -32,7 +36,7 @@ class ComponentPayload(Payload):  # type: ignore[explicit-any]  # pydantic plugi
     kind: Literal["component"]
     board: Board
     subject_code: str
-    session_month: Month
+    session_month: BoundaryMonth
     session_year: int
     paper_number: int
     paper_variant: int
@@ -46,7 +50,7 @@ class OptionPayload(Payload):  # type: ignore[explicit-any]  # pydantic plugin
     kind: Literal["option"]
     board: Board
     subject_code: str
-    session_month: Month
+    session_month: BoundaryMonth
     session_year: int
     option_code: str
     component_numbers: list[int]
@@ -83,6 +87,18 @@ def threshold_findings(
     return findings
 
 
+def is_pearson_row(board: Board, subject_code: str) -> bool:
+    """An Edexcel row for one of Pearson's subjects: the board column alone proves nothing."""
+    return board == "edexcel" and is_pearson_subject(subject_code)
+
+
+def january_findings(board: Board, subject_code: str, month: BoundaryMonth) -> list[Finding]:
+    """Only Pearson's Edexcel subjects sit a January series; no other row may name one."""
+    if month == "january" and not is_pearson_row(board, subject_code):
+        return [Finding("sessionMonth", "only Edexcel sits a January series")]
+    return []
+
+
 def source_findings(source_url: str, *, verified: bool) -> list[Finding]:
     host = https_host(source_url)
     if host is None:
@@ -115,7 +131,13 @@ class ComponentKind(Kind):
         findings = []
         if model.max_mark < 1:
             findings.append(Finding("maxMark", "max mark must be positive"))
-        findings += threshold_findings(model.thresholds, max(model.max_mark, 1), allow_a_star=False)
+        # Cambridge's component tables have no A*; a Pearson Higher paper reaches it.
+        findings += threshold_findings(
+            model.thresholds,
+            max(model.max_mark, 1),
+            allow_a_star=is_pearson_row(model.board, model.subject_code),
+        )
+        findings += january_findings(model.board, model.subject_code, model.session_month)
         return findings + source_findings(model.source_url, verified=model.verified)
 
 
@@ -139,6 +161,7 @@ class OptionKind(Kind):
             findings.append(Finding("maxMarkAfterWeighting", "must be positive when known"))
             ceiling = None
         findings += threshold_findings(model.thresholds, ceiling, allow_a_star=True)
+        findings += january_findings(model.board, model.subject_code, model.session_month)
         return findings + source_findings(model.source_url, verified=False)
 
 

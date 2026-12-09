@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from itertools import pairwise
 from typing import TYPE_CHECKING
 
 from lemely.core.loose_schemas import MathMarkType
@@ -64,6 +65,44 @@ class RouteStart:
     index: int
     kind: str  # "either", "or" or "heading"
     scope: tuple[str, int] | None = None
+
+
+def _is_ladder(head: AnswerPoint, lower: list[AnswerPoint]) -> bool:
+    """Whether *lower* are the compensation levels of the answer mark *head*.
+
+    Two or more C rows, each worth less than the one above and the first less than the
+    answer, that would add up to the whole answer: with the answer withheld that is the
+    full mark, which a compensation mark can never be. So they are levels (``C2``
+    substitution, ``C1`` formula), not steps. Fewer rows leave nothing to choose between,
+    equal tariffs (``C1`` + ``C1``) may be separate steps that add, and levels that add up
+    to less than the answer may be too; none of those is claimed here.
+    """
+    if head.math_mark_type != MathMarkType.A or head.marks <= 1 or head.is_optional:
+        return False
+    if len(lower) < 2 or any(p.math_mark_type != MathMarkType.C or p.is_optional for p in lower):
+        return False
+    tariffs = [p.marks for p in lower]
+    descending = all(a > b for a, b in pairwise(tariffs))
+    return descending and tariffs[0] < head.marks and sum(tariffs) >= head.marks
+
+
+def exclusive_ladder_rows(points: list[AnswerPoint]) -> list[int]:
+    """Indexes of the rows that are the lower levels of a printed compensation ladder.
+
+    A group is a point and the ``is_alternative`` rows after it, as the engine reads one
+    (:func:`lemely.core.point_groups.group_points`). The rows returned take ``exclusive``,
+    so the group pays its best awarded row instead of their sum.
+    """
+    rows: list[int] = []
+    head = 0
+    while head < len(points):
+        end = head + 1
+        while end < len(points) and points[end].is_alternative:
+            end += 1
+        if _is_ladder(points[head], points[head + 1 : end]):
+            rows.extend(range(head + 1, end))
+        head = end
+    return rows
 
 
 def is_route_heading(line: str) -> bool:

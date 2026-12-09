@@ -71,7 +71,8 @@ import { MarkPapers } from "@/portals/teacher/screens/upload/MarkPapers"
 let dom: FakeDom
 beforeAll(() => { dom = installFakeDom() })
 afterAll(() => dom.restore())
-beforeEach(() => { vi.clearAllMocks(); h.crops = 0 })
+// Sending reads the signed-in teacher from `localStorage` (the upload's owner); CI's Node has none, and no one is signed in here.
+beforeEach(() => { vi.clearAllMocks(); h.crops = 0; vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {}, removeItem: () => {} }) })
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
 const pdf = new File(["%PDF"], "paper.pdf", { type: "application/pdf" })

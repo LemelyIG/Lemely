@@ -12,6 +12,7 @@ from lemely.core.loose_schemas import (
     SessionMonth,
     Tier,
 )
+from lemely.io.det.pearson import read_cover as read_pearson_cover
 from lemely.io.det.profiles import get_profile
 from lemely.io.metadata import parse_caie_filename_metadata
 from lemely.runtime.errors import ParseError
@@ -73,6 +74,13 @@ def read_paper_identity(pdf: Any, pdf_path: Path) -> tuple[str, int] | None:
     parse adds after that (a maximum mark, a variant, a session) do not decide which paper it
     is, so a scheme the parser will hand on to a model is still placed first. The caller
     decides what to do with the answer before any parse; this reads one page of text only.
+
+    A Pearson cover names no paper here, on purpose. The run's refusal check
+    (``CatalogueService.marking_refusal``) lets an uncatalogued subject through, and a Pearson
+    scheme that got through would reach the model parser, which cannot store a Pearson code: paid
+    spend for a subject that is not launched. A cover this returns ``None`` for is stopped for
+    free as a paper nothing names (owner decision 98), as it was before Pearson was read at all.
+    Name Pearson here only once 4MA1 and 4WM are catalogued, with the refusal wired to them.
     """
     try:
         named = parse_caie_filename_metadata(pdf_path)
@@ -95,6 +103,8 @@ def extract_metadata(
     """Build :class:`MarkSchemeMetadata` from the filename (primary) and cover page (fallback)."""
     skip_tokens = skip_line_tokens if skip_line_tokens is not None else _SKIP_LINE_TOKENS
     cover_text = (pdf.pages[0].extract_text() or "") if pdf.pages else ""
+    if read_pearson_cover(cover_text) is not None:
+        raise ParseError(f"Pearson Edexcel mark scheme, no deterministic parser: {pdf_path.name}")
 
     # --- Filename (authoritative for coded fields) ---
     subject_code: str | None = None

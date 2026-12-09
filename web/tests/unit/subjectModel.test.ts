@@ -342,6 +342,7 @@ describe("header", () => {
       { number: 9, name: "Paper 9", tier: null, practical: false },
     ],
     topics: [],
+    sessionMonths: [],
   }
   it("reads the tier of the selected paper", () => {
     expect(tierLabel(catalogue, 2)).toBe("Extended")
@@ -525,7 +526,7 @@ describe("buildSubjectView", () => {
     expect(buildSubjectView({ ...base, data: bare, mode: "sparse" })).toBeNull()
   })
   it("assembles the sparse screen", () => {
-    const catalogue = { code: "0580", name: "Mathematics", board: "caie", qualificationLevel: "igcse", papers: [], topics: Array.from({ length: 10 }, (_, i) => `C${i} T`) }
+    const catalogue = { code: "0580", name: "Mathematics", board: "caie", qualificationLevel: "igcse", papers: [], topics: Array.from({ length: 10 }, (_, i) => `C${i} T`), sessionMonths: [] }
     const view = must(buildSubjectView({ ...base, data: MATHS_ONE, mode: "sparse", catalogue }))
     expect(view.path.tabs).toHaveLength(1)
     expect(view.path.steps.ghosts).toBe(3)
