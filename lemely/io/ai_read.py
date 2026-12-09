@@ -461,7 +461,11 @@ def _reason_shape_ok(reason: str, rule: ScoringRule) -> bool:
         return any(isinstance(n, ScoringCover) for n in _walk(rule.root))
     if reason == "planning_routes":
         best = _best_root(rule)
-        return best is not None and all(isinstance(c, ScoringSum) for c in best.children)
+        if best is not None and all(isinstance(c, ScoringSum) for c in best.children):
+            return True
+        # det also files a multi-mark planning heading ("method ;;;") here; that is a pool with
+        # a cap, not routes. Printed routes (an "either" line and an "OR" line) are trigger 3.
+        return any(isinstance(n, ScoringSum) and n.cap is not None for n in _walk(rule.root))
     if reason == "local_max":
         return any(isinstance(n, ScoringSum) and n.cap is not None for n in _walk(rule.root))
     return True
@@ -515,14 +519,18 @@ def validate(cell: AiReadCell, reply: AiReadReply) -> Question:
             raise AiReadRejected(TEXT_NOT_IN_SOURCE, f"point {point.id}: {_short(point.text)}")
 
     paths = _route_paths(rule)
-    distinct = {
-        (paths.get(pid, ()), pid if _REPEATABLE_POINT.fullmatch(text) else text)
-        for pid, text in folded.items()
-    }
+    capacity: dict[tuple[tuple[int, ...], str], int] = {}
+    for point in reply.points:
+        text = folded[point.id]
+        repeatable = _REPEATABLE_POINT.fullmatch(text) is not None
+        key = (paths.get(point.id, ()), point.id if repeatable else text)
+        # one AVP point may carry the marks of several printed ";"
+        capacity[key] = max(capacity.get(key, 0), max(1, point.marks) if repeatable else 1)
+    covered = sum(capacity.values())
     markers = printed_marker_count(refusal.text)
-    if markers > len(distinct):
+    if markers > covered:
         raise AiReadRejected(
-            POINTS_MISSING, f"{markers} printed mark markers, {len(distinct)} distinct points"
+            POINTS_MISSING, f"{markers} printed mark markers, {covered} distinct points"
         )
 
     if (code := _trigger_codes(refusal.text, rule)) is not None:

@@ -438,6 +438,27 @@ def test_the_reason_decides_which_node_must_exist() -> None:
     assert check_reply(other, json.dumps(capless)).id == "1"
 
 
+def test_a_multi_mark_planning_heading_may_be_a_capped_pool_not_routes() -> None:
+    text = "method ;;;\n1 idea A\n2 idea B\n3 idea C\n4 idea D"
+    cell = cell_of(refusal(text, qid="1", marks=3, reason="planning_routes"))
+    texts = ["idea A", "idea B", "idea C", "idea D"]
+    pool = reply("1", 3, texts, sm(pt(1), pt(2), pt(3), pt(4), cap=3))
+    assert check_reply(cell, json.dumps(pool)).id == "1"
+    routes = reply("1", 3, texts, best(sm(pt(1), pt(2), pt(3)), sm(pt(4))))
+    assert check_reply(cell, json.dumps(routes)).id == "1"
+    flat = reply("1", 3, texts[:3], sm(pt(1), pt(2), pt(3)))
+    assert rejected_code(cell, flat) == "reason_shape"
+
+
+def test_a_single_avp_point_may_carry_the_marks_of_several_printed_marks() -> None:
+    cell = cell_of(refusal(_AVP_TEXT, qid="1", marks=2, reason="multi_mark_pool"))
+    root = sm(pt(1), pt(2), pt(3), cap=2)
+    one_point = reply("1", 2, ["idea A", "idea B", "AVP"], root, point_marks={3: 2})
+    assert check_reply(cell, json.dumps(one_point)).id == "1"
+    other_idea = reply("1", 2, ["idea A", "idea B", "idea B"], root, point_marks={3: 3})
+    assert rejected_code(cell, other_idea) == "points_missing"
+
+
 def test_the_leaf_type_must_be_point_based() -> None:
     for qtype in (QuestionType.LIST, QuestionType.TICKBOX, QuestionType.MCQ):
         cell = cell_of(refusal(SECTION_TEXT, qtype=qtype))
