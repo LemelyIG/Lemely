@@ -23,6 +23,7 @@ from lemely.io.det.symbols import (
     desymbolize_char,
 )
 from lemely.io.det.tables import (
+    _carries_emphasis,
     _cell_text,
     _emphasised_runs,
     _nested_in_cells,
@@ -69,6 +70,8 @@ def test_current_desymbolize_reads_a_wingdings2_tick_as_greek_pi() -> None:
         ("\uf0b7", "ABCDEF+Symbol", "•"),
         ("\uf044", "ABCDEF+SymbolMT", "Δ"),
         ("\uf020", "ABCDEF+Wingdings2", " "),
+        ("\uf0e0", "ABCDEF+Wingdings", "\u2192"),
+        ("\uf8f7", "ABCDEF+Symbol", "\u00f7"),
         ("A", "ABCDEF+Arial", "A"),
     ],
 )
@@ -83,7 +86,7 @@ def test_desymbolize_char_reads_the_glyph_in_its_own_font(
     [
         ("\uf0fe", "ABCDEF+Wingdings"),  # a Wingdings glyph the schemes never print
         ("\uf050", "ABCDEF+Arial"),  # a PUA glyph in a font with no table
-        ("\uf8f7", "ABCDEF+Symbol"),  # outside 0xF0xx
+        ("\uf8ff", "ABCDEF+Symbol"),  # outside 0xF0xx and not a listed assembly glyph
     ],
 )
 def test_desymbolize_char_marks_an_unreadable_glyph_instead_of_dropping_it(
@@ -411,3 +414,23 @@ def test_real_pdf_underlined_word_is_reported_as_emphasis() -> None:
     # Column headings and marks are printed wholly in bold: no word is singled out there.
     assert "Question" not in runs
     assert "Marks" not in runs
+
+
+@pytest.mark.parametrize(
+    ("run", "expected"),
+    [
+        ("excess", True),
+        ("butyl ethanoate", True),
+        ("kinetic energy", True),
+        ("AND", False),
+        ("OR", False),
+        ("M1 AND", False),
+        ("MP2", False),
+        ("Any two marking points from", False),
+        ("total of six from:", False),
+        ("ALLOW", False),
+        ("E", False),
+    ],
+)
+def test_bold_scheme_structure_is_not_an_answer_word_to_require(run: str, expected: bool) -> None:
+    assert _carries_emphasis(run) is expected

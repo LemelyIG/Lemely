@@ -552,7 +552,7 @@ def _rebuilt_page_tables(page: Any, number: int, max_mark: int) -> list[Extracte
 
 
 def _contains(outer: Any, inner: Any, slack: float = 2.0) -> bool:
-    return (
+    return bool(
         outer[0] - slack <= inner[0]
         and outer[1] - slack <= inner[1]
         and inner[2] <= outer[2] + slack
@@ -679,7 +679,9 @@ def _cell_with_grids(page: Any, chars: list[_Char], grids: list[Any]) -> tuple[s
 
 def _inside(char: _Char, bbox: Any) -> bool:
     x0, top, x1, bottom = bbox
-    return x0 <= (float(char["x0"]) + float(char["x1"])) / 2 < x1 and top <= _centre(char) < bottom
+    return bool(
+        x0 <= (float(char["x0"]) + float(char["x1"])) / 2 < x1 and top <= _centre(char) < bottom
+    )
 
 
 # --- answer grids -----------------------------------------------------------------------------
@@ -906,6 +908,25 @@ _UNDERLINE_NEAR = (-2.0, 0.5)
 _BOLD_JOINERS = frozenset("-/'\u2019")
 
 
+# Words Cambridge prints in bold as scheme structure, not as an answer word to be required:
+# "AND", "OR", the "M1" / "MP2" point labels, "ALLOW / IGNORE / REJECT", "Any two ... from:".
+_STRUCTURAL_WORDS = frozenset(
+    {"and", "or", "ora", "aw", "ecf", "allow", "ignore", "reject", "accept", "not", "if", "then"}
+)
+_STRUCTURAL_LABEL = re.compile(r"(?:mp|m|a|b|c|p)\d+", re.IGNORECASE)
+_ANY_FROM = re.compile(r"(?:any|total of)\b.*\bfrom:?", re.IGNORECASE)
+
+
+def _carries_emphasis(run: str) -> bool:
+    """False for a bold run that is scheme structure, or a single letter (a bold row label)."""
+    if len(run) < 2 or _ANY_FROM.fullmatch(run):
+        return False
+    return not all(
+        word.lower().strip(".,:;()") in _STRUCTURAL_WORDS or _STRUCTURAL_LABEL.fullmatch(word)
+        for word in run.split()
+    )
+
+
 def _underline_rects(page: Any) -> list[Any]:
     """The page's underline candidates: very thin, short horizontal rules."""
     rects = [
@@ -979,4 +1000,4 @@ def _emphasised_runs(chars: list[_Char], bbox: Any, rects: list[Any]) -> tuple[s
         else:
             runs.append(word["text"])
         line_top = float(word["top"])
-    return tuple(runs)
+    return tuple(run for run in runs if _carries_emphasis(run))
