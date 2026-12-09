@@ -525,11 +525,13 @@ def test_step2_honeypot_succeeds_silently(client: TestClient, sm: sessionmaker[S
 # Admin: RBAC
 # ---------------------------------------------------------------------------
 
+# Fixed ids, not uuid4(): these are parametrize ids built at import, and random ones would
+# give each pytest-xdist worker a different test list.
 ADMIN_ROUTES = [
     ("GET", "/api/admin/waitlist"),
     ("GET", "/api/admin/waitlist/export.csv"),
-    ("GET", f"/api/admin/waitlist/{uuid.uuid4()}"),
-    ("PATCH", f"/api/admin/waitlist/{uuid.uuid4()}"),
+    ("GET", "/api/admin/waitlist/9f46abbe-b435-4492-b3f1-c69b75756944"),
+    ("PATCH", "/api/admin/waitlist/44762588-6ba3-4638-90a7-f49d1bfbac72"),
 ]
 
 

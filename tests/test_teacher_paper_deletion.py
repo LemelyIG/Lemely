@@ -335,7 +335,12 @@ def test_another_teacher_cannot_delete_it(
     assert row.deleted_at is None
 
 
-@pytest.mark.parametrize("paper_id", ["not-a-uuid", str(uuid.uuid4())])
+# A fixed well-formed id no paper has: parametrize ids are built at import, so a random one
+# would give each pytest-xdist worker a different test list.
+_UNKNOWN_PAPER_ID = "72a16f1f-4a68-4c3b-945c-bb331ab80a0f"
+
+
+@pytest.mark.parametrize("paper_id", ["not-a-uuid", _UNKNOWN_PAPER_ID])
 def test_a_malformed_or_unknown_id_is_a_404(
     service: TeacherPaperDeletionService, teacher: uuid.UUID, paper_id: str
 ) -> None:

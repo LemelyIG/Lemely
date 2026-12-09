@@ -91,8 +91,10 @@ def refused(verify: Verify, data: bytes, content_type: str) -> str:
 @pytest.mark.parametrize(
     ("data", "content_type", "pages"),
     [
-        (pdf_bytes(1), PDF, 1),
-        (pdf_bytes(3), PDF, 3),
+        # A PDF carries a random trailer /ID, so its default id (the bytes) differs per process
+        # and pytest-xdist workers would collect different test lists: name these cases.
+        pytest.param(pdf_bytes(1), PDF, 1, id="pdf-1-page"),
+        pytest.param(pdf_bytes(3), PDF, 3, id="pdf-3-pages"),
         (image_bytes("PNG"), PNG, None),
         (image_bytes("JPEG"), JPEG, None),
         (b"a,b\n1,2\n", CSV, None),
@@ -190,7 +192,7 @@ def test_an_unlisted_type_is_refused(verify: Verify, content_type: str) -> None:
 @pytest.mark.parametrize(
     ("data", "actual"),
     [
-        (pdf_bytes(), PDF),
+        pytest.param(pdf_bytes(), PDF, id="pdf"),  # a random trailer /ID: name it (see above)
         (image_bytes("PNG"), PNG),
         (image_bytes("JPEG"), JPEG),
         (_MP3_FRAME, MP3),
