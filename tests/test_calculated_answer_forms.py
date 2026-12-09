@@ -16,7 +16,11 @@ from lemely.core.loose_schemas import (
     Question,
     QuestionType,
 )
-from lemely.io.correction_ai import _extract_accepted_values, _verify_calculated_answers
+from lemely.io.correction_ai import (
+    _extract_accepted_values,
+    _extract_normalised_numbers,
+    _verify_calculated_answers,
+)
 
 
 def _verify(
@@ -323,3 +327,37 @@ def test_accept_parser_still_reads_a_value_set_in_a_long_run_of_spaces() -> None
     assert _extract_accepted_values(
         ["7300" + " " * 5_000 + "(W)" + " " * 5_000 + "OR  7.3 k(W)"]
     ) == [7_300.0]
+
+
+# --- a non-finite number never raises (review of PR 472, S1) -------------------
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "9 \u00d7 10^308",  # 9e308 overflows a float to inf
+        "1e400",  # the plain reader overflows the same way
+        "1" + ",000" * 133,  # a 400-digit grouped number
+        "-1e400",
+    ],
+)
+@pytest.mark.parametrize("precision", [{"sig_figs": 2}, {"dp": 2}, {}])
+def test_overflowing_numbers_never_raise_and_never_match(
+    answer: str, precision: dict[str, int]
+) -> None:
+    assert _verify(answer, 5.0, **precision) != []
+
+
+def test_a_huge_finite_number_is_still_compared_without_raising() -> None:
+    assert _verify("1.7 \u00d7 10^308", 1.7e308, sig_figs=2) == []
+    assert _verify("1.7 \u00d7 10^308", 5.0, sig_figs=2) != []
+
+
+def test_overflow_yields_no_normalised_candidate_and_no_accepted_value() -> None:
+    assert _extract_normalised_numbers("9 \u00d7 10^308") == []
+    assert _extract_accepted_values(["9 \u00d7 10^308 (J)", "1" * 400]) == []
+
+
+@pytest.mark.parametrize("value", [float("inf"), float("-inf"), float("nan")])
+def test_a_non_finite_scheme_value_is_cut_without_raising(value: float) -> None:
+    assert _verify("5", value, sig_figs=2) != []

@@ -1352,9 +1352,10 @@ def _numeric_form_value(
     """The value of one ``_NUMERIC_FORM_RE`` match, and whether its form needed reading.
 
     The flag is False for a plain ASCII-signed decimal: ``_extract_decimals``
-    already yields exactly that number. ``None`` when the literal overflows, or
-    when a comma is read as a mark: a comma decimal only with ``comma_decimal``,
-    and never inside brackets or a list (``(4,5)`` is a coordinate pair, not 4.5).
+    already yields exactly that number. ``None`` when the literal is not finite
+    (``9 x 10^308``), or when a comma is read as a mark: a comma decimal only
+    with ``comma_decimal``, and never inside brackets or a list (``(4,5)`` is
+    a coordinate pair, not 4.5).
     """
     comma_form = m["comma"] is not None or (m["grouped"] is not None and "," in m["grouped"])
     if comma_form and ((m["comma"] is not None and not comma_decimal) or _in_bracket_or_list(m)):
@@ -1377,6 +1378,8 @@ def _numeric_form_value(
     if m["sign"] in ("-", "\u2212", "\u2013"):
         value = -value
         normalised = normalised or m["sign"] != "-"
+    if not math.isfinite(value):  # 9 x 10^308 or a 400-digit run: float multiplication gives inf
+        return None
     return value, normalised
 
 
@@ -1504,9 +1507,11 @@ def _calculated_value_present(calc: CalculatedAnswer, candidates: list[float]) -
     Matches within the mark scheme's stated precision (dp/sig_figs), or else a
     default 1% relative tolerance.
     """
-    if calc.value is None or not candidates:
+    if calc.value is None or not math.isfinite(calc.value) or not candidates:
         return False
     for c in candidates:
+        if not math.isfinite(c):  # "1e400" reads as inf: no match, and _sig_round(inf) raises
+            continue
         if calc.dp is not None and round(c, calc.dp) == round(calc.value, calc.dp):
             return True
         if calc.sig_figs is not None and _sig_round(c, calc.sig_figs) == _sig_round(
