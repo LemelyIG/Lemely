@@ -27,7 +27,11 @@ from lemely.core.schemas import (
     ExamMetadata,
     MarkerSourceValue,
 )
-from lemely.core.selection_snapshot import PaperSelectionSnapshot, snapshot_for_scheme
+from lemely.core.selection_snapshot import (
+    UNFIT_REVIEW_REASON,
+    PaperSelectionSnapshot,
+    snapshot_for_scheme,
+)
 from lemely.io.integrity import apply_integrity_checks
 from lemely.runtime.config import IntegritySettings
 from tests.conftest import _scheme
@@ -235,6 +239,60 @@ def test_a_result_whose_rows_do_not_fit_keeps_the_plain_total_instead_of_failing
 
     assert (result.awarded_marks, result.maximum_marks) == (45, 75)
     assert _excluded(result) == []
+
+
+def _flagged(result: CorrectionResult) -> list[str]:
+    return [q.question_id for q in result.questions if q.needs_teacher_review]
+
+
+def test_a_paper_whose_rows_do_not_fit_is_sent_to_review_not_totalled_in_silence():
+    rows = _rows(FULL_A)[:-1]  # question 10 never came back
+
+    result = CorrectionResult(selection_snapshot=_snapshot(), metadata=_metadata(), questions=rows)
+
+    assert result.needs_teacher_review is True
+    assert _flagged(result) == ["7", "8", "9"]  # the optional questions, not Section A
+    reasons = {q.review_reason for q in result.questions if q.needs_teacher_review}
+    assert reasons == {UNFIT_REVIEW_REASON}
+
+
+def test_a_leaf_with_a_different_maximum_sends_the_paper_to_review():
+    # A rule-capped leaf: the scheme says 10 for Q7, the marker row says 8.
+    rows = [_row(q, 8 if q == "7" else m, 0) for q, m in PAPER.items()]
+
+    result = CorrectionResult(selection_snapshot=_snapshot(), metadata=_metadata(), questions=rows)
+
+    assert result.maximum_marks == sum(q.maximum_marks for q in rows)
+    assert _flagged(result) == ["7", "8", "9", "10"]
+
+
+def test_a_flagged_row_keeps_its_own_reason_and_is_not_flagged_twice():
+    rows = _rows(FULL_A, sources={"7": "dropped"})[:-1]
+    rows[6] = rows[6].model_copy(update={"review_reason": "Could not match an answer"})
+
+    first = CorrectionResult(selection_snapshot=_snapshot(), metadata=_metadata(), questions=rows)
+    again = CorrectionResult(
+        selection_snapshot=_snapshot(), metadata=_metadata(), questions=first.questions
+    )
+
+    seven = next(q for q in again.questions if q.question_id == "7")
+    assert seven.review_reason == f"Could not match an answer; {UNFIT_REVIEW_REASON}"
+    assert again.questions == first.questions
+
+
+def test_rows_that_name_none_of_the_optional_questions_send_every_row_to_review():
+    rows = [_row(leaf, 5, 0) for leaf in ("a", "b")]  # ids the rubric has never heard of
+
+    result = CorrectionResult(selection_snapshot=_snapshot(), metadata=_metadata(), questions=rows)
+
+    assert _flagged(result) == ["a", "b"]
+
+
+def test_a_paper_that_fits_is_not_flagged():
+    result = _result(FULL_A | {"7": 4, "8": 10, "9": 7, "10": 9})
+
+    assert result.needs_teacher_review is False
+    assert all(q.review_reason is None for q in result.questions)
 
 
 # ── the snapshot rides with the result ────────────────────────────────────────

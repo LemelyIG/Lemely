@@ -26,7 +26,7 @@ from lemely.core.schemas import (
     ExamMetadata,
     MarkerSourceValue,
 )
-from lemely.core.selection_snapshot import PaperSelectionSnapshot
+from lemely.core.selection_snapshot import UNFIT_REVIEW_REASON, PaperSelectionSnapshot
 from lemely.db.attempt_repo import AttemptRepository
 from lemely.db.class_repo import ClassService
 from lemely.db.exam_cells_repo import ExamCellsRepository
@@ -232,6 +232,12 @@ def test_rows_that_no_longer_fit_keep_the_plain_total_instead_of_refusing_the_re
         recompute_attempt_totals(session, attempt, rows, boundary_store=GradeBoundaryStore())
         assert attempt.maximum_marks == 75  # the stored maximum is left alone
         assert attempt.awarded_marks == sum(r.effective_marks for r in rows if not r.not_counted)
+        # ... but the optional questions go to a teacher instead of being totalled in silence
+        optional = [r for r in rows if r.question_id in SECTION_B]
+        assert optional
+        assert all(r.needs_teacher_review for r in optional)
+        assert all(r.review_reason == UNFIT_REVIEW_REASON for r in optional)
+        assert not any(r.review_reason for r in rows if r.question_id in SECTION_A)
 
 
 # ── every reader leaves out a question that does not count ───────────────────

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import math
 from collections.abc import Sequence
 from enum import StrEnum
@@ -40,7 +41,9 @@ from pydantic_core import core_schema as pydantic_core_schema
 # no cycle either way.
 from lemely.core.binding import BindingReport, BindingSource, BindingStatus, ReadAnswer
 from lemely.core.loose_schemas import _SUBJECT_CODE_RE as _SUBJECT_CODE_RE
-from lemely.core.selection_snapshot import PaperSelectionSnapshot
+from lemely.core.selection_snapshot import PaperSelectionSnapshot, with_unfit_review_reason
+
+log = logging.getLogger(__name__)
 
 
 class StrictModel(BaseModel):
@@ -602,6 +605,35 @@ class CorrectedQuestion(StrictModel):
         return self
 
 
+def _flag_unfit_rows(
+    questions: list[CorrectedQuestion], snapshot: PaperSelectionSnapshot
+) -> list[CorrectedQuestion]:
+    """Flag the optional-question rows of a paper that cannot be totalled under its rubric.
+
+    The rows that sit under the optional questions are flagged; if none of them is on
+    the paper, every row is, so the paper is never queued with nothing to review.
+    """
+    optional = snapshot.optional_leaves()
+    flag_all = not any(q.question_id in optional for q in questions)
+    flagged = [
+        q.model_copy(
+            update={
+                "needs_teacher_review": True,
+                "review_reason": with_unfit_review_reason(q.review_reason),
+            }
+        )
+        if flag_all or q.question_id in optional
+        else q
+        for q in questions
+    ]
+    if flagged != questions:  # a rebuilt result is already flagged: warn once
+        log.warning(
+            "paper rows do not fit the optional-question rubric; flagged for review",
+            extra={"rows": len(questions)},
+        )
+    return flagged
+
+
 class CorrectionResult(StrictModel):
     metadata: ExamMetadata
     questions: list[CorrectedQuestion]
@@ -623,7 +655,8 @@ class CorrectionResult(StrictModel):
         With a snapshot the leaf scores are rolled up and the best optional questions
         count; the others are flagged ``not_counted``. A question the marker could not
         score keeps its stored zero (it is already flagged for review), so the paper is
-        still totalled. Rows that do not fit the snapshot fall back to the plain total.
+        still totalled. Rows that do not fit the snapshot fall back to the plain total and
+        send the optional questions to a teacher, never a silent wrong maximum.
         """
         questions = self.questions
         outcome = (
@@ -637,6 +670,10 @@ class CorrectionResult(StrictModel):
             counted = [q for q in questions if not q.not_counted]
             awarded = sum(q.awarded_marks for q in counted)
             maximum = sum(q.maximum_marks for q in counted)
+            if self.selection_snapshot is not None:
+                object.__setattr__(
+                    self, "questions", _flag_unfit_rows(questions, self.selection_snapshot)
+                )
         else:
             awarded, maximum = outcome.awarded, outcome.available
             object.__setattr__(

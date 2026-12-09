@@ -122,7 +122,7 @@ from lemely.core.schemas import (
     ExamMetadata,
     SourceBox,
 )
-from lemely.core.selection_snapshot import PaperSelectionSnapshot
+from lemely.core.selection_snapshot import PaperSelectionSnapshot, with_unfit_review_reason
 from lemely.db.models.attempts import Attempt, QuestionResult, Upload, WeaknessRecord
 from lemely.db.models.challenges import MarkChallenge
 from lemely.db.models.deletion import ClassPaperExclusion
@@ -1330,6 +1330,22 @@ def _unshared_from(
     return unshared
 
 
+def _flag_unfit_results(
+    attempt: Attempt, results: Sequence[QuestionResult], optional: frozenset[str]
+) -> None:
+    """Send the optional questions of a paper that does not fit its rubric to a teacher.
+
+    Flags the rows under the optional questions, or every row when none of them is here,
+    so the paper is never left with a silent plain total.
+    """
+    flag_all = not any(qr.question_id in optional for qr in results)
+    for qr in results:
+        if flag_all or qr.question_id in optional:
+            qr.needs_teacher_review = True
+            qr.review_reason = with_unfit_review_reason(qr.review_reason)
+    log.warning("paper_selection_rows_unfit", attempt_id=str(attempt.id), rows=len(results))
+
+
 def _paper_total(attempt: Attempt, results: Sequence[QuestionResult]) -> tuple[int, int]:
     """``(awarded, maximum)`` for the attempt after a mark changed.
 
@@ -1337,17 +1353,21 @@ def _paper_total(attempt: Attempt, results: Sequence[QuestionResult]) -> tuple[i
     ones again from the current ``effective_marks``, sets ``not_counted`` on the others and
     resets ``attempt.maximum_marks`` to what a candidate who follows the rubric can reach.
     Other papers sum every question. Rows that no longer fit the snapshot keep the plain
-    sum and the stored maximum, so a review is never refused over them.
+    sum and the stored maximum, so a review is never refused over them, and the optional
+    questions are flagged for a teacher instead of being totalled silently.
     """
     snapshot = attempt.selection_snapshot
+    stored = (
+        None if snapshot is None else TypeAdapter(PaperSelectionSnapshot).validate_python(snapshot)
+    )
     outcome = (
         None
-        if snapshot is None
-        else TypeAdapter(PaperSelectionSnapshot)
-        .validate_python(snapshot)
-        .score((qr.question_id, qr.maximum_marks, qr.effective_marks) for qr in results)
+        if stored is None
+        else stored.score((qr.question_id, qr.maximum_marks, qr.effective_marks) for qr in results)
     )
     if outcome is None:
+        if stored is not None:
+            _flag_unfit_results(attempt, results, stored.optional_leaves())
         counted = [qr for qr in results if not qr.not_counted]
         return sum(qr.effective_marks for qr in counted), attempt.maximum_marks
     attempt.maximum_marks = outcome.available

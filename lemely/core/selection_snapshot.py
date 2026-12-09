@@ -32,6 +32,17 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
+#: COPY (owner approval pending): the review reason on the optional questions of a paper
+#: whose rows do not fit its rubric, so the paper total is left to a teacher.
+UNFIT_REVIEW_REASON = "Paper total needs a teacher: optional questions"
+
+
+def with_unfit_review_reason(reason: str | None) -> str:
+    """``reason`` with :data:`UNFIT_REVIEW_REASON` added once."""
+    if not reason:
+        return UNFIT_REVIEW_REASON
+    return reason if UNFIT_REVIEW_REASON in reason else f"{reason}; {UNFIT_REVIEW_REASON}"
+
 
 @dataclass(frozen=True)
 class SelectionScore:
@@ -53,12 +64,26 @@ class PaperSelectionSnapshot:
     selection: PaperSelection
     question_parts: dict[str, dict[str, int]]
 
+    def optional_leaves(self) -> frozenset[str]:
+        """Leaf ids under the optional questions.
+
+        What a teacher must look at when the rows do not fit and the paper cannot be
+        totalled under the rubric.
+        """
+        optional = {
+            qid for section in self.selection.optional_sections for qid in section.question_ids
+        }
+        return frozenset(
+            leaf for top, parts in self.question_parts.items() if top in optional for leaf in parts
+        )
+
     def score(self, rows: Iterable[tuple[str, int, int]]) -> SelectionScore | None:
         """Total ``(leaf id, maximum, awarded)`` rows under the rubric.
 
         ``None`` when the rows are not exactly this paper's marked leaves with their
         scheme maxima and scores inside them: the caller then keeps the plain total
-        rather than failing the paper.
+        rather than failing the paper, and flags the optional questions for a teacher
+        (:meth:`optional_leaves`, :func:`with_unfit_review_reason`).
         """
         expected = {
             leaf: (top, maximum)
