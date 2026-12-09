@@ -525,11 +525,65 @@ def required_words_in(point_text: str, emphasis: tuple[str, ...]) -> list[str]:
 
 
 def _rebuilt_page_tables(page: Any, number: int, max_mark: int) -> list[ExtractedTable]:
-    """Every table of one page with its cells rebuilt from characters (placeholder, see below)."""
-    return [
-        ExtractedTable(page=number, rows=rows, emphasis=[[() for _ in row] for row in rows])
-        for rows in _rebuilt_tables(page, max_mark)
-    ]
+    """The tables of one page with every cell rebuilt from its characters.
+
+    A table printed inside another table's cell (an answer grid) is not a table of its own: its
+    rows are rendered into that cell, one line per printed row, and it is left out.
+    """
+    found = page.find_tables()
+    inner = _nested_in_cells(found)
+    result: list[ExtractedTable] = []
+    for index, table in enumerate(found):
+        if index in inner:
+            continue
+        grids = {
+            where: [found[i] for i, w in inner.items() if w == (index, *where)]
+            for where in {w[1:] for w in inner.values() if w[0] == index}
+        }
+        rows, grid_cells = _rebuilt_rows(page, table, grids, max_mark)
+        result.append(
+            ExtractedTable(
+                page=number,
+                rows=rows,
+                emphasis=[[() for _ in row] for row in rows],
+                grid_cells=frozenset(grid_cells),
+            )
+        )
+    return result
+
+
+def _contains(outer: Any, inner: Any, slack: float = 2.0) -> bool:
+    return (
+        outer[0] - slack <= inner[0]
+        and outer[1] - slack <= inner[1]
+        and inner[2] <= outer[2] + slack
+        and inner[3] <= outer[3] + slack
+    )
+
+
+def _area(box: Any) -> float:
+    return float(box[2] - box[0]) * float(box[3] - box[1])
+
+
+def _nested_in_cells(found: list[Any]) -> dict[int, tuple[int, int, int]]:
+    """For each table that sits inside a cell of another: ``(outer, row, column)`` of that cell."""
+    inner: dict[int, tuple[int, int, int]] = {}
+    for i, table in enumerate(found):
+        best: tuple[float, tuple[int, int, int]] | None = None
+        for j, outer in enumerate(found):
+            if i == j:
+                continue
+            for r, row in enumerate(outer.rows):
+                for c, bbox in enumerate(row.cells):
+                    if bbox is None or not _contains(bbox, table.bbox):
+                        continue
+                    if _area(bbox) > 0.98 * _area(outer.bbox):
+                        continue  # the cell is the whole outer table: not a cell of a larger one
+                    if best is None or _area(bbox) < best[0]:
+                        best = (_area(bbox), (j, r, c))
+        if best is not None:
+            inner[i] = best[1]
+    return inner
 
 
 def _chars_in(chars: list[_Char], bbox: Any) -> list[_Char]:
@@ -542,35 +596,212 @@ def _chars_in(chars: list[_Char], bbox: Any) -> list[_Char]:
     ]
 
 
-def _rebuilt_tables(page: Any, max_mark: int) -> list[list[list[str | None]]]:
-    """The page's tables as pdfplumber would extract them, cells rebuilt from the characters."""
-    tables: list[list[list[str | None]]] = []
-    for table in page.find_tables():
-        rows: list[list[str | None]] = []
-        for row in table.rows:
-            row_chars = _chars_in(page.chars, row.bbox)
-            cells: list[list[Line]] = []
-            texts: list[str | None] = []
-            for bbox in row.cells:
-                if bbox is None:
-                    texts.append(None)
-                    cells.append([])
-                    continue
-                text, lines = _cell_text(_chars_in(row_chars, bbox))
-                texts.append(text)
-                cells.append(lines)
-            split = None
-            if _row_is_stacked(texts, max_mark) and all(
-                lines or not text for text, lines in zip(texts, cells, strict=True)
-            ):
-                split = split_row_at_mark_lines(cells, max_mark)
-            if split is None:
-                rows.append(texts)
-            else:
-                rows.extend([[cell or None for cell in part] for part in split])
-        tables.append(rows)
-    return tables
+def _rebuilt_rows(
+    page: Any,
+    table: Any,
+    grids: dict[tuple[int, int], list[Any]],
+    max_mark: int,
+) -> tuple[list[list[str | None]], list[tuple[int, int]]]:
+    """The rows of ``table`` as pdfplumber extracts them, with each cell rebuilt from characters."""
+    rows: list[list[str | None]] = []
+    grid_cells: list[tuple[int, int]] = []
+    for r, row in enumerate(table.rows):
+        row_chars = _chars_in(page.chars, row.bbox)
+        cells: list[list[Line]] = []
+        texts: list[str | None] = []
+        for c, bbox in enumerate(row.cells):
+            if bbox is None:
+                texts.append(None)
+                cells.append([])
+                continue
+            chars = _chars_in(row_chars, bbox)
+            text, lines = _cell_text(chars)
+            if (r, c) in grids:
+                grid_cells.append((len(rows), c))
+                text, lines = _cell_with_grids(page, chars, grids[(r, c)])
+            texts.append(text)
+            cells.append(lines)
+        split = None
+        if _row_is_stacked(texts, max_mark) and all(
+            lines or not text for text, lines in zip(texts, cells, strict=True)
+        ):
+            split = split_row_at_mark_lines(cells, max_mark)
+        if split is None:
+            rows.append(texts)
+        else:
+            rows.extend([[cell or None for cell in part] for part in split])
+    return rows, grid_cells
 
 
 def _row_is_stacked(row: list[str | None], max_mark: int) -> bool:
     return any(_is_stacked_marks((cell or "").splitlines(), max_mark) for cell in row[1:])
+
+
+def _cell_with_grids(page: Any, chars: list[_Char], grids: list[Any]) -> tuple[str, list[Line]]:
+    """A cell's text with each inner answer grid replaced by its rendered rows.
+
+    The text above and below a grid stays where it is. A grid that cannot be read is left as the
+    text pdfplumber flattens it to: that is still the cell's truth, and the caller knows the
+    cell held a grid.
+    """
+    lines: list[Line] = []
+    rest = chars
+    for grid in grids:
+        rendered = _render_inner_grid(page, grid)
+        if rendered is None:
+            continue
+        rest = [c for c in rest if not _inside(c, grid.bbox)]
+        top = float(grid.bbox[1])
+        lines.extend((top + 0.001 * k, line) for k, line in enumerate(rendered.splitlines()))
+    _, rest_lines = _cell_text(rest)
+    if rest and not rest_lines:
+        return _cell_text(chars)
+    lines.extend(rest_lines)
+    lines.sort(key=itemgetter(0))
+    return "\n".join(text for _, text in lines), lines
+
+
+def _inside(char: _Char, bbox: Any) -> bool:
+    x0, top, x1, bottom = bbox
+    return x0 <= (float(char["x0"]) + float(char["x1"])) / 2 < x1 and top <= _centre(char) < bottom
+
+
+# --- answer grids -----------------------------------------------------------------------------
+
+
+def _column_bounds(page: Any, bbox: Any) -> list[float]:
+    """The x of each ruled column edge of a grid: the vertical rules that run most of its height."""
+    x0, top, x1, bottom = bbox
+    height = float(bottom - top)
+    by_x: dict[float, float] = {}
+    for edge in page.edges:
+        if edge["orientation"] != "v" or not (x0 - 2 <= edge["x0"] <= x1 + 2):
+            continue
+        lo, hi = max(float(edge["top"]), top), min(float(edge["bottom"]), bottom)
+        if hi > lo:
+            by_x[float(edge["x0"])] = by_x.get(float(edge["x0"]), 0.0) + (hi - lo)
+    clusters: list[tuple[float, float]] = []  # (x of the heaviest rule, total length)
+    for x in sorted(by_x):
+        if clusters and x - clusters[-1][0] <= 3.0:
+            prev_x, prev_len = clusters[-1]
+            clusters[-1] = (prev_x if prev_len >= by_x[x] else x, prev_len + by_x[x])
+        else:
+            clusters.append((x, by_x[x]))
+    if not clusters:
+        return []
+    heaviest = max(length for _, length in clusters)
+    return [x for x, length in clusters if length >= 0.6 * heaviest and length >= 0.5 * height]
+
+
+def _column_of(bounds: list[float], x: float) -> int | None:
+    """Index of the column between two ruled edges that holds ``x``, or None outside the grid."""
+    for index in range(len(bounds) - 1):
+        if bounds[index] <= x < bounds[index + 1]:
+            return index
+    return None
+
+
+def _render_inner_grid(page: Any, grid: Any) -> str | None:
+    """An inner answer grid as one line per printed row, or None when its layout is unclear."""
+    chars = _seat_scripts(_read_glyphs(_chars_in(page.chars, grid.bbox)))
+    glyphs = [c for c in chars if not c["text"].isspace()]
+    if not any(c["text"] in (TICK, CROSS) for c in glyphs):
+        return None
+    return _render_tick_grid(page, grid.bbox, chars, glyphs)
+
+
+def _render_tick_grid(page: Any, bbox: Any, chars: list[_Char], glyphs: list[_Char]) -> str | None:
+    from pdfplumber.utils import extract_words
+
+    bounds = _column_bounds(page, bbox)
+    if len(bounds) < 3:
+        return None
+    body = _median([float(c["size"]) for c in glyphs if c["text"] not in (TICK, CROSS)] or [10.0])
+    ticks = [c for c in glyphs if c["text"] in (TICK, CROSS)]
+    first_tick = min(_centre(c) for c in ticks)
+    words = extract_words(
+        [c for c in chars if c["text"] not in (TICK, CROSS)], x_tolerance=3, y_tolerance=3
+    )
+    columns = len(bounds) - 1
+    headers: list[list[dict[str, Any]]] = [[] for _ in range(columns)]
+    labels: list[dict[str, Any]] = []
+    cells: dict[tuple[int, int], list[dict[str, Any]]] = {}
+    data_words: list[dict[str, Any]] = []
+    for word in words:
+        col = _column_of(bounds, (float(word["x0"]) + float(word["x1"])) / 2)
+        if col is None:
+            continue
+        word["col"] = col
+        centre = (float(word["top"]) + float(word["bottom"])) / 2
+        if centre < first_tick - 1.2 * body:
+            headers[col].append(word)
+        elif col == 0:
+            labels.append(word)
+        else:
+            data_words.append(word)
+    blocks = _label_blocks(labels, body)
+    if not blocks:
+        return None
+    heads = ["" for _ in range(columns)]
+    for col in range(1, columns):
+        heads[col] = _header_text(headers[col], bounds)
+    grid: list[list[str | None]] = [[block["text"], *([""] * (columns - 1))] for block in blocks]
+
+    def nearest(centre: float) -> int:
+        return min(range(len(blocks)), key=lambda k: abs(blocks[k]["centre"] - centre))
+
+    for tick in ticks:
+        col = _column_of(bounds, (float(tick["x0"]) + float(tick["x1"])) / 2)
+        if col is None or col == 0:
+            return None
+        cell = grid[nearest(_centre(tick))][col] or ""
+        grid[nearest(_centre(tick))][col] = f"{cell}{tick['text']}"
+    for word in data_words:
+        row = nearest((float(word["top"]) + float(word["bottom"])) / 2)
+        cell = grid[row][word["col"]] or ""
+        grid[row][word["col"]] = f"{cell} {word['text']}".strip()
+    return render_answer_grid(grid, heads)
+
+
+def _label_blocks(words: list[dict[str, Any]], body: float) -> list[dict[str, Any]]:
+    """The row labels of a grid: words of the first column, joined while their lines touch."""
+    ordered = sorted(words, key=lambda w: (float(w["top"]), float(w["x0"])))
+    lines: list[list[dict[str, Any]]] = []
+    for word in ordered:
+        if lines and abs(float(word["top"]) - float(lines[-1][0]["top"])) <= 3:
+            lines[-1].append(word)
+        else:
+            lines.append([word])
+    blocks: list[list[list[dict[str, Any]]]] = []
+    for line in lines:
+        if blocks and float(line[0]["top"]) - float(blocks[-1][-1][0]["bottom"]) < 0.6 * body:
+            blocks[-1].append(line)
+        else:
+            blocks.append([line])
+    return [
+        {
+            "text": " ".join(
+                w["text"] for line in block for w in sorted(line, key=itemgetter("x0"))
+            ),
+            "centre": sum((float(line[0]["top"]) + float(line[0]["bottom"])) / 2 for line in block)
+            / len(block),
+        }
+        for block in blocks
+    ]
+
+
+def _header_text(words: list[dict[str, Any]], bounds: list[float]) -> str:
+    """A column's header: its own words top to bottom, without a heading spanning several columns."""
+    lines: list[list[dict[str, Any]]] = []
+    for word in sorted(words, key=lambda w: (float(w["top"]), float(w["x0"]))):
+        if lines and abs(float(word["top"]) - float(lines[-1][0]["top"])) <= 3:
+            lines[-1].append(word)
+        else:
+            lines.append([word])
+    kept: list[str] = []
+    for line in lines:
+        first, last = min(float(w["x0"]) for w in line), max(float(w["x1"]) for w in line)
+        if _column_of(bounds, first + 0.5) != _column_of(bounds, last - 0.5):
+            continue
+        kept.append(" ".join(w["text"] for w in sorted(line, key=itemgetter("x0"))))
+    return " ".join(kept)
