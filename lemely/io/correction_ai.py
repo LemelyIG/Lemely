@@ -1455,9 +1455,50 @@ _ACCEPT_WHITESPACE_RUN_RE = re.compile(r"\s{3,}")
 _ACCEPT_MAX_ENTRY_CHARS = 200
 #: ``3.8(4)`` and ``-273.1(5)``: the bracketed digits are optional.
 _ACCEPT_OPTIONAL_DIGITS_RE = re.compile(r"(?<=\d)\((\.?\d+)\)")
-#: What may follow the number: a unit, nothing longer than three letters a word.
-#: The look-ahead makes a letter run match one way only (no backtracking blow-up).
-_ACCEPT_UNIT_TAIL_RE = re.compile(r"(?:[\s/()·.*^\-\d]|[A-Za-zµμΩ°]{1,3}(?![A-Za-zµμΩ°]))*")
+#: One unit symbol, at most three letters, with its power written straight after it
+#: (``s``, ``m2``, ``s^-1``, ``m^2``). A digit is allowed nowhere else in the tail, and
+#: ``^`` only inside a power: ``1/12``, ``5²``, ``2^3`` and ``3 by 4`` are not a number
+#: with a unit. The look-aheads make a letter run and a power match one way only.
+_ACCEPT_UNIT_WORD = r"[A-Za-zµμΩ°]{1,3}(?![A-Za-zµμΩ°])(?:\^?[-+]?\d{1,2}(?!\d))?"
+#: What may follow the number: a unit expression (``m / s^2``, ``J / (kg °C)``, ``N·m``).
+_ACCEPT_UNIT_TAIL_RE = re.compile(rf"(?:[\s()·./*]|{_ACCEPT_UNIT_WORD})*")
+#: Short words that follow a number in prose but are no unit: ``4 pi`` is not 4.
+_ACCEPT_NON_UNIT_WORDS = frozenset(
+    {"pi", "of", "by", "out", "per", "and", "or", "to", "if", "for", "the", "is", "not", "no"}
+)
+#: A simple fraction as a scheme prints it (``1/12``, ``-5/8``): the value is the quotient.
+_ACCEPT_FRACTION_RE = re.compile(
+    r"(?P<sign>[-+\u2212\u2013]?)(?P<num>\d{1,15})\s*/\s*(?P<den>\d{1,15})(?![\d.])"
+)
+
+
+def _accept_leading_number(text: str, units: frozenset[str] | None) -> tuple[float | None, str]:
+    """The number an accept side starts with, and what follows it.
+
+    A simple fraction is its quotient (``1/12`` is 0.0833, never 1); otherwise the number is
+    one ``_NUMERIC_FORM_RE`` literal. ``(None, "")`` when the side starts with neither.
+    """
+    fraction = _ACCEPT_FRACTION_RE.match(text)
+    if fraction is not None:
+        denominator = int(fraction["den"])
+        if denominator == 0:
+            return None, ""
+        value = int(fraction["num"]) / denominator
+        return (-value if fraction["sign"] in ("-", "\u2212", "\u2013") else value), text[
+            fraction.end() :
+        ]
+    m = _NUMERIC_FORM_RE.match(text)
+    if m is None:
+        return None, ""
+    parsed = _numeric_form_value(m, comma_decimal=False, units=units)
+    return (parsed[0] if parsed else None), text[m.end() :]
+
+
+def _accept_unit_tail_is_clean(tail: str) -> bool:
+    """True if what follows an accept number is blank or a plain unit expression."""
+    if _ACCEPT_UNIT_TAIL_RE.fullmatch(tail) is None:
+        return False
+    return not any(w.lower() in _ACCEPT_NON_UNIT_WORDS for w in re.findall(r"[A-Za-zµμΩ°]+", tail))
 
 
 def _accept_side_values(side: str, units: frozenset[str] | None = None) -> list[float] | None:
@@ -1481,13 +1522,11 @@ def _accept_side_values(side: str, units: frozenset[str] | None = None) -> list[
         _ACCEPT_OPTIONAL_DIGITS_RE.sub(r"\1", side),
     ):
         folded = _fold_superscripts(variant)
-        m = _NUMERIC_FORM_RE.match(folded)
-        tail = folded[m.end() :] if m else ""
-        if m is None or len(tail) > 40 or not _ACCEPT_UNIT_TAIL_RE.fullmatch(tail):
+        value, tail = _accept_leading_number(folded, units)
+        if value is None or len(tail) > 40 or not _accept_unit_tail_is_clean(tail):
             continue
-        parsed = _numeric_form_value(m, comma_decimal=False, units=units)
-        if parsed is not None and parsed[0] not in values:
-            values.append(parsed[0])
+        if value not in values:
+            values.append(value)
     return values or None
 
 

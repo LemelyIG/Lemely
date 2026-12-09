@@ -436,3 +436,80 @@ def test_si_prefix_in_an_accept_value_follows_the_same_unit_rule() -> None:
     assert _verify("5000 g", 1.0, accept=["5 kg"], unit="g") == []
     # no unit named: a kilogram is not scaled, so the printed 5 is not 5000
     assert _verify("5000 g", 1.0, accept=["5 kg"]) != []
+
+
+# --- an accept entry yields a value only if all of it is a clean number (review of PR 472, B4)
+
+
+@pytest.mark.parametrize(
+    ("answer", "working", "value", "accept"),
+    [
+        ("1/6", None, 0.0833, ["1/12"]),  # any answer holding a "1" used to keep the mark
+        ("0.4", "5 + 3", 0.625, ["5/8"]),
+        ("10", "5 + 5", 25.0, ["5²"]),
+        ("10", "2 + 2", 8.0, ["2^3"]),
+        ("x = 7", "10 + 3", 10_000.0, ["10⁴ Pa"]),
+        ("x = 9", "4 + 1", 12.57, ["4 pi"]),
+        ("x = 9", "12 + 1", 0.6, ["12 out of 20"]),
+        ("x = 9", "3 + 1", 0.75, ["3 by 4"]),
+        ("x = 9", "2.5 + 1", 5.0, ["2.5*2"]),
+        ("x = 9", "2 + 1", 0.667, ["2/3 cm"]),
+        ("x = 9", "1 + 1", 0.0833, ["0.0833 or 1/12"]),
+    ],
+)
+def test_accept_entry_that_is_not_one_clean_number_yields_no_leading_number(
+    answer: str, working: str | None, value: float, accept: list[str]
+) -> None:
+    assert _verify(answer, value, working, accept=accept) != []
+
+
+@pytest.mark.parametrize(
+    ("entry", "expected"),
+    [
+        ("1/12", [1 / 12]),
+        ("5/8", [5 / 8]),
+        ("2/3 cm", [2 / 3]),
+        ("0.0833 or 1/12", [0.0833, 1 / 12]),
+        ("-1/4", [-0.25]),
+        ("1 / 4 m", [0.25]),
+        ("5 m s^-1", [5.0]),
+        ("5 m/s²", [5.0]),
+        ("5 m²", [5.0]),
+        ("5 m2", [5.0]),
+        ("5 kg m^-3", [5.0]),
+        ("5 Ω", [5.0]),
+        ("5 µm", [5.0]),
+        ("5 °C", [5.0]),
+        ("5 oe", [5.0]),
+        ("3930 J / (kg °C)", [3930.0]),
+        ("13%", [0.13]),
+        ("1 × 10⁻³ s⁻¹", [1e-3]),
+        ("1/0", []),
+        ("1/12/2023", []),
+        ("1/12.5", []),
+        ("1 1/2", []),
+        ("0.5/2", []),
+        ("5²", []),
+        ("2^3", []),
+        ("10⁴ Pa", []),
+        ("10^-3", []),
+        ("4 pi", []),
+        ("12 out of 20", []),
+        ("3 by 4", []),
+        ("2.5*2", []),
+        ("5 per 2", []),
+        ("3 and 5", []),
+        ("5 m - 3", []),
+        ("5 m 3", []),
+        ("5 m^", []),
+    ],
+)
+def test_accept_entry_values(entry: str, expected: list[float]) -> None:
+    assert _extract_accepted_values([entry]) == pytest.approx(expected)
+
+
+def test_a_fraction_in_the_accept_list_keeps_a_matching_answer() -> None:
+    assert _verify("1/12", 0.0833, accept=["1/12"], dp=None) == []
+    assert _verify("0.083", 9.0, accept=["1/12"]) == []
+    assert _verify("0.0833", 9.0, accept=["0.0833 or 1/12"]) == []
+    assert _verify("0.17", 9.0, accept=["1/12"]) != []
