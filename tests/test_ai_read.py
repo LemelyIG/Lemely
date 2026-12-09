@@ -6,6 +6,7 @@ No test here reaches a network, a database or a model. The fake client returns s
 from __future__ import annotations
 
 import importlib.util
+import inspect
 import json
 import os
 import sys
@@ -1727,3 +1728,19 @@ def test_every_point_must_sit_in_a_capped_section() -> None:
         cap=6,
     )
     assert rejected_code(cell, _per_section_payload(stray)) == "trigger_2"
+
+
+# --- review fix S3: two reads must agree by default -----------------------------------------------
+
+
+def test_a_run_reads_every_cell_twice_unless_told_otherwise(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    script = _load_script()
+    assert script._parse_args(["--dry-run"]).repeats == 2
+    assert inspect.signature(script.execute).parameters["repeats"].default == 2
+    with pytest.raises(SystemExit):
+        script._parse_args(["--help"])
+    help_text = " ".join(capsys.readouterr().out.split())
+    assert "two reads must agree" in help_text
+    assert "--repeats 1 reads once" in help_text

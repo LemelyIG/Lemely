@@ -11,7 +11,8 @@ Modes (flags, as the design names them):
 ``--score RUN_DIR`` compare a finished run with the L7 keys (``--keys DIR``). No calls.
 ``--packets RUN_DIR``       write the blind Opus pre-check packets for a run's accepted cells.
 ``--merge-precheck DIR --run-dir RUN_DIR``   attach the Opus verdicts to the admin flag files.
-otherwise           run: ``--split dev|holdout --subjects 0610,5070 [--repeats 2] --max-usd X``.
+otherwise           run: ``--split dev|holdout --subjects 0610,5070 [--repeats 1|2] --max-usd X``;
+                    every cell is read twice by default and accepted only if the reads agree.
 
 Every paid call is reserved in the launch ledger before it is sent and settled after (see
 :class:`SpendLedger`); the run refuses a call that would take it past ``--max-usd``. The model
@@ -196,7 +197,7 @@ def execute(
     *,
     ledger_path: Path,
     max_usd: float,
-    repeats: int = 1,
+    repeats: int = 2,
     workers: int = 4,
     deadline_seconds: float = CALL_DEADLINE_SECONDS,
     lane: str = LANE,
@@ -836,7 +837,17 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     parser.add_argument("--subjects", default=",".join(SUBJECTS))
     parser.add_argument("--limit-stems", type=int, default=0)
     parser.add_argument("--all-det", action="store_true", help="also stems det parses fully")
-    parser.add_argument("--repeats", type=int, choices=(1, 2), default=1)
+    parser.add_argument(
+        "--repeats",
+        type=int,
+        choices=(1, 2),
+        default=2,
+        help=(
+            "reads per cell (default 2): a cell is accepted only if every read passes the checks\n"
+            "and the reads agree, so two reads must agree. --repeats 1 reads once and has nothing\n"
+            "to agree with; it is for a smoke run, not for a draft scheme to be published."
+        ),
+    )
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--max-usd", type=float, default=0.0)
     parser.add_argument("--dry-run", action="store_true")
