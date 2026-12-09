@@ -90,7 +90,7 @@ export function Heatmap({
               >
                 <button
                   type="button"
-                  aria-label={`Q${q.questionId}, class average ${q.averagePercent}%. Show every answer`}
+                  aria-label={`Q${q.questionId}, ${q.notCounted ? NOT_COUNTED_CELL_LABEL : `class average ${q.averagePercent}%`}. Show every answer`}
                   data-opener={openerKey({ kind: "question", questionId: q.questionId })}
                   data-grid-cell={`-1:${col}`}
                   tabIndex={`-1:${col}` === activeKey ? 0 : -1}
@@ -102,7 +102,7 @@ export function Heatmap({
                   )}
                 >
                   <span className="block text-dense-sm font-bold">Q{q.questionId}</span>
-                  <span className="mt-0.5 block text-xs font-medium">{q.averagePercent}%</span>
+                  <span className="mt-0.5 block text-xs font-medium">{q.notCounted ? "–" : `${q.averagePercent}%`}</span>
                 </button>
               </th>
             ))}

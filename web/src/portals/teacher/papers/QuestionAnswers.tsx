@@ -8,6 +8,7 @@ import { SkeletonBlock } from "@/components/ui/skeleton"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import type { ClassExam, ExamQuestionAnswers } from "@/lib/classExamTypes"
 import { useExamQuestionAnswers } from "@/lib/hooks/useClassExams"
+import { NOT_COUNTED_CELL_LABEL } from "@/lib/notCountedCopy"
 import { teacherLoadFailureMessage } from "@/lib/teacherOutcome"
 import { cn } from "@/lib/utils"
 import { focusDecision, openerKey, restoreOpenerFocus } from "./components/answersFocus"
@@ -81,7 +82,7 @@ function AnswersBody({
           <div ref={focusTitle} tabIndex={-1} className="outline-none">
             <SectionTitle
               title={`Q${data.questionId} · ${data.topic ?? "Question"}`}
-              hint={`${plural(data.maximumMarks, "mark", "marks")} · class average ${data.averagePercent}% · ${plural(data.answers.length, "answer", "answers")}`}
+              hint={`${plural(data.maximumMarks, "mark", "marks")} · ${data.notCounted ? NOT_COUNTED_CELL_LABEL : `class average ${data.averagePercent}%`} · ${plural(data.answers.length, "answer", "answers")}`}
             />
           </div>
           <ToggleGroup

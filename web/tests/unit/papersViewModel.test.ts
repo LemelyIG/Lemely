@@ -180,6 +180,13 @@ describe("lostMarks and questionBars", () => {
   it("keeps every question in paper order for phone bars", () => {
     expect(questionBars(exam()).map((q) => q.label)).toEqual(["Q1", "Q8", "Q12", "Q4"])
   })
+  it("leaves a question no paper counts out of the weakest list, and never calls it weak", () => {
+    const notCounted = { questionId: "9", topic: "Optional", maximumMarks: 10, averagePercent: 0, blankCount: 0, notCounted: true }
+    const withIt = exam({ questions: [...exam().questions, notCounted] })
+    expect(lostMarks(withIt).map((q) => q.label)).toEqual(["Q8", "Q12", "Q4"])
+    const bar = questionBars(withIt).find((q) => q.questionId === "9")
+    expect(bar).toMatchObject({ weak: false, notCounted: true })
+  })
 })
 
 describe("student rows", () => {

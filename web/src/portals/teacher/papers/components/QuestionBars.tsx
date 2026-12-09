@@ -1,4 +1,5 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
+import { NOT_COUNTED_CELL_LABEL } from "@/lib/notCountedCopy"
 import { cn } from "@/lib/utils"
 import type { LostMarkModel } from "../papersViewModel"
 import { openerKey } from "./answersFocus"
@@ -10,10 +11,10 @@ function Row({ q }: { q: LostMarkModel }) {
       <span className="min-w-0">
         <span className="block truncate text-dense-sm font-semibold text-on-surface-variant">{q.topic}</span>
         <span className="mt-1 block h-2.5 overflow-hidden rounded-bar bg-surface-container-high">
-          <b className={cn("block h-full rounded-bar", q.weak ? "bg-error" : "bg-primary")} style={{ width: `${q.averagePercent}%` }} />
+          <b className={cn("block h-full rounded-bar", q.weak ? "bg-error" : "bg-primary")} style={{ width: q.notCounted ? 0 : `${q.averagePercent}%` }} />
         </span>
       </span>
-      <span className="text-end font-mono text-dense font-bold tabular-nums">{q.averagePercent}%</span>
+      <span className="text-end font-mono text-dense font-bold tabular-nums">{q.notCounted ? "–" : `${q.averagePercent}%`}</span>
     </>
   )
 }
@@ -34,7 +35,7 @@ export function QuestionBars({ bars, onSelect }: { bars: LostMarkModel[]; onSele
               type="button"
               data-opener={openerKey({ kind: "question", questionId: q.questionId })}
               onClick={() => onSelect(q.questionId)}
-              aria-label={`Question ${q.label}, ${q.topic}, class average ${q.averagePercent}%`}
+              aria-label={`Question ${q.label}, ${q.topic}, ${q.notCounted ? NOT_COUNTED_CELL_LABEL : `class average ${q.averagePercent}%`}`}
               className={cn(
                 ROW,
                 "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-safe:transition-colors motion-safe:duration-150 [@media(hover:hover)]:hover:bg-surface-container-low",

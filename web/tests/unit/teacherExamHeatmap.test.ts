@@ -290,6 +290,13 @@ describe("Heatmap", () => {
     expect(html).toContain(">31%<")
     expect((html.match(/<tbody>[\s\S]*<\/tbody>/)?.[0].match(/<tr\b/g) ?? []).length).toBe(6)
   })
+  it("keeps the column of a question no paper counts, with no average", () => {
+    const optional = { ...question("4", 0), notCounted: true }
+    const html = render(props({ exam: exam({ questions: [question("1", 82), question("2", 31), question("3", 55), optional] }) }))
+    expect(html).toContain(">Q4<")
+    expect(html).toContain("Q4, not counted. Show every answer")
+    expect(html).not.toContain("Q4, class average")
+  })
   it("uses one answer-cell tab stop and moves with arrow keys in both directions", () => {
     const tree = Heatmap(props() as never)
     const gridButtons = walk(tree).filter((el) => typeof el.props["data-grid-cell"] === "string")

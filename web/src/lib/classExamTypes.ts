@@ -31,6 +31,8 @@ export interface ExamQuestion {
   maximumMarks: number
   averagePercent: number
   blankCount: number
+  /** No shared paper counts this optional question, so there is no class average. */
+  notCounted?: boolean
 }
 
 export interface ExamStudent {
@@ -100,6 +102,8 @@ export interface ExamQuestionAnswers {
   topic: string | null
   maximumMarks: number
   averagePercent: number
+  /** No shared paper counts this optional question, so there is no class average. */
+  notCounted?: boolean
   answers: ExamAnswer[]
 }
 

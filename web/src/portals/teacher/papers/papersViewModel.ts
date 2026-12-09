@@ -137,16 +137,23 @@ export interface LostMarkModel {
   topic: string
   averagePercent: number
   weak: boolean
+  /** No shared paper counts this question: it has no average, so it is never weak or lost. */
+  notCounted?: boolean
 }
 const toLost = (q: ClassExam["questions"][number]): LostMarkModel => ({
   questionId: q.questionId,
   label: `Q${q.questionId}`,
   topic: q.topic ?? "Untitled topic",
   averagePercent: q.averagePercent,
-  weak: q.averagePercent < WEAK,
+  weak: !q.notCounted && q.averagePercent < WEAK,
+  notCounted: q.notCounted === true,
 })
 export function lostMarks(exam: ClassExam, n = 3): LostMarkModel[] {
-  return [...exam.questions].sort((a, b) => a.averagePercent - b.averagePercent).slice(0, n).map(toLost)
+  return exam.questions
+    .filter((q) => !q.notCounted)
+    .sort((a, b) => a.averagePercent - b.averagePercent)
+    .slice(0, n)
+    .map(toLost)
 }
 export function questionBars(exam: ClassExam): LostMarkModel[] {
   return exam.questions.map(toLost)
