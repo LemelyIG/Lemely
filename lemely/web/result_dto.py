@@ -76,18 +76,16 @@ def integrity_summary(record: PaperRecord) -> list[IntegrityRowDTO]:
     sees a real, non-fabricated integrity line rather than mock copy.
     """
     _, source = GradeBoundaryStore().resolve(record.metadata)
-    detail = {
-        "exact": "Official CAIE boundary matched for this exact variant.",
-        "subject_default": "Estimated from this subject's historical average boundary "
-        "(no exact-variant data for this session).",
-        "global_default": "Estimated from a global average boundary (no subject data).",
-    }[source]
+    if source != "exact":
+        # A series nobody published is estimated from its neighbours, or has no grade;
+        # neither is worded on a screen, so there is no provenance row to show.
+        return []
     return [
         IntegrityRowDTO(
-            mark="check" if source == "exact" else "dash",
-            color="ok" if source == "exact" else "t2",
+            mark="check",
+            color="ok",
             label="Grade boundary resolved",
-            detail=detail,
+            detail="Official CAIE boundary matched for this exact variant.",
         )
     ]
 

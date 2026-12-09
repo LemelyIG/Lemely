@@ -33,7 +33,8 @@ DOWN_REVISION = "0070_merge_billing_kind_check"
 MERGE_REVISION = "0072_merge_practice_automation"
 HEAD_REVISION = "0073_merge_run_claim_practice"
 UPLOAD_JOIN_REVISION = "0074_merge_upload_develop"
-LATEST_HEAD = "0075_paper_retry_state"
+PAPER_RETRY_REVISION = "0075_paper_retry_state"
+LATEST_HEAD = "0076_teacher_upload_idempotency"
 NEW_TABLES = {
     "automation_jobs",
     "automation_runs",
@@ -132,12 +133,15 @@ def test_one_head() -> None:
     scripts = ScriptDirectory.from_config(Config("alembic.ini"))
     # 0072_merge_practice_automation joins this revision with 0071_merge_practice_states, and
     # 0073_merge_run_claim_practice joins that with 0071_upload_run_claim, and
-    # 0074_merge_upload_develop joins that with the upload lane, and 0075_paper_retry_state sits
-    # on top of it as the single head.
+    # 0074_merge_upload_develop joins that with the upload lane, 0075_paper_retry_state follows it,
+    # and 0076_teacher_upload_idempotency sits on top as the single head.
     assert scripts.get_heads() == [LATEST_HEAD]
     latest = scripts.get_revision(LATEST_HEAD)
     assert latest is not None
-    assert latest.down_revision == UPLOAD_JOIN_REVISION
+    assert latest.down_revision == PAPER_RETRY_REVISION
+    paper_retry = scripts.get_revision(PAPER_RETRY_REVISION)
+    assert paper_retry is not None
+    assert paper_retry.down_revision == UPLOAD_JOIN_REVISION
     upload_join = scripts.get_revision(UPLOAD_JOIN_REVISION)
     assert upload_join is not None
     assert HEAD_REVISION in (upload_join.down_revision or ())

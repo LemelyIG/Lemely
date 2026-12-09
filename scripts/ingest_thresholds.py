@@ -57,7 +57,7 @@ if TYPE_CHECKING:
 
 logger = structlog.get_logger(__name__)
 
-DEFAULT_SUBJECTS = ("0580", "0610", "0625", "5070")
+DEFAULT_SUBJECTS = ("0580", "0606", "0625")
 _USER_AGENT = (
     "Lemely-ingest/1.0 (+https://github.com/LemelyIG/Lemely; educational grade-boundary ingestion)"
 )

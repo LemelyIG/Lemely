@@ -179,6 +179,15 @@ export function binnyFor(view: MarkingView, role: "student" | "teacher"): { mood
   }
 }
 
+/**
+ * Where a student's finished, followed run opens. The result is addressed by its attempt: the
+ * upload id the board holds is not a position in the student's history, so it opens nothing.
+ * Without an attempt (the student deleted it) there is no result to open, so go home.
+ */
+export function finishedRunPath(progress: MarkingProgress | undefined): string {
+  return progress?.attemptId ? `/student/result/${encodeURIComponent(progress.attemptId)}` : "/student"
+}
+
 export const SAFE_TO_LEAVE = "Safe to leave. We’ll let you know when it’s ready."
 
 export function footerFor(view: MarkingView): string | null {
@@ -377,12 +386,13 @@ export function recentRowFromUpload(upload: RecentUpload, now: Date = new Date()
   const base = (sub: string, over: Partial<RecentRow> = {}) => ({
     key: upload.paperId, title, sub, paperId: upload.paperId, ...(upload.batchId != null ? batchBase : {}), ...over,
   })
-  const row = (sub: string, status: RecentRow["status"], action: RecentRowAction | null, over: Partial<RecentRow> = {}): RecentRow => ({
-    ...base(sub, over),
-    status,
-    action,
-    ...(action?.kind === "open" ? { openTo: openTarget(upload) } : {}),
-  })
+  const row = (sub: string, status: RecentRow["status"], action: RecentRowAction | null, over: Partial<RecentRow> = {}): RecentRow => {
+    // Open goes to the paper's results. A row with none would land on the review queue, which is not a view of
+    // this paper (owner decision 9): it offers no Open until there is a results page to open.
+    const openTo = action?.kind === "open" ? openTarget(upload) : undefined
+    const offered = openTo === REVIEW_QUEUE ? null : action
+    return { ...base(sub, over), status, action: offered, ...(offered?.kind === "open" ? { openTo } : {}) }
+  }
 
   if (!own) {
     if (upload.namesNeedYou && upload.namesNeedYou > 0) {

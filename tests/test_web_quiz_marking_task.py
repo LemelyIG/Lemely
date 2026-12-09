@@ -5,11 +5,12 @@ No database and no Gemini: the taking, marking and XP services are fakes.
 
 from __future__ import annotations
 
+import time
 import uuid
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 from fastapi.testclient import TestClient
@@ -19,6 +20,8 @@ from structlog.testing import capture_logs
 from lemely.db.models.enums import QuizSubmissionStatus, Role, XpSource
 from lemely.db.quiz_marking_repo import QuizMarkingError
 from lemely.db.quiz_taking_repo import SubmitResultRow
+from lemely.io import gemini as gemini_module
+from lemely.runtime.config import TasksSettings
 from lemely.web import create_app
 from lemely.web.deps import (
     AuthContext,
@@ -28,6 +31,7 @@ from lemely.web.deps import (
     get_task_enqueuer,
     get_xp_service,
 )
+from lemely.web.routers import internal_tasks
 from lemely.web.tasks import TaskEnqueueError, TaskSpec
 from lemely.web.usage import UsageMeter, get_usage_meter
 
@@ -69,6 +73,8 @@ class _FakeMarking:
         self._claim = claim
         self._error = error
         self.marked: list[str] = []
+        self.run_deadline: float | None = None
+        self.run_started = 0.0
 
     def acquire_marking_claim(self, submission_id: str) -> datetime | None:
         return datetime.now(UTC) if self._claim else None
@@ -76,6 +82,9 @@ class _FakeMarking:
     def mark_submission(self, submission_id: str, *, claim: datetime | None = None) -> object:
         assert claim is not None, "the handler must mark under the claim it won"
         self.marked.append(submission_id)
+        # What a paid call made now would count its wait against (``paid_call_guard`` is not here).
+        self.run_deadline = gemini_module._run_deadline.get()
+        self.run_started = time.monotonic()
         if self._error is not None:
             raise self._error
         return SimpleNamespace(claim_lost=False)
@@ -162,6 +171,44 @@ def test_handler_marks_once_and_maps_failure(worker_app_factory: Callable[..., T
     assert resp.status_code == 200
     assert resp.json() == {"outcome": "failed"}
     assert failing.marked == [str(SUBMISSION_ID)]
+
+
+def test_the_worker_run_has_the_dispatch_deadline_for_its_clock(
+    worker_app_factory: Callable[..., TestClient],
+) -> None:
+    """A task on the worker may last what Cloud Tasks and the worker's ``--timeout`` allow.
+
+    That is what lets a rate limit's long ``Retry-After`` be waited out there (and nowhere a
+    request ends sooner): the run's clock is the worker's whole 1800 s, from the moment the
+    task's request begins.
+    """
+    marking = _FakeMarking(claim=True)
+    before = time.monotonic()
+    resp = _worker(worker_app_factory, marking).post(
+        TASK_PATH, headers=SECRET, json={"submissionId": str(SUBMISSION_ID)}
+    )
+    after = time.monotonic()
+
+    assert resp.json() == {"outcome": "ran"}
+    budget = TasksSettings().dispatch_deadline_seconds
+    assert marking.run_deadline is not None
+    assert before + budget <= marking.run_deadline <= after + budget
+    assert gemini_module._run_deadline.get() is None  # it ended with the request
+
+
+def test_inline_marking_has_no_clock_of_its_own() -> None:
+    """Inline marking runs in the web process: its calls get the web budget, not the worker's."""
+    marking = _FakeMarking(claim=True)
+    with (
+        patch.object(internal_tasks, "get_quiz_marking_service", lambda: marking),
+        patch.object(
+            internal_tasks, "get_usage_meter", lambda _s: UsageMeter(sessionmaker(), enforce=False)
+        ),
+    ):
+        internal_tasks._run_inline({"submissionId": str(SUBMISSION_ID)})
+
+    assert marking.marked == [str(SUBMISSION_ID)]
+    assert marking.run_deadline is None
 
 
 def test_handler_maps_a_marking_rejection_to_failed(

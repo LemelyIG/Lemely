@@ -506,7 +506,8 @@ def test_ingest_skips_admin_row_and_updates_the_rest(
 
 
 def test_ingest_default_subjects_are_launch_set() -> None:
-    assert DEFAULT_SUBJECTS == ("0580", "0610", "0625", "5070")
+    """The subjects live today (0606 included); 0610/5070 are switched off until the release."""
+    assert DEFAULT_SUBJECTS == ("0580", "0606", "0625")
 
 
 def test_ingest_passes_qualification(monkeypatch: pytest.MonkeyPatch) -> None:

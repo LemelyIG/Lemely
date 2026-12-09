@@ -498,6 +498,37 @@ def test_correct_passes_the_resolved_mark_scheme_to_persist_correction(
     )
 
 
+def test_correct_hands_the_resolver_the_request_deadline_counted_from_route_entry(
+    client: tuple[TestClient, str, StudentUploadRepository],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The scheme fallback must stop in time for the public request: the deadline is the route's
+    entry plus ``[gemini] mark_scheme_request_seconds``, an absolute ``time.monotonic()`` value."""
+    import time
+
+    api, _, _ = client
+    seen: dict[str, object] = {}
+
+    def resolve(*_a: object, **kwargs: object) -> MarkScheme:
+        seen.update(kwargs)
+        return _mcq_scheme()
+
+    monkeypatch.setattr(student, "resolve_mark_scheme", resolve)
+    up = api.post(
+        "/api/student/uploads",
+        files={"scan": ("scan.pdf", b"%PDF-1.4 fake", "application/pdf")},
+    )
+    paper_id = up.json()["paperId"]
+    before = time.monotonic()
+    assert api.post("/api/student/correct", json={"paperId": paper_id}).status_code == 200
+    after = time.monotonic()
+
+    deadline = seen["request_deadline"]
+    assert isinstance(deadline, float)
+    window = Settings().gemini.mark_scheme_request_seconds
+    assert before + window <= deadline <= after + window
+
+
 def test_correct_does_not_pass_the_upload_id_as_paper_id(
     client: tuple[TestClient, str, StudentUploadRepository],
     monkeypatch: pytest.MonkeyPatch,
@@ -1986,26 +2017,64 @@ def test_resolver_parses_a_sibling_scheme_in_the_worker(
 
 
 @pytest.mark.usefixtures("sandboxed", "_forget_last_outcome")
-def test_resolver_hands_a_sibling_the_parser_refuses_to_gemini(
+def test_resolver_hands_a_sibling_the_parser_refuses_to_the_fin4_fallback_when_on(
+    tmp_path: Path,
+    corpus_repo: SchemeCorpusRepository,
+    settings: Settings,
+    gemini_client: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The parser's ``ParseError`` crosses the worker intact, so with the fallback switched on
+    the chain hands a scheme det cannot read to the fin4 parse (never the native-PDF route)."""
+    sibling = tmp_path / "mark_scheme.pdf"
+    sibling.write_bytes(synthetic_theory_scheme_pdf(maximum_mark_on_cover=False))
+    from_fin4 = _scheme(paper=4)
+    handed: list[Path] = []
+
+    class FakeFin4:
+        def __init__(self, client: object, cfg: object, *, request_deadline: float | None) -> None:
+            assert client is gemini_client
+            assert request_deadline == 42.0
+
+        def __call__(self, path: Path) -> MarkScheme:
+            handed.append(path)
+            return from_fin4
+
+    monkeypatch.setattr(student, "Fin4MarkSchemeParser", FakeFin4)
+    on = settings.model_copy(
+        update={"gemini": settings.gemini.model_copy(update={"mark_scheme_fallback_enabled": True})}
+    )
+
+    resolved = resolve_mark_scheme(
+        sibling, corpus_repo, on, gemini_client, metadata=None, request_deadline=42.0
+    )
+
+    assert resolved is from_fin4
+    assert sandbox.EXTRACTION_WORKER.last_outcome == "rejected"
+    assert handed == [sibling]
+    gemini_client.generate_structured.assert_not_called()
+
+
+@pytest.mark.usefixtures("sandboxed", "_forget_last_outcome")
+def test_resolver_with_the_fallback_off_fails_with_the_fixed_error_and_no_model_call(
     tmp_path: Path,
     corpus_repo: SchemeCorpusRepository,
     settings: Settings,
     gemini_client: MagicMock,
 ) -> None:
-    """The parser's ``ParseError`` crosses the worker intact, so the chain
-    still falls back to the Gemini parser for a scheme det cannot read."""
+    """The default: a scheme det refuses ends as the readable failure, and nothing is sent."""
     sibling = tmp_path / "mark_scheme.pdf"
     sibling.write_bytes(synthetic_theory_scheme_pdf(maximum_mark_on_cover=False))
-    from_gemini = _scheme(paper=4)
-    gemini_client.generate_structured.return_value = from_gemini
+    assert settings.gemini.mark_scheme_fallback_enabled is False
 
-    resolved = resolve_mark_scheme(sibling, corpus_repo, settings, gemini_client, metadata=None)
+    with pytest.raises(SchemeReadFailedError) as caught:
+        resolve_mark_scheme(sibling, corpus_repo, settings, gemini_client, metadata=None)
 
-    assert resolved is from_gemini
+    assert str(caught.value) == "Could not read this mark scheme"
+    assert type(caught.value.__cause__).__name__ == "ParseError"
     assert sandbox.EXTRACTION_WORKER.last_outcome == "rejected"
-    kw = gemini_client.generate_structured.call_args.kwargs
-    assert "file_paths" not in kw
-    assert [d.source_path for d in kw["documents"]] == [sibling]
+    gemini_client.generate_structured.assert_not_called()
+    gemini_client.complete_mark_scheme.assert_not_called()
 
 
 @pytest.mark.usefixtures("sandboxed", "_forget_last_outcome")

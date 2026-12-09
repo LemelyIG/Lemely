@@ -41,6 +41,13 @@ RUN pip install --no-cache-dir ".[web,db]"
 
 FROM python:${PYTHON_VERSION} AS runtime
 
+# Poppler's `pdftotext`: the fin4 mark-scheme request sends its `-layout` text beside each page
+# image (lemely/io/scheme_parse_input.py), as the measured request did. Without it that
+# request fails closed rather than sending other text.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        poppler-utils \
+    && rm -rf /var/lib/apt/lists/*
+
 # Non-root: a compromised app process should not run as the image's root.
 RUN groupadd --system lemely && useradd --system --gid lemely --create-home lemely
 

@@ -22,6 +22,7 @@ const REFERENCE: ReferenceData = {
       "4 Electricity and magnetism",
     ]),
   ],
+  retiredSubjectCodes: ["0606"],
   targetGradeVocabularies: [],
   qualificationLevels: [],
   sessionMonths: [],
@@ -90,9 +91,20 @@ describe("confidenceTopicsFor", () => {
 })
 
 describe("isRetiredSubject", () => {
-  it("is true only for a code absent from a loaded reference", () => {
+  it("is true only for a code the reference lists as retired", () => {
     expect(isRetiredSubject("0606", REFERENCE)).toBe(true)
     expect(isRetiredSubject("0580", REFERENCE)).toBe(false)
     expect(isRetiredSubject("0606", undefined)).toBe(false)
+  })
+
+  it("is false for a code the catalogue never held, as on the server", () => {
+    // The server keeps today's behaviour for an uncatalogued code (`is_subject_active`), so a
+    // student with a 0620 paper must not be told it is "no longer offered".
+    expect(isRetiredSubject("0620", REFERENCE)).toBe(false)
+  })
+
+  it("is false for a reference that predates the retired list", () => {
+    const { retiredSubjectCodes: _omitted, ...older } = REFERENCE
+    expect(isRetiredSubject("0606", older as ReferenceData)).toBe(false)
   })
 })

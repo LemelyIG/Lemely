@@ -31,8 +31,20 @@ from typing import TYPE_CHECKING
 import structlog
 
 from lemely.core.loose_schemas import AnswerPoint, MathMarkType, Question, QuestionType
+from lemely.core.scoring_rules import ScoringRule, attainable, validate_scoring_rule
+from lemely.io.det import routes as _routes
+from lemely.io.det.ideas import (
+    Ambiguous,
+    split_ideas,
+    split_ladders,
+    split_numbered_sections,
+    split_plan,
+    split_routes,
+    split_sections,
+)
 from lemely.io.det.marks import extract_trailing_mark_code, parse_marks_cell
-from lemely.runtime.errors import ParseError
+from lemely.io.det.refusals import LOCAL_MAX, OTHER, PLANNING_ROUTES, StructureRefusal
+from lemely.runtime.errors import ParseError, SchemeStructureRefused
 
 if TYPE_CHECKING:
     from lemely.io.det.columns import ColumnLayout
@@ -135,7 +147,9 @@ def split_on_alternative_marker(text: str) -> tuple[str, str, str] | None:
     return text[: m.start()].strip(), text[m.end() :].strip(), m.group(1).upper()
 
 
-def _prune_phantom_leaves(questions: list[Question]) -> list[Question]:
+def _prune_phantom_leaves(
+    questions: list[Question], keep: frozenset[str] = frozenset()
+) -> list[Question]:
     """Drop TOP-LEVEL leaf questions carrying neither marks nor answer points (#110).
 
     A data-table line beginning with a number — a stem-and-leaf row, a frequency
@@ -160,8 +174,163 @@ def _prune_phantom_leaves(questions: list[Question]) -> list[Question]:
     * **Both conditions required.** A question whose tariff was read off the
       page is real even if its answer text failed to parse; dropping it would
       silently shrink the paper.
+
+    A question named in *keep* stays: it is the parent of a leaf that was refused and
+    left out, and the leaf is spliced back under it.
     """
-    return [q for q in questions if q.parts or (q.marks or 0) or (q.answer_points or [])]
+    return [
+        q for q in questions if q.id in keep or q.parts or (q.marks or 0) or (q.answer_points or [])
+    ]
+
+
+def split_multi_idea_points(
+    question: Question,
+    points: list[AnswerPoint],
+    folded: set[int],
+    *,
+    sections: bool = False,
+    keep_whole: bool = False,
+) -> list[AnswerPoint]:
+    """Replace each multi-idea point with one point per creditable idea.
+
+    A point is awarded all or nothing, so "oxygen ; energy ; muscle ; lactic
+    acid ; carbon dioxide ;" beside a 5 must be five 1-mark points
+    (`0610_m19_ms_32` 2(a)), and "any three from:" over five ideas must be a
+    pool of five ``is_optional`` 1-mark points. The pool's cap is not stored
+    here: :func:`lemely.core.point_groups.group_points` derives it as what the
+    question's tariff has left after its independent points, which is exactly
+    the pool's stated N when the leaf holds one pool and no alternatives. Any
+    other shape cannot be capped correctly by that rule, so it is rejected.
+
+    Only bare integer tariffs are split. A mark code ("B2", "M1") already
+    names one creditable step. *folded* holds the indexes of points that
+    absorbed unmarked rows; one of those that cannot be split is a
+    whole-answer tariff with no way to attribute it, and is rejected too.
+
+    With *sections*, a leaf whose only point cannot be split that way but is
+    a cell of capped sections, graded ladders or a numbered planning scheme
+    gets its ideas as points and a ``scoring_rule`` (see
+    :func:`_split_sectioned_point`). A cell that splits plainly carries no rule.
+
+    With *keep_whole*, a point that cannot be split stays one point of its tariff, and so does
+    every point of a leaf whose pools cannot be capped together, instead of refusing the leaf
+    (the way the published 0580 and 0625 schemes read; see ``SubjectProfile``).
+    """
+    out: list[AnswerPoint] = []
+    pools = 0
+    for index, point in enumerate(points):
+        ideas = None
+        if (
+            point.marks > 1
+            and point.math_mark_type is None
+            and not point.marks_defaulted
+            and not point.is_alternative
+        ):
+            try:
+                ideas = split_ideas(point.point, point.marks)
+            except Ambiguous as exc:
+                if sections and len(points) == 1:
+                    sectioned = _split_sectioned_point(question, point)
+                    if sectioned is not None:
+                        return sectioned
+                if not keep_whole:
+                    raise SchemeStructureRefused(
+                        f"Question {question.id}: a {point.marks}-mark point lists several "
+                        f"creditable ideas that cannot be marked separately ({exc})",
+                        reason=exc.reason,
+                    ) from exc
+        if ideas is None:
+            if index in folded:
+                raise ParseError(
+                    f"Question {question.id}: a {point.marks}-mark tariff covers several "
+                    "rows with no mark printed beside any idea"
+                )
+            out.append(point)
+            continue
+        pools += any(idea.pooled for idea in ideas)
+        out.extend(
+            point.model_copy(
+                update={"point": idea.text, "marks": idea.marks, "is_optional": idea.pooled}
+            )
+            for idea in ideas
+        )
+    if pools:
+        printed = sum(p.marks for p in points if not p.is_alternative)
+        if (
+            pools > 1
+            or any(p.is_alternative for p in points)
+            or (question.marks or printed) != printed
+        ):
+            if not keep_whole:
+                raise SchemeStructureRefused(
+                    f'Question {question.id}: an "any N from" pool beside another pool, an '
+                    "alternative or an unmatched tariff cannot be capped correctly",
+                    reason=LOCAL_MAX,
+                )
+            out = list(points)
+    return [p.model_copy(update={"id": f"p{n}"}) for n, p in enumerate(out, start=1)]
+
+
+def _split_sectioned_point(question: Question, point: AnswerPoint) -> list[AnswerPoint] | None:
+    """Points and rule for capped sections, whole routes or graded ladders, else ``None``."""
+    if (
+        point.marks < 2
+        or point.math_mark_type is not None
+        or point.marks_defaulted
+        or point.is_alternative
+    ):
+        return None
+    out: list[AnswerPoint] = []
+
+    def node(text: str, marks: int) -> dict[str, object]:
+        point_id = f"p{len(out) + 1}"
+        update = {"id": point_id, "point": text, "marks": marks, "is_optional": False}
+        out.append(point.model_copy(update=update))
+        return {"kind": "point", "point_id": point_id}
+
+    children: list[dict[str, object]] = []
+    root: dict[str, object]
+    sections = (
+        split_plan(point.point, point.marks)
+        or split_sections(point.point, point.marks)
+        or split_numbered_sections(point.point, point.marks)
+    )
+    routes = None if sections else split_routes(point.point, point.marks)
+    if sections is not None:
+        for cap, ideas in sections:
+            nodes = [node(idea.text, idea.marks) for idea in ideas]
+            if cap is None:
+                children.extend(nodes)
+            else:
+                children.append({"kind": "sum", "cap": cap, "children": nodes})
+        root = {"kind": "sum", "cap": point.marks, "children": children}
+    elif routes is not None:
+        root = {
+            "kind": "best",
+            "children": [
+                {"kind": "sum", "children": [node(i.text, i.marks) for i in route]}
+                for route in routes
+            ],
+        }
+    else:
+        ladders = split_ladders(point.point, point.marks)
+        if ladders is None:
+            return None
+        for unit in ladders:
+            nodes = [node(idea.text, idea.marks) for idea in unit]
+            children.append(nodes[0] if len(nodes) == 1 else {"kind": "best", "children": nodes})
+        root = children[0] if len(children) == 1 else {"kind": "sum", "children": children}
+    rule = ScoringRule.model_validate({"version": 1, "root": root})
+    point_marks = {p.id: p.marks for p in out}
+    try:
+        validate_scoring_rule(rule, point_marks, maximum_marks=point.marks)
+    except ValueError as exc:
+        raise SchemeStructureRefused(
+            f"Question {question.id}: capped sections or graded steps cannot be scored ({exc})",
+            reason=OTHER,
+        ) from exc
+    question.scoring_rule = rule
+    return out
 
 
 def build_questions(
@@ -169,6 +338,10 @@ def build_questions(
     layout: ColumnLayout,
     max_mark: int = 40,
     header_keywords: frozenset[str] | None = None,
+    marks_column_known: bool = False,
+    emit_scoring_rules: bool = False,
+    refusals: list[StructureRefusal] | None = None,
+    keep_multi_idea_points_whole: bool = False,
 ) -> list[Question]:
     """Row-by-row state machine that builds nested :class:`Question` objects.
 
@@ -181,6 +354,34 @@ def build_questions(
         max_mark: Upper bound for ``parse_marks_cell``; avoids false positives.
         header_keywords: Optional extra set of words to filter remaining header
             rows inline (in addition to the pre-filtering already done upstream).
+        marks_column_known: True when every row's marks cell was located from
+            the table's printed header. A question row printing a bare
+            multi-mark total ("21", not "B1") then states the tariff for the
+            WHOLE answer, so an unmarked text row below it continues the
+            previous point instead of minting a 1-mark point. `5070_s19_ms_31`
+            question 2 prints 21 beside its first row and nothing beside the
+            next four; minting 1 for each parsed the paper to 45 against 40.
+
+            The joined text is then split back into the ideas it prints a
+            mark for (:func:`split_multi_idea_points`), because a point is
+            awarded all or nothing; a joined point that cannot be split
+            rejects the scheme.
+
+            Narrow on purpose. Where marks are printed row by row (a 1-mark
+            first row, or a mark code), an unmarked row is a dropped cell and
+            the 1-mark default stays: `0625_s20_ms_52` question 4 lists seven
+            numbered points and the last one's cell is empty.
+        emit_scoring_rules: Give a leaf whose points are not additive (a
+            compensation ladder, an alternative route) an explicit
+            ``scoring_rule``; see :mod:`lemely.io.det.routes`. Off, such a
+            leaf is parsed as before.
+        refusals: Collects a leaf refused for its structure instead of raising
+            :class:`~lemely.runtime.errors.SchemeStructureRefused`. The leaf is left
+            out of the tree (its parent stays) and described once here; the rest of
+            its rows are read as its text, never as questions. ``None`` raises.
+        keep_multi_idea_points_whole: A multi-mark point that cannot be split into
+            creditable ideas stays one point of its tariff instead of being refused
+            (:func:`split_multi_idea_points`); set from the subject profile.
     """
     _hkw = header_keywords or frozenset(
         {"question", "answer", "marks", "guidance", "notes", "input", "output"}
@@ -193,6 +394,13 @@ def build_questions(
     point_idx = 0
     q_row_had_answer = False  # True when the Q-number row itself carried answer text
     in_alt_branch = False  # True after a standalone OR until the next question
+    whole_answer_tariff = False  # see ``marks_column_known``
+    folded: set[int] = set()  # indexes of points that absorbed unmarked rows
+    refused: dict[int, Question] = {}  # leaves left out of the tree (held so id() stays theirs)
+    pending: dict[int, SchemeStructureRefused] = {}  # refused, rest of the leaf still being read
+    kept_roots: set[str] = set()  # top-level parents of the leaves left out
+    kinds: list[str] = []  # per point: how its mark was printed (see routes)
+    route_starts: list[_routes.RouteStart] = []
     has_a_mark = False  # True once an A-type (final answer) point has been seen for
     # the current leaf question. Per CAIE's own Generic Marking Principles ("C mark:
     # Compensatory mark which may be scored when the final answer (A) mark for a
@@ -200,6 +408,9 @@ def build_questions(
     # a C-type mark that follows an A-type mark within the same leaf is an
     # alternative/partial-credit route to that SAME allocation, not an additional
     # one — it must never be summed with the A mark it compensates for.
+    # Only an A mark worth MORE than one can hold compensation marks: after an
+    # A1 the next C1 opens the next answer's working (`0625_m19_ms_42`
+    # 1(b)(ii): C1 A1 C1 A1, printed [4]).
 
     q_col = layout.q_col
     answer_col_end = layout.answer_col_end
@@ -211,28 +422,115 @@ def build_questions(
     # -----------------------------------------------------------------------
 
     def flush() -> None:
-        nonlocal point_idx, in_alt_branch, q_row_had_answer, has_a_mark
+        nonlocal point_idx, in_alt_branch, q_row_had_answer, has_a_mark, whole_answer_tariff
         if stack and current_points:
-            stack[-1].answer_points = list(current_points)
-            if q_row_had_answer:
-                # Sum only the PRIMARY branch (non-alternative points).
-                # This correctly handles EITHER/OR: the alternative branch is
-                # excluded, so the question's marks reflect only one method.
-                primary_total = sum(
-                    p.marks for p in current_points if p.marks and not p.is_alternative
-                )
-                if primary_total > 0:
-                    stack[-1].marks = primary_total
+            leaf = stack[-1]
+            printed_points = list(current_points)
+            failure = pending.pop(id(leaf), None)
+            if failure is None:
+                try:
+                    settle(leaf, printed_points)
+                except SchemeStructureRefused as exc:
+                    if refusals is None:
+                        raise
+                    failure = exc
+            if failure is not None:
+                refuse(leaf, failure, printed_points)
         current_points.clear()
+        folded.clear()
+        kinds.clear()
+        route_starts.clear()
         point_idx = 0
         in_alt_branch = False
         q_row_had_answer = False
         has_a_mark = False
+        whole_answer_tariff = False
+
+    def settle(leaf: Question, printed_points: list[AnswerPoint]) -> None:
+        """Give *leaf* its points, rule and tariff; raises when its structure is refused."""
+        if marks_column_known:
+            current_points[:] = split_multi_idea_points(
+                leaf,
+                printed_points,
+                folded,
+                sections=emit_scoring_rules and not route_starts,
+                keep_whole=keep_multi_idea_points_whole,
+            )
+        leaf.answer_points = list(current_points)
+        ruled = (
+            emit_scoring_rules
+            and marks_column_known
+            and apply_scoring_rule(leaf, len(printed_points))
+        )
+        current_points[:] = printed_points  # the tariff below is the printed one
+        if q_row_had_answer and not ruled:
+            # Sum only the PRIMARY branch (non-alternative points).
+            # This correctly handles EITHER/OR: the alternative branch is
+            # excluded, so the question's marks reflect only one method.
+            primary_total = sum(p.marks for p in current_points if p.marks and not p.is_alternative)
+            if primary_total > 0:
+                leaf.marks = primary_total
+
+    def refuse(leaf: Question, failure: SchemeStructureRefused, points: list[AnswerPoint]) -> None:
+        """Leave *leaf* out of the tree and describe it in ``refusals`` (the first reason wins)."""
+        if refusals is None or id(leaf) in refused:
+            return
+        refused[id(leaf)] = leaf
+        if len(labels) > 1:
+            kept_roots.add(make_id(labels[:1]))
+        refusals.append(
+            StructureRefusal(
+                question_id=leaf.id,
+                parent_id=leaf.parent_id,
+                marks=leaf.marks or sum(p.marks for p in points if not p.is_alternative),
+                question_type=leaf.type,
+                text="\n".join(p.point for p in points),
+                guidance=leaf.notes,
+                reason=failure.reason,
+            )
+        )
+
+    def apply_scoring_rule(question: Question, printed: int) -> bool:
+        """Give *question* the rule its ladders and routes need; False when none."""
+        points = question.answer_points
+        headed = any(start.kind == "heading" for start in route_starts)
+        try:
+            if len(points) != printed:
+                if headed:
+                    raise _routes.UnprovenRouteError(
+                        "an alternative route beside a point split into ideas"
+                    )
+                return False
+            root = _routes.build_rule(points, kinds, route_starts)
+            if root is None:
+                return False
+            rule = ScoringRule(version=1, root=root)
+            point_marks = {point.id: point.marks for point in points}
+            marks = attainable(rule.root, point_marks)
+            if not q_row_had_answer and (question.marks or marks) != marks:
+                raise _routes.UnprovenRouteError(
+                    f"the routes reach {marks} against a printed {question.marks}"
+                )
+            validate_scoring_rule(rule, point_marks, maximum_marks=marks)
+        except ValueError as exc:
+            raise SchemeStructureRefused(
+                f"Question {question.id}: an alternative route cannot be scored ({exc})",
+                reason=PLANNING_ROUTES,
+            ) from exc
+        question.answer_points = [p.model_copy(update={"is_alternative": False}) for p in points]
+        question.marks = marks
+        question.scoring_rule = rule
+        return True
+
+    def note_route(kind: str, scope: tuple[str, int] | None = None) -> None:
+        route_starts.append(_routes.RouteStart(len(current_points), kind, scope))
 
     def unwind_to(target_depth: int) -> None:
         while len(stack) > target_depth:
             popped = stack.pop()
             labels.pop()
+            if id(popped) in refused:
+                continue
             if stack:
                 stack[-1].parts.append(popped)
             else:
@@ -252,6 +550,9 @@ def build_questions(
             notes=guidance_cell if is_leaf else None,
         )
         stack.append(q)
+        if is_leaf:
+            nonlocal whole_answer_tariff
+            whole_answer_tariff = marks_column_known and math_type is None and (marks_int or 0) > 1
 
     def make_point(
         text: str,
@@ -261,6 +562,12 @@ def build_questions(
     ) -> AnswerPoint:
         nonlocal point_idx
         point_idx += 1
+        if mark_is_alternative:
+            kinds.append(_routes.BRACKETED)
+        elif math_type == MathMarkType.C and has_a_mark:
+            kinds.append(_routes.COMPENSATION)
+        else:
+            kinds.append(_routes.PLAIN)
         # #38 (M1.3): when `marks_int is None` the marks cell was absent or
         # unparseable and this 1-mark value is MINTED, not read. Record that.
         #
@@ -277,6 +584,28 @@ def build_questions(
             math_mark_type=math_type,
             is_alternative=is_alt,
         )
+
+    def continue_previous_point(text: str, marks_int: int | None) -> bool:
+        """Fold an unmarked text row into the open leaf; False when not applicable."""
+        if not whole_answer_tariff or marks_int is not None or not stack or stack[-1].parts:
+            return False
+        if current_points:
+            last = current_points[-1]
+            current_points[-1] = last.model_copy(update={"point": f"{last.point}\n{text}"})
+            folded.add(len(current_points) - 1)
+            return True
+        if not q_row_had_answer and (stack[-1].marks or 0) > 0:
+            # The question row printed the tariff and no text: this row is the
+            # answer that earns it. flush() keeps the printed tariff.
+            nonlocal point_idx
+            point_idx += 1
+            current_points.append(
+                AnswerPoint(id=f"p{point_idx}", point=text, marks=stack[-1].marks)
+            )
+            kinds.append(_routes.PLAIN)
+            folded.add(len(current_points) - 1)
+            return True
+        return False
 
     # -----------------------------------------------------------------------
     # Main loop
@@ -374,6 +703,13 @@ def build_questions(
             if q_components is None or len(q_components) == 1:
                 answer_cell = ""
 
+        # A C mark is only ever compensation for the open leaf's answer mark, so
+        # that leaf's label reprinted beside one (on the next page, as
+        # `0625_s26_ms_42` 11(c)(ii) and 6(a) do) continues the answer.
+        compensating = math_type == MathMarkType.C and has_a_mark and bool(labels)
+        if compensating and decompose_compound_q(q_cell) == labels:
+            q_cell = ""
+
         # --- Determine if this row starts a new question --------------------
         components = decompose_compound_q(q_cell)
 
@@ -392,14 +728,23 @@ def build_questions(
             # whose first column holds small integers) and must not be folded in
             # silently — that would be inventing question identity rather than
             # reading it. It stays distinct so the reconcile check can flag it.
-            if len(components) == 1 and labels and components[0] == labels[0]:
+            #
+            # A compound label is a continuation only when it names the open
+            # LEAF and prints no mark (`0580_s22_ms_41` 5(b)(ii): the rest of
+            # its Partial Marks text on the next page). With a mark of its own
+            # it is a second question under a misprinted label
+            # (`0625_s20_ms_61` 3(b)(iii)) and stays a duplicate for reconcile.
+            reprinted_leaf = len(components) > 1 and components == labels and marks_int is None
+            if reprinted_leaf or (len(components) == 1 and labels and components[0] == labels[0]):
+                if answer_cell and continue_previous_point(answer_cell, marks_int):
+                    continue
                 if answer_cell:
                     current_points.append(
                         make_point(answer_cell, marks_int, math_type, mark_is_alternative)
                     )
                     q_row_had_answer = True
                     if math_type == MathMarkType.A:
-                        has_a_mark = True
+                        has_a_mark = (marks_int or 0) > 1
                 continue
 
             flush()
@@ -425,6 +770,8 @@ def build_questions(
                 )
 
             upper = answer_cell.upper()
+            if re.match(r"EITHER\b", upper):
+                note_route("either")
             if answer_cell and upper not in ("EITHER", "OR"):
                 # Real answer on the Q row — add as a point.
                 current_points.append(
@@ -432,7 +779,7 @@ def build_questions(
                 )
                 q_row_had_answer = True
                 if math_type == MathMarkType.A:
-                    has_a_mark = True
+                    has_a_mark = (marks_int or 0) > 1
             elif upper in ("EITHER", "OR"):
                 # Structural bracket: signals q_row_had_answer (so flush()
                 # recounts from primary branch) but produces no AnswerPoint.
@@ -451,7 +798,7 @@ def build_questions(
                 )
                 q_row_had_answer = True
                 if math_type == MathMarkType.A:
-                    has_a_mark = True
+                    has_a_mark = (marks_int or 0) > 1
 
         elif _LEVEL_2_RE.match(q_cell):
             flush()
@@ -464,7 +811,7 @@ def build_questions(
                 )
                 q_row_had_answer = True
                 if math_type == MathMarkType.A:
-                    has_a_mark = True
+                    has_a_mark = (marks_int or 0) > 1
 
         else:
             # Continuation row — add an AnswerPoint to the deepest question.
@@ -495,6 +842,26 @@ def build_questions(
                 q_row_had_answer = True
                 continue
 
+            # A marks-only row with NO preceding point, in a table whose Marks
+            # column was located from its printed header: the answer is a
+            # drawing, so the question row and its continuation rows carry mark
+            # codes and no text (`0625_s23_ms_33` 8(a): three "B1" rows beside
+            # a ray diagram, printed 3). The marks are read off the printed
+            # column, so they belong to the open leaf's tariff. Without a
+            # printed header the column is inferred and the row stays dropped.
+            if (
+                marks_column_known
+                and not answer_cell
+                and marks_int is not None
+                and not mark_is_alternative
+                and not current_points
+                and not q_row_had_answer
+                and stack
+                and not stack[-1].parts
+            ):
+                stack[-1].marks = (stack[-1].marks or 0) + marks_int
+                continue
+
             if not answer_cell or not stack:
                 continue
 
@@ -504,7 +871,41 @@ def build_questions(
             # actually delivers it. Handles all three sub-defects at once —
             # marker followed by a newline, "Alternative" in the vocabulary,
             # and a marker that is not at the cell start.
+            if emit_scoring_rules:
+                first_line, _, below = answer_cell.partition("\n")
+                if _routes.is_route_heading(first_line):
+                    try:
+                        note_route("heading", _routes.heading_scope(first_line))
+                    except _routes.UnprovenRouteError as exc:
+                        failure = SchemeStructureRefused(
+                            f"Question {stack[-1].id}: {exc}", reason=PLANNING_ROUTES
+                        )
+                        if refusals is None:
+                            raise failure from exc
+                        # The leaf is read whole: its rows to the next question are its text.
+                        pending.setdefault(id(stack[-1]), failure)
+                        current_points.append(
+                            make_point(answer_cell, marks_int, math_type, mark_is_alternative)
+                        )
+                        continue
+                    answer_cell = below.strip()
+                    if not answer_cell:
+                        continue
+                    upper = answer_cell.upper()
+
             split = split_on_alternative_marker(answer_cell)
+            compensatory = math_type == MathMarkType.C and has_a_mark
+            marker_is_the_answer = (
+                marks_int is not None
+                and not mark_is_alternative
+                and _ALT_MARKER_LINE_RE.fullmatch(answer_cell) is not None
+            )
+            if compensatory or marker_is_the_answer:
+                # A compensation mark is one alternative point whatever "OR"
+                # lines its cell holds (`0625_s23_ms_41` 1(a)(i)); and a cell
+                # that is only "OR" beside a mark of its own is the answer, a
+                # logic gate's name (`0625_s21_ms_43` 8(c)(i)).
+                split = None
             if split is not None:
                 before, after, marker = split
                 # EITHER opens the FIRST route; OR / ALTERNATIVE open the
@@ -535,7 +936,15 @@ def build_questions(
                         )
                     )
                     q_row_had_answer = True
-                in_alt_branch = marker != "EITHER"
+                if marker == "EITHER":
+                    note_route("either")
+                elif not before:  # OR inside a cell is one mark, two wordings
+                    note_route("or")
+                # "criterion:\nEITHER: … OR: …" in one cell lists wordings of
+                # that cell's one mark (`0625_m20_ms_52` 2(e)(i), paper [2]),
+                # so the EITHER half is an alternative of the criterion.
+                either_after_text = marker == "EITHER" and bool(before)
+                in_alt_branch = marker != "EITHER" or either_after_text
                 if not after:
                     continue
                 answer_cell = after
@@ -547,7 +956,7 @@ def build_questions(
                 # reconciliation; non-sticky removed 58 and cost 8. Over-removal
                 # turns this overcount into an undercount, which is the harder
                 # error to notice, so the conservative reading is preferred.
-                sticky_reset = marker != "EITHER"
+                sticky_reset = marker != "EITHER" or either_after_text
 
             is_alt = in_alt_branch
             text = answer_cell
@@ -559,6 +968,7 @@ def build_questions(
             elif upper.startswith("EITHER "):
                 text = answer_cell[7:].strip()
                 is_alt = True
+                note_route("either")
 
             # Compensatory C mark: per CAIE's own Generic Marking Principles, a
             # C-type mark is "scored when the final answer (A) mark for a
@@ -575,6 +985,9 @@ def build_questions(
             if not text:
                 continue
 
+            if not is_alt and split is None and continue_previous_point(text, marks_int):
+                continue
+
             current_points.append(
                 make_point(text, marks_int, math_type, is_alt or mark_is_alternative)
             )
@@ -583,15 +996,15 @@ def build_questions(
                 in_alt_branch = False
                 sticky_reset = False
             if math_type == MathMarkType.A:
-                has_a_mark = True
+                has_a_mark = (marks_int or 0) > 1
 
     # Final flush and full unwind
     flush()
     unwind_to(0)
 
-    top_level = _prune_phantom_leaves(top_level)
+    top_level = _prune_phantom_leaves(top_level, frozenset(kept_roots))
 
-    if not top_level:
+    if not top_level and not refused:
         raise ParseError("Theory table contained no questions after parsing")
 
     return top_level

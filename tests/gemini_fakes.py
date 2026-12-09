@@ -119,7 +119,12 @@ def _pinned(settings: Settings, values: Mapping[str, object]) -> Settings:
         # Validate the new value, but keep the section's own fields-set: `model_validate` of a
         # whole dump would mark every field as explicitly set, and `_claude_output_cap` treats
         # an explicit `max_output_tokens_for` as the operator's, not the shipped default.
-        type(section).model_validate({**section.model_dump(), field: value})
+        checked = {**section.model_dump(), field: value}
+        if section_name == "gemini":
+            # The pin holds the retired Gemini scheme parse on purpose (the Gemini golden tests
+            # drive it). Settings refuses that model, so check everything else.
+            checked["mark_scheme_model"] = GeminiSettings.model_fields["mark_scheme_model"].default
+        type(section).model_validate(checked)
         settings = settings.model_copy(
             update={section_name: section.model_copy(update={field: value})}
         )
@@ -131,7 +136,12 @@ def pre_flip_gemini(**overrides: Any) -> GeminiSettings:
     pinned = {
         k.partition(".")[2]: v for k, v in PRE_FLIP_DEFAULTS.items() if k.startswith("gemini.")
     }
-    return GeminiSettings(**{**pinned, **overrides})
+    # Settings refuses a gemini- scheme model, so the pin is applied after construction.
+    scheme = pinned.pop("mark_scheme_model", None)
+    settings = GeminiSettings(**{**pinned, **overrides})
+    if scheme is not None and "mark_scheme_model" not in overrides:
+        settings = settings.model_copy(update={"mark_scheme_model": scheme})
+    return settings
 
 
 def pin_pre_flip(settings: Settings) -> Settings:
@@ -189,3 +199,31 @@ def mock_response(
         cached_content_token_count=cached,
     )
     return resp
+
+
+class FakeClock:
+    """``time.monotonic`` and ``time.sleep`` on one fake clock: a sleep moves it and takes no time.
+
+    Patch both onto ``time`` (``lemely.io.gemini.time.monotonic`` / ``.sleep``) to run the retry
+    policy and its shared pause without waiting. ``slept`` records every sleep asked for;
+    ``on_sleep``, when set, runs once inside the next sleep (before the clock moves), which is how a
+    test starts another call "mid-pause" without depending on thread timing.
+    """
+
+    def __init__(self, now: float = 1_000.0) -> None:
+        self.now = now
+        self.slept: list[float] = []
+        self.on_sleep: Callable[[float], None] | None = None
+        self._lock = threading.Lock()
+
+    def monotonic(self) -> float:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        with self._lock:
+            self.slept.append(seconds)
+        hook, self.on_sleep = self.on_sleep, None
+        if hook is not None:
+            hook(seconds)
+        with self._lock:
+            self.now += seconds

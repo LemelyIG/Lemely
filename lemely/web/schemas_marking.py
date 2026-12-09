@@ -74,6 +74,7 @@ class MarkingProgressDTO(BaseModel):
     error: str | None
     missingPages: list[int]
     link: LinkDTO | None = None  # the uploader's own batch paper only
+    attemptId: str | None = None  # a student's finished run: the result it opened
 
 
 class DetectResultDTO(BaseModel):
