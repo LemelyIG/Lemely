@@ -4,11 +4,21 @@ import { SkeletonBlock } from "@/components/ui/skeleton"
 import { Input } from "@/components/ui/input"
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet"
 import type { PaperChoice } from "@/lib/markingTypes"
+import type { CatalogueSubject } from "@/lib/referenceTypes"
 import { InlineAlert } from "./InlineAlert"
 import { ThemedSelect } from "./ThemedSelect"
 import { btnPrimary } from "./styles"
 
 const MONTHS: PaperChoice["sessionMonth"][] = ["May/June", "Oct/Nov", "Feb/Mar", "Specimen"]
+
+/**
+ * The sessions a student can choose for a subject: the server's list for its board (`CatalogueSubject.sessionMonths`).
+ * Cambridge gets its four; a Pearson subject also gets "January", so a misread or blank cover can be corrected by hand
+ * to a January 2019-2023 sitting. Without a list from the server, Cambridge's four.
+ */
+export function sessionMonthsFor(subject: Pick<SubjectOption, "sessionMonths"> | undefined): PaperChoice["sessionMonth"][] {
+  return (subject?.sessionMonths?.length ? subject.sessionMonths : MONTHS) as PaperChoice["sessionMonth"][]
+}
 
 /** A session year is four digits in a plausible range. */
 export function validYear(year: number | null | undefined): boolean {
@@ -20,7 +30,18 @@ export function keepSheetOnListboxEscape(e: Event): void {
   if ((e.target as Element | null)?.closest?.('[role="listbox"]')) e.preventDefault()
 }
 
-export interface SubjectOption { code: string; name: string; papers: { number: number }[] }
+export interface SubjectOption {
+  code: string
+  name: string
+  papers: { number: number }[]
+  /** The session labels the server offers for this subject's board; Cambridge's four when absent. */
+  sessionMonths?: readonly string[]
+}
+
+/** The sheet's subject list from `GET /api/reference`. A subject with no `sessionMonths` (a new page on an old API mid-deploy) gets Cambridge's four from `sessionMonthsFor`. */
+export function toSubjectOptions(subjects: readonly CatalogueSubject[] | undefined): SubjectOption[] {
+  return (subjects ?? []).map((s) => ({ code: s.code, name: s.name, papers: s.papers.map((p) => ({ number: p.number })), sessionMonths: s.sessionMonths?.map((m) => m.label) }))
+}
 
 /** The form body, apart from the sheet so it renders (and tests) without a portal. */
 export function ChangePaperForm({ subjects, initial, onChosen, pending, error, onRetry, loading = false }: {
@@ -42,7 +63,10 @@ export function ChangePaperForm({ subjects, initial, onChosen, pending, error, o
   const subject = subjects.find((s) => s.code === choice.subjectCode) ?? subjects[0]
   const subjectCode = subject?.code ?? choice.subjectCode
   const paperNumber = subject?.papers.some((p) => p.number === choice.paperNumber) ? choice.paperNumber : (subject?.papers[0]?.number ?? choice.paperNumber)
-  const needsYear = choice.sessionMonth !== "Specimen"
+  // A session the subject does not offer (a January left over from a misread Cambridge cover) falls back to its first.
+  const months = sessionMonthsFor(subject)
+  const sessionMonth = months.includes(choice.sessionMonth) ? choice.sessionMonth : months[0]
+  const needsYear = sessionMonth !== "Specimen"
   const yearBad = needsYear && !validYear(choice.sessionYear)
   const valid = Boolean(subject && subject.papers.some((p) => p.number === paperNumber)) && !yearBad
   return (
@@ -64,7 +88,7 @@ export function ChangePaperForm({ subjects, initial, onChosen, pending, error, o
             <ThemedSelect label="Variant" value={String(choice.variant)} disabled={pending} options={[1, 2, 3].map((v) => ({ value: String(v), label: `Variant ${v}` }))} onChange={(v) => setChoice({ ...choice, variant: Number(v) })} />
           </div>
           <div className="grid grid-cols-2 items-start gap-3">
-            <ThemedSelect label="Session" value={choice.sessionMonth} disabled={pending} options={MONTHS.map((m) => ({ value: m, label: m }))} onChange={(v) => setChoice({ ...choice, sessionMonth: v as PaperChoice["sessionMonth"] })} />
+            <ThemedSelect label="Session" value={sessionMonth} disabled={pending} options={months.map((m) => ({ value: m, label: m }))} onChange={(v) => setChoice({ ...choice, sessionMonth: v as PaperChoice["sessionMonth"] })} />
             <Input label="Year" inputMode="numeric" className="min-h-11 font-mono" value={choice.sessionYear ?? ""} disabled={pending} onChange={(e) => {
               const digits = e.target.value.replace(/\D/g, "").slice(0, 4)
               setChoice({ ...choice, sessionYear: digits ? Number(digits) : null })
@@ -74,7 +98,7 @@ export function ChangePaperForm({ subjects, initial, onChosen, pending, error, o
         </div>
       )}
       {error ? <InlineAlert>{error}</InlineAlert> : null}
-      <button type="button" className={btnPrimary} disabled={pending || loading || !valid} onClick={() => onChosen({ ...choice, subjectCode, paperNumber })}>Use this paper</button>
+      <button type="button" className={btnPrimary} disabled={pending || loading || !valid} onClick={() => onChosen({ ...choice, subjectCode, paperNumber, sessionMonth })}>Use this paper</button>
     </>
   )
 }

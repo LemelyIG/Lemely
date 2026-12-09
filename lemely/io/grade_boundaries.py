@@ -36,6 +36,7 @@ from lemely.db.models.academic import Subject
 from lemely.db.models.enums import BoundarySource as StoredBoundarySource
 from lemely.db.models.enums import ExamBoard, SessionMonth
 from lemely.db.models.thresholds import ComponentThreshold
+from lemely.db.pearson_paper import is_pearson_subject
 from lemely.db.session import get_sessionmaker
 from lemely.io.reference_version import VersionedCache
 from lemely.runtime.errors import EmptyGradeBoundaryStoreError
@@ -53,6 +54,7 @@ _SESSION_CODE: dict[str, str] = {
     "Oct/Nov": "w",
     "Feb/Mar": "s",
     "Specimen": "sp",
+    "January": "j",
 }
 
 # The reverse mapping, keyed on the ORM enum, for building keys from stored rows.
@@ -61,6 +63,7 @@ _SESSION_CODE_BY_MONTH: dict[SessionMonth, str] = {
     SessionMonth.oct_nov: "w",
     SessionMonth.feb_mar: "s",
     SessionMonth.specimen: "sp",
+    SessionMonth.january: "j",
 }
 
 _MONTH_BY_LABEL: dict[str, SessionMonth] = {
@@ -68,12 +71,14 @@ _MONTH_BY_LABEL: dict[str, SessionMonth] = {
     "Oct/Nov": SessionMonth.oct_nov,
     "Feb/Mar": SessionMonth.feb_mar,
     "Specimen": SessionMonth.specimen,
+    "January": SessionMonth.january,
 }
 
 # Where each series falls in the year, in months. Only the order and the gaps between
 # series matter: a boundary is interpolated by how far the missing series sits from each
 # neighbour. Specimen carries no real session and has no place.
 _MONTH_NUMBER: dict[SessionMonth, int] = {
+    SessionMonth.january: 1,
     SessionMonth.feb_mar: 3,
     SessionMonth.may_june: 6,
     SessionMonth.oct_nov: 11,
@@ -259,12 +264,16 @@ def build_reference(
     series with an empty ``exact`` entry and return a grade set of {} as ``"exact"``.
 
     A syllabus is tiered when its board is not Cambridge (``tiered_subjects`` names the
-    ones the catalogue says so about; a row's own board adds to them). Its rows stay out
-    of the global average, which would blend one tier into another.
+    ones the catalogue says so about; a row's own board adds to them) or when its code is
+    one of Pearson's (:func:`lemely.db.pearson_paper.is_pearson_subject`: the board column
+    defaults to Cambridge and a catalogue row can be missing, so the code decides too). Its
+    rows stay out of the global average, which would blend one tier into another.
     """
     kept = [row for row in rows if row.verified and row.thresholds]
     tiered = frozenset(tiered_subjects) | {
-        r.subject_code for r in kept if r.board != ExamBoard.caie
+        r.subject_code
+        for r in kept
+        if r.board != ExamBoard.caie or is_pearson_subject(r.subject_code)
     }
     exact: dict[str, dict[str, float]] = {}
     series: dict[tuple[str, int, int], list[PublishedSeries]] = {}
@@ -377,7 +386,7 @@ def lookup_boundaries(
     )
     if estimate:
         return estimate, "interpolated"
-    if subject_code in reference.tiered:
+    if subject_code in reference.tiered or is_pearson_subject(subject_code):
         return {}, "unavailable"
     sibling = _from_other_variants(
         reference, subject_code, paper_number, paper_variant, when, position

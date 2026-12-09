@@ -4,7 +4,7 @@ import { useLocation, useNavigate, useNavigationType } from "react-router-dom"
 import { EstimateRange } from "@/components/billing/estimate-range"
 import { MAIN_CONTENT_ID } from "@/components/ui/skip-link"
 import { CameraStateScreen } from "@/components/scan/CameraStateScreen"
-import { ChangePaperSheet } from "@/components/scan/ChangePaperSheet"
+import { ChangePaperSheet, toSubjectOptions } from "@/components/scan/ChangePaperSheet"
 import { CheckPaper } from "@/components/scan/CheckPaper"
 import { DropVeil, useFileDragOver } from "@/components/scan/DropVeil"
 import { DropZone } from "@/components/scan/DropZone"
@@ -496,7 +496,7 @@ function ChangePaperSheetHost({ open, onOpenChange, paperId, detect, onResult, c
   choose: ReturnType<typeof useChoosePaper>
 }) {
   const reference = useReference()
-  const subjects = (reference.data?.subjects ?? []).map((s) => ({ code: s.code, name: s.name, papers: s.papers.map((p) => ({ number: p.number })) }))
+  const subjects = toSubjectOptions(reference.data?.subjects)
   const p = detect?.paper
   const initial: PaperChoice | null = p
     ? { subjectCode: p.subjectCode, paperNumber: p.paperNumber, variant: p.variant, sessionMonth: p.sessionMonth as PaperChoice["sessionMonth"], sessionYear: p.sessionYear }

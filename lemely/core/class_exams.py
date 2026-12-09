@@ -16,11 +16,14 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from lemely.core.exam_codes import EXAM_SUBJECT_CODE_RE
 from lemely.core.history import GRADE_ORDER, PaperRecord, is_grade_bearing
 from lemely.core.rounding import round_half_up
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
+
+    from lemely.core.exam_codes import SessionMonthLabel
 
 HEATMAP_MIN_PAPERS = 5
 """Shared papers needed before the heatmap tab unlocks (frame Z_exam_sparse)."""
@@ -28,16 +31,27 @@ HEATMAP_MIN_PAPERS = 5
 WEAK_QUESTION_PERCENT = 40
 """A question whose class average sits below this is drawn as weak."""
 
-_SESSION_SLUG = {"May/June": "mj", "Oct/Nov": "on", "Feb/Mar": "fm", "Specimen": "sp"}
-_SLUG_SESSION = {slug: month for month, slug in _SESSION_SLUG.items()}
-_SESSION_SHORT = {
+_SESSION_SLUG: dict[SessionMonthLabel, str] = {
+    "May/June": "mj",
+    "Oct/Nov": "on",
+    "Feb/Mar": "fm",
+    "Specimen": "sp",
+    "January": "ja",
+}
+_SLUG_SESSION: dict[str, SessionMonthLabel] = {slug: month for month, slug in _SESSION_SLUG.items()}
+_SESSION_SHORT: dict[SessionMonthLabel, str] = {
     "May/June": "May/Jun",
     "Oct/Nov": "Oct/Nov",
     "Feb/Mar": "Feb/Mar",
     "Specimen": "Specimen",
+    "January": "Jan",
 }
+# The code is any subject code the platform stores (Cambridge's four digits, or a Pearson code),
+# the slug any month in ``_SESSION_SLUG``: both read from their one definition, so a month or
+# code added there parses here with no second edit.
 _KEY_RE = re.compile(
-    r"^(?P<code>\d{4})-(?P<paper>[1-9])(?P<variant>[1-9])-(?P<slug>mj|on|fm|sp)-(?P<year>\d{4}|x)$"
+    rf"^(?P<code>{EXAM_SUBJECT_CODE_RE.pattern})-(?P<paper>[1-9])(?P<variant>[1-9])-"
+    rf"(?P<slug>{'|'.join(map(re.escape, _SLUG_SESSION))})-(?P<year>\d{{4}}|x)$"
 )
 _FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
 
@@ -49,7 +63,7 @@ class ExamIdentity:
     subject_code: str
     paper_number: int
     paper_variant: int
-    session_month: str
+    session_month: SessionMonthLabel
     session_year: int | None
 
     @property

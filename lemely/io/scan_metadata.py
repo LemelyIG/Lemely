@@ -5,11 +5,12 @@ from __future__ import annotations
 import dataclasses
 import time
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, get_args
+from typing import TYPE_CHECKING, Any
 
 import structlog
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from lemely.core.exam_codes import CAMBRIDGE_SESSION_LABELS
 from lemely.core.schemas import ExamMetadata
 from lemely.io.prompts.scan_metadata import (
     COVER_VERSION,
@@ -44,7 +45,9 @@ def _cover_schema_hints(schema: dict[str, Any]) -> None:  # type: ignore[explici
     """
     props = schema["properties"]
     month = props["session_month"]["anyOf"][0]
-    month["enum"] = list(get_args(ExamMetadata.model_fields["session_month"].annotation))
+    # Cambridge's four only: the prompt names these four. Pearson's January joins this list with
+    # Pearson cover reading, together with the prompt, not before.
+    month["enum"] = list(CAMBRIDGE_SESSION_LABELS)
     for name in ("paper_number", "paper_variant"):
         props[name]["anyOf"][0].update(minimum=1, maximum=9)
     props["session_year"]["anyOf"][0].update(minimum=2000, maximum=2100)
