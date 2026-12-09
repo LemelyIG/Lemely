@@ -159,6 +159,44 @@ def test_self_review_cannot_stack_exclusive_rows():
     assert _settle_groups(passes) == 1
 
 
+def test_self_review_mixed_direction_grants_on_a_best_group():
+    """A3 up and C1 down on a ladder where C2 and C1 are awarded: the group goes 2 -> 3.
+
+    The mixed-direction walk folds a best group by max, not by sum. The delta is the
+    difference of the group credits (G(after) - G(before) = 3 - 2), and the C1 removal is
+    absorbed because the best row still covers it. Summed (the alt group), the same rows
+    move nothing and the C1 removal looks like a change, so this test goes red if the walk
+    or the credit forgets the best fold.
+    """
+
+    def row(pid, tariff, awarded, key):
+        return SimpleNamespace(
+            point_id=pid, tariff=tariff, awarded=awarded, group_key=key, group_max_marks=3
+        )
+
+    def passes(key):
+        return [
+            _PointPass(point=row("p1", 3, False, key), earned=True, granted=True, judge_reason=None),
+            _PointPass(point=row("p2", 2, True, key), earned=True, granted=False, judge_reason=None),
+            _PointPass(point=row("p3", 1, True, key), earned=False, granted=True, judge_reason=None),
+        ]
+
+    best = passes("best:1")
+    assert _settle_groups(best) == 1
+    assert [(p.mark_changed, p.absorbed_by_group) for p in best] == [
+        (True, False),
+        (False, False),
+        (False, True),
+    ]
+    alt = passes("alt:1")
+    assert _settle_groups(alt) == 0
+    assert [(p.mark_changed, p.absorbed_by_group) for p in alt] == [
+        (True, False),
+        (False, False),
+        (True, False),
+    ]
+
+
 def test_marker_prompt_explains_exclusive_rows_only_when_present():
     q = _leaf(3, *S26_21_22)
     assert "EXCLUSIVE ALTERNATIVES" in build_marker_user_prompt(q, "7 6 9", equivalence_gate=True)
