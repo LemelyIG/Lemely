@@ -3,7 +3,7 @@
 Pearson publishes, per session, a "notional component grade boundaries" PDF: for
 each paper (``4MA1`` Paper 1F, 1FR, 1H, 1HR, 2F, ...) the raw mark at which each
 grade 9 to 1 starts. Since June 2025 its modular document prints, for each modular
-unit (``4WM1F``, ``4WM1HR``, ... filed as subject ``4XMA1``), raw boundaries and UMS
+unit (``4WM1F``, ``4WM1HR``, ... filed as subject ``4WM``), raw boundaries and UMS
 boundaries; only the raw ones are read. The cash-in is UMS only and has no row.
 
 This module reads those tables from PDF words and turns them into grade-boundary
@@ -47,8 +47,8 @@ if TYPE_CHECKING:
 DATASET: Final = "grade_boundaries"
 BOARD: Final = "edexcel"
 LINEAR_SUBJECT: Final = "4MA1"
-#: The modular qualification's subject code (L9a's convention); its unit codes are 4WM1F...
-MODULAR_SUBJECT: Final = "4XMA1"
+#: The modular qualification's subject code (owner decision 128); its papers print as 4WM1F/01...
+MODULAR_SUBJECT: Final = "4WM"
 
 #: Pearson's own series names, as the index and each document title print them.
 Series = Literal["january", "may_june", "oct_nov"]

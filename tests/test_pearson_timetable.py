@@ -106,13 +106,13 @@ def test_a_clean_timetable_yields_every_mathematics_paper_with_date_slot_and_dur
         "Afternoon",
         90,
     )
-    unit = papers["4XMA1", "1H"]
+    unit = papers["4WM", "1H"]
     assert (unit.paper_number, unit.exam_date) == (1, date(2027, 5, 14))
 
 
 def test_the_other_subjects_rows_are_not_judged() -> None:
     parsed = parse()
-    assert all(p.subject_code in {"4MA1", "4XMA1"} for p in parsed.papers)
+    assert all(p.subject_code in {"4MA1", "4WM"} for p in parsed.papers)
 
 
 def test_the_provisional_november_title_is_read_in_its_own_word_order() -> None:
@@ -136,7 +136,7 @@ def test_an_r_paper_timetable_reads_the_reserve_papers() -> None:
     assert parsed.r_paper
     assert {(p.subject_code, p.label, p.code.regional) for p in parsed.papers} == {
         ("4MA1", "1FR", True),
-        ("4XMA1", "1HR", True),
+        ("4WM", "1HR", True),
     }
 
 
@@ -323,7 +323,7 @@ def test_the_committed_file_holds_the_summer_2027_main_papers_for_egypt() -> Non
     assert len(rows) == 8
     assert {r["zone"] for r in rows} == {"3"}
     assert {(r["sessionMonth"], r["sessionYear"]) for r in rows} == {("may_june", 2027)}
-    assert {r["subjectCode"] for r in rows} == {"4MA1", "4XMA1"}
+    assert {r["subjectCode"] for r in rows} == {"4MA1", "4WM"}
     assert {r["paperVariant"] for r in rows} == {"1F", "1H", "2F", "2H"}
     assert {r["examDate"] for r in rows} == {"2027-05-14", "2027-05-27"}
     assert {r["startsAtLocal"] for r in rows} == {"11:00"}

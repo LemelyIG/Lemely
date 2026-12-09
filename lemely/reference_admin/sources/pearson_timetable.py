@@ -41,7 +41,7 @@ if TYPE_CHECKING:
 BOARD: Final = "edexcel"
 LINEAR_SUBJECT: Final = "4MA1"
 #: The modular qualification's subject code (L9a's convention); its unit codes are 4WM1F...
-MODULAR_SUBJECT: Final = "4XMA1"
+MODULAR_SUBJECT: Final = "4WM"
 
 #: Cambridge zone 3 holds Egypt, and the product's Pearson students sit in Egypt.
 #: The other zone-3 countries (Saudi Arabia, Qatar, Kuwait, Bahrain) share Egypt's

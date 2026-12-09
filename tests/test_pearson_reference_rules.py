@@ -201,7 +201,7 @@ def pearson_date(**changes: Any) -> dict[str, Any]:
 
 def test_a_pearson_exam_date_takes_a_pearson_source_and_only_that() -> None:
     assert dates(pearson_date()) == []
-    assert dates(pearson_date(subjectCode="4XMA1")) == []
+    assert dates(pearson_date(subjectCode="4WM")) == []
     assert dates(pearson_date(source=CAMBRIDGE_PDF)) == [("source", PEARSON_ONLY)]
     for bad in (
         "http://qualifications.pearson.com/x.pdf",

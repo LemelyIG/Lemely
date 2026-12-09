@@ -1,16 +1,16 @@
 # Pearson Edexcel International GCSE Mathematics A: boundaries and exam dates
 
 Console import files for 4MA1 (linear) and the modular qualification (subject
-`4XMA1`, unit codes 4WM1F ...), read from Pearson's own PDFs by
+`4WM`; its papers print as 4WM1F/01 ...), read from Pearson's own PDFs by
 `lemely/reference_admin/sources/pearson_thresholds.py` and `pearson_timetable.py`.
 Nothing here is loaded by `scripts/load_exam_dates.sh` (that script is
 Cambridge-only), so these live outside `exam-dates/`.
 
 | File | Console dataset | Rows | Loads |
 |---|---|---|---|
-| `grade-boundaries-4ma1-4xma1.json` | Grade boundaries (`component`) | 92 | now |
+| `grade-boundaries-4ma1-4wm.json` | Grade boundaries (`component`) | 92 | now |
 | `grade-boundaries-4ma1-january.json` | Grade boundaries (`component`) | 40 | once migration 0081 is live |
-| `exam-dates-summer-2027.json` | Exam dates | 8 | now (needs the catalogue's 4MA1 and 4XMA1) |
+| `exam-dates-summer-2027.json` | Exam dates | 8 | now (needs the catalogue's 4MA1 and 4WM) |
 | `raw-boundaries-9-1.json` | not imported: the numbers Pearson printed, with each PDF's URL and SHA-256 | 132 papers, 19 documents | |
 
 ## Grade boundaries
@@ -45,7 +45,7 @@ lists it and it yields no row.
 
 ### Coverage
 
-| Series | 4MA1 | 4XMA1 units |
+| Series | 4MA1 | 4WM units |
 |---|---|---|
 | June 2019, June 2022, June 2023, June 2024, June 2025, June 2026 | 8 papers each | June 2025, June 2026: 8 units each |
 | November 2020 | 8 papers | none printed |
@@ -65,7 +65,7 @@ is live on an environment, import the main file only.
 
 ## Exam dates
 
-Summer 2027, main papers (4MA1 1F, 1H, 2F, 2H and the matching 4XMA1 units), zone
+Summer 2027, main papers (4MA1 1F, 1H, 2F, 2H and the matching 4WM units), zone
 3, from the final timetable. Pearson prints Morning or Afternoon; the clock times
 are Egypt's local start times from Pearson's start-times document (May/June:
 11:00 and 15:30, i.e. UK 9:00 and 13:30 plus the printed two-hour offset). The
@@ -93,7 +93,7 @@ pinned by `tests/test_pearson_reference_rules.py`):
   for boundaries and exam dates, and refused for any other board or non-Pearson
   subject. The shared `Month` type, used by mark schemes and corpus files, is
   unchanged.
-- `datasets/exam_dates.py`: a Pearson subject (`4MA1`, `4XMA1`) takes a source on
+- `datasets/exam_dates.py`: a Pearson subject (`4MA1`, `4WM`) takes a source on
   `qualifications.pearson.com` and only that; every other subject keeps the
   Cambridge rule and its message.
 - `anomalies/rules.py`: `january` joins the history order (first in the year).

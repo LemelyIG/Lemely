@@ -180,7 +180,7 @@ def test_a_modular_unit_takes_its_paper_from_the_unit_label_not_the_code() -> No
     )
     assert parsed.problems == ()
     plain, regional = parsed.rows
-    assert (plain.subject_code, plain.paper_number, plain.paper_variant) == ("4XMA1", 1, 1)
+    assert (plain.subject_code, plain.paper_number, plain.paper_variant) == ("4WM", 1, 1)
     assert (regional.label, regional.code.regional, regional.paper_variant) == ("1HR", True, 4)
 
 
@@ -379,7 +379,7 @@ def _load(name: str) -> Any:
 
 
 def _main_rows() -> list[dict[str, Any]]:
-    return cast("list[dict[str, Any]]", _load("grade-boundaries-4ma1-4xma1.json"))
+    return cast("list[dict[str, Any]]", _load("grade-boundaries-4ma1-4wm.json"))
 
 
 def _january_rows() -> list[dict[str, Any]]:
@@ -460,7 +460,7 @@ def test_every_import_row_is_a_valid_console_component_row_with_no_finding_at_al
         assert kind.rules(cast("Session", None), model, None) == [], row
         assert row["verified"] is True
         assert row["board"] == "edexcel"
-        assert row["subjectCode"] in {"4MA1", "4XMA1"}
+        assert row["subjectCode"] in {"4MA1", "4WM"}
 
 
 def test_foundation_rows_stop_at_b_and_higher_rows_reach_a_star() -> None:
