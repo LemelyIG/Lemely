@@ -160,6 +160,8 @@ export interface PaperSummary {
   lifecycle: PaperLifecycle
   /** Open review-queue items; `needsReview` is true iff this is > 0. */
   openReviewCount: number
+  /** Distinct questions with open review items. */
+  openReviewQuestionCount: number
   /** Oldest open review item of this paper: open `/teacher/review/:id`; `null` if none. */
   reviewItemId: string | null
   batchId: string | null

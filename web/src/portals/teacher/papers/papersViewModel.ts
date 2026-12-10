@@ -33,7 +33,7 @@ const WEAK = 40
 /**
  * The grades one paper can award, from the served catalogue. A paper code reads "0580/42": the
  * subject, then paper 4 variant 2. Empty while `/api/reference` loads or when the code is unknown,
- * so the histogram then shows only the grades that were actually awarded.
+ * so the histogram then uses the grade counts sent with the exam.
  */
 export function examGrades(reference: ReferenceData | undefined, paperCode: string): string[] {
   const [subjectCode, component = ""] = paperCode.split("/")
@@ -42,8 +42,8 @@ export function examGrades(reference: ReferenceData | undefined, paperCode: stri
   return targetGradesFor(reference, subjectCode, tier)
 }
 
-/** The ladder drawn when the catalogue has no vocabulary for the paper (still loading, unknown code, or no ingested thresholds). */
-export const DEFAULT_EXAM_GRADES: readonly string[] = ["A*", "A", "B", "C", "D", "E", "U"]
+/** Show all grade buckets returned by the exam API when the catalogue has no ladder for it. */
+export const DEFAULT_EXAM_GRADES: readonly string[] = Object.keys(GRADE_BG)
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
 export type ClassExamsState = "first-run" | "sparse" | "normal"
@@ -100,7 +100,7 @@ export function histogramColumns(counts: GradeCount[], awardable: readonly strin
   return shown.map((c) => ({
     grade: c.grade,
     count: c.count,
-    heightPct: Math.max(6, Math.round((c.count / tallest) * 100)),
+    heightPct: c.count > 0 ? Math.max(6, Math.round((c.count / tallest) * 100)) : 0,
     className: GRADE_BG[c.grade] ?? "bg-outline",
   }))
 }

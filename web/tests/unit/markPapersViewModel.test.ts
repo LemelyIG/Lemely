@@ -4,6 +4,7 @@ import {
   filterLedger,
   funnelCounts,
   openPath,
+  nextStep,
   personLine,
   primaryAction,
   stageIndex,
@@ -29,6 +30,7 @@ function paper(over: Partial<LedgerPaper> & { id: string }): LedgerPaper {
     canDelete: true,
     lifecycle: "released",
     openReviewCount: 0,
+    openReviewQuestionCount: 0,
     batchId: "b1",
     reviewItemId: null,
     link: null,
@@ -43,7 +45,7 @@ function paper(over: Partial<LedgerPaper> & { id: string }): LedgerPaper {
 const mixed = [
   paper({ id: "rel", lifecycle: "released" }),
   paper({ id: "wait", lifecycle: "waiting" }),
-  paper({ id: "rev", lifecycle: "review", openReviewCount: 3 }),
+  paper({ id: "rev", lifecycle: "review", openReviewCount: 3, openReviewQuestionCount: 2 }),
   paper({ id: "fail", lifecycle: "failed", kind: "failed" }),
   paper({ id: "proc", lifecycle: "processing", kind: "processing" }),
 ]
@@ -67,10 +69,21 @@ describe("release and actions", () => {
     expect(waitingBatches(p)).toEqual([{ batchId: "b1", count: 2 }, { batchId: "b2", count: 1 }])
   })
   it("gives one primary action per step", () => {
-    expect(primaryAction(paper({ id: "a", lifecycle: "review", openReviewCount: 3 }))?.label).toBe("Review 3")
-    expect(primaryAction(paper({ id: "a", lifecycle: "waiting" }))?.kind).toBe("release")
+    expect(primaryAction(paper({ id: "a", lifecycle: "review", openReviewCount: 3, openReviewQuestionCount: 2 }))?.label).toBe("Review 2")
+    expect(primaryAction(paper({ id: "a", lifecycle: "waiting", link: { state: "weak", studentId: null, studentName: null } }))?.kind).toBe("release")
+    expect(primaryAction(paper({ id: "a", lifecycle: "waiting", batchId: null }))).toBeNull()
+    expect(primaryAction(paper({ id: "a", lifecycle: "released", link: { state: "declined", studentId: null, studentName: null } }))).toBeNull()
     expect(primaryAction(paper({ id: "a", lifecycle: "failed" }))?.kind).toBe("retry")
     expect(primaryAction(paper({ id: "a", lifecycle: "processing" }))).toBeNull()
+  })
+  it("shows a retry and no student link until the linked paper has a copy", () => {
+    const linked = paper({ id: "a", link: { state: "confirmed", studentId: "s1", studentName: "Amira" } })
+    expect(primaryAction(linked)).toEqual({ kind: "release", label: "Try again" })
+    expect(openPath(linked)).toBeNull()
+    expect(nextStep(linked)).toBe("Not shown to the student yet")
+    const delivered = { ...linked, attemptId: "t1" }
+    expect(primaryAction(delivered)?.kind).toBe("open")
+    expect(nextStep(delivered)).toContain("can see the marks")
   })
   it("opens a released paper on the student's result and a review paper on the queue", () => {
     expect(openPath(paper({ id: "a", attemptId: "t1", link: { state: "confirmed", studentId: "s1", studentName: "Amira" } }))).toBe("/teacher/students/s1/papers/t1")
@@ -95,6 +108,7 @@ describe("student line", () => {
     const p = (over: Partial<LedgerPaper>) => paper({ id: "a", lifecycle: "processing", ...over })
     expect(trackText(p({ progress: { done: 4, total: 31 } }))).toBe("Marking answer 4 of 31")
     expect(trackText(p({ stage: "Reading the pages…" }))).toBe("Reading the pages…")
+    expect(stageIndex(p({ stage: "extract", progress: { done: 4, total: 31 } }))).toBe(0)
     expect(stepStates(p({ progress: { done: 4, total: 31 } }))).toEqual(["done", "done", "active", "idle"])
     expect(stageIndex(paper({ id: "a", lifecycle: "waiting" }))).toBe(4)
     expect(trackText(p({ lifecycle: "failed", stage: "reading" }))).toBe("Stopped at reading")

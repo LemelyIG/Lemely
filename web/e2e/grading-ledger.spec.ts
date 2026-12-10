@@ -28,6 +28,7 @@ const paper = (id: string, over: Over): Over => ({
   canDelete: true,
   lifecycle: "released",
   openReviewCount: 0,
+  openReviewQuestionCount: 0,
   batchId: "b1",
   reviewItemId: null,
   link: { state: "confirmed", studentId: "s1", studentName: "Amira Hassan" },
@@ -42,7 +43,7 @@ const reading = { state: "reading", studentId: null, studentName: null }
 const FULL = [
   paper("p-proc", { name: "scan_0408.pdf", kind: "processing", lifecycle: "processing", awardedMarks: null, maxMarks: null, confidence: null, progress: { done: 12, total: 31 }, link: reading }),
   paper("p-fail", { name: "scan_0412.pdf", kind: "failed", lifecycle: "failed", awardedMarks: null, maxMarks: null, confidence: null, error: "The scan is too dark to read. Photograph it again or upload a clearer file.", link: null }),
-  paper("p-rev", { kind: "review", lifecycle: "review", needsReview: true, openReviewCount: 3, confidence: 0.7, link: { state: "weak", studentId: null, studentName: null } }),
+  paper("p-rev", { kind: "review", lifecycle: "review", needsReview: true, openReviewCount: 3, openReviewQuestionCount: 2, confidence: 0.7, link: { state: "weak", studentId: null, studentName: null } }),
   paper("p-wait", { lifecycle: "waiting", link: { state: "auto", studentId: "s2", studentName: "Omar Said" } }),
   paper("p-rel", { lifecycle: "released", attemptId: "att1" }),
 ]
@@ -56,8 +57,8 @@ const MANY = [
   paper("m3", { lifecycle: "waiting", awardedMarks: 54, confidence: 0.88, link: named("s3", "Layla Farouk") }),
   paper("m4", { lifecycle: "waiting", awardedMarks: 69, confidence: 0.93, link: named("s4", "Omar Khaled") }),
   paper("m5", { lifecycle: "waiting", awardedMarks: 48, confidence: 0.83, link: { state: "weak", studentId: null, studentName: null } }),
-  paper("m6", { kind: "review", lifecycle: "review", needsReview: true, awardedMarks: 61, confidence: 0.7, openReviewCount: 4, link: named("s6", "Karim Samir") }),
-  paper("m7", { kind: "review", lifecycle: "review", needsReview: true, awardedMarks: 58, confidence: 0.66, openReviewCount: 6, link: named("s7", "Youssef Adel", "confirmed") }),
+  paper("m6", { kind: "review", lifecycle: "review", needsReview: true, awardedMarks: 61, confidence: 0.7, openReviewCount: 4, openReviewQuestionCount: 3, link: named("s6", "Karim Samir") }),
+  paper("m7", { kind: "review", lifecycle: "review", needsReview: true, awardedMarks: 58, confidence: 0.66, openReviewCount: 6, openReviewQuestionCount: 5, link: named("s7", "Youssef Adel", "confirmed") }),
   paper("m8", { name: "scan_0408.pdf", kind: "processing", lifecycle: "processing", awardedMarks: null, maxMarks: null, confidence: null, progress: { done: 18, total: 31 }, link: named("s8", "Ziad Tamer") }),
   paper("m9", { name: "scan_0409.pdf", kind: "processing", lifecycle: "processing", awardedMarks: null, maxMarks: null, confidence: null, stage: "Reading the pages…", link: reading }),
   paper("m10", { name: "scan_0412.pdf", kind: "failed", lifecycle: "failed", awardedMarks: null, maxMarks: null, confidence: null, error: "The scan is too dark to read. Photograph it again or upload a clearer file.", link: { state: "read_failed", studentId: null, studentName: null } }),
@@ -118,7 +119,9 @@ test.describe("grading ledger", () => {
     const errors = watchConsole(page)
     await openLedger(page, FULL)
     await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1)
-    const order = await page.locator('[data-testid="ledger-card"]').evaluateAll((els) => els.map((e) => e.getAttribute("data-lifecycle")))
+    const cards = page.getByTestId("ledger-card")
+    await expect(cards).toHaveCount(FULL.length)
+    const order = await cards.evaluateAll((els) => els.map((e) => e.getAttribute("data-lifecycle")))
     expect(order).toEqual(["processing", "failed", "review", "waiting", "released"])
 
     await page.getByRole("button", { name: /Need review/ }).click()
@@ -144,31 +147,38 @@ test.describe("grading ledger", () => {
     await expect(sheet).toHaveCount(0)
   })
 
-  test("Release asks first, then releases the waiting batch", async ({ page }) => {
+  test("Release confirms the whole batch and lets the teacher retry a failed copy", async ({ page }) => {
     let released = 0
     await page.route(
       (url) => url.pathname === "/api/papers/batches/b1",
-      (route) => route.fulfill({ json: { batchId: "b1", released: false, releasedAt: null, papers: [], namesNeedYou: 0, readyToRelease: 1, classResults: [] } }),
+      (route) => route.fulfill({ json: { batchId: "b1", released: false, releasedAt: null, papers: [], namesNeedYou: 1, readyToRelease: 2, classResults: [] } }),
     )
     await page.route(
       (url) => url.pathname === "/api/papers/batches/b1/release",
       (route) => {
         released += 1
-        return route.fulfill({ json: { batchId: "b1", released: true, releasedAt: NOW, papers: [], namesNeedYou: 0, readyToRelease: 0, classResults: [] } })
+        const papers = released === 1 ? [{ paperId: "p-wait", status: "complete", released: false, notShown: true }] : []
+        return route.fulfill({ json: { batchId: "b1", released: true, releasedAt: NOW, papers, namesNeedYou: 1, readyToRelease: 2, classResults: [] } })
       },
     )
     await openLedger(page, FULL)
     await card(page, "waiting").getByRole("button", { name: "Release", exact: true }).click()
     const confirm = page.getByRole("dialog")
-    await expect(confirm).toBeVisible()
+    await expect(confirm.getByRole("heading", { name: "Release 2 papers to students?" }).last()).toBeVisible()
+    await expect(confirm.getByText(/1 paper still needs a name/)).toBeVisible()
     expect(released).toBe(0)
-    await confirm.getByRole("button", { name: /^Release/ }).click()
-    await expect.poll(() => released).toBe(1)
+    await confirm.getByRole("button", { name: "Release", exact: true }).click()
+    await expect(confirm.getByText(/Not shown to the student yet/)).toBeVisible()
+    await expect(page.getByText("Released to students", { exact: true })).toHaveCount(0)
+    await expect(confirm.getByRole("heading", { name: "Release 1 paper to students?" }).last()).toBeVisible()
+    await confirm.getByRole("button", { name: "Release", exact: true }).click()
+    await expect(confirm).toHaveCount(0)
+    expect(released).toBe(2)
   })
 
   test("a released paper opens the student's result", async ({ page }) => {
     await openLedger(page, FULL)
-    await card(page, "released").getByRole("button", { name: "Open", exact: true }).click()
+    await card(page, "released").getByRole("link", { name: "Open", exact: true }).click()
     await expect(page).toHaveURL(/\/teacher\/students\/s1\/papers\/att1$/)
   })
 
@@ -209,11 +219,11 @@ test.describe("grading ledger on the seeded papers", () => {
     await expect(byId(markPapers.processingPaperId)).toHaveAttribute("data-lifecycle", "processing")
     await expect(byId(markPapers.waitingPaperId)).toHaveAttribute("data-lifecycle", "waiting")
 
-    await byId(markPapers.reviewPaperId).getByRole("button", { name: /^Review/ }).click()
+    await byId(markPapers.reviewPaperId).getByRole("link", { name: /^Review/ }).click()
     await expect(page).toHaveURL(new RegExp(`/teacher/review/${markPapers.reviewItemId}$`))
 
     await page.goto("/teacher/grading")
-    await byId(markPapers.releasedPaperId).getByRole("button", { name: "Open", exact: true }).click()
+    await byId(markPapers.releasedPaperId).getByRole("link", { name: "Open", exact: true }).click()
     await expect(page).toHaveURL(new RegExp(`/teacher/students/${markPapers.student.userId}/papers/${markPapers.releasedAttemptId}$`))
     expect(errors).toEqual([])
   })

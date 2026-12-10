@@ -609,7 +609,7 @@ def review_item_source_scan(variant: str = "a") -> bytes:
 def review_item_scheme() -> MarkScheme:
     """The point-based scheme behind the review-queue item's own question (T-08).
 
-    Three independent points, one mark each -- deliberately not the same
+    The reviewed question has three independent points, one mark each -- deliberately not the same
     scheme object as :func:`self_review_scheme` (a different question, a
     different student's attempt, and a different paper number): confusing
     the two would mean a Playwright spec against ``/teacher/review`` and one
@@ -625,7 +625,7 @@ def review_item_scheme() -> MarkScheme:
             session_month=LooseSessionMonth.MAY_JUNE,
             session_year=2024,
             paper_type=PaperType.THEORY_CORE,
-            maximum_mark=3,
+            maximum_mark=12,
             scheme_format=SchemeFormat.POINT_BASED,
         ),
         questions=[
@@ -639,7 +639,40 @@ def review_item_scheme() -> MarkScheme:
                     AnswerPoint(id="p3", point="Final answer to correct precision", marks=1),
                 ],
             ),
+            SchemeQuestion(
+                id="2",
+                marks=9,
+                type=SchemeQuestionType.RECALL,
+                answer_points=[
+                    AnswerPoint(id="p1", point="Correct working", marks=8),
+                    AnswerPoint(id="p2", point="Correct units", marks=1),
+                ],
+            ),
         ],
+    )
+
+
+def inactive_review_report() -> AccuracyReport:
+    """Three verdicts on question 1; question 2 keeps the paper at the roster's 75%."""
+    return accuracy_report_for_score(
+        INACTIVE_SCORE,
+        paper_number=1,
+        confidence=ConfidenceBand.LOW,
+        confidence_score=REVIEW_ITEM_CONFIDENCE_SCORE,
+        needs_teacher_review=True,
+        matched_point_ids=REVIEW_ITEM_MATCHED_POINT_IDS,
+        point_verdicts=review_item_point_verdicts(),
+        source_box=REVIEW_ITEM_SOURCE_BOX,
+        extra_question=CorrectedQuestion(
+            question_id="2",
+            awarded_marks=8,
+            maximum_marks=9,
+            confidence=ConfidenceBand.HIGH,
+            confidence_score=1.0,
+            needs_teacher_review=False,
+            marker_source="deterministic",
+            matched_point_ids=["p1"],
+        ),
     )
 
 
@@ -1143,6 +1176,7 @@ def accuracy_report_for_score(
     source_box: SourceBox | None = None,
     plagiarism_flagged: bool = False,
     boundary_source: Literal["exact", "subject_default", "global_default"] = "subject_default",
+    extra_question: CorrectedQuestion | None = None,
 ) -> AccuracyReport:
     """Build a minimal, valid :class:`AccuracyReport` carrying ``score``.
 
@@ -1199,7 +1233,7 @@ def accuracy_report_for_score(
     awarded = round(percentage)
     maximum = 100
     # A question carrying per-point verdicts is marked out of its scheme's points, so the
-    # review screen's ticks can add up to Lemely's mark; the paper-level prediction stays as is.
+    # review screen's ticks can add up to Lemely's mark.
     question_awarded = len(matched_point_ids or []) if point_verdicts else awarded
     question_maximum = len(point_verdicts) if point_verdicts else maximum
     question = CorrectedQuestion(
@@ -1224,7 +1258,12 @@ def accuracy_report_for_score(
         source_box=source_box,
         plagiarism_flagged=plagiarism_flagged,
     )
-    correction = CorrectionResult(metadata=_exam_metadata(paper_number), questions=[question])
+    questions = [question] if extra_question is None else [question, extra_question]
+    correction = CorrectionResult(metadata=_exam_metadata(paper_number), questions=questions)
+    if point_verdicts or extra_question is not None:
+        awarded = correction.awarded_marks
+        maximum = correction.maximum_marks
+        percentage = round(100 * awarded / maximum, 2) if maximum else 0.0
     weaknesses = WeaknessReport(weak_areas=[])
     prediction = GradePrediction(
         awarded_marks=awarded,
@@ -2776,8 +2815,9 @@ def _seed_mark_papers(
         assert repo.claim_run(paper_id)  # noqa: S101 - a fresh paper is always claimable
         repo.finish(paper_id, report, run_token=repo.run_token(paper_id))
 
+    # Queued papers appear in the marking step too. Without a claimed run, this
+    # fixture cannot turn into a stale worker failure while the suite is running.
     processing = upload("e2e-marking.pdf")
-    assert repo.claim_run(processing)  # noqa: S101
 
     review = upload("e2e-needs-review.pdf")
     finish(
@@ -2962,19 +3002,9 @@ def seed(*, run_tag: str | None = None) -> dict[str, Any]:
         "application/pdf",
     )
 
-    inactive_report = accuracy_report_for_score(
-        INACTIVE_SCORE,
-        paper_number=1,
-        confidence=ConfidenceBand.LOW,
-        confidence_score=REVIEW_ITEM_CONFIDENCE_SCORE,
-        needs_teacher_review=True,
-        matched_point_ids=REVIEW_ITEM_MATCHED_POINT_IDS,
-        point_verdicts=review_item_point_verdicts(),
-        source_box=REVIEW_ITEM_SOURCE_BOX,
-    )
     inactive_attempt_id = attempt_repo.persist_correction(
         user_id=inactive["userId"],
-        report=inactive_report,
+        report=inactive_review_report(),
         upload_id=inactive_upload_id,
         recorded_at=inactive_recorded_at(now).isoformat(),
         mark_scheme=review_item_scheme(),

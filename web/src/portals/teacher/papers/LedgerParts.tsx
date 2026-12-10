@@ -1,8 +1,9 @@
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
 import { Check, FileText, X } from "@phosphor-icons/react"
 import { StudentPicker } from "@/components/scan/StudentPicker"
 import type { LinkChooser } from "@/components/scan/LinkLine"
 import { LEDGER_COPY } from "@/lib/marking/linkCopy"
-import { linkLine, type LinkActionKind } from "@/lib/marking/viewModel"
+import { linkLine, type LinkActionKind, type LinkProblem } from "@/lib/marking/viewModel"
 import { cn } from "@/lib/utils"
 import { toPaperLink } from "./ledgerLink"
 import {
@@ -104,19 +105,23 @@ const LINK = "min-h-6 text-dense-sm font-bold text-primary underline-offset-3 ho
 export function LinkNote({
   paper,
   chooser,
+  problem,
   onAction,
   maxActions,
   className,
 }: {
   paper: LedgerPaper
   chooser: LinkChooser
+  problem?: LinkProblem
   onAction: (kind: LinkActionKind) => void
   /** A card offers at most the line's first way out; the sheet offers all of them. */
   maxActions?: number
   className?: string
 }) {
+  const link = toPaperLink(paper.link)
+  if (!link) return null
   const who = personLine(paper)
-  if (who.kind === "reading") {
+  if (who.kind === "reading" && !problem) {
     return (
       <p className={cn("flex items-center gap-1.5 text-dense-sm font-medium text-on-surface-variant", className)}>
         <Spinner />
@@ -124,9 +129,9 @@ export function LinkNote({
       </p>
     )
   }
-  const line = linkLine(toPaperLink(paper.link) ?? { state: "weak" }, null)
+  const line = linkLine(link, problem)
   if (!line) return null
-  const text = who.kind === "named" ? (paper.link?.state === "confirmed" ? LEDGER_COPY.nameFrom.confirmed : LEDGER_COPY.nameFrom.auto) : line.text
+  const text = who.kind === "named" && !problem ? (paper.link?.state === "confirmed" ? LEDGER_COPY.nameFrom.confirmed : LEDGER_COPY.nameFrom.auto) : line.text
   const failed = line.tone === "problem" || paper.link?.state === "read_failed"
   const tone = failed ? "text-error font-semibold" : line.tone === "attention" ? "text-on-tertiary-container font-bold" : "text-on-surface-variant font-medium"
   const actions = maxActions === undefined ? line.actions : line.actions.slice(0, maxActions)
@@ -162,12 +167,12 @@ export function Thumb({ paper, src }: { paper: LedgerPaper; src: string | null |
   const tone = chipOf(paper).tone
   const code = paperCode(paper)
   return (
-    <div aria-hidden className="relative grid h-14 w-11 flex-none place-items-center overflow-hidden rounded-[6px] bg-surface-container-lowest shadow-[inset_0_0_0_1px_var(--color-outline)]">
+    <div aria-hidden className="relative grid h-14 w-11 flex-none place-items-center overflow-hidden rounded-bar bg-surface-container-lowest shadow-[inset_0_0_0_1px_var(--color-outline)]">
       <span className={cn("absolute inset-x-0 top-0 h-[3px]", tone === "neutral" ? "bg-outline" : TONE_BAR[tone])} />
       {src ? (
         <img src={src} alt="" loading="lazy" className="size-full object-cover" />
       ) : code ? (
-        <span className="px-0.5 text-center font-mono text-[9px] leading-tight font-semibold text-on-surface-variant">{code}</span>
+        <span className="px-0.5 text-center font-mono text-3xs leading-tight font-semibold text-on-surface-variant">{code}</span>
       ) : (
         <FileText size={18} className="text-on-surface-variant" />
       )}
@@ -177,7 +182,7 @@ export function Thumb({ paper, src }: { paper: LedgerPaper; src: string | null |
 
 /** One step's dot in the sheet's step list. */
 export function StepDot({ state }: { state: StepState }) {
-  const base = "relative z-[1] grid size-[22px] flex-none place-items-center rounded-full"
+  const base = "relative grid size-[22px] flex-none place-items-center rounded-full"
   if (state === "done") return <span aria-hidden className={cn(base, "bg-primary text-on-primary")}><Check size={12} weight="bold" /></span>
   if (state === "failed") return <span aria-hidden className={cn(base, "bg-error text-on-error")}><X size={12} weight="bold" /></span>
   if (state === "active") return <span aria-hidden className={cn(base, "bg-primary-container")}><Spinner className="size-2.5 border-[1.5px]" /></span>

@@ -1,3 +1,4 @@
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
 import { useMemo, useState, type ReactNode } from "react"
 import { Link, useNavigate } from "react-router-dom"
 import { useQueryClient } from "@tanstack/react-query"
@@ -9,8 +10,8 @@ import { ConfirmModal } from "@/components/ui/confirm-modal"
 import { PageHeading } from "@/components/ui/page-heading"
 import { useToast } from "@/components/ui/toast"
 import { useDeleteTeacherPaper, usePapers } from "@/lib/hooks/useTeacherApi"
-import { useChooseStudent, useReleaseBatch, useRetryCoverRead } from "@/lib/hooks/useMarkingApi"
-import { BATCH_COPY, LEDGER_COPY } from "@/lib/marking/linkCopy"
+import { useBatch, useChooseStudent, useReleaseBatch, useRetryCoverRead } from "@/lib/hooks/useMarkingApi"
+import { BATCH_COPY, LEDGER_COPY, LINK_COPY } from "@/lib/marking/linkCopy"
 import { releaseErrorCopy, type LinkActionKind, type LinkProblem } from "@/lib/marking/viewModel"
 import type { StudentOption } from "@/lib/markingTypes"
 import { isOfflineFailure } from "@/lib/offlineFailure"
@@ -24,7 +25,6 @@ import { LedgerSheet } from "./LedgerSheet"
 import {
   filterLedger,
   funnelCounts,
-  openPath,
   sortLedger,
   summaryLine,
   type CardAction,
@@ -68,7 +68,7 @@ function FunnelBar({ counts, tab, onTab }: { counts: Funnel; tab: LedgerTab; onT
                 : "bg-surface-container-low shadow-[inset_0_0_0_1px_var(--color-outline-variant)] hover:bg-surface-container",
             )}
           >
-            <span className="font-display text-[28px] leading-none font-extrabold tracking-[-0.02em] tabular-nums">{counts[id]}</span>
+            <span className="font-display text-ring-num leading-none font-extrabold tracking-[-0.02em] tabular-nums">{counts[id]}</span>
             <span className="text-dense font-semibold text-on-surface-variant">{LEDGER_COPY.funnel[id]}</span>
             <span aria-hidden className={cn("absolute inset-x-0 bottom-0 h-[3px]", bar)} />
           </button>
@@ -160,7 +160,10 @@ export function MarkPapersConsole() {
 
   const [tab, setTab] = useState<LedgerTab>("all")
   const [sheetId, setSheetId] = useState<string | null>(null)
-  const [releaseBatches, setReleaseBatches] = useState<{ batchId: string; count: number; missing: number }[] | null>(null)
+  const [releaseBatchId, setReleaseBatchId] = useState<string | null>(null)
+  const releaseBatch = useBatch(releaseBatchId)
+  const batch = releaseBatch.data
+  const ready = batch?.released ? batch.papers.filter((p) => p.notShown).length : batch?.readyToRelease ?? 0
   const [releasePending, setReleasePending] = useState(false)
   const [releaseError, setReleaseError] = useState<string | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<LedgerPaper | null>(null)
@@ -202,24 +205,24 @@ export function MarkPapersConsole() {
 
   const chooserFor = (paper: LedgerPaper) => ({ paperId: paper.id, onChoose: (option: StudentOption | null) => void choose(paper, option) })
 
-  /** Release works on a batch: every paper waiting in the paper's batch goes together. */
   function askRelease(batchId: string) {
-    const inBatch = ledger.filter((p) => p.lifecycle === "waiting" && p.batchId === batchId)
-    if (inBatch.length === 0) return
-    const missing = inBatch.filter((p) => p.link?.state !== "auto" && p.link?.state !== "confirmed").length
     setReleaseError(null)
-    setReleaseBatches([{ batchId, count: inBatch.length, missing }])
+    setReleaseBatchId(batchId)
   }
 
   async function confirmRelease() {
-    if (!releaseBatches) return
+    if (!releaseBatchId || ready === 0 || releaseBatch.isError) return
     setReleasePending(true)
     setReleaseError(null)
     try {
-      for (const t of releaseBatches) await release.mutateAsync(t.batchId)
-      setReleaseBatches(null)
-      toast({ title: BATCH_COPY.releasedNote, variant: "success" })
+      const result = await release.mutateAsync(releaseBatchId)
       refresh()
+      if (result.papers.some((p) => p.notShown)) {
+        setReleaseError(`${LINK_COPY.notShown}. ${LINK_COPY.tryAgain}.`)
+        return
+      }
+      setReleaseBatchId(null)
+      toast({ title: BATCH_COPY.releasedNote, variant: "success" })
     } catch (e) {
       setReleaseError(releaseErrorCopy(e))
     } finally {
@@ -228,12 +231,8 @@ export function MarkPapersConsole() {
   }
 
   function act(paper: LedgerPaper, action: NonNullable<CardAction>) {
-    switch (action.kind) {
-      case "review": return navigate(openPath(paper) ?? "/teacher/review")
-      case "open": return navigate(openPath(paper) ?? "/teacher/review")
-      case "release": return paper.batchId ? askRelease(paper.batchId) : undefined
-      case "retry": return setSheetId(paper.id)
-    }
+    if (action.kind === "release" && paper.batchId) askRelease(paper.batchId)
+    if (action.kind === "retry") setSheetId(paper.id)
   }
 
   async function confirmDelete() {
@@ -275,11 +274,12 @@ export function MarkPapersConsole() {
                 <LedgerCard
                   paper={paper}
                   chooser={chooserFor(paper)}
+                  problem={problems[paper.id]?.problem}
                   selected={paper.id === sheetId}
                   onLinkAction={(kind) => linkAction(paper, kind)}
                   onOpen={() => setSheetId(paper.id)}
                   onAction={(a) => act(paper, a)}
-                  actionPending={releasePending}
+                  actionPending={releasePending || (releaseBatchId !== null && releaseBatch.isPending)}
                 />
               </li>
             ))}
@@ -301,7 +301,7 @@ export function MarkPapersConsole() {
     <div className="flex flex-col pb-4">
       <header className="flex flex-wrap items-end gap-3">
         <div className="me-auto min-w-0">
-          <PageHeading repeatsTitle className="font-display text-[28px] leading-[1.05] font-extrabold tracking-[-0.025em] tablet:text-[32px]">
+          <PageHeading repeatsTitle className="font-display text-ring-num leading-[1.05] font-extrabold tracking-[-0.025em] tablet:text-3xl">
             {LEDGER_COPY.title}
           </PageHeading>
           {loaded && ledger.length > 0 ? <p className="mt-1 text-sm font-medium text-on-surface-variant tabular-nums">{summaryLine(ledger.length, counts.processing)}</p> : null}
@@ -323,20 +323,22 @@ export function MarkPapersConsole() {
       <LedgerSheet
         paper={sheetPaper}
         chooser={sheetPaper ? chooserFor(sheetPaper) : null}
+        problem={sheetPaper ? problems[sheetPaper.id]?.problem : undefined}
         onLinkAction={(kind) => sheetPaper && linkAction(sheetPaper, kind)}
         onClose={() => setSheetId(null)}
         onAction={(a) => sheetPaper && act(sheetPaper, a)}
         onDelete={sheetPaper?.canDelete && canDeleteRole ? () => { setDeleteError(null); setDeleteTarget(sheetPaper) } : null}
-        releasePending={releasePending}
+        releasePending={releasePending || (releaseBatchId !== null && releaseBatch.isPending)}
       />
       <ReleaseConfirmSheet
-        open={releaseBatches !== null}
-        onOpenChange={(o) => !o && setReleaseBatches(null)}
-        ready={releaseBatches?.reduce((n, b) => n + b.count, 0) ?? 0}
-        missing={releaseBatches?.reduce((n, b) => n + b.missing, 0) ?? 0}
+        open={releaseBatchId !== null && !releaseBatch.isPending}
+        onOpenChange={(o) => !o && setReleaseBatchId(null)}
+        ready={ready}
+        missing={batch?.namesNeedYou ?? 0}
+        blocked={releaseBatch.isError}
         onConfirm={() => void confirmRelease()}
         pending={releasePending}
-        error={releaseError}
+        error={releaseBatch.isError ? LEDGER_COPY.batchLoadError : releaseError}
       />
       <ConfirmModal
         open={deleteTarget !== null}

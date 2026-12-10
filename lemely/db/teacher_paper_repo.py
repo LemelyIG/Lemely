@@ -490,12 +490,24 @@ class TeacherPaperRepository:
         There is no visibility filter: pass ids a visibility-scoped read such as
         :meth:`list_visible` returned.
         """
+        return self._count_open_reviews(paper_ids, distinct_questions=False)
+
+    def open_review_question_counts(self, paper_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, int]:
+        """Distinct questions with open items per paper. Pass visibility-scoped paper ids."""
+        return self._count_open_reviews(paper_ids, distinct_questions=True)
+
+    def _count_open_reviews(
+        self, paper_ids: Collection[uuid.UUID], *, distinct_questions: bool
+    ) -> dict[uuid.UUID, int]:
         if not paper_ids:
             return {}
+        counted = (
+            sa.distinct(ReviewQueueItem.question_id) if distinct_questions else ReviewQueueItem.id
+        )
         stmt = (
             select(
                 ReviewQueueItem.teacher_paper_id,
-                sa.func.count(ReviewQueueItem.id),
+                sa.func.count(counted),
             )
             .where(
                 ReviewQueueItem.teacher_paper_id.in_(paper_ids),

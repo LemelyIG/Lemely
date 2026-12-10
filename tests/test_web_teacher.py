@@ -456,6 +456,7 @@ def _report(
     topic: str = "Moments",
     grade: str = "D",
     question_ids: tuple[str, ...] = ("5b",),
+    plagiarism_flagged: bool = False,
 ) -> AccuracyReport:
     """Build a real AccuracyReport with one non-MCQ question per id in ``question_ids``.
 
@@ -476,6 +477,7 @@ def _report(
             needs_teacher_review=needs_review,
             marker_source="ai",
             topic=topic,
+            plagiarism_flagged=plagiarism_flagged,
         )
         for question_id in question_ids
     ]
@@ -5150,7 +5152,9 @@ def _lifecycle_world(
         return _report(needs_review=False, confidence_score=0.95)
 
     ids = {
-        "review": _seed_graded_paper(repo, storage, teacher, _report(needs_review=True)),
+        "review": _seed_graded_paper(
+            repo, storage, teacher, _report(needs_review=True, plagiarism_flagged=True)
+        ),
         "resolved": _seed_graded_paper(repo, storage, teacher, _report(needs_review=True)),
         "waiting": _seed_graded_paper(repo, storage, teacher, calm()),
         "released": _seed_graded_paper(repo, storage, teacher, calm()),
@@ -5222,7 +5226,8 @@ def test_list_papers_lifecycle_link_and_tabs(
 
     review = by_id[ids["review"]]
     assert review["lifecycle"] == "review"
-    assert review["openReviewCount"] >= 1
+    assert review["openReviewCount"] == 2
+    assert review["openReviewQuestionCount"] == 1
     with pg_sessionmaker() as session:
         oldest = session.scalars(
             select(ReviewQueueItem.id)
@@ -5244,6 +5249,7 @@ def test_list_papers_lifecycle_link_and_tabs(
     assert resolved["lifecycle"] == "waiting"
     assert resolved["needsReview"] is False
     assert resolved["openReviewCount"] == 0
+    assert resolved["openReviewQuestionCount"] == 0
     assert resolved["reviewItemId"] is None
     assert resolved["link"] == {
         "state": "confirmed",

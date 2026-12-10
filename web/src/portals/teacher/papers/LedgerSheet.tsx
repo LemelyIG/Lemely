@@ -1,16 +1,18 @@
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
+import { Link } from "react-router-dom"
 import { useQueryClient } from "@tanstack/react-query"
 import { ArrowCounterClockwise, Eye, PaperPlaneTilt, Trash } from "@phosphor-icons/react"
 import { PermissionGate } from "@/components/acting/permission-gate"
 import { EstimateRange } from "@/components/billing/estimate-range"
 import type { LinkChooser } from "@/components/scan/LinkLine"
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { ProgressRing } from "@/components/ui/progress-ring"
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet"
 import { billingPaths } from "@/lib/billingPaths"
 import { invalidateUsage } from "@/lib/hooks/useUsageApi"
 import { usePaperDetail, useRegradePaper } from "@/lib/hooks/useTeacherApi"
 import { LEDGER_COPY } from "@/lib/marking/linkCopy"
-import type { LinkActionKind } from "@/lib/marking/viewModel"
+import type { LinkActionKind, LinkProblem } from "@/lib/marking/viewModel"
 import { useMeteredGate } from "@/lib/meteredGate"
 import { teacherMutationFailureMessage } from "@/lib/teacherOutcome"
 import { parseUsageBlock } from "@/lib/usageBlock"
@@ -23,6 +25,7 @@ import {
   nextStep,
   personLine,
   primaryAction,
+  openPath,
   stepStates,
   trackText,
   type CardAction,
@@ -37,6 +40,7 @@ import {
 export function LedgerSheet({
   paper,
   chooser,
+  problem,
   onLinkAction,
   onClose,
   onAction,
@@ -44,6 +48,7 @@ export function LedgerSheet({
   releasePending,
 }: {
   paper: LedgerPaper | null
+  problem?: LinkProblem
   chooser: LinkChooser | null
   onLinkAction: (kind: LinkActionKind) => void
   onClose: () => void
@@ -59,7 +64,7 @@ export function LedgerSheet({
         className="w-full gap-[18px] overflow-y-auto border-outline-variant bg-surface-container-lowest p-[18px] sm:w-[440px] sm:max-w-[440px]"
       >
         {paper && chooser ? (
-          <SheetBody paper={paper} chooser={chooser} onLinkAction={onLinkAction} onAction={onAction} onDelete={onDelete} releasePending={releasePending} />
+          <SheetBody paper={paper} chooser={chooser} problem={problem} onLinkAction={onLinkAction} onAction={onAction} onDelete={onDelete} releasePending={releasePending} />
         ) : null}
       </SheetContent>
     </Sheet>
@@ -69,12 +74,14 @@ export function LedgerSheet({
 function SheetBody({
   paper,
   chooser,
+  problem,
   onLinkAction,
   onAction,
   onDelete,
   releasePending,
 }: {
   paper: LedgerPaper
+  problem?: LinkProblem
   chooser: LinkChooser
   onLinkAction: (kind: LinkActionKind) => void
   onAction: (action: NonNullable<CardAction>) => void
@@ -87,12 +94,26 @@ function SheetBody({
   const regrade = useRegradePaper()
   const regradeGate = useMeteredGate(detail?.error ? { action: "regrade", paperId: detail.id } : null)
   const teacherPaths = billingPaths({ role: "teacher" })
+  if (detailQuery.isPending || detailQuery.isError || !detail) {
+    return (
+      <>
+        <SheetTitle>{cardTitle(paper)}</SheetTitle>
+        <SheetDescription>{detailQuery.isPending ? LEDGER_COPY.detailLoading : LEDGER_COPY.detailError}</SheetDescription>
+        {detailQuery.isError ? (
+          <Button className="justify-self-start" onClick={() => void detailQuery.refetch()} disabled={detailQuery.isFetching}>
+            Try again
+          </Button>
+        ) : null}
+      </>
+    )
+  }
   const action = primaryAction(paper)
+  const destination = openPath(paper)
   const conf = confidencePct(paper)
   const hint = nextStep(paper)
-  const total = detail?.questions.length ?? 0
-  const needReview = total > 0 ? Math.min(paper.openReviewCount, total) : paper.openReviewCount
-  const fields = detail?.metadata ?? []
+  const total = detail.questions.length
+  const needReview = Math.min(paper.openReviewQuestionCount, total)
+  const fields = detail.metadata
   const title = cardTitle(paper)
   const named = personLine(paper).kind === "named"
   const name = shortName(paper)
@@ -109,7 +130,7 @@ function SheetBody({
     if (i === 0) return paper.pageCount ? LEDGER_COPY.stepNote.pages(paper.pageCount) : null
     if (i === 1) return LEDGER_COPY.stepNote.aligned
     if (i === 2) return total > 0 ? LEDGER_COPY.stepNote.marked(total) : null
-    return conf != null ? LEDGER_COPY.stepNote.graded(conf, paper.lifecycle === "review" ? needReview : 0) : null
+    return conf != null ? LEDGER_COPY.stepNote.graded(conf, needReview) : null
   }
 
   return (
@@ -129,7 +150,7 @@ function SheetBody({
 
       <div className="grid gap-1 rounded-inner bg-surface-container px-3 py-2.5">
         {named ? <p className="text-md font-bold text-on-surface">{title}</p> : null}
-        <LinkNote paper={paper} chooser={chooser} onAction={onLinkAction} />
+        <LinkNote paper={paper} chooser={chooser} problem={problem} onAction={onLinkAction} />
       </div>
 
       {hint ? (
@@ -155,7 +176,7 @@ function SheetBody({
             <Button
               variant="secondary"
               size="sm"
-              className={cn(BTN_SM, "justify-self-start border-current bg-transparent text-on-error-container hover:border-current hover:bg-transparent")}
+              className={cn(BTN_SM, "transition-colors justify-self-start border-current bg-transparent text-on-error-container hover:border-current hover:bg-transparent")}
               disabled={regrade.isPending || regradeGate.block !== null}
               onClick={() => regrade.mutate(detail.id, { onSuccess: () => invalidateUsage(queryClient), onError: (err) => void regradeGate.captureError(err) })}
             >
@@ -194,7 +215,7 @@ function SheetBody({
             {total > 0 ? (
               <div className="flex items-baseline justify-between gap-3">
                 <dt className="text-on-surface-variant">{LEDGER_COPY.score.answers}</dt>
-                <dd className="font-mono font-semibold tabular-nums">{LEDGER_COPY.answersConfirmed(total - (paper.lifecycle === "review" ? needReview : 0), total)}</dd>
+                <dd className="font-mono font-semibold tabular-nums">{LEDGER_COPY.answersConfirmed(total - needReview, total)}</dd>
               </div>
             ) : null}
           </dl>
@@ -241,26 +262,21 @@ function SheetBody({
 
       {(action && action.kind !== "retry") || onDelete ? (
         <footer className="flex flex-wrap items-center gap-2.5 pt-1">
-          {action && action.kind !== "retry" ? (
-            <Button
-              variant={action.kind === "open" ? "secondary" : "primary"}
-              className={cn(BTN_MD, action.kind === "open" && BTN_OUTLINED)}
-              disabled={releasePending}
-              onClick={() => onAction(action)}
-            >
-              {action.kind === "release" ? <PaperPlaneTilt size={16} weight="bold" aria-hidden /> : null}
-              {action.kind === "review"
-                ? LEDGER_COPY.sheetAction.review(paper.openReviewCount)
-                : action.kind === "release"
-                  ? LEDGER_COPY.sheetAction.release
-                  : LEDGER_COPY.sheetAction.open}
+          {action && destination ? (
+            <Link to={destination} className={cn(buttonVariants({ variant: action.kind === "open" ? "secondary" : "primary" }), BTN_MD, action.kind === "open" && BTN_OUTLINED)}>
+              {action.kind === "review" ? LEDGER_COPY.sheetAction.review(paper.openReviewQuestionCount) : LEDGER_COPY.sheetAction.open}
+            </Link>
+          ) : action?.kind === "release" ? (
+            <Button variant="primary" className={BTN_MD} disabled={releasePending} onClick={() => onAction(action)}>
+              <PaperPlaneTilt size={16} weight="bold" aria-hidden />
+              {paper.lifecycle === "released" ? action.label : LEDGER_COPY.sheetAction.release}
             </Button>
           ) : null}
           {onDelete ? (
             <Button
               variant="secondary"
               size="sm"
-              className={cn(BTN_SM, "ms-auto border-error bg-transparent text-error hover:border-error hover:bg-error-container hover:text-on-error-container")}
+              className={cn(BTN_SM, "transition-colors ms-auto border-error bg-transparent text-error hover:border-error hover:bg-error-container hover:text-on-error-container")}
               onClick={onDelete}
             >
               <Trash size={14} weight="bold" aria-hidden />

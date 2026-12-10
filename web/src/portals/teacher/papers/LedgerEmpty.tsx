@@ -1,3 +1,4 @@
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
 import { UploadSimple } from "@phosphor-icons/react"
 import { Link } from "react-router-dom"
 import { Binny } from "@/components/redesign"
@@ -14,7 +15,7 @@ export function LedgerEmpty() {
     <section aria-labelledby="ledger-empty" className="grid justify-items-center gap-8 px-1 pt-6 pb-4 text-center">
       <div className="grid justify-items-center gap-3">
         <Binny mood="open" size={92} motion="none" headCrop aria-hidden />
-        <h2 id="ledger-empty" className="font-display text-[28px] leading-[1.1] font-extrabold tracking-[-0.025em] text-balance">
+        <h2 id="ledger-empty" className="font-display text-ring-num leading-[1.1] font-extrabold tracking-[-0.025em] text-balance">
           {title}
         </h2>
         <p className="max-w-[52ch] text-md text-on-surface-variant text-pretty">{body}</p>

@@ -98,6 +98,7 @@ export const LEDGER_COPY = {
     failed: "Stopped",
     review: "Needs review",
     waiting: "Waiting to be released",
+    marked: "Marked",
     released: "Released",
   },
   funnel: {
@@ -119,8 +120,8 @@ export const LEDGER_COPY = {
     open: "Open marked paper",
   },
   next: {
-    review: (n: number): string =>
-      `${n === 1 ? "1 answer needs" : `${n} answers need`} your look. Finish the review, then this paper waits to be released.`,
+    review: (n: number, hasBatch: boolean): string =>
+      `${n === 1 ? "1 answer needs" : `${n} answers need`} your look.${hasBatch ? " Finish the review, then this paper waits to be released." : ""}`,
     waiting: "Not shown to the student yet. Release it with its batch.",
     released: "Released. The student and their parents can see the marks.",
   },
@@ -140,6 +141,9 @@ export const LEDGER_COPY = {
   },
   noDetected: { processing: "Reading this scan’s exam details…", none: "No exam details found on this paper." },
   loadingLabel: "Loading papers…",
+  detailLoading: "Loading paper details…",
+  detailError: "We couldn’t load this paper’s details.",
+  batchLoadError: "We couldn’t load this batch. Close this and try again.",
   loadError: "We couldn’t load your papers. Nothing has been lost.",
   offline: "You’re offline. Your papers will load when you’re back online.",
   empty: {

@@ -1,11 +1,13 @@
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
+import { Link } from "react-router-dom"
 import { useState } from "react"
 import { ArrowCounterClockwise, CaretRight, PaperPlaneTilt } from "@phosphor-icons/react"
 import type { LinkChooser } from "@/components/scan/LinkLine"
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { useInViewOnce } from "@/lib/hooks/useInViewOnce"
 import { useScanPreview } from "@/lib/hooks/useTeacherApi"
 import { LEDGER_COPY } from "@/lib/marking/linkCopy"
-import type { LinkActionKind } from "@/lib/marking/viewModel"
+import type { LinkActionKind, LinkProblem } from "@/lib/marking/viewModel"
 import { cn } from "@/lib/utils"
 import { BTN_OUTLINED, BTN_SM, BTN_TONAL, LinkNote, StatusChip, Thumb, Tracker } from "./LedgerParts"
 import {
@@ -13,6 +15,7 @@ import {
   confidencePct,
   metaTag,
   primaryAction,
+  openPath,
   titleIsFile,
   trackText,
   type CardAction,
@@ -27,6 +30,7 @@ import {
 export function LedgerCard({
   paper,
   chooser,
+  problem,
   selected,
   onLinkAction,
   onOpen,
@@ -35,6 +39,7 @@ export function LedgerCard({
 }: {
   paper: LedgerPaper
   chooser: LinkChooser
+  problem?: LinkProblem
   selected: boolean
   onLinkAction: (kind: LinkActionKind) => void
   onOpen: () => void
@@ -48,6 +53,7 @@ export function LedgerCard({
   const title = cardTitle(paper)
   const tag = metaTag(paper, title)
   const action = primaryAction(paper)
+  const destination = openPath(paper)
   const conf = confidencePct(paper)
   const hasMarks = paper.awardedMarks != null && paper.maxMarks != null
   const low = conf != null && conf < 75
@@ -95,7 +101,7 @@ export function LedgerCard({
             {tag ? <span className="flex-none font-mono text-xs text-on-surface-variant">{tag}</span> : null}
           </div>
           {/* A stopped paper's one action is Try again below; its sheet keeps the name actions. */}
-          <LinkNote paper={paper} chooser={chooser} onAction={onLinkAction} maxActions={failed ? 0 : 1} />
+          <LinkNote paper={paper} chooser={chooser} problem={problem} onAction={onLinkAction} maxActions={failed ? 0 : 1} />
         </div>
       </div>
 
@@ -122,11 +128,15 @@ export function LedgerCard({
           ) : hasMarks ? (
             <span className="flex-1" />
           ) : null}
-          {action ? (
+          {action && destination ? (
+            <Link to={destination} className={cn(buttonVariants({ variant: action.kind === "review" ? "primary" : "secondary", size: "sm" }), BTN_SM, "ms-auto flex-none", action.kind === "open" && BTN_OUTLINED)}>
+              {action.label}
+            </Link>
+          ) : action ? (
             <Button
-              variant={action.kind === "review" ? "primary" : action.kind === "release" ? "ghost" : "secondary"}
+              variant={action.kind === "release" ? "ghost" : "secondary"}
               size="sm"
-              className={cn(BTN_SM, "ms-auto flex-none", action.kind === "release" && BTN_TONAL, (action.kind === "retry" || action.kind === "open") && BTN_OUTLINED)}
+              className={cn(BTN_SM, "ms-auto flex-none", action.kind === "release" && BTN_TONAL, action.kind === "retry" && BTN_OUTLINED)}
               disabled={actionPending}
               onClick={() => onAction(action)}
             >

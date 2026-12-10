@@ -1,5 +1,5 @@
 import type { BatchTab, PaperLifecycle, PaperLink, PaperSummary } from "@/lib/teacherTypes"
-import { LEDGER_COPY } from "@/lib/marking/linkCopy"
+import { LINK_COPY, LEDGER_COPY } from "@/lib/marking/linkCopy"
 
 /*
  * The grading ledger's pure view-model. One list in lifecycle order, papers that need the teacher first:
@@ -60,7 +60,9 @@ export function chipOf(p: LedgerPaper): { label: string; tone: ChipTone } {
     case "processing": return { label: LEDGER_COPY.chip.processing, tone: "neutral" }
     case "failed": return { label: LEDGER_COPY.chip.failed, tone: "failed" }
     case "review": return { label: LEDGER_COPY.chip.review, tone: "review" }
-    case "waiting": return { label: LEDGER_COPY.chip.waiting, tone: "waiting" }
+    case "waiting": return p.batchId
+      ? { label: LEDGER_COPY.chip.waiting, tone: "waiting" }
+      : { label: LEDGER_COPY.chip.marked, tone: "neutral" }
     case "released": return { label: LEDGER_COPY.chip.released, tone: "released" }
   }
 }
@@ -75,20 +77,29 @@ export type CardAction =
 /** The one primary action on a card. A paper still being marked has none. */
 export function primaryAction(p: LedgerPaper): CardAction {
   switch (p.lifecycle) {
-    case "review": return { kind: "review", label: LEDGER_COPY.action.review(p.openReviewCount) }
-    case "waiting": return { kind: "release", label: LEDGER_COPY.action.release }
+    case "review": return { kind: "review", label: LEDGER_COPY.action.review(p.openReviewQuestionCount) }
+    case "waiting": return p.batchId && p.link ? { kind: "release", label: LEDGER_COPY.action.release } : null
     case "failed": return { kind: "retry", label: LEDGER_COPY.action.retry }
-    case "released": return { kind: "open", label: LEDGER_COPY.action.open }
+    case "released":
+      if (openPath(p)) return { kind: "open", label: LEDGER_COPY.action.open }
+      return p.batchId && !p.attemptId && linkedStudentId(p)
+        ? { kind: "release", label: LINK_COPY.tryAgain }
+        : null
     case "processing": return null
   }
 }
 
+function linkedStudentId(p: LedgerPaper): string | null {
+  return p.link?.state === "auto" || p.link?.state === "confirmed" ? p.link.studentId : null
+}
+
 /**
- * Where tapping the paper goes. Released papers open the student's result; a paper needing review opens its
+ * Where the navigation action goes. Released papers open the student's result; a paper needing review opens its
  * review item (the queue when the item id is not known here); the rest open the detail sheet (null).
  */
 export function openPath(p: LedgerPaper): string | null {
-  if (p.lifecycle === "released" && p.link?.studentId && p.attemptId) return `/teacher/students/${p.link.studentId}/papers/${p.attemptId}`
+  const studentId = linkedStudentId(p)
+  if (p.lifecycle === "released" && studentId && p.attemptId) return `/teacher/students/${studentId}/papers/${p.attemptId}`
   if (p.lifecycle === "review") return p.reviewItemId ? `/teacher/review/${p.reviewItemId}` : "/teacher/review"
   return null
 }
@@ -167,7 +178,7 @@ export function stageIndex(p: LedgerPaper): number {
   if (/grad/.test(s)) return 3
   if (/mark/.test(s)) return 2
   if (/align|scheme|match/.test(s)) return 1
-  if (/read|scan|page/.test(s)) return 0
+  if (/read|scan|page|extract/.test(s)) return 0
   if (p.progress && p.progress.total > 0) return 2
   return 0
 }
@@ -183,7 +194,7 @@ export function stepStates(p: LedgerPaper): StepState[] {
 export function trackText(p: LedgerPaper): string {
   const at = stageIndex(p)
   if (p.lifecycle === "failed") return LEDGER_COPY.track.stoppedAt[Math.min(at, 3)]
-  if (p.lifecycle === "review") return LEDGER_COPY.track.belowBar(p.openReviewCount)
+  if (p.lifecycle === "review") return LEDGER_COPY.track.belowBar(p.openReviewQuestionCount)
   if (at >= 4) return LEDGER_COPY.track.allMarked
   if (at === 2 && p.progress && p.progress.total > 0) return LEDGER_COPY.markingAnswer(p.progress.done, p.progress.total)
   return LEDGER_COPY.track.working[at]
@@ -205,9 +216,9 @@ export function summaryLine(total: number, inProgress: number): string {
 /** Next-step hint in the sheet. */
 export function nextStep(p: LedgerPaper): string | null {
   switch (p.lifecycle) {
-    case "review": return LEDGER_COPY.next.review(p.openReviewCount)
-    case "waiting": return LEDGER_COPY.next.waiting
-    case "released": return LEDGER_COPY.next.released
+    case "review": return LEDGER_COPY.next.review(p.openReviewQuestionCount, p.batchId !== null)
+    case "waiting": return p.batchId && p.link ? LEDGER_COPY.next.waiting : LINK_COPY.notShown
+    case "released": return p.attemptId && (p.link === null || linkedStudentId(p)) ? LEDGER_COPY.next.released : LINK_COPY.notShown
     default: return null
   }
 }
