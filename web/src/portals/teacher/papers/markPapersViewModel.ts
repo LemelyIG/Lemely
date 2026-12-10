@@ -123,10 +123,18 @@ export function cleanName(p: LedgerPaper): string {
     .join(" · ")
 }
 
-/** Card title: the student when known, otherwise the paper's own cleaned name. */
+const UPLOAD_DATE = /\s+-\s+\d{4}-\d{2}-\d{2}$/
+const PAPER_VARIANT = /\bPaper \d+ V\d+\b/
+
+/** The paper's own name without internal ids or its upload date ("Paper 4 V1 Oct/Nov 2024"). */
+export function shortName(p: LedgerPaper): string {
+  return cleanName(p).replace(UPLOAD_DATE, "")
+}
+
+/** Card title: the student when known, otherwise the paper's own short name. */
 export function cardTitle(p: LedgerPaper): string {
   const who = personLine(p)
-  return who.kind === "named" ? who.name : cleanName(p) || LEDGER_COPY.untitled
+  return who.kind === "named" ? who.name : shortName(p) || LEDGER_COPY.untitled
 }
 
 /** A file name (scan_0409.pdf) is drawn in mono, like the preview. */
@@ -134,12 +142,20 @@ export function titleIsFile(p: LedgerPaper): boolean {
   return personLine(p).kind !== "named" && /\.\w{2,4}$/.test(cleanName(p))
 }
 
-/** The muted tag beside the title: the paper code, else when it was uploaded. */
+/** "Paper 4 V1", read off a detected paper's name. */
+export function paperVariant(p: LedgerPaper): string | null {
+  return p.name.match(PAPER_VARIANT)?.[0] ?? null
+}
+
+/** The muted tag beside the title: the paper code ("0625/41"), else the paper and variant ("Paper 4 V1"); never what the title already says. */
 export function metaTag(p: LedgerPaper, title: string): string | null {
-  const code = paperCode(p)
-  if (code) return title.includes(code) ? null : code
-  const d = new Date(p.uploadedAt)
-  return Number.isNaN(d.getTime()) ? null : d.toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
+  const tag = paperCode(p) ?? paperVariant(p)
+  return tag && !title.includes(tag) ? tag : null
+}
+
+/** A paper still being worked on (or stopped) shows where it is; a marked one shows its marks instead. */
+export function inFlight(p: LedgerPaper): boolean {
+  return p.lifecycle === "processing" || p.lifecycle === "failed"
 }
 
 export type StepState = "done" | "active" | "failed" | "idle"
@@ -166,7 +182,7 @@ export function stepStates(p: LedgerPaper): StepState[] {
 /** The live line under the tracker. */
 export function trackText(p: LedgerPaper): string {
   const at = stageIndex(p)
-  if (p.lifecycle === "failed") return LEDGER_COPY.track.stoppedAt(LEDGER_COPY.steps[Math.min(at, 3)])
+  if (p.lifecycle === "failed") return LEDGER_COPY.track.stoppedAt[Math.min(at, 3)]
   if (p.lifecycle === "review") return LEDGER_COPY.track.belowBar(p.openReviewCount)
   if (at >= 4) return LEDGER_COPY.track.allMarked
   if (at === 2 && p.progress && p.progress.total > 0) return LEDGER_COPY.markingAnswer(p.progress.done, p.progress.total)

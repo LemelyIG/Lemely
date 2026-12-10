@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { CaretRight } from "@phosphor-icons/react"
+import { ArrowCounterClockwise, CaretRight, PaperPlaneTilt } from "@phosphor-icons/react"
 import type { LinkChooser } from "@/components/scan/LinkLine"
 import { Button } from "@/components/ui/button"
 import { useInViewOnce } from "@/lib/hooks/useInViewOnce"
@@ -7,25 +7,27 @@ import { useScanPreview } from "@/lib/hooks/useTeacherApi"
 import { LEDGER_COPY } from "@/lib/marking/linkCopy"
 import type { LinkActionKind } from "@/lib/marking/viewModel"
 import { cn } from "@/lib/utils"
-import { LinkNote, StatusChip, Thumb, Tracker } from "./LedgerParts"
+import { BTN_OUTLINED, BTN_SM, BTN_TONAL, LinkNote, StatusChip, Thumb, Tracker } from "./LedgerParts"
 import {
   cardTitle,
   confidencePct,
-  marksText,
   metaTag,
   primaryAction,
   titleIsFile,
+  trackText,
   type CardAction,
   type LedgerPaper,
 } from "./markPapersViewModel"
 
 /**
- * One paper: who it is for, one status, where marking is, then the marks and the one thing to do next.
- * Detected fields, steps and delete live in the paper's sheet.
+ * One paper: one status, who it is for, then where marking is (still in the works), where it stopped, or the
+ * marks and the one thing to do next. Cards in a row share a height and their footers line up. The title and the chevron open the paper's sheet, which holds the steps, the detected
+ * fields, the failure reason and delete.
  */
 export function LedgerCard({
   paper,
   chooser,
+  selected,
   onLinkAction,
   onOpen,
   onAction,
@@ -33,6 +35,7 @@ export function LedgerCard({
 }: {
   paper: LedgerPaper
   chooser: LinkChooser
+  selected: boolean
   onLinkAction: (kind: LinkActionKind) => void
   onOpen: () => void
   onAction: (action: NonNullable<CardAction>) => void
@@ -45,9 +48,10 @@ export function LedgerCard({
   const title = cardTitle(paper)
   const tag = metaTag(paper, title)
   const action = primaryAction(paper)
-  const marks = marksText(paper)
   const conf = confidencePct(paper)
-  const [got, max] = marks ? marks.split("/") : [null, null]
+  const hasMarks = paper.awardedMarks != null && paper.maxMarks != null
+  const low = conf != null && conf < 75
+  const failed = paper.lifecycle === "failed"
 
   return (
     <article
@@ -55,65 +59,79 @@ export function LedgerCard({
       data-testid="ledger-card"
       data-paper-id={paper.id}
       data-lifecycle={paper.lifecycle}
-      className="flex flex-col gap-3 rounded-inner bg-surface-container-lowest p-3.5 shadow-[inset_0_0_0_1px_var(--color-outline-variant)] transition-shadow duration-[var(--dur-fast)] hover:shadow-[inset_0_0_0_1px_var(--color-outline)]"
+      className={cn(
+        "flex h-full flex-col gap-3 rounded-inner bg-surface-container-lowest p-3.5 transition-shadow duration-[var(--dur-fast)]",
+        selected
+          ? "shadow-[inset_0_0_0_1px_var(--color-primary)]"
+          : "shadow-[inset_0_0_0_1px_var(--color-outline-variant)] hover:shadow-[inset_0_0_0_1px_var(--color-outline)]",
+      )}
     >
+      <div className="flex items-center justify-between gap-2">
+        <StatusChip paper={paper} />
+        <button
+          type="button"
+          onClick={onOpen}
+          aria-label={LEDGER_COPY.details(title)}
+          className="-my-2 -me-1.5 grid size-10 flex-none place-items-center rounded-full text-on-surface-variant transition-colors hover:bg-surface-container-high hover:text-on-surface focus-visible:outline-2 focus-visible:outline-primary"
+        >
+          <CaretRight size={16} weight="bold" aria-hidden className="rtl:-scale-x-100" />
+        </button>
+      </div>
+
       <div className="flex items-start gap-3">
         <Thumb paper={paper} src={preview} />
-        <div className="grid min-w-0 flex-1 gap-1">
-          <div className="flex items-center justify-between gap-2">
-            <StatusChip paper={paper} />
-            <button
-              type="button"
-              onClick={onOpen}
-              aria-label={`Details: ${title}`}
-              className="-me-2 -my-1 grid size-9 place-items-center rounded-full text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface"
-            >
-              <CaretRight size={16} weight="bold" aria-hidden className="rtl:-scale-x-100" />
-            </button>
-          </div>
+        <div className="grid min-w-0 flex-1 gap-0.5 pt-0.5">
           <div className="flex min-w-0 items-baseline gap-2">
             <button
               type="button"
               onClick={onOpen}
               className={cn(
-                "min-w-0 truncate text-start text-on-surface hover:underline hover:underline-offset-3",
-                titleIsFile(paper) ? "font-mono text-data-md font-semibold" : "text-body-lg font-bold",
+                "min-w-0 truncate text-start leading-tight text-on-surface hover:underline hover:underline-offset-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+                titleIsFile(paper) ? "font-mono text-dense-lg font-semibold" : "text-md font-bold",
               )}
             >
               {title}
             </button>
-            {tag ? <span className="flex-none font-mono text-data-sm text-on-surface-variant">{tag}</span> : null}
+            {tag ? <span className="flex-none font-mono text-xs text-on-surface-variant">{tag}</span> : null}
           </div>
-          <LinkNote paper={paper} chooser={chooser} onAction={onLinkAction} />
-          {paper.lifecycle === "failed" && paper.error ? <p className="text-label font-semibold text-error">{paper.error}</p> : null}
+          {/* A stopped paper's one action is Try again below; its sheet keeps the name actions. */}
+          <LinkNote paper={paper} chooser={chooser} onAction={onLinkAction} maxActions={failed ? 0 : 1} />
         </div>
       </div>
 
-      <Tracker paper={paper} />
+      {paper.lifecycle === "processing" ? <Tracker paper={paper} /> : null}
 
-      {marks || action ? (
-        <div className="mt-auto flex items-center gap-3 border-t border-outline-variant pt-3">
-          {got ? (
-            <div className="grid gap-0.5">
-              <p className="font-mono text-base leading-none font-bold tracking-tight tabular-nums">
-                {got}
-                <span className="text-data-md font-medium text-on-surface-variant">/{max}</span>
-              </p>
-              {conf != null ? (
-                <p className={cn("font-mono text-data-sm font-semibold tabular-nums", conf < 75 ? "text-on-tertiary-container" : "text-on-surface-variant")}>
-                  {LEDGER_COPY.confidence(conf)}
-                </p>
-              ) : null}
+      {hasMarks || action ? (
+        <div className="mt-auto flex items-center gap-3.5 border-t border-outline-variant pt-3">
+          {failed ? <p className="min-w-0 flex-1 truncate text-dense-sm font-semibold text-error">{trackText(paper)}</p> : null}
+          {hasMarks ? (
+            <p className="flex-none font-mono text-base leading-none font-bold tabular-nums">
+              {paper.awardedMarks}
+              <span className="text-xs font-medium text-on-surface-variant">/{paper.maxMarks}</span>
+            </p>
+          ) : null}
+          {hasMarks && conf != null ? (
+            <div className="grid min-w-0 flex-1 gap-[5px]">
+              <span className={cn("font-mono text-dense leading-none font-semibold tabular-nums", low ? "text-on-tertiary-container" : "text-on-surface")}>
+                {conf}%
+              </span>
+              <span aria-hidden className="h-1 overflow-hidden rounded-bar bg-surface-container-highest">
+                <span className={cn("block h-full rounded-bar", low ? "bg-tertiary" : "bg-on-surface-variant")} style={{ width: `${conf}%` }} />
+              </span>
             </div>
+          ) : hasMarks ? (
+            <span className="flex-1" />
           ) : null}
           {action ? (
             <Button
-              className="ms-auto"
-              variant={action.kind === "review" ? "primary" : action.kind === "release" ? "primary" : "secondary"}
+              variant={action.kind === "review" ? "primary" : action.kind === "release" ? "ghost" : "secondary"}
               size="sm"
+              className={cn(BTN_SM, "ms-auto flex-none", action.kind === "release" && BTN_TONAL, (action.kind === "retry" || action.kind === "open") && BTN_OUTLINED)}
               disabled={actionPending}
               onClick={() => onAction(action)}
             >
+              {action.kind === "release" ? <PaperPlaneTilt size={14} weight="bold" aria-hidden /> : null}
+              {action.kind === "retry" ? <ArrowCounterClockwise size={14} weight="bold" aria-hidden /> : null}
               {action.label}
             </Button>
           ) : null}

@@ -97,7 +97,7 @@ describe("student line", () => {
     expect(trackText(p({ stage: "Reading the pages…" }))).toBe("Reading the pages…")
     expect(stepStates(p({ progress: { done: 4, total: 31 } }))).toEqual(["done", "done", "active", "idle"])
     expect(stageIndex(paper({ id: "a", lifecycle: "waiting" }))).toBe(4)
-    expect(trackText(p({ lifecycle: "failed", stage: "reading" }))).toBe("Stopped at read")
+    expect(trackText(p({ lifecycle: "failed", stage: "reading" }))).toBe("Stopped at reading")
   })
   it("never shows an internal id as the title", () => {
     expect(cardTitle(paper({ id: "p-proc", name: "Physics 0625/41 · p-proc" }))).toBe("Physics 0625/41")

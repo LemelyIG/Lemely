@@ -89,10 +89,9 @@ export const DROP_ZONE_COPY = {
 
 /** The grading ledger (/teacher/grading): lifecycle chips, actions and the empty path. */
 export const LEDGER_COPY = {
-  title: "Mark papers",
+  title: "Grading",
   openQueue: "Open review queue",
   upload: "Upload papers",
-  inLine: "In line to be marked",
   markingAnswer: (done: number, total: number): string => `Marking answer ${done} of ${total}`,
   chip: {
     processing: "Marking",
@@ -114,23 +113,35 @@ export const LEDGER_COPY = {
     retry: "Try again",
     open: "Open",
   },
-  releaseN: (n: number): string => `Release ${n}`,
-  releasing: "Releasing…",
+  sheetAction: {
+    review: (n: number): string => (n === 1 ? "Review 1 answer" : n > 1 ? `Review ${n} answers` : "Review answers"),
+    release: "Release to students",
+    open: "Open marked paper",
+  },
   next: {
     review: (n: number): string =>
       `${n === 1 ? "1 answer needs" : `${n} answers need`} your look. Finish the review, then this paper waits to be released.`,
     waiting: "Not shown to the student yet. Release it with its batch.",
     released: "Released. The student and their parents can see the marks.",
   },
-  releaseBatch: "Release its batch",
-  openPaper: "Open marked paper",
   linkStudent: "Link a student",
-  readingName: "Reading the name…",
-  confirmed: (n: number): string => `${n} confirmed`,
-  needReview: (n: number): string => `${n} to review`,
-  sections: { detected: "Detected", grading: "Auto-grading", steps: "Steps", actions: "Actions" },
-  close: "Close",
+  details: (title: string): string => `Details: ${title}`,
+  score: { marks: "Marks", confidence: "Confidence", answers: "Answers" },
+  answersConfirmed: (confirmed: number, total: number): string => `${confirmed} of ${total} confirmed`,
+  sections: { detected: "Detected", steps: "Steps" },
+  stepNote: {
+    pages: (n: number): string => `${n} ${n === 1 ? "page" : "pages"} read`,
+    aligned: "Matched to the mark scheme",
+    marked: (n: number): string => `${n} ${n === 1 ? "answer" : "answers"} marked`,
+    graded: (pct: number, review: number): string =>
+      review > 0 ? `Confidence ${pct}% · ${review === 1 ? "1 answer needs" : `${review} answers need`} a look` : `Confidence ${pct}%`,
+    failed: "Stopped here",
+    waiting: "Waiting",
+  },
+  noDetected: { processing: "Reading this scan’s exam details…", none: "No exam details found on this paper." },
   loadingLabel: "Loading papers…",
+  loadError: "We couldn’t load your papers. Nothing has been lost.",
+  offline: "You’re offline. Your papers will load when you’re back online.",
   empty: {
     title: "No papers to grade yet",
     body: "Upload scanned papers and they’ll show up here while they’re marked. You decide when students see their marks.",
@@ -144,16 +155,13 @@ export const LEDGER_COPY = {
   steps: ["Read", "Aligned", "Marked", "Graded"],
   track: {
     working: ["Reading the pages…", "Matching the mark scheme…", "Marking the answers…", "Working out the grade…"],
-    stoppedAt: (step: string): string => `Stopped at ${step.toLowerCase()}`,
+    stoppedAt: ["Stopped at reading", "Stopped at matching the mark scheme", "Stopped at marking", "Stopped at grading"],
     allMarked: "All answers marked",
     belowBar: (n: number): string => `${n === 1 ? "1 answer needs" : `${n} answers need`} a look`,
   },
-  stepNote: { pages: (n: number): string => `${n} ${n === 1 ? "page" : "pages"}`, waiting: "Waiting" },
   nameFrom: { auto: "Name read from the cover", confirmed: "Linked by you" },
   untitled: "Untitled paper",
   findingName: "Finding the student’s name…",
-  confidence: (n: number): string => `${n}% sure`,
-  detectedLabel: "Detected",
   sparse: "Have the rest of the class? Upload them and they’ll join this list.",
   nothingInTab: "Nothing here right now.",
 } as const

@@ -1,10 +1,10 @@
 import { useQueryClient } from "@tanstack/react-query"
+import { ArrowCounterClockwise, Eye, PaperPlaneTilt, Trash } from "@phosphor-icons/react"
 import { PermissionGate } from "@/components/acting/permission-gate"
 import { EstimateRange } from "@/components/billing/estimate-range"
-import { LinkLineView, type LinkChooser } from "@/components/scan/LinkLine"
+import type { LinkChooser } from "@/components/scan/LinkLine"
 import { Button } from "@/components/ui/button"
 import { ProgressRing } from "@/components/ui/progress-ring"
-import { StageGlyph } from "@/components/ui/processing-state"
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet"
 import { billingPaths } from "@/lib/billingPaths"
 import { invalidateUsage } from "@/lib/hooks/useUsageApi"
@@ -14,12 +14,25 @@ import type { LinkActionKind } from "@/lib/marking/viewModel"
 import { useMeteredGate } from "@/lib/meteredGate"
 import { teacherMutationFailureMessage } from "@/lib/teacherOutcome"
 import { parseUsageBlock } from "@/lib/usageBlock"
-import { LinkNote, StatusChip } from "./LedgerParts"
-import { cardTitle, cleanName, confidencePct, marksText, nextStep, primaryAction, stepStates, type CardAction, type LedgerPaper } from "./markPapersViewModel"
+import { cn } from "@/lib/utils"
+import { BTN_MD, BTN_OUTLINED, BTN_SM, LinkNote, StatusChip, StepDot } from "./LedgerParts"
+import {
+  cardTitle,
+  shortName,
+  confidencePct,
+  nextStep,
+  personLine,
+  primaryAction,
+  stepStates,
+  trackText,
+  type CardAction,
+  type LedgerPaper,
+  type StepState,
+} from "./markPapersViewModel"
 
 /**
- * A paper's detail: who it is for, how marking went, what was read off the scan and what can be done with it.
- * A side sheet on desktop, the whole screen on a phone.
+ * A paper's detail: who it is for, what to do next, the marks, the four steps, what was read off the scan,
+ * and its actions. A side sheet on desktop, the whole screen on a phone.
  */
 export function LedgerSheet({
   paper,
@@ -43,7 +56,7 @@ export function LedgerSheet({
       <SheetContent
         side="right"
         data-testid="ledger-sheet"
-        className="w-full gap-5 overflow-y-auto p-5 sm:w-[480px] sm:max-w-[480px]"
+        className="w-full gap-[18px] overflow-y-auto border-outline-variant bg-surface-container-lowest p-[18px] sm:w-[440px] sm:max-w-[440px]"
       >
         {paper && chooser ? (
           <SheetBody paper={paper} chooser={chooser} onLinkAction={onLinkAction} onAction={onAction} onDelete={onDelete} releasePending={releasePending} />
@@ -75,134 +88,187 @@ function SheetBody({
   const regradeGate = useMeteredGate(detail?.error ? { action: "regrade", paperId: detail.id } : null)
   const teacherPaths = billingPaths({ role: "teacher" })
   const action = primaryAction(paper)
-  const marks = marksText(paper)
   const conf = confidencePct(paper)
   const hint = nextStep(paper)
   const total = detail?.questions.length ?? 0
-  const needReview = Math.min(paper.openReviewCount, total)
-  const confirmed = total - needReview
-  const ringValue = total > 0 ? (confirmed / total) * 100 : conf ?? 0
+  const needReview = total > 0 ? Math.min(paper.openReviewCount, total) : paper.openReviewCount
   const fields = detail?.metadata ?? []
   const title = cardTitle(paper)
+  const named = personLine(paper).kind === "named"
+  const name = shortName(paper)
+  const sub = name && name !== title ? name : null
   const states = stepStates(paper)
-  const notes = [
-    paper.pageCount ? LEDGER_COPY.stepNote.pages(paper.pageCount) : "",
-    "",
-    paper.progress && paper.progress.total > 0 ? `${paper.progress.done} of ${paper.progress.total}` : "",
-    conf != null ? LEDGER_COPY.confidence(conf) : "",
-  ]
+  const hasMarks = paper.awardedMarks != null && paper.maxMarks != null
+  const pct = hasMarks && paper.maxMarks ? Math.round(((paper.awardedMarks ?? 0) / paper.maxMarks) * 100) : 0
+  const low = conf != null && conf < 75
+
+  function stepNote(i: number, st: StepState): string | null {
+    if (st === "failed") return LEDGER_COPY.stepNote.failed
+    if (st === "idle") return LEDGER_COPY.stepNote.waiting
+    if (st === "active") return trackText(paper)
+    if (i === 0) return paper.pageCount ? LEDGER_COPY.stepNote.pages(paper.pageCount) : null
+    if (i === 1) return LEDGER_COPY.stepNote.aligned
+    if (i === 2) return total > 0 ? LEDGER_COPY.stepNote.marked(total) : null
+    return conf != null ? LEDGER_COPY.stepNote.graded(conf, paper.lifecycle === "review" ? needReview : 0) : null
+  }
 
   return (
     <>
-      <header className="grid gap-2 pe-10">
-        <SheetTitle className="font-display text-2xl leading-tight font-extrabold tracking-[-0.02em]">{title}</SheetTitle>
-        <SheetDescription className="truncate text-body-md text-on-surface-variant">{cleanName(paper) || LEDGER_COPY.untitled}</SheetDescription>
-        <div>
+      <header className="grid gap-1.5 pe-10">
+        <SheetTitle className="text-xl leading-[1.15] font-extrabold tracking-[-0.01em] text-on-surface">{title}</SheetTitle>
+        <SheetDescription className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-dense font-medium text-on-surface-variant">
+          {sub ? (
+            <>
+              <span className="min-w-0 truncate">{sub}</span>
+              <span aria-hidden className="opacity-50">·</span>
+            </>
+          ) : null}
           <StatusChip paper={paper} />
-        </div>
+        </SheetDescription>
       </header>
 
-      <div className="rounded-inner bg-surface-container px-3.5 py-3">
+      <div className="grid gap-1 rounded-inner bg-surface-container px-3 py-2.5">
+        {named ? <p className="text-md font-bold text-on-surface">{title}</p> : null}
         <LinkNote paper={paper} chooser={chooser} onAction={onLinkAction} />
       </div>
-      {hint ? <p className="text-body-md text-on-surface-variant text-pretty">{hint}</p> : null}
+
+      {hint ? (
+        <p
+          className={cn(
+            "flex items-start gap-2.5 text-dense text-pretty",
+            paper.lifecycle === "review" && "rounded-inner bg-tertiary-container px-3 py-2.5 font-semibold text-on-tertiary-container",
+            paper.lifecycle === "waiting" && "rounded-inner bg-primary-container px-3 py-2.5 font-semibold text-on-primary-container",
+            paper.lifecycle === "released" && "font-medium text-on-surface-variant",
+          )}
+        >
+          {paper.lifecycle === "review" ? <Eye size={16} weight="bold" aria-hidden className="mt-px flex-none" /> : null}
+          {paper.lifecycle === "waiting" ? <PaperPlaneTilt size={16} weight="bold" aria-hidden className="mt-px flex-none" /> : null}
+          {hint}
+        </p>
+      ) : null}
 
       {detail?.error ? (
-        <section className="grid gap-2.5 rounded-row bg-error-container p-4" role="alert">
-          <p className="text-body-md text-on-error-container">{detail.error}</p>
+        <section className="grid gap-2.5 rounded-inner bg-error-container px-3.5 py-3 text-on-error-container" role="alert">
+          <p className="text-sm font-semibold">{detail.error}</p>
           <EstimateRange gate={regradeGate} audience="teacher" paths={teacherPaths} managedByName={null} headingLevel={2} />
           <PermissionGate permission="regrade">
             <Button
-              variant="ink"
+              variant="secondary"
               size="sm"
-              className="justify-self-start"
+              className={cn(BTN_SM, "justify-self-start border-current bg-transparent text-on-error-container hover:border-current hover:bg-transparent")}
               disabled={regrade.isPending || regradeGate.block !== null}
               onClick={() => regrade.mutate(detail.id, { onSuccess: () => invalidateUsage(queryClient), onError: (err) => void regradeGate.captureError(err) })}
             >
+              <ArrowCounterClockwise size={14} weight="bold" aria-hidden />
               {regrade.isPending ? "Queueing…" : regradeGate.block !== null ? "Regrade unavailable" : "Try again"}
             </Button>
           </PermissionGate>
           {regrade.isError && !parseUsageBlock(regrade.error) ? (
-            <p className="text-body-md text-on-error-container">Couldn't re-queue: {teacherMutationFailureMessage(regrade.error)}</p>
+            <p className="text-sm">Couldn't re-queue: {teacherMutationFailureMessage(regrade.error)}</p>
           ) : null}
         </section>
       ) : null}
 
-      {marks || total > 0 ? (
-        <section aria-label={LEDGER_COPY.sections.grading} className="flex items-center gap-5">
-          <ProgressRing
-            value={ringValue}
-            tone={needReview > 0 ? "accent" : "ok"}
-            label={total > 0 ? `${confirmed} of ${total} answers confirmed` : `${Math.round(ringValue)}% sure`}
-            size={88}
-            strokeWidth={10}
-            className="flex-none"
-          />
-          <dl className="grid gap-1.5">
-            {marks ? (
-              <div>
-                <dt className="text-data-sm text-on-surface-variant">Marks</dt>
-                <dd className="text-display-sm tabular-nums">{marks}</dd>
+      {hasMarks ? (
+        <section aria-label={LEDGER_COPY.score.marks} className="flex items-center gap-5">
+          <div className="relative size-24 flex-none">
+            <ProgressRing value={pct} tone={low ? "warn" : "accent"} label={`${paper.awardedMarks} of ${paper.maxMarks} marks`} size={96} strokeWidth={9} />
+            <div aria-hidden className="absolute inset-0 grid place-content-center justify-items-center gap-1">
+              <span className="font-mono text-xl leading-none font-extrabold tabular-nums">{pct}%</span>
+              <span className="font-mono text-2xs leading-none text-on-surface-variant tabular-nums">
+                {paper.awardedMarks}/{paper.maxMarks}
+              </span>
+            </div>
+          </div>
+          <dl className="grid max-w-[260px] flex-1 gap-2 text-dense-lg">
+            <div className="flex items-baseline justify-between gap-3">
+              <dt className="text-on-surface-variant">{LEDGER_COPY.score.marks}</dt>
+              <dd className="font-mono font-semibold tabular-nums">{paper.awardedMarks} / {paper.maxMarks}</dd>
+            </div>
+            {conf != null ? (
+              <div className="flex items-baseline justify-between gap-3">
+                <dt className="text-on-surface-variant">{LEDGER_COPY.score.confidence}</dt>
+                <dd className={cn("font-mono font-semibold tabular-nums", low && "text-on-tertiary-container")}>{conf}%</dd>
               </div>
             ) : null}
             {total > 0 ? (
-              <div className="flex gap-4 text-data-md tabular-nums">
-                <span>{LEDGER_COPY.confirmed(confirmed)}</span>
-                <span className={needReview > 0 ? "font-semibold text-error" : "text-on-surface-variant"}>{LEDGER_COPY.needReview(needReview)}</span>
+              <div className="flex items-baseline justify-between gap-3">
+                <dt className="text-on-surface-variant">{LEDGER_COPY.score.answers}</dt>
+                <dd className="font-mono font-semibold tabular-nums">{LEDGER_COPY.answersConfirmed(total - (paper.lifecycle === "review" ? needReview : 0), total)}</dd>
               </div>
             ) : null}
           </dl>
         </section>
       ) : null}
 
-      <section aria-label={LEDGER_COPY.sections.steps} className="grid gap-2.5">
-        <h2 className="text-label text-on-surface-variant">{LEDGER_COPY.sections.steps}</h2>
-        <ol className="grid gap-2.5">
+      <section aria-labelledby="ledger-steps" className="grid gap-2.5">
+        <h2 id="ledger-steps" className="text-dense font-bold text-on-surface-variant">{LEDGER_COPY.sections.steps}</h2>
+        <ol className="grid">
           {LEDGER_COPY.steps.map((label, i) => {
             const st = states[i]
+            const note = stepNote(i, st)
             return (
-              <li key={label} className="flex items-center gap-3">
-                <StageGlyph status={st === "done" ? "done" : st === "active" ? "active" : "pending"} />
-                <span className={st === "idle" ? "text-body-md text-on-surface-variant" : "text-body-md font-semibold text-on-surface"}>{label}</span>
-                <span className="ms-auto font-mono text-data-sm tabular-nums text-on-surface-variant">
-                  {st === "failed" ? "Stopped here" : st === "idle" ? LEDGER_COPY.stepNote.waiting : notes[i]}
-                </span>
+              <li key={label} className="relative flex gap-2.5 pb-3 last:pb-0">
+                {i < 3 ? <span aria-hidden className="absolute start-[10px] top-[22px] bottom-0 w-0.5 bg-outline-variant" /> : null}
+                <StepDot state={st} />
+                <div className="grid min-w-0 gap-0.5">
+                  <span className={cn("text-sm leading-[22px] font-bold", st === "idle" ? "text-on-surface-variant" : "text-on-surface")}>{label}</span>
+                  {note ? <span className="text-dense-sm text-on-surface-variant">{note}</span> : null}
+                </div>
               </li>
             )
           })}
         </ol>
       </section>
 
-      <section aria-label={LEDGER_COPY.sections.detected} className="grid gap-2.5">
-        <h2 className="text-label text-on-surface-variant">{LEDGER_COPY.sections.detected}</h2>
+      <section aria-labelledby="ledger-detected" className="grid gap-2.5">
+        <h2 id="ledger-detected" className="text-dense font-bold text-on-surface-variant">{LEDGER_COPY.sections.detected}</h2>
         {fields.length > 0 ? (
-          <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-2.5">
             {fields.map((f) => (
               <div key={f.key} className="min-w-0">
-                <dt className="font-mono text-[10.5px] leading-none font-semibold tracking-wider text-on-surface-variant uppercase">{f.key}</dt>
-                <dd className="mt-1 truncate text-body-md font-semibold text-on-surface">{f.value}</dd>
+                <dt className="font-mono text-2xs leading-none font-semibold tracking-[0.05em] text-on-surface-variant uppercase">{f.key}</dt>
+                <dd className="mt-1 truncate text-sm font-bold text-on-surface">{f.value}</dd>
               </div>
             ))}
           </dl>
         ) : (
-          <p className="text-body-md text-on-surface-variant">
-            {paper.lifecycle === "processing" ? "Reading this scan's exam details…" : "No metadata detected for this paper."}
+          <p className="text-dense text-on-surface-variant">
+            {paper.lifecycle === "processing" ? LEDGER_COPY.noDetected.processing : LEDGER_COPY.noDetected.none}
           </p>
         )}
       </section>
 
-      <footer className="flex flex-wrap items-center gap-2.5 border-t border-outline-variant pt-4">
-        {action && action.kind !== "retry" ? (
-          <Button variant="primary" size="sm" disabled={releasePending} onClick={() => onAction(action)}>
-            {action.kind === "release" ? LEDGER_COPY.releaseBatch : action.kind === "open" ? LEDGER_COPY.openPaper : action.label}
-          </Button>
-        ) : null}
-        {onDelete ? (
-          <Button variant="text-error" size="sm" className="ms-auto" onClick={onDelete}>
-            Delete
-          </Button>
-        ) : null}
-      </footer>
+      {(action && action.kind !== "retry") || onDelete ? (
+        <footer className="flex flex-wrap items-center gap-2.5 pt-1">
+          {action && action.kind !== "retry" ? (
+            <Button
+              variant={action.kind === "open" ? "secondary" : "primary"}
+              className={cn(BTN_MD, action.kind === "open" && BTN_OUTLINED)}
+              disabled={releasePending}
+              onClick={() => onAction(action)}
+            >
+              {action.kind === "release" ? <PaperPlaneTilt size={16} weight="bold" aria-hidden /> : null}
+              {action.kind === "review"
+                ? LEDGER_COPY.sheetAction.review(paper.openReviewCount)
+                : action.kind === "release"
+                  ? LEDGER_COPY.sheetAction.release
+                  : LEDGER_COPY.sheetAction.open}
+            </Button>
+          ) : null}
+          {onDelete ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              className={cn(BTN_SM, "ms-auto border-error bg-transparent text-error hover:border-error hover:bg-error-container hover:text-on-error-container")}
+              onClick={onDelete}
+            >
+              <Trash size={14} weight="bold" aria-hidden />
+              Delete
+            </Button>
+          ) : null}
+        </footer>
+      ) : null}
     </>
   )
 }
