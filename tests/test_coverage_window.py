@@ -21,7 +21,7 @@ FROM_2019 = ("0580", "0606", "0625", "9709", "4MA1")
 @pytest.mark.parametrize("code", LATER_START)
 def test_biology_and_chemistry_start_in_2023(code: str) -> None:
     assert cw.first_year(code) == 2023
-    assert cw.FIRST_YEAR_BY_SUBJECT == {"0610": 2023, "5070": 2023}
+    assert cw.FIRST_YEAR_BY_SUBJECT == {"0610": 2023, "0620": 2019, "5070": 2023}
 
 
 @pytest.mark.parametrize("code", [*FROM_2019, "never-heard-of-it"])
