@@ -86,3 +86,61 @@ export const DROP_ZONE_COPY = {
   noClasses: "Papers are still marked. Add a class to link them to students.",
   goToClasses: "Go to classes",
 } as const
+
+/** The grading ledger (/teacher/grading): lifecycle chips, actions and the empty path. */
+export const LEDGER_COPY = {
+  title: "Grading",
+  openQueue: "Open review queue",
+  upload: "Upload papers",
+  inLine: "In line to be marked",
+  markingAnswer: (done: number, total: number): string => `Marking answer ${done} of ${total}`,
+  chip: {
+    processing: "Marking",
+    failed: "Stopped",
+    review: "Needs review",
+    waiting: "Waiting to be released",
+    released: "Released",
+  },
+  funnel: {
+    processing: "Marking",
+    review: "Need review",
+    waiting: "Waiting to be released",
+    released: "Released",
+  },
+  tab: { all: "All", processing: "Marking", review: "Needs review", waiting: "Waiting", released: "Released" },
+  action: {
+    review: (n: number): string => (n > 1 ? `Review ${n}` : "Review"),
+    release: "Release",
+    retry: "Try again",
+    open: "Open",
+  },
+  releaseN: (n: number): string => `Release ${n}`,
+  releasing: "Releasing…",
+  next: {
+    review: (n: number): string =>
+      `${n === 1 ? "1 answer needs" : `${n} answers need`} your look. Finish the review, then this paper waits to be released.`,
+    waiting: "Not shown to the student yet. Release it with its batch.",
+    released: "Released. The student and their parents can see the marks.",
+  },
+  releaseBatch: "Release its batch",
+  openPaper: "Open marked paper",
+  linkStudent: "Link a student",
+  readingName: "Reading the name…",
+  confirmed: (n: number): string => `${n} confirmed`,
+  needReview: (n: number): string => `${n} to review`,
+  sections: { detected: "Detected", grading: "Auto-grading", steps: "Steps", actions: "Actions" },
+  close: "Close",
+  loadingLabel: "Loading papers…",
+  empty: {
+    title: "No papers to grade yet",
+    body: "Upload scanned papers and they’ll show up here while they’re marked. You decide when students see their marks.",
+    path: [
+      { title: "Marking", body: "We read and mark each paper as it arrives." },
+      { title: "Needs review", body: "Answers we’re unsure about wait for your look." },
+      { title: "Waiting to be released", body: "Marked and reviewed. Students don’t see it yet." },
+      { title: "Released", body: "Students and parents see the marks." },
+    ],
+  },
+  sparse: "Have the rest of the class? Upload them and they’ll join this list.",
+  nothingInTab: "Nothing here right now.",
+} as const
