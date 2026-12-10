@@ -347,14 +347,16 @@ def test_a_call_with_no_answer_is_booked_at_an_allowance_not_the_bound(tmp_path:
     for index, (name, failure) in enumerate(_no_answer_failures()):
         sub = tmp_path / str(index)
         sub.mkdir()
-        path, ledger, client = _ledgered(sub, failure)
+        path, ledger, client = _ledgered(sub, failure, times=2)  # tried once more (section F)
         assert read_cell(client, plain_cell()).reason == "call_failed", name
-        reserve, settle = (json.loads(line) for line in path.read_text().splitlines())
-        assert (reserve["kind"], reserve["usd"]) == ("reserve", 0.068), name
-        assert settle["kind"] == "settle" and settle["id"] == reserve["id"], name
-        assert settle["usd"] == script().TIMEOUT_CALL_USD, name
-        assert "allowance" in settle["note"], name
-        assert ledger.spent_usd == pytest.approx(script().TIMEOUT_CALL_USD), name
+        rows = [json.loads(line) for line in path.read_text().splitlines()]
+        assert [r["kind"] for r in rows] == ["reserve", "settle", "reserve", "settle"], name
+        for reserve, settle in ((rows[0], rows[1]), (rows[2], rows[3])):
+            assert reserve["usd"] == 0.068, name
+            assert settle["id"] == reserve["id"], name
+            assert settle["usd"] == script().TIMEOUT_CALL_USD, name
+            assert "allowance" in settle["note"], name
+        assert ledger.spent_usd == pytest.approx(2 * script().TIMEOUT_CALL_USD), name
         assert script().lane_committed(path, "l8")[1] == 0, name  # nothing left open
 
 
@@ -370,11 +372,11 @@ def test_timeouts_no_longer_fill_the_cap_of_a_run_that_spent_almost_nothing(tmp_
     from tests.test_ai_read_v4 import _provider_failure, plain_cell, script
 
     ledger = script().SpendLedger(tmp_path / "ledger.jsonl", lane="l8", max_usd=0.35)
-    failures = [_provider_failure(ProviderError, TimeoutError("timed out")) for _ in range(8)]
+    failures = [_provider_failure(ProviderError, TimeoutError("timed out")) for _ in range(16)]
     client = script().LedgeredClient(FakeClient(failures, bound=0.0686), ledger)
-    for _ in range(8):  # at the bound the sixth reservation would stop the run (AiReadStopped)
+    for _ in range(8):  # 16 calls; at the bound the sixth reservation would stop the run
         assert read_cell(client, plain_cell()).reason == "call_failed"
-    assert ledger.spent_usd == pytest.approx(8 * script().TIMEOUT_CALL_USD)
+    assert ledger.spent_usd == pytest.approx(16 * script().TIMEOUT_CALL_USD)
 
 
 def test_a_server_error_status_still_keeps_its_reservation_at_the_bound(tmp_path: Any) -> None:
@@ -388,3 +390,83 @@ def test_a_server_error_status_still_keeps_its_reservation_at_the_bound(tmp_path
     assert read_cell(client, plain_cell()).reason == "call_failed"
     assert [json.loads(line)["kind"] for line in path.read_text().splitlines()] == ["reserve"]
     assert ledger.spent_usd == pytest.approx(0.068)
+
+
+# --- F: one retry on a call with no answer before the cell is call_failed ------------------------
+# Four of 18 calls of the 2026-12-10 holdout run hit the 120 s deadline while other sessions loaded
+# the gateway. A stall is not a verdict on the cell: it is tried once more before it is lost.
+
+
+def _timeout() -> Exception:
+    from lemely.io.providers import ProviderError
+    from tests.test_ai_read_v4 import _provider_failure
+
+    return _provider_failure(ProviderError, TimeoutError("timed out"))
+
+
+def _status_failure(status: int) -> Exception:
+    from lemely.io.providers import ProviderTransientError
+    from tests.test_ai_read_v4 import _HttpStatus, _provider_failure
+
+    return _provider_failure(ProviderTransientError, _HttpStatus(status))
+
+
+def test_a_timeout_is_tried_once_more_and_the_second_answer_is_read() -> None:
+    from tests.test_ai_read_v4 import plain_cell, plain_reply
+
+    client = FakeClient([_timeout(), plain_reply()])
+    outcome = read_cell(client, plain_cell())
+    assert outcome.status == ACCEPTED
+    assert len(client.requests) == 2
+    assert outcome.calls == 1  # only the call that answered is counted
+
+
+def test_two_timeouts_in_a_row_are_call_failed_and_there_is_no_third_call() -> None:
+    from tests.test_ai_read_v4 import plain_cell
+
+    client = FakeClient([_timeout(), _timeout(), _timeout()])
+    outcome = read_cell(client, plain_cell())
+    assert (outcome.status, outcome.reason) == (REJECTED, "call_failed")
+    assert len(client.requests) == 2
+
+
+@pytest.mark.parametrize("status", [400, 429, 502, 504])
+def test_an_error_status_is_not_retried(status: int) -> None:
+    # a 4xx or 529 was refused outright; a 5xx may have been billed: neither is a stall
+    from tests.test_ai_read_v4 import plain_cell, plain_reply
+
+    client = FakeClient([_status_failure(status), plain_reply()])
+    assert read_cell(client, plain_cell()).reason == "call_failed"
+    assert len(client.requests) == 1
+
+
+def test_a_timeout_and_a_corrective_retry_can_both_happen_in_one_cell() -> None:
+    from tests.test_ai_read_v4 import plain_cell, plain_reply
+
+    client = FakeClient([_timeout(), "not json", plain_reply()])
+    outcome = read_cell(client, plain_cell())
+    assert outcome.status == ACCEPTED
+    assert len(client.requests) == 3
+
+
+def test_a_run_stop_on_the_retry_still_stops_the_run() -> None:
+    from lemely.runtime.errors import RunStopError
+    from tests.test_ai_read_v4 import plain_cell
+
+    client = FakeClient([_timeout(), RunStopError("the cost ceiling was reached")])
+    with pytest.raises(RunStopError):
+        read_cell(client, plain_cell())
+
+
+def test_both_calls_of_a_retried_timeout_are_booked_the_first_at_the_allowance(tmp_path: Any) -> None:
+    from tests.test_ai_read_v4 import plain_cell, plain_reply, script
+
+    path = tmp_path / "ledger.jsonl"
+    ledger = script().SpendLedger(path, lane="l8", max_usd=0.35)
+    inner = FakeClient([_timeout(), plain_reply()], bound=0.0686, reply_usd=0.0012)
+    client = script().LedgeredClient(inner, ledger)
+    assert read_cell(client, plain_cell()).status == ACCEPTED
+    rows = [json.loads(line) for line in path.read_text().splitlines()]
+    assert [r["kind"] for r in rows] == ["reserve", "settle", "reserve", "settle"]
+    assert [r["usd"] for r in rows if r["kind"] == "settle"] == [script().TIMEOUT_CALL_USD, 0.0012]
+    assert script().lane_committed(path, "l8")[1] == 0

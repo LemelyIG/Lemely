@@ -361,12 +361,7 @@ FAILED_CALL_USD = 0.0015
 TIMEOUT_CALL_USD = 0.01
 
 
-def _no_answer(exc: BaseException) -> bool:
-    """The call got no answer: a timeout or a dropped connection (a cause with no HTTP status)."""
-    if not isinstance(exc, (ProviderError, ProviderTransientError)):
-        return False
-    cause = exc.__cause__
-    return cause is not None and not isinstance(getattr(cause, "status_code", None), int)
+_no_answer = ai_read.no_answer
 
 
 def _rejected_unbilled(status: int) -> bool:

@@ -1608,12 +1608,14 @@ def _provider_failure(kind: type[Exception], cause: BaseException) -> Exception:
     return exc
 
 
-def _ledgered(tmp_path: Any, failure: BaseException) -> tuple[Any, Any, Any]:
+def _ledgered(tmp_path: Any, failure: BaseException, times: int = 1) -> tuple[Any, Any, Any]:
+    """A ledgered client whose next ``times`` calls all fail with ``failure``."""
     from tests.test_ai_read import FakeClient
 
     path = tmp_path / "ledger.jsonl"
     ledger = script().SpendLedger(path, lane="l8", max_usd=1.0)
-    return path, ledger, script().LedgeredClient(FakeClient([failure], bound=0.068), ledger)
+    client = FakeClient([failure] * times, bound=0.068)
+    return path, ledger, script().LedgeredClient(client, ledger)
 
 
 def test_a_call_the_provider_answered_with_an_error_status_is_settled_at_a_small_constant(
@@ -1709,13 +1711,14 @@ def test_a_timeout_or_dropped_connection_is_booked_at_an_allowance_not_the_bound
     from lemely.io.ai_read import read_cell
     from lemely.io.providers import ProviderError
 
+    # The call is tried once more (tests/test_ai_read_v5.py, section F): two calls, two allowances.
     path, ledger, client = _ledgered(
-        tmp_path, _provider_failure(ProviderError, TimeoutError("timed out"))
+        tmp_path, _provider_failure(ProviderError, TimeoutError("timed out")), times=2
     )
     assert read_cell(client, plain_cell()).reason == "call_failed"
     kinds = [json.loads(line)["kind"] for line in path.read_text().splitlines()]
-    assert kinds == ["reserve", "settle"]
-    assert ledger.spent_usd == pytest.approx(script().TIMEOUT_CALL_USD)
+    assert kinds == ["reserve", "settle", "reserve", "settle"]
+    assert ledger.spent_usd == pytest.approx(2 * script().TIMEOUT_CALL_USD)
 
 
 # --- run_ai_read.py: results are kept as they come, and a run can resume -------------------------

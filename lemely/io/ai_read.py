@@ -1510,6 +1510,40 @@ def _sha(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
 
+def no_answer(exc: BaseException) -> bool:
+    """The call got no answer: a timeout or a dropped connection (a cause with no HTTP status).
+
+    A call that was answered with an error status (a 4xx, a 529, a 5xx) is not this: the provider
+    spoke, so retrying it is not a stall's remedy and a 5xx may have been billed.
+    """
+    if not isinstance(exc, (ProviderError, ProviderTransientError)):
+        return False
+    cause = exc.__cause__
+    return cause is not None and not isinstance(getattr(cause, "status_code", None), int)
+
+
+def _complete(
+    client: SchemeClient,
+    request: MarkSchemeRequest,
+    *,
+    deadline_seconds: float,
+    clock: Callable[[], float],
+) -> ProviderReply:
+    """One call; a call that got no answer is tried once more (a stalled gateway, not a verdict).
+
+    Only a call with no answer is repeated, never one the provider answered with an error status.
+    A second failure, and any run or spend stop, is raised as it is.
+    """
+    try:
+        return client.complete_mark_scheme(request, deadline=clock() + deadline_seconds)
+    except (RunStopError, AiReadStopped):
+        raise
+    except (ProviderError, ProviderTransientError, ExternalServiceError, OSError) as exc:
+        if not no_answer(exc):
+            raise
+    return client.complete_mark_scheme(request, deadline=clock() + deadline_seconds)
+
+
 def read_cell(
     client: SchemeClient,
     cell: AiReadCell,
@@ -1518,9 +1552,10 @@ def read_cell(
     deadline_seconds: float = 120.0,
     clock: Callable[[], float] = time.monotonic,
 ) -> CellOutcome:
-    """Read one cell: at most two calls, the second only after an invalid reply (V1).
+    """Read one cell: at most two answered calls, the second only after an invalid reply (V1).
 
-    A spend or run stop (:class:`~lemely.runtime.errors.RunStopError`,
+    A call that gets no answer (a timeout, a dropped connection) is tried once more before the cell
+    is ``call_failed``. A spend or run stop (:class:`~lemely.runtime.errors.RunStopError`,
     :class:`AiReadStopped`) is raised to the caller; a transport failure is an outcome.
     """
     started = clock()
@@ -1537,7 +1572,7 @@ def read_cell(
         )
         token = call_tag.set({"stem": cell.stem, "cell": refusal.question_id, "call": attempt})
         try:
-            reply = client.complete_mark_scheme(request, deadline=clock() + deadline_seconds)
+            reply = _complete(client, request, deadline_seconds=deadline_seconds, clock=clock)
         except (RunStopError, AiReadStopped):
             raise
         except (ProviderError, ProviderTransientError, ExternalServiceError, OSError) as exc:
