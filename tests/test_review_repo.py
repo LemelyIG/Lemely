@@ -52,8 +52,9 @@ from lemely.db.class_repo import ClassService
 from lemely.db.history_repo import DbHistoryStore
 from lemely.db.models import User
 from lemely.db.models.attempts import Attempt, QuestionResult, Upload, WeaknessRecord
-from lemely.db.models.enums import Role
-from lemely.db.models.ops import ReviewQueueItem
+from lemely.db.models.enums import ReviewStatus, Role
+from lemely.db.models.ops import ConsoleQuestionOverride, ReviewQueueItem
+from lemely.db.models.teacher_papers import TeacherPaper
 from lemely.db.review_repo import (
     ReviewAlreadyClosedError,
     ReviewNotFoundError,
@@ -503,6 +504,135 @@ def test_get_item_happy_path(
     assert detail.expected_answer == "expected-2"
     assert detail.is_overridden is False
     assert detail.teacher_awarded_marks is None
+
+
+def test_console_override_is_persisted_audited_and_returned_without_changing_ai_report(
+    pg_sessionmaker: sessionmaker[Session],
+    review_service: ReviewService,
+) -> None:
+    teacher = _seed_user(pg_sessionmaker, Role.teacher)
+    question = _question("2(a)", awarded=1, maximum=3, needs_review=True)
+    paper_id = _seed_console_paper(pg_sessionmaker, uploader=teacher, questions=[question])
+    with pg_sessionmaker() as session:
+        item = session.scalars(
+            select(ReviewQueueItem).where(ReviewQueueItem.teacher_paper_id == paper_id)
+        ).one()
+        original_report = session.get(TeacherPaper, paper_id).report_json
+
+    row = review_service.resolve(
+        teacher,
+        Role.teacher,
+        item.id,
+        override_marks=3,
+        breakdown={"p1": 2},
+        note="Rechecked scan",
+    )
+    detail = review_service.get_item(teacher, Role.teacher, item.id)
+    with pg_sessionmaker() as session:
+        override = session.scalars(
+            select(ConsoleQuestionOverride).where(
+                ConsoleQuestionOverride.teacher_paper_id == paper_id,
+                ConsoleQuestionOverride.question_id == "2(a)",
+            )
+        ).one()
+        paper = session.get(TeacherPaper, paper_id)
+
+    assert override.awarded_marks == 3
+    assert override.breakdown == {"p1": 2}
+    assert override.note == "Rechecked scan"
+    assert override.actor_id == teacher
+    assert override.overridden_at is not None
+    assert paper.report_json == original_report
+    assert row.ai_awarded_marks == 1
+    assert detail.is_overridden is True
+    assert detail.teacher_awarded_marks == 3
+    assert detail.teacher_breakdown == {"p1": 2}
+    assert detail.teacher_note == "Rechecked scan"
+    assert detail.overridden_by == teacher
+    assert detail.overridden_at == override.overridden_at
+
+
+def test_console_override_survives_regrade_and_is_inert_when_question_disappears(
+    pg_sessionmaker: sessionmaker[Session],
+    review_service: ReviewService,
+) -> None:
+    teacher = _seed_user(pg_sessionmaker, Role.teacher)
+    paper_id = _seed_console_paper(
+        pg_sessionmaker,
+        uploader=teacher,
+        questions=[_question("2(a)", awarded=1, maximum=3, needs_review=True)],
+    )
+    with pg_sessionmaker() as session:
+        item = session.scalars(
+            select(ReviewQueueItem).where(ReviewQueueItem.teacher_paper_id == paper_id)
+        ).one()
+
+    review_service.resolve(teacher, Role.teacher, item.id, override_marks=3, note="Teacher mark")
+    paper_repo = TeacherPaperRepository(pg_sessionmaker, stale_after=timedelta(minutes=10))
+    paper_repo.finish(
+        paper_id,
+        _report([_question("2(a)", awarded=0, maximum=3, needs_review=True)]),
+        run_token=paper_repo.run_token(paper_id),
+    )
+    with pg_sessionmaker() as session:
+        open_item = session.scalars(
+            select(ReviewQueueItem).where(
+                ReviewQueueItem.teacher_paper_id == paper_id,
+                ReviewQueueItem.status == ReviewStatus.open,
+            )
+        ).one()
+    same_question = review_service.get_item(teacher, Role.teacher, open_item.id)
+    assert same_question.row.ai_awarded_marks == 0
+    assert same_question.teacher_awarded_marks == 3
+
+    paper_repo.finish(
+        paper_id,
+        _report([_question("3", awarded=1, maximum=3, needs_review=True)]),
+        run_token=paper_repo.run_token(paper_id),
+    )
+    with pg_sessionmaker() as session:
+        replacement_item = session.scalars(
+            select(ReviewQueueItem).where(
+                ReviewQueueItem.teacher_paper_id == paper_id,
+                ReviewQueueItem.status == ReviewStatus.open,
+            )
+        ).one()
+    removed_question = review_service.get_item(teacher, Role.teacher, replacement_item.id)
+    assert removed_question.row.question_id == "3"
+    assert removed_question.row.ai_awarded_marks == 1
+    assert removed_question.is_overridden is False
+    with pg_sessionmaker() as session:
+        saved = session.scalars(
+            select(ConsoleQuestionOverride).where(
+                ConsoleQuestionOverride.teacher_paper_id == paper_id,
+                ConsoleQuestionOverride.question_id == "2(a)",
+            )
+        ).one()
+    assert saved.awarded_marks == 3
+
+
+def test_console_override_rejects_out_of_range_and_unauthorized_callers(
+    pg_sessionmaker: sessionmaker[Session],
+    review_service: ReviewService,
+) -> None:
+    teacher = _seed_user(pg_sessionmaker, Role.teacher)
+    other = _seed_user(pg_sessionmaker, Role.teacher)
+    paper_id = _seed_console_paper(
+        pg_sessionmaker,
+        uploader=teacher,
+        questions=[_question("2(a)", awarded=1, maximum=3, needs_review=True)],
+    )
+    with pg_sessionmaker() as session:
+        item = session.scalars(
+            select(ReviewQueueItem).where(ReviewQueueItem.teacher_paper_id == paper_id)
+        ).one()
+
+    with pytest.raises(ReviewValidationError, match="between 0 and 3"):
+        review_service.resolve(teacher, Role.teacher, item.id, override_marks=4)
+    with pytest.raises(ReviewOwnershipError):
+        review_service.resolve(other, Role.teacher, item.id, override_marks=2)
+    with pg_sessionmaker() as session:
+        assert session.scalars(select(ConsoleQuestionOverride)).all() == []
 
 
 def test_get_item_marker_source_agrees_between_attempt_and_console_paths(
@@ -1195,20 +1325,11 @@ def test_get_item_reports_no_source_box_when_the_columns_are_null(
     assert detail.has_source_box is False
 
 
-def test_get_item_reports_no_source_box_for_a_console_item_even_when_one_exists(
+def test_get_item_reports_source_box_for_a_console_item_with_stored_scan(
     pg_sessionmaker: sessionmaker[Session],
     review_service: ReviewService,
 ) -> None:
-    """Pins the deliberate `False` for a console item, box or not (Plan 2 Task 3).
-
-    A console-graded question's `CorrectedQuestion` frequently *does* carry a
-    real `source_box` in `report_json` -- `correct_paper` attaches one
-    whenever the extractor found one, console papers included, exactly like
-    an attempt. But `_console_item_detail` reports `False` regardless,
-    because the crop route (Task 4) serves only attempt-backed items: a
-    console item's `upload_id` is NULL, so the route 404s there. Reporting
-    `True` would promise a crop affordance that 404s.
-    """
+    """A console question with a source box and stored scan exposes crop availability."""
     teacher = _seed_user(pg_sessionmaker, Role.teacher)
     question = _question("1", awarded=1, maximum=2, confidence_score=0.3, needs_review=True)
     question.source_box = SourceBox(page=1, box=[10, 20, 30, 40])
@@ -1220,7 +1341,7 @@ def test_get_item_reports_no_source_box_for_a_console_item_even_when_one_exists(
 
     detail = review_service.get_item(teacher, Role.teacher, console_item.id)
 
-    assert detail.has_source_box is False
+    assert detail.has_source_box is True
 
 
 # ── resolve (accept / override) ─────────────────────────────────────────────
@@ -1908,33 +2029,25 @@ def test_get_item_crop_source_collapses_all_three_absences_to_one_message(
     assert len(set(messages)) == 1, messages
 
 
-def test_get_item_crop_source_console_item_is_not_found(
+def test_get_item_crop_source_returns_console_scan_and_box(
     pg_sessionmaker: sessionmaker[Session],
     class_service: ClassService,
     review_service: ReviewService,
 ) -> None:
-    """Console papers are out of scope for the crop route (issue #245).
-
-    Not for want of a scan: a console paper's scan is a ``TeacherPaper``
-    upload and its box is often inside ``report_json``. Reaching it would need
-    a second lookup against ``teacher_paper_visible``, whose ``platform_admin``
-    grant this queue refuses on purpose — so this lookup declines to reach a
-    console paper at all rather than inherit that grant one layer out.
-    """
+    """Authorized console crop source comes from paper path and question box."""
     teacher = _seed_user(pg_sessionmaker, Role.teacher)
-    paper_id = _seed_console_paper(
-        pg_sessionmaker,
-        uploader=teacher,
-        questions=[_question("1", awarded=0, maximum=2, confidence_score=0.3, needs_review=True)],
-    )
+    question = _question("1", awarded=0, maximum=2, confidence_score=0.3, needs_review=True)
+    question.source_box = SourceBox(page=1, box=[10, 20, 30, 40])
+    paper_id = _seed_console_paper(pg_sessionmaker, uploader=teacher, questions=[question])
     with pg_sessionmaker() as session:
         item = session.scalars(
             select(ReviewQueueItem).where(ReviewQueueItem.teacher_paper_id == paper_id)
         ).first()
     assert item is not None
 
-    with pytest.raises(ReviewNotFoundError):
-        review_service.get_item_crop_source(teacher, Role.teacher, item.id)
+    path, box = review_service.get_item_crop_source(teacher, Role.teacher, item.id)
+    assert path == f"teacher/{teacher}/{paper_id.hex}/scan.pdf"
+    assert box == SourceBox(page=1, box=[10, 20, 30, 40])
 
 
 def test_get_item_crop_source_hands_back_an_independent_box_each_call(

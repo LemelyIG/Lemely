@@ -5320,3 +5320,41 @@ def test_list_papers_released_attempt_and_processing(
     assert by_id[ids["waiting"]]["lifecycle"] == "released"
     assert by_id[ids["waiting"]]["attemptId"] == str(attempt_id)
     assert by_id[str(pid)]["lifecycle"] == "processing"
+
+
+def test_teacher_mark_override_shows_in_console_reads_and_survives_regrade(
+    client: TestClient,
+    paper_repo: TeacherPaperRepository,
+    pg_sessionmaker: sessionmaker[Session],
+    storage_backend: FakeStorageBackend,
+    teacher_user: uuid.UUID,
+) -> None:
+    """A console mark override reaches paper detail and queue reads; the AI report stays intact."""
+    from lemely.db.models.ops import ConsoleQuestionOverride
+
+    report = _report(awarded=1, maximum=4, question_ids=("5b", "6a"))
+    pid = _seed_graded_paper(paper_repo, storage_backend, teacher_user, report)
+    with pg_sessionmaker.begin() as session:
+        session.add(
+            ConsoleQuestionOverride(
+                teacher_paper_id=uuid.UUID(pid),
+                question_id="5b",
+                awarded_marks=3,
+                actor_id=teacher_user,
+            )
+        )
+
+    body = client.get(f"/api/papers/{pid}").json()
+    assert {q["questionId"]: q["awardedMarks"] for q in body["questions"]} == {"5b": 3, "6a": 1}
+    assert body["awardedMarks"] == 4
+    rows = client.get("/api/grading/queue").json()["rows"]
+    queue = {r["questionId"]: r["awardedMarks"] for r in rows}
+    assert queue["5b"] == 3
+
+    paper_repo.claim_run(uuid.UUID(pid))
+    paper_repo.finish(uuid.UUID(pid), report, run_token=paper_repo.run_token(uuid.UUID(pid)))
+    again = client.get(f"/api/papers/{pid}").json()
+    assert again["awardedMarks"] == 4
+    raw = paper_repo.get(uuid.UUID(pid))
+    assert raw is not None and raw.report is not None
+    assert raw.report.correction.awarded_marks == 2

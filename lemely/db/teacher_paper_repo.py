@@ -53,7 +53,7 @@ and ``student_id`` as plain FK columns.
 from __future__ import annotations
 
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Protocol, cast
 
@@ -71,7 +71,7 @@ from lemely.db.models.enums import (
     Role,
     UploadStatus,
 )
-from lemely.db.models.ops import ReviewQueueItem
+from lemely.db.models.ops import ConsoleQuestionOverride, ReviewQueueItem
 from lemely.db.models.orgs import ClassEnrollment, SchoolClass
 from lemely.db.models.teacher_papers import TeacherPaper
 from lemely.db.models.teacher_upload_batches import TeacherUploadBatch
@@ -459,7 +459,7 @@ class TeacherPaperRepository:
         )
         with self._sm() as session:
             row = session.scalars(stmt).one_or_none()
-            return None if row is None else self._snapshot(row)
+            return None if row is None else self._snapshot_with_overrides(session, row)
 
     def list_visible(
         self, *, viewer_id: uuid.UUID, viewer_role: Role, limit: int | None = None
@@ -477,7 +477,7 @@ class TeacherPaperRepository:
         if limit is not None:
             stmt = stmt.limit(limit)
         with self._sm() as session:
-            return [self._snapshot(r) for r in session.scalars(stmt)]
+            return [self._snapshot_with_overrides(session, r) for r in session.scalars(stmt)]
 
     def open_review_counts(self, paper_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, int]:
         """Open review-queue items per paper, in one query.
@@ -588,7 +588,7 @@ class TeacherPaperRepository:
             .order_by(TeacherPaper.created_at, TeacherPaper.id)
         )
         with self._sm() as session:
-            return [self._snapshot(r) for r in session.scalars(stmt)]
+            return [self._snapshot_with_overrides(session, r) for r in session.scalars(stmt)]
 
     def recent_groups(
         self, *, viewer_id: uuid.UUID, viewer_role: Role, limit: int
@@ -1417,6 +1417,42 @@ class TeacherPaperRepository:
                 .where(TeacherPaper.id == paper_id, TeacherPaper.deleted_at.is_(None))
                 .values(**values)
             )
+
+    def _snapshot_with_overrides(self, session: Session, row: TeacherPaper) -> TeacherPaperRow:
+        """Snapshot for an authorized read: teacher mark corrections applied over the AI report.
+
+        ``report_json`` is never changed; the overlay exists only on the returned
+        copy, so the worker's ``get`` and a regrade still see the AI marks.
+        """
+        snap = self._snapshot(row)
+        if snap.report is None:
+            return snap
+        marks = {
+            o.question_id: o.awarded_marks
+            for o in session.scalars(
+                select(ConsoleQuestionOverride).where(
+                    ConsoleQuestionOverride.teacher_paper_id == row.id
+                )
+            )
+        }
+        if not marks:
+            return snap
+        correction = snap.report.correction
+        questions = [
+            q.model_copy(update={"awarded_marks": min(marks[q.question_id], q.maximum_marks)})
+            if q.question_id in marks
+            else q
+            for q in correction.questions
+        ]
+        if questions == correction.questions:
+            return snap
+        correction = correction.model_copy(
+            update={
+                "questions": questions,
+                "awarded_marks": sum(q.awarded_marks for q in questions),
+            }
+        )
+        return replace(snap, report=snap.report.model_copy(update={"correction": correction}))
 
     def _snapshot(self, row: TeacherPaper) -> TeacherPaperRow:
         progress = (
