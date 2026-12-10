@@ -1021,12 +1021,19 @@ def _reason_shape_ok(reason: str, rule: ScoringRule, text: str, marks: int) -> b
 #: The marker is told not to credit a reject form, so such a string in "reject" would stop an extra
 #: tick from ever being awarded and the penalty or combination node that holds the rule from ever
 #: applying. The rule is a node of the rule tree; the printed guidance stays on the question.
+_RULE_NOUN = (
+    r"(?:ticks?|crosse?s?|answers?|responses?|box(?:es)?|lines?|labels?|words?|circles?|names?"
+    r"|items?|choices?)"
+)
 _MARK_RULE = re.compile(
     r"\b(?:each|any|every|per)\s+(?:additional|extra)\b|\bin\s+combination\b|\bonly\s+once\b"
-    r"|\b(?:additional|extra|excess|incorrect|wrong)\s+"
-    r"(?:ticks?|crosse?s?|answers?|responses?|box(?:es)?|lines?)\b"
-    r"|\bmore\s+than\s+\w+\s+(?:ticks?|answers?|box(?:es)?|crosse?s?)\b"
-    r"|\bin\s+excess\s+of\b|\bmax\.?\s*\d|\bmarks?\s+only\b"
+    rf"|\b(?:additional|extra|excess|incorrect|wrong|further|surplus)\s+{_RULE_NOUN}\b"
+    rf"|\bmore\s+than\s+\w+\s+{_RULE_NOUN}\b|\b{_RULE_NOUN}\s+(?:beyond|over)\s+\w+\b"
+    r"|\bin\s+excess\s+of\b|\bmax\.?\s*\d|\bmarks?\s+(?:only|max(?:imum)?)\b"
+    r"|\b(?:each|per|every)\s+(?:error|mistake|omission)s?\b|\bup\s+to\s+\w+\s+marks?\b"
+    r"|\bonce\s+only\b|\bnot\s+both\b|\bonly\s+the\s+first\b"
+    r"|\bfirst\s+(?:\w+\s+)?(?:answers?|responses?)\s+only\b"
+    r"|\b(?:contradictory|conflicting)\s+(?:answers?|responses?)\b|\blist\s+of\s+answers\b"
 )
 
 
