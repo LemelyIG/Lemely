@@ -51,7 +51,7 @@ def rejects_with(cell: Any, payload: dict[str, Any] | str) -> AiReadRejected:
 
 #: The sha256 of the system text of ``ai-read-5``. Until the first paid run reads with it this pin
 #: moves with the text; from then on the text never changes (a change is ``ai-read-6``).
-AI_READ_5_SHA256 = "3e82f8c9f65e87ed7efbc5a1e0fc5e6b13a75ac529f1b734c1f80557e7146f5d"
+AI_READ_5_SHA256 = "451b9f0430c115e00b63940b0ed9eb434fdfea07c6ac50735b887cc57f3e01ed"
 
 
 # --- A: the prompt -------------------------------------------------------------------------------
@@ -1002,3 +1002,99 @@ def test_an_accept_string_is_relaxed_the_same_way_and_a_foreign_one_is_not() -> 
     bad = reply("7a", 2, ["heart: B", "lungs: E"], sm(pt(1), pt(2)))
     bad["points"][0]["accept"] = ["heart: pumps water"]
     assert rejects_with(_headed_cell(), bad).code == "text_not_in_source"
+
+
+# --- K: a cell that prints "R each additional <noun>" over exact answers gets a penalty node ------
+# The 2026-12-10 live read: 35 cells (0610 P3 circle / tick / line picks, one P4, one holdout) were
+# read as a flat sum and rightly refused extra_answer_rule_no_penalty, because the ai-read-5 prompt
+# told the reader to leave the penalty out when the cell prints no wrong rows. The scheme prints only
+# the right answers, so the one extra the penalty can name is the guidance wording itself.
+
+
+def _circle_cell(guidance: str = "R each additional circle") -> Any:
+    return cell_of(
+        refusal("lipase ;", qid="3c_i", marks=1, reason="guidance_rule", guidance=guidance)
+    )
+
+
+def _circle_reply(noun: str = "circle", *, penalty: bool = True) -> dict[str, Any]:
+    payload = reply("3c_i", 1, ["lipase"], sm(pt(1)))
+    if penalty:
+        payload["points"].append(
+            {
+                "id": "p2",
+                "text": f"each additional {noun}",
+                "marks": 0,
+                "accept": [],
+                "underlined": [],
+                "owtte": False,
+            }
+        )
+        payload["rule"]["root"] = {
+            "kind": "penalty",
+            "base": payload["rule"]["root"],
+            "extras": [{"kind": "point", "point_id": "p2"}],
+            "allowed": 1,
+            "per": 1,
+        }
+    return payload
+
+
+def test_the_ai_read_5_prompt_writes_the_penalty_even_when_no_wrong_row_is_printed() -> None:
+    system = " ".join(v5_system().split())
+    assert "Never leave the penalty out of a cell that prints" in system
+    assert (
+        'whose text is the printed guidance wording, for example "each additional circle"' in system
+    )
+    assert "leave the penalty out: the guidance stays on the question as printed" not in system
+
+
+def test_the_frozen_ai_read_4_prompt_still_leaves_the_penalty_out() -> None:
+    system = " ".join(str(prompts().AI_READ_SYSTEM_V4).split())
+    assert "leave the penalty out: the guidance stays on the question as printed" in system
+
+
+def test_an_ai_read_5_example_teaches_the_one_synthetic_extra() -> None:
+    examples = [
+        e for e in prompts().AI_READ_EXAMPLES_V5 if e.guidance == "R each additional circle"
+    ]
+    assert len(examples) == 1
+    cell = cell_of(
+        refusal(
+            examples[0].text,
+            qid=examples[0].question_id,
+            marks=examples[0].marks,
+            reason=examples[0].reason,
+            guidance=examples[0].guidance,
+        )
+    )
+    question = check_reply(cell, json.dumps(examples[0].reply))
+    assert question.marks == 1
+
+
+def test_a_flat_sum_beside_each_additional_circle_is_still_refused() -> None:
+    assert rejects_with(_circle_cell(), _circle_reply(penalty=False)).code == (
+        "extra_answer_rule_no_penalty"
+    )
+
+
+@pytest.mark.parametrize(
+    ("noun", "guidance"),
+    [
+        ("circle", "R each additional circle"),
+        ("tick", "R each additional tick"),
+        ("line", "R each additional line"),
+        ("letter", "R each additional letter"),
+        ("element", "R each additional element"),
+    ],
+)
+def test_one_zero_mark_extra_worded_like_the_guidance_makes_the_penalty_readable(
+    noun: str, guidance: str
+) -> None:
+    question = check_reply(_circle_cell(guidance), json.dumps(_circle_reply(noun)))
+    assert question.marks == 1
+    assert question.notes == guidance
+
+
+def test_an_extra_worded_with_a_noun_the_cell_does_not_print_is_refused() -> None:
+    assert rejects_with(_circle_cell(), _circle_reply("box")).code == "text_not_in_source"

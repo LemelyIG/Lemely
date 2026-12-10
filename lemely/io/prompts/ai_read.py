@@ -634,6 +634,25 @@ AI_READ_EXAMPLES_V5: Final[tuple[AiReadExample, ...]] = (
         text=_GRADED_TEXT,
         reply={"question_id": "8", "refuse": "graded_band"},
     ),
+    AiReadExample(
+        stem=None,
+        question_id="9",
+        marks=1,
+        reason="guidance_rule",
+        text="xylem ;",
+        guidance="R each additional circle",
+        reply=_with_lists(
+            {
+                "question_id": "9",
+                "marks": 1,
+                "points": [_p("p1", "xylem"), _p("p2", "each additional circle", 0)],
+                "rule": {
+                    "version": 1,
+                    "root": _penalty(_sum(_pt("p1")), ("p2",), 1),
+                },
+            }
+        ),
+    ),
 )
 
 _SYSTEM_HEAD_V5: Final = """\
@@ -703,10 +722,14 @@ the cell. A numbered line printed above the heading, with its own ";", stays out
 inside one marked line -> one point holding both wordings.
 - "-1 for each extra / incorrect answer beyond N" -> penalty: "base" scores the right answers, \
 "extras" are the printed wrong answers as zero-mark points (each appears only there), "allowed" is N.
-- "R each additional tick / answer" (a tick table, or N answers asked for) -> the same penalty: \
-"base" is the sum of the creditable rows, "extras" are the printed rows that are not creditable \
-(no tick) as zero-mark points, "allowed" is the question's marks. When the cell prints no such \
-rows, leave the penalty out: the guidance stays on the question as printed.
+- "R each additional tick / circle / line / letter / answer" (a tick table, a pick, or N answers \
+asked for) -> the same penalty: "base" is the sum of the creditable rows, "extras" are the printed \
+rows that are not creditable (no tick) as zero-mark points, "allowed" is the question's marks. \
+When the cell prints no such rows (the scheme lists only the right answers), still write the \
+penalty: its only extra is ONE zero-mark point whose text is the printed guidance wording, for \
+example "each additional circle", and "allowed" is the question's marks. Never leave the penalty \
+out of a cell that prints "R each additional ...": a flat sum would give a student's extra answer \
+a mark the scheme takes away.
 - "not in combination with", "not awarded in combination with", "only once", "MP2 OR MP3/4" over \
 points that may not both score -> a best over exactly those points, inside the sum that holds the \
 other points; only the best of them counts.
