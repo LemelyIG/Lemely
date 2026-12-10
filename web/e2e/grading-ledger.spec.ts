@@ -10,13 +10,13 @@ import { injectSession, readSeed } from "./seed"
  * The list is fulfilled in the browser; nothing else is faked.
  */
 
-const SHOTS = "/tmp/opencode/fidelity/grading2"
+const SHOTS = "/tmp/opencode/fidelity/grading3/app"
 const NOW = "2026-12-10T08:00:00Z"
 
 type Over = Record<string, unknown>
 const paper = (id: string, over: Over): Over => ({
   id,
-  name: `Physics 0625/41 · ${id}`,
+  name: "Paper 4 V1 Oct/Nov 2024 - 2026-12-10",
   kind: "graded",
   status: "",
   awardedMarks: 66,
@@ -38,12 +38,31 @@ const paper = (id: string, over: Over): Over => ({
   ...over,
 })
 
+const reading = { state: "reading", studentId: null, studentName: null }
 const FULL = [
-  paper("p-proc", { kind: "processing", lifecycle: "processing", awardedMarks: null, maxMarks: null, confidence: null, progress: { done: 12, total: 31 }, link: { state: "reading", studentId: null, studentName: null } }),
-  paper("p-fail", { kind: "failed", lifecycle: "failed", awardedMarks: null, maxMarks: null, confidence: null, error: "We couldn’t read page 3.", link: null }),
+  paper("p-proc", { name: "scan_0408.pdf", kind: "processing", lifecycle: "processing", awardedMarks: null, maxMarks: null, confidence: null, progress: { done: 12, total: 31 }, link: reading }),
+  paper("p-fail", { name: "scan_0412.pdf", kind: "failed", lifecycle: "failed", awardedMarks: null, maxMarks: null, confidence: null, error: "The scan is too dark to read. Photograph it again or upload a clearer file.", link: null }),
   paper("p-rev", { kind: "review", lifecycle: "review", needsReview: true, openReviewCount: 3, confidence: 0.7, link: { state: "weak", studentId: null, studentName: null } }),
   paper("p-wait", { lifecycle: "waiting", link: { state: "auto", studentId: "s2", studentName: "Omar Said" } }),
   paper("p-rel", { lifecycle: "released", attemptId: "att1" }),
+]
+
+/** The approved preview's twelve papers, for the screenshots that sit beside it. */
+const named = (studentId: string, studentName: string, state = "auto") => ({ state, studentId, studentName })
+const maths = "Paper 2 V2 Feb/Mar 2025 - 2026-12-09"
+const MANY = [
+  paper("m1", { lifecycle: "released", awardedMarks: 66, confidence: 0.91, attemptId: "a1", link: named("s1", "Maya Hassan") }),
+  paper("m2", { lifecycle: "released", awardedMarks: 72, confidence: 0.94, attemptId: "a2", link: named("s2", "Nour El-Din", "confirmed") }),
+  paper("m3", { lifecycle: "waiting", awardedMarks: 54, confidence: 0.88, link: named("s3", "Layla Farouk") }),
+  paper("m4", { lifecycle: "waiting", awardedMarks: 69, confidence: 0.93, link: named("s4", "Omar Khaled") }),
+  paper("m5", { lifecycle: "waiting", awardedMarks: 48, confidence: 0.83, link: { state: "weak", studentId: null, studentName: null } }),
+  paper("m6", { kind: "review", lifecycle: "review", needsReview: true, awardedMarks: 61, confidence: 0.7, openReviewCount: 4, link: named("s6", "Karim Samir") }),
+  paper("m7", { kind: "review", lifecycle: "review", needsReview: true, awardedMarks: 58, confidence: 0.66, openReviewCount: 6, link: named("s7", "Youssef Adel", "confirmed") }),
+  paper("m8", { name: "scan_0408.pdf", kind: "processing", lifecycle: "processing", awardedMarks: null, maxMarks: null, confidence: null, progress: { done: 18, total: 31 }, link: named("s8", "Ziad Tamer") }),
+  paper("m9", { name: "scan_0409.pdf", kind: "processing", lifecycle: "processing", awardedMarks: null, maxMarks: null, confidence: null, stage: "Reading the pages…", link: reading }),
+  paper("m10", { name: "scan_0412.pdf", kind: "failed", lifecycle: "failed", awardedMarks: null, maxMarks: null, confidence: null, error: "The scan is too dark to read. Photograph it again or upload a clearer file.", link: { state: "read_failed", studentId: null, studentName: null } }),
+  paper("m11", { name: maths, lifecycle: "waiting", batchId: "b2", awardedMarks: 77, maxMarks: 100, confidence: 0.92, link: named("s11", "Rana Fathy") }),
+  paper("m12", { name: maths, lifecycle: "released", batchId: "b2", awardedMarks: 63, maxMarks: 100, confidence: 0.89, attemptId: "a12", link: named("s12", "Tarek Nabil", "confirmed") }),
 ]
 
 function tabs(papers: Over[]) {
@@ -78,7 +97,7 @@ async function openLedger(page: Page, papers: Over[] | "error" | "slow") {
         json: {
           id, name: p.name, kind: p.kind, awardedMarks: p.awardedMarks ?? null, maxMarks: p.maxMarks ?? null,
           needsReview: p.needsReview ?? false, error: p.error ?? null,
-          metadata: [{ key: "Subject", value: "Physics" }, { key: "Paper", value: "0625/41" }, { key: "Session", value: "May/June 2024" }],
+          metadata: [{ key: "Subject", value: "Physics" }, { key: "Paper", value: "0625/41" }, { key: "Session", value: "Oct/Nov 2024" }],
           pipeline: [
             { label: "Read", count: "14 pages", state: "done" },
             { label: "Marked", count: "31 of 31", state: p.lifecycle === "processing" ? "active" : "done" },
@@ -115,12 +134,12 @@ test.describe("grading ledger", () => {
     await card(page, "waiting").getByRole("button", { name: /Omar Said/ }).first().click()
     const sheet = page.getByTestId("ledger-sheet")
     await expect(sheet).toBeVisible()
-    await expect(sheet.getByText("May/June 2024")).toBeVisible()
+    await expect(sheet.getByText("Oct/Nov 2024", { exact: true })).toBeVisible()
     await expect(sheet.getByRole("heading", { name: "Steps" })).toBeVisible()
     await expect(sheet.getByText("Graded")).toBeVisible()
     await expect(sheet.getByText("3 to review")).toHaveCount(0)
-    await expect(sheet.getByText("10 confirmed")).toBeVisible()
-    await expect(sheet.getByRole("button", { name: "Release its batch" })).toBeVisible()
+    await expect(sheet.getByText("10 of 10 confirmed")).toBeVisible()
+    await expect(sheet.getByRole("button", { name: "Release to students" })).toBeVisible()
     await page.keyboard.press("Escape")
     await expect(sheet).toHaveCount(0)
   })
@@ -139,7 +158,7 @@ test.describe("grading ledger", () => {
       },
     )
     await openLedger(page, FULL)
-    await page.getByRole("button", { name: "Release 1", exact: true }).click()
+    await card(page, "waiting").getByRole("button", { name: "Release", exact: true }).click()
     const confirm = page.getByRole("dialog")
     await expect(confirm).toBeVisible()
     expect(released).toBe(0)
@@ -149,7 +168,7 @@ test.describe("grading ledger", () => {
 
   test("a released paper opens the student's result", async ({ page }) => {
     await openLedger(page, FULL)
-    await card(page, "released").getByRole("button", { name: /Amira Hassan/ }).first().click()
+    await card(page, "released").getByRole("button", { name: "Open", exact: true }).click()
     await expect(page).toHaveURL(/\/teacher\/students\/s1\/papers\/att1$/)
   })
 
@@ -167,7 +186,7 @@ test.describe("grading ledger", () => {
 
   test("a failed load says so and keeps one h1", async ({ page }) => {
     await openLedger(page, "error")
-    await expect(page.getByText("Couldn't load papers")).toBeVisible()
+    await expect(page.getByRole("alert").getByText(/couldn.t load your papers/)).toBeVisible()
     await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1)
   })
 })
@@ -194,7 +213,7 @@ test.describe("grading ledger on the seeded papers", () => {
     await expect(page).toHaveURL(new RegExp(`/teacher/review/${markPapers.reviewItemId}$`))
 
     await page.goto("/teacher/grading")
-    await byId(markPapers.releasedPaperId).getByRole("button", { name: new RegExp("") }).first().click()
+    await byId(markPapers.releasedPaperId).getByRole("button", { name: "Open", exact: true }).click()
     await expect(page).toHaveURL(new RegExp(`/teacher/students/${markPapers.student.userId}/papers/${markPapers.releasedAttemptId}$`))
     expect(errors).toEqual([])
   })
@@ -203,8 +222,8 @@ test.describe("grading ledger on the seeded papers", () => {
 test.describe("grading ledger screenshots", () => {
   test.skip(!process.env.GRADING_SHOTS, "set GRADING_SHOTS=1 to capture")
   const states: [string, Over[] | "error" | "slow"][] = [
-    ["full", FULL],
-    ["sparse", [FULL[3]]],
+    ["full", MANY],
+    ["sparse", [MANY[5]]],
     ["empty", []],
     ["error", "error"],
     ["loading", "slow"],
@@ -216,12 +235,12 @@ test.describe("grading ledger screenshots", () => {
       await page.setViewportSize({ width, height: width < 500 ? 844 : 900 })
       await openLedger(page, papers)
       if (Array.isArray(papers) && papers.length > 0) await expect(page.getByTestId("ledger-card").first()).toBeVisible()
-      else if (papers === "error") await expect(page.getByText("Couldn't load papers")).toBeVisible()
+      else if (papers === "error") await expect(page.getByRole("alert")).toBeVisible()
       else if (papers !== "slow") await expect(page.getByRole("heading", { name: "No papers to grade yet" })).toBeVisible()
       await page.waitForTimeout(papers === "slow" ? 1800 : 300)
       await page.screenshot({ path: `${SHOTS}/${info.project.name}-${theme}-${width}-${name}.png`, fullPage: true })
       if (name === "full") {
-        await card(page, "waiting").getByRole("button", { name: /Omar Said/ }).first().click()
+        await card(page, "review").getByRole("button", { name: /Details: Karim Samir/ }).click()
         await page.waitForTimeout(500)
         await page.screenshot({ path: `${SHOTS}/${info.project.name}-${theme}-${width}-sheet.png` })
       }
