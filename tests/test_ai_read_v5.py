@@ -1098,3 +1098,47 @@ def test_one_zero_mark_extra_worded_like_the_guidance_makes_the_penalty_readable
 
 def test_an_extra_worded_with_a_noun_the_cell_does_not_print_is_refused() -> None:
     assert rejects_with(_circle_cell(), _circle_reply("box")).code == "text_not_in_source"
+
+
+# --- L: the runner can read only the cells a file names ------------------------------------------
+
+
+def _prepared_with(*ids: str) -> Any:
+    from tests.test_ai_read_v4 import script
+
+    prepared = script().PreparedStem("0610_s23_ms_32")
+    prepared.cells = [
+        cell_of(refusal("lipase ;", qid=qid, marks=1, reason="guidance_rule")) for qid in ids
+    ]
+    for cell in prepared.cells:
+        object.__setattr__(cell, "stem", "0610_s23_ms_32")
+    return prepared
+
+
+def test_a_cells_file_names_stem_and_question_pairs(tmp_path: Any) -> None:
+    from tests.test_ai_read_v4 import script
+
+    path = tmp_path / "cells.txt"
+    path.write_text("# the 35\n0610_s23_ms_32 3c_i\n\n0610_s23_ms_32 4a_i  # a tick\n")
+    assert script().load_cell_filter(path) == {
+        ("0610_s23_ms_32", "3c_i"),
+        ("0610_s23_ms_32", "4a_i"),
+    }
+
+
+@pytest.mark.parametrize("body", ["", "# nothing\n", "0610_s23_ms_32\n", "a b c\n"])
+def test_a_cells_file_with_no_cell_or_a_bad_line_stops_the_run(tmp_path: Any, body: str) -> None:
+    from tests.test_ai_read_v4 import script
+
+    path = tmp_path / "cells.txt"
+    path.write_text(body)
+    with pytest.raises(script().AiReadStopped):
+        script().load_cell_filter(path)
+
+
+def test_only_the_named_cells_are_kept() -> None:
+    from tests.test_ai_read_v4 import script
+
+    prepared = _prepared_with("3c_i", "4a_i", "5a")
+    script().keep_only_cells([prepared], {("0610_s23_ms_32", "4a_i"), ("other_stem", "5a")})
+    assert [c.refusal.question_id for c in prepared.cells] == ["4a_i"]

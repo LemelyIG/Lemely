@@ -1279,6 +1279,11 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     parser.add_argument("--split", choices=("dev", "holdout"))
     parser.add_argument("--stems", type=Path, help="file of stems, one per line (no split check)")
     parser.add_argument("--stem", action="append", default=[], help="one stem (repeatable)")
+    parser.add_argument(
+        "--cells",
+        type=Path,
+        help="file of 'stem question_id' lines: read only those refused cells of the stems",
+    )
     parser.add_argument("--subjects", default=",".join(SUBJECTS))
     parser.add_argument("--limit-stems", type=int, default=0)
     parser.add_argument("--all-det", action="store_true", help="also stems det parses fully")
@@ -1337,6 +1342,27 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     parser.add_argument("--out", type=Path, default=RUNS_DIR)
     parser.add_argument("--ledger", type=Path, default=LEDGER_PATH)
     return parser.parse_args(argv)
+
+
+def load_cell_filter(path: Path) -> set[tuple[str, str]]:
+    """The cells a ``--cells`` file names: one ``stem question_id`` per line (``#`` comments)."""
+    only: set[tuple[str, str]] = set()
+    for line in path.read_text().splitlines():
+        words = line.split("#", 1)[0].split()
+        if not words:
+            continue
+        if len(words) != 2:
+            raise AiReadStopped(f"--cells {path}: expected 'stem question_id', got {line!r}")
+        only.add((words[0], words[1]))
+    if not only:
+        raise AiReadStopped(f"--cells {path} names no cell")
+    return only
+
+
+def keep_only_cells(prepared: list[PreparedStem], only: set[tuple[str, str]]) -> None:
+    """Drop every refused cell a ``--cells`` file does not name, so only those are read and paid."""
+    for p in prepared:
+        p.cells = [c for c in p.cells if (p.stem, c.refusal.question_id) in only]
 
 
 def _select(args: argparse.Namespace) -> list[str]:
@@ -1498,6 +1524,8 @@ def _read(args: argparse.Namespace, max_usd: float) -> int:
         )
         for stem in stems
     ]
+    if args.cells:
+        keep_only_cells(prepared, load_cell_filter(args.cells))
     cells = [cell for p in prepared for cell in p.cells]
     if args.dry_run:
         from lemely.io.ai_read import build_request
