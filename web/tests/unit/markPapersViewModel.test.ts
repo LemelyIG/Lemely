@@ -27,6 +27,7 @@ function paper(over: Partial<LedgerPaper> & { id: string }): LedgerPaper {
     lifecycle: "released",
     openReviewCount: 0,
     batchId: "b1",
+    reviewItemId: null,
     link: null,
     stage: null,
     progress: null,
@@ -71,6 +72,7 @@ describe("release and actions", () => {
   it("opens a released paper on the student's result and a review paper on the queue", () => {
     expect(openPath(paper({ id: "a", attemptId: "t1", link: { state: "confirmed", studentId: "s1", studentName: "Amira" } }))).toBe("/teacher/students/s1/papers/t1")
     expect(openPath(paper({ id: "a", lifecycle: "review" }))).toBe("/teacher/review")
+    expect(openPath(paper({ id: "a", lifecycle: "review", reviewItemId: "r9" }))).toBe("/teacher/review/r9")
     expect(openPath(paper({ id: "a", lifecycle: "waiting" }))).toBeNull()
     expect(openPath(paper({ id: "a", attemptId: null }))).toBeNull()
   })

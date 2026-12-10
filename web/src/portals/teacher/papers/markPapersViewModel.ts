@@ -87,9 +87,9 @@ export function primaryAction(p: LedgerPaper): CardAction {
  * Where tapping the paper goes. Released papers open the student's result; a paper needing review opens its
  * review item (the queue when the item id is not known here); the rest open the detail sheet (null).
  */
-export function openPath(p: LedgerPaper, reviewItemId?: string | null): string | null {
+export function openPath(p: LedgerPaper): string | null {
   if (p.lifecycle === "released" && p.link?.studentId && p.attemptId) return `/teacher/students/${p.link.studentId}/papers/${p.attemptId}`
-  if (p.lifecycle === "review") return reviewItemId ? `/teacher/review/${reviewItemId}` : "/teacher/review"
+  if (p.lifecycle === "review") return p.reviewItemId ? `/teacher/review/${p.reviewItemId}` : "/teacher/review"
   return null
 }
 
