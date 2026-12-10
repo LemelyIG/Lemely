@@ -259,8 +259,10 @@
     "0610_m25_ms_12.json": "ccfdfe19fa6bb755e670b6495f5d6407f656c880af7f0786e62a59baf1d7a18f",
     "0610_m25_ms_22.json": "521e20b627b3992978fcb9c2273b17eada7c0cde33ecec05d3417dcc963f14c2",
     "0610_m25_ms_42.json": "5f429ba5a52224f4d9330269c4112df944ec7671cbd28a8fdf67e4bd1bfb167e",
+    "0610_m25_ms_62.json": "2e2b8b25c6023c67457b2906aa13a957419be2c7436ffdc89e2baa3be23d332b",
     "0610_m26_ms_12.json": "52ebd935eaf38b74d4c5543ccccb093f809fccdffb34edd8722fabae91b474e3",
     "0610_m26_ms_22.json": "75f1c7a0ccfd519701ad842e97887f0ae0504b511fc5c16dfa575f1665524617",
+    "0610_m26_ms_62.json": "67f63d001a26ae491b62854785d72a4c3d058e5709b5aa110bae79e81c0214d9",
     "0610_s19_ms_11.json": "65367e51d581668ebbef9a2900a77cee56293de1dcd85c2bc62bdf1b8eb6f57f",
     "0610_s19_ms_12.json": "669e3dc1ed3ea151c0bfac1b6aaa1d1b4c51a27911e78d212a6b930111d95491",
     "0610_s19_ms_13.json": "719f7457d4cc88080b0babdca0f1fe3ad6525abbdbf821e1de213541e67b0fc2",
@@ -373,7 +375,7 @@
     "0610_w25_ms_22.json": "63024be50c4f5e4d7966bbae8eb7ae6a62019a525e76a3c96e1545e07c18c92c",
     "0610_w25_ms_23.json": "91889122f8ee717afa66687942cdd38e46cd896377a365bed79e7b7ba696d078",
     "0610_w25_ms_42.json": "d20ca5a776c754da0dd2ea19b4694f2a5891236ec4ab91c9ac2e94c2d0fbb289",
-    "0610_w25_ms_61.json": "9deea6e0c628b5cc12933236c9dc22d70d178e9ce26ba071747f0566145ee92a",
+    "0610_w25_ms_61.json": "ad3e581891924a2a03745e50dd6f0c06bfb23c7b3cd5ef98a1a2235db981b82f",
     "0610_w25_ms_62.json": "e5d8a6f5911880989998c68b14ab248eab13457fe0717c382331788d6a76489c",
     "0610_w25_ms_63.json": "bc8b329b6b9040110979f3c9313a6414b63dadb8892f6d8bc6483f8f5a492b81",
     "0625_m19_ms_12.json": "3c98f9019ce32c8747d727f3e06885d452cecf0dc837ecb68652b29b8b0d7350",
@@ -618,6 +620,7 @@
     "5070_s22_ms_12.json": "3b17b8fb4b9d3068df451689afac10892101a8ae94ff1fd09ffb08377e1d98d8",
     "5070_s23_ms_11.json": "0841c82835ee48c1c769547116df6c7e5d27482e703dd65c4d2dd2c955b18de8",
     "5070_s23_ms_12.json": "43023cce136b6a6a1aeabe1428d51e38860cf7efd6b9e8440fdc155e36540510",
+    "5070_s23_ms_42.json": "b41df73503774bc81e36769542f7e6a9f77c42558306f26e0f29d9e0e5694e87",
     "5070_s24_ms_11.json": "b31900c52320543a8c318d3fd255d243fe91208138e9cf52d897c8af73047485",
     "5070_s24_ms_12.json": "3499b4aaaba1db2a5b7f2ae6c64b768d086766b0471408e0d3859df1bd249a89",
     "5070_s24_ms_41.json": "0b643f4786ce07687b5bff1b2e09ce020088daf955aff38775c1def01db2b2f2",
@@ -630,6 +633,7 @@
     "5070_s25_ms_42.json": "b7229831e5000801c99d4963516956ab25360b90a93e732102a0a128761f7a29",
     "5070_s26_ms_11.json": "bb3e4316df732e8b990f18e5446b0d12b69fd2d8e59476cf662994d7271dd074",
     "5070_s26_ms_12.json": "944a4c167881f3c355d87db06ceb36a853cb2b602846e52647841f9eecfadd62",
+    "5070_s26_ms_41.json": "494e18c483378abbffa36d91e6e48caedfd13c380e61b54a4058dabde08f645d",
     "5070_w19_ms_11.json": "7cc2c7a238342f183fb8c1e622cf04aa20ed96c7d9e43212ba116e57488de655",
     "5070_w19_ms_12.json": "969bd14cb13173d6e8f6d5960a0e4c96835f9d2cf66be9f93b48499624622eed",
     "5070_w20_ms_11.json": "f1669d5feb5fe99d08d38b432f980b6d14727c46b6bb23b096885007aafa1bab",
@@ -1068,9 +1072,9 @@
       "added_on": "2026-12-10",
       "parser_sha": "eccff4303c4286ac0ea6a0a2c4c61e69d6eff6b6",
       "method": "ai_read",
-      "count": 14,
+      "count": 17,
       "paper_type_counts": {
-        "alternative_practical": 11,
+        "alternative_practical": 14,
         "theory_extended": 3
       },
       "postprocess": [
@@ -1079,6 +1083,8 @@
       ],
       "files": [
         "0610_m23_ms_62.json",
+        "0610_m25_ms_62.json",
+        "0610_m26_ms_62.json",
         "0610_s23_ms_62.json",
         "0610_s23_ms_63.json",
         "0610_s25_ms_43.json",
@@ -1090,8 +1096,25 @@
         "5070_s25_ms_22.json",
         "5070_s25_ms_41.json",
         "5070_s25_ms_42.json",
+        "5070_s26_ms_41.json",
         "5070_w23_ms_42.json",
         "5070_w25_ms_42.json"
+      ]
+    },
+    {
+      "added_on": "2026-12-10",
+      "parser_sha": "eccff4303c4286ac0ea6a0a2c4c61e69d6eff6b6",
+      "method": "ai_read",
+      "count": 1,
+      "paper_type_counts": {
+        "alternative_practical": 1
+      },
+      "postprocess": [
+        "ai_read_splice:ai-read-5",
+        "l8r_overlay:l8r-overlay-1"
+      ],
+      "files": [
+        "5070_s23_ms_42.json"
       ]
     }
   ]

@@ -347,10 +347,7 @@
                   "avp": false,
                   "accept": [],
                   "required_with": null,
-                  "underlined_required": [
-                    "higher",
-                    "greater"
-                  ],
+                  "underlined_required": [],
                   "tolerance": null,
                   "condition": null,
                   "is_correct": null,
@@ -375,7 +372,7 @@
               "plot_requirements": null,
               "rejected_answers": [],
               "ignored_answers": [],
-              "notes": "ecf from 1(a)(ii). In the printed scheme the comparative endings are underlined: 'highEr' and 'greatEr' (the 'er'), so both comparatives (higher and greater) are required; 'high temperature, fast movement' does not earn the mark.",
+              "notes": "ecf from 1(a)(ii). In the printed scheme the comparative endings are underlined ('highEr', 'greatEr'): a comparative is required in both halves (higher / greater / faster / more / increases accepted); 'high temperature, fast movement' does not earn the mark.",
               "parts": []
             },
             {
