@@ -710,3 +710,162 @@ def test_a_capped_pool_beside_routes_that_fill_the_sum_is_found_anywhere_in_the_
     root: dict[str, Any],
 ) -> None:
     assert _pool_beside_routes(root, 2) is not None
+
+
+# --- I: Opus recheck of the ai-read-5 holdout: a printed extra-answer rule with no penalty node ---
+# 0610 paper 5/6 4a_i prints "J ; / F ;" for 2 marks and the guidance "R each additional letter".
+# The read was a flat sum(J, F): "J ; F, K" scored 2 (the scheme gives 1) and "J, K ; F, L" scored 2
+# (the scheme gives 0), because the rule that cancels an extra letter was dropped from the tree.
+
+_LETTERS_CELL_TEXT = "J ;\nF ;"
+
+
+def _letters_cell(
+    guidance: str | None = "R each additional letter", text: str = _LETTERS_CELL_TEXT
+):
+    return cell_of(refusal(text, qid="4a_i", marks=2, reason="guidance_rule", guidance=guidance))
+
+
+def _letters_reply(
+    root: dict[str, Any] | None = None, texts: list[str] | None = None
+) -> dict[str, Any]:
+    return reply("4a_i", 2, texts or ["J", "F"], root or sm(pt(1), pt(2)))
+
+
+def test_the_saved_4a_i_read_a_flat_sum_beside_each_additional_letter_is_refused() -> None:
+    caught = rejects_with(_letters_cell(), _letters_reply())
+    assert caught.code == "extra_answer_rule_no_penalty"
+    assert "each additional" in caught.detail
+
+
+@pytest.mark.parametrize(
+    "guidance",
+    [
+        "R each additional letter",
+        "R any extra answer",
+        "reject each extra letter",
+        "any extra letters cancel a mark",
+        "-1 for each extra answer",
+        "additional ticks cancel marks",
+        "extra answers cancel marks",
+    ],
+)
+def test_an_extra_answer_rule_in_any_of_its_printed_forms_needs_a_penalty_node(
+    guidance: str,
+) -> None:
+    assert rejects_with(_letters_cell(guidance), _letters_reply()).code == (
+        "extra_answer_rule_no_penalty"
+    )
+
+
+def test_the_rule_is_found_in_the_rows_when_the_cell_has_no_guidance_column() -> None:
+    cell = _letters_cell(None, "J ;\nF ;\nR each additional letter")
+    assert rejects_with(cell, _letters_reply()).code == "extra_answer_rule_no_penalty"
+
+
+@pytest.mark.parametrize(
+    "guidance",
+    [
+        None,
+        "A both letters in either order",
+        "I each additional correct letter",
+        "ignore each additional correct answer",
+        "each additional correct answer is not credited",
+        "R decreases",
+        "mark the first two letters only",
+    ],
+)
+def test_a_cell_with_no_printed_extra_answer_rule_is_read_as_before(guidance: str | None) -> None:
+    assert check_reply(_letters_cell(guidance), json.dumps(_letters_reply())).marks == 2
+
+
+def test_a_tree_that_has_a_penalty_node_keeps_the_rule_as_it_is_modelled() -> None:
+    from tests.test_ai_read_v4 import TICK_POINTS, TICK_TEXT
+
+    cell = cell_of(
+        refusal(TICK_TEXT, qid="3c_ii", marks=3, reason="other", guidance="R each additional tick")
+    )
+    payload = reply(
+        "3c_ii",
+        3,
+        [*TICK_POINTS, "breasts develop", "menstruation begins", "pelvis widens"],
+        {
+            "kind": "penalty",
+            "base": sm(pt(1), pt(2), pt(3)),
+            "extras": [pt(4), pt(5), pt(6)],
+            "allowed": 3,
+            "per": 1,
+        },
+        point_marks={4: 0, 5: 0, 6: 0},
+    )
+    assert check_reply(cell, json.dumps(payload)).marks == 3
+
+
+def test_a_tree_that_has_a_cover_node_is_not_refused_for_the_rule() -> None:
+    from tests.test_ai_read import SECTION_POINTS, SECTION_TEXT, section_root
+
+    cell = cell_of(refusal(SECTION_TEXT, guidance="R each additional answer"))
+    payload = reply("4", 6, SECTION_POINTS, section_root())
+    assert check_reply(cell, json.dumps(payload)).marks == 6
+
+
+def test_a_phrase_inside_a_credited_points_own_text_is_an_answer_not_a_rule() -> None:
+    text = "each additional layer of insulation reduces heat loss ;\nsurface area is smaller ;"
+    cell = cell_of(refusal(text, qid="2", marks=2, reason="other"))
+    payload = reply(
+        "2",
+        2,
+        ["each additional layer of insulation reduces heat loss", "surface area is smaller"],
+        sm(pt(1), pt(2)),
+    )
+    assert check_reply(cell, json.dumps(payload)).marks == 2
+
+
+def test_the_phrase_beside_a_credited_point_that_does_not_contain_it_still_refuses() -> None:
+    # the credited point says something else; the rule is printed on its own line
+    text = "J ;\nF ;\nR each additional letter"
+    cell = cell_of(refusal(text, qid="4a_i", marks=2, reason="guidance_rule"))
+    assert rejects_with(cell, _letters_reply()).code == "extra_answer_rule_no_penalty"
+
+
+def test_a_numbered_line_of_a_credited_answers_own_wording_is_not_a_rule() -> None:
+    text = "1 each additional layer of insulation reduces heat loss ;\n2 surface area is smaller ;"
+    cell = cell_of(refusal(text, qid="2", marks=2, reason="other"))
+    payload = reply(
+        "2",
+        2,
+        ["each additional layer of insulation reduces heat loss", "surface area is smaller"],
+        sm(pt(1), pt(2)),
+    )
+    assert check_reply(cell, json.dumps(payload)).marks == 2
+
+
+def test_a_credited_point_that_says_each_additional_does_not_hide_a_rule_on_another_line() -> None:
+    text = "each additional layer of insulation reduces heat loss ;\nsurface area is smaller ;"
+    cell = cell_of(
+        refusal(text, qid="2", marks=2, reason="other", guidance="R each additional answer")
+    )
+    payload = reply(
+        "2",
+        2,
+        ["each additional layer of insulation reduces heat loss", "surface area is smaller"],
+        sm(pt(1), pt(2)),
+    )
+    assert rejects_with(cell, payload).code == "extra_answer_rule_no_penalty"
+
+
+@pytest.mark.parametrize(
+    "heading",
+    [
+        "any additional points:",
+        "any additional valid points:",
+        "each additional marking point:",
+        "any extra ideas:",
+    ],
+)
+def test_an_avp_heading_is_not_an_extra_answer_rule(heading: str) -> None:
+    # 0610 paper 5 / 6 plan questions head their AVP lines "any additional points:"
+    text = f"idea A ;\nidea B ;\n{heading}\nAVP ;"
+    cell = cell_of(refusal(text, qid="2", marks=3, reason="other"))
+    payload = reply("2", 3, ["idea A", "idea B", "AVP"], sm(pt(1), pt(2), pt(3)))
+    assert check_reply(cell, json.dumps(payload)).marks == 3

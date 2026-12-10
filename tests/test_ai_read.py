@@ -715,7 +715,9 @@ def test_a_penalty_signature_sees_allowed_and_per_and_ignores_the_extras_ids() -
     assert sig(penalty_node(sm(pt(2), pt(1)), 4, 3)) == base
     assert sig(penalty_node(sm(pt(1), pt(2)), 3, 4, allowed=3)) != base
     assert sig(penalty_node(sm(pt(1), pt(2)), 3, 4, per=2)) != base
-    assert sig(sm(pt(1), pt(2))) != base
+    # a flat sum drops the "-1 for each extra answer" the cell prints: refused, not a signature
+    flat = penalty_reply(sm(pt(1), pt(2)))
+    assert rejected_code(penalty_cell(), flat) == "extra_answer_rule_no_penalty"
 
 
 def test_a_penalty_node_with_a_stray_key_is_an_invalid_reply() -> None:

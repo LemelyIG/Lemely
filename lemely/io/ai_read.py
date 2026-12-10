@@ -134,6 +134,10 @@ GRADED_BAND: Final = "graded_band"
 #: 4 5 OR 6 7 ..."): the pool is also what each route is made of, so the sum counts its marks twice
 #: (Opus check of the ``ai-read-5`` holdout, ``0610_w25_ms_43`` 3c_ii).
 POOL_BESIDE_ROUTES: Final = "pool_beside_routes"
+#: The cell prints a rule that an extra answer cancels a mark ("R each additional letter") and the
+#: rule has no penalty or cover node to say it: an extra letter or tick would score where the scheme
+#: gives less (Opus recheck of the ``ai-read-5`` holdout, ``0610_w25_ms_43`` 4a_i).
+EXTRA_ANSWER_RULE_NO_PENALTY: Final = "extra_answer_rule_no_penalty"
 #: The two codes a reply of ``ai-read-5`` may refuse a cell with: ``{"question_id", "refuse"}``.
 _REFUSE_CODES: Final = frozenset({BLOCK_MARK, GRADED_BAND})
 #: The refusal reason for marks printed once against several rows that carry no marker of their own.
@@ -1265,6 +1269,55 @@ def pool_beside_routes(
     return None
 
 
+#: An extra-answer rule as a cell prints it (folded text): "R each additional letter", "any extra
+#: ticks", "-1 for each extra answer", "additional answers cancel". It names the extra answer; what
+#: the rule does to it is read from the rest of the line (see :data:`_EXTRA_IS_FREE`).
+_EXTRA_ANSWER_RULE = re.compile(
+    # not "any additional points:", the heading of the AVP lines of a plan question
+    r"\b(?:each|any|every|per)\s+(?:additional|extra)\b"
+    r"(?!\s+(?:valid\s+|marking\s+|correct\s+)?(?:points?|ideas?|marks?|marking)\b)"
+    r"|\b(?:additional|extra|surplus|excess)\s+(?:ticks?|crosse?s?|answers?|letters?|responses?"
+    r"|box(?:es)?|choices?|items?)\b"
+)
+#: A line that says an extra answer costs nothing ("I each additional correct answer", "ignore",
+#: "not credited", "no penalty"): a cap holds that, no penalty node is needed.
+_EXTRA_IS_FREE = re.compile(
+    r"^i\b|\b(?:ignore[ds]?|disregard\w*|not\s+(?:credited|penalised|penalized)|no\s+penalty)\b"
+)
+
+
+def _extra_answer_rule(
+    refusal: StructureRefusal, reply: AiReadReply, rule: ScoringRule
+) -> str | None:
+    """Why a printed extra-answer rule is not in the rule, or ``None``.
+
+    "R each additional letter" under "J ; F ;" for 2 marks cancels a mark for every wrong letter
+    beyond the two right ones. A flat sum of the two letters drops it: "J ; F, K" would score 2
+    where the scheme gives 1. The rule grammar says it with a penalty node (the printed wrong
+    answers as extras) and the prompt leaves the node out when the cell prints no wrong answers, so
+    the leaf cannot be read at all and is refused. A rule that frees the extra answer ("I each
+    additional correct answer"), a phrase that is part of a credited point's own text, and a tree
+    that has a penalty or cover node are read as before.
+    """
+    if any(isinstance(node, (ScoringPenalty, ScoringCover)) for node in _walk(rule.root)):
+        return None
+    credited = [_fold_point(p.text) for p in reply.points if p.marks > 0]
+    for line in f"{refusal.text}\n{refusal.guidance or ''}".splitlines():
+        folded = _fold(line)
+        found = _EXTRA_ANSWER_RULE.search(folded) if folded else None
+        if found is None or _EXTRA_IS_FREE.search(folded):
+            continue
+        core = _fold_point(line)
+        if core and any(core in text for text in credited):
+            continue  # a line of a credited answer's own wording, not a rule about marks
+        return (
+            f"the cell prints an extra-answer rule ('{found.group()}' in '{_short(folded)}') and "
+            "the rule has no penalty or cover node: an extra answer would cancel nothing, so a "
+            "student's extra letter or tick would score where the scheme gives less"
+        )
+    return None
+
+
 def _check_block_mark(refusal: StructureRefusal, reply: AiReadReply) -> None:
     """``ai-read-5``: one printed total for a block is never split or made all-or-nothing.
 
@@ -1458,6 +1511,8 @@ def validate(cell: AiReadCell, reply: AiReadReply) -> Question:
     _check_block_mark(refusal, reply)
     if (beside := pool_beside_routes(rule, point_marks, refusal.marks)) is not None:
         raise AiReadRejected(POOL_BESIDE_ROUTES, beside)
+    if (unmodelled := _extra_answer_rule(refusal, reply, rule)) is not None:
+        raise AiReadRejected(EXTRA_ANSWER_RULE_NO_PENALTY, unmodelled)
     _check_unmarked_table(refusal, source, reply, rule)
     return question
 
