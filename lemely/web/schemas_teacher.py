@@ -146,6 +146,7 @@ class PaperSummaryDTO(ApiModel):
     canDelete: bool = False
     lifecycle: PaperLifecycle = "processing"
     openReviewCount: int = 0
+    reviewItemId: str | None = None
     batchId: str | None = None
     link: PaperLinkDTO | None = None
     stage: str | None = None

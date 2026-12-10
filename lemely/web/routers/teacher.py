@@ -1888,6 +1888,7 @@ def _paper_summary(
     viewer_id: uuid.UUID,
     *,
     open_reviews: int = 0,
+    review_item_id: uuid.UUID | None = None,
     batch_released: bool = False,
     roster: Mapping[uuid.UUID, RosterStudent] | None = None,
 ) -> PaperSummaryDTO:
@@ -1904,6 +1905,7 @@ def _paper_summary(
     shared = {
         "lifecycle": lifecycle,
         "openReviewCount": open_reviews,
+        "reviewItemId": None if review_item_id is None else str(review_item_id),
         "batchId": None if row.batch_id is None else str(row.batch_id),
         "link": None
         if link is None
@@ -1986,6 +1988,7 @@ def list_papers(
     viewer_id, viewer_role = _viewer(auth)
     rows = repo.list_visible(viewer_id=viewer_id, viewer_role=viewer_role)
     open_reviews = repo.open_review_counts([r.id for r in rows])
+    first_items = repo.oldest_open_review_item_ids([r.id for r in rows])
     released = repo.released_batch_ids({r.batch_id for r in rows if r.batch_id is not None})
     mine = any(r.uploaded_by == viewer_id and r.student_id is not None for r in rows)
     roster = {s.student_id: s for s in repo.roster_with_classes(viewer_id)} if mine else {}
@@ -1994,6 +1997,7 @@ def list_papers(
             r,
             viewer_id,
             open_reviews=open_reviews.get(r.id, 0),
+            review_item_id=first_items.get(r.id),
             batch_released=r.batch_id in released,
             roster=roster,
         )

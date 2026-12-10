@@ -50,12 +50,13 @@ from lemely.db.at_risk_repo import AtRiskAckService
 from lemely.db.base import Base
 from lemely.db.class_repo import ClassService
 from lemely.db.exam_cells_repo import ExamCellsRepository
-from lemely.db.models import Attempt, ClassEnrollment, TeacherPaper, User
+from lemely.db.models import Attempt, ClassEnrollment, ReviewQueueItem, TeacherPaper, User
 from lemely.db.models.enums import (
     AttemptOrigin,
     DifficultySource,
     QuestionDifficulty,
     QuestionSource,
+    ReviewStatus,
     Role,
     UploadStatus,
 )
@@ -5143,8 +5144,7 @@ def _lifecycle_world(
     teacher: uuid.UUID,
 ) -> dict[str, str]:
     """One paper per lifecycle state, ids keyed by state (plus a resolved-review paper)."""
-    from lemely.db.models import ReviewQueueItem, SchoolClass, TeacherUploadBatch
-    from lemely.db.models.enums import ReviewStatus
+    from lemely.db.models import SchoolClass, TeacherUploadBatch
 
     def calm() -> AccuracyReport:
         return _report(needs_review=False, confidence_score=0.95)
@@ -5223,6 +5223,16 @@ def test_list_papers_lifecycle_link_and_tabs(
     review = by_id[ids["review"]]
     assert review["lifecycle"] == "review"
     assert review["openReviewCount"] >= 1
+    with pg_sessionmaker() as session:
+        oldest = session.scalars(
+            select(ReviewQueueItem.id)
+            .where(
+                ReviewQueueItem.teacher_paper_id == uuid.UUID(ids["review"]),
+                ReviewQueueItem.status == ReviewStatus.open,
+            )
+            .order_by(ReviewQueueItem.created_at, ReviewQueueItem.id)
+        ).first()
+    assert review["reviewItemId"] == str(oldest)
     assert review["needsReview"] is True
     assert review["batchId"] is not None
     assert review["link"] == {"state": "weak", "studentId": None, "studentName": None}
@@ -5234,6 +5244,7 @@ def test_list_papers_lifecycle_link_and_tabs(
     assert resolved["lifecycle"] == "waiting"
     assert resolved["needsReview"] is False
     assert resolved["openReviewCount"] == 0
+    assert resolved["reviewItemId"] is None
     assert resolved["link"] == {
         "state": "confirmed",
         "studentId": ids["student"],

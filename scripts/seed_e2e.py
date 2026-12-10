@@ -378,15 +378,15 @@ from lemely.core.tutor_outcomes import (
 from lemely.db.attempt_repo import AttemptRepository
 from lemely.db.models import PlanTier, Subscription
 from lemely.db.models.academic import Subject
-from lemely.db.models.billing import PlanAudience
 from lemely.db.models.attempts import Upload
+from lemely.db.models.billing import PlanAudience
 from lemely.db.models.engagement import XpEvent
 from lemely.db.models.enums import (
     BookingParty,
     BookingState,
     DifficultySource,
-    QuestionSource,
     PlanInterval,
+    QuestionSource,
     QuizQuestionStatus,
     ReportReason,
     ReportResolution,
@@ -1896,6 +1896,7 @@ def build_result_payload(
     study_plan: dict[str, Any],
     engagement: dict[str, Any],
     deletion: dict[str, Any],
+    mark_papers: dict[str, Any],
     tutoring: dict[str, Any],
 ) -> dict[str, Any]:
     """Assemble the documented output contract from already-computed pieces.
@@ -1937,6 +1938,7 @@ def build_result_payload(
         "studyPlan": study_plan,
         "engagement": engagement,
         "deletion": deletion,
+        "markPapers": mark_papers,
         "tutoring": tutoring,
     }
 
@@ -2728,6 +2730,108 @@ def seed_tutoring_fixture(
             "sufficient": _figure_payload(expected["sufficient"]),
             "insufficient": _figure_payload(expected["insufficient"]),
         },
+    }
+
+
+def _seed_mark_papers(
+    teacher: dict[str, Any], class_service: ClassService, run_tag: str
+) -> dict[str, Any]:
+    """The seeded teacher's papers in every Mark papers lifecycle state.
+
+    ``processing`` (in a batch, cover not read yet, so its link reads ``reading``), ``review``
+    (graded, one open review item, link ``weak``), ``waiting`` (graded, nothing open, batch not
+    released) and ``released`` (batch released, linked to a dedicated student in a dedicated
+    class, so the student's attempt exists). The student and class are new on purpose: they
+    stay out of the roster class, whose figures ``teacher-journey.spec.ts`` pins.
+    """
+    teacher_uuid = uuid.UUID(teacher["userId"])
+    repo = deps.get_teacher_paper_repo()
+    student = _signup_account("mark-papers-student", Role.student, run_tag)
+    student_uuid = uuid.UUID(student["userId"])
+    klass = class_service.create_class(teacher_uuid, f"Zz Mark Papers Class {run_tag}")
+    assert klass.join_code is not None  # noqa: S101 - always generated, see create_class
+    class_service.join_by_code(student_uuid, klass.join_code)
+
+    def upload(name: str, *, batch_id: uuid.UUID | None = None) -> uuid.UUID:
+        paper_id = uuid.uuid4()
+        repo.create(
+            paper_id=paper_id,
+            uploaded_by=teacher_uuid,
+            storage_path=f"teacher/{teacher_uuid}/{paper_id.hex}/scan.pdf",
+            scheme_storage_path=None,
+            original_filename=name,
+            content_type="application/pdf",
+            byte_size=4096,
+            batch_id=batch_id,
+            own_batch=batch_id is None,
+        )
+        return paper_id
+
+    def batch_of(paper_id: uuid.UUID) -> uuid.UUID:
+        row = repo.get_visible(paper_id, viewer_id=teacher_uuid, viewer_role=Role.teacher)
+        assert row is not None and row.batch_id is not None  # noqa: S101 - own_batch above
+        return row.batch_id
+
+    def finish(paper_id: uuid.UUID, report: AccuracyReport) -> None:
+        assert repo.claim_run(paper_id)  # noqa: S101 - a fresh paper is always claimable
+        repo.finish(paper_id, report, run_token=repo.run_token(paper_id))
+
+    processing = upload("e2e-marking.pdf")
+    assert repo.claim_run(processing)  # noqa: S101
+
+    review = upload("e2e-needs-review.pdf")
+    finish(
+        review,
+        accuracy_report_for_score(
+            (60.0, "C"),
+            paper_number=11,
+            confidence=ConfidenceBand.LOW,
+            confidence_score=0.5,
+            needs_teacher_review=True,
+        ),
+    )
+    waiting = upload("e2e-waiting.pdf")
+    finish(waiting, accuracy_report_for_score((85.0, "A"), paper_number=12))
+    released = upload("e2e-released.pdf")
+    finish(released, accuracy_report_for_score((78.0, "B"), paper_number=13))
+
+    released_batch = batch_of(released)
+    with get_sessionmaker().begin() as session:
+        for paper_id, state in (
+            (review, "weak"),
+            (waiting, "declined"),
+        ):
+            session.execute(
+                sa.text("UPDATE teacher_papers SET link_state = :s WHERE id = :i"),
+                {"s": state, "i": paper_id},
+            )
+        session.execute(
+            sa.text(
+                "UPDATE teacher_papers SET link_state = 'confirmed', student_id = :st WHERE id = :i"
+            ),
+            {"st": student_uuid, "i": released},
+        )
+    deps.get_upload_batch_repo().release(released_batch, actor_id=teacher_uuid)
+    attempt_id = repo.sync_released_attempt(released)
+    if attempt_id is None:
+        raise RuntimeError("The released mark-papers paper did not get its student attempt")
+    with get_sessionmaker()() as session:
+        item_id = session.scalars(
+            sa.text(
+                "SELECT id FROM review_queue WHERE teacher_paper_id = :i AND status = 'open' "
+                "ORDER BY created_at, id LIMIT 1"
+            ),
+            {"i": review},
+        ).one()
+    return {
+        "student": student,
+        "processingPaperId": str(processing),
+        "reviewPaperId": str(review),
+        "reviewItemId": str(item_id),
+        "waitingPaperId": str(waiting),
+        "releasedPaperId": str(released),
+        "releasedBatchId": str(released_batch),
+        "releasedAttemptId": str(attempt_id),
     }
 
 
@@ -3960,6 +4064,8 @@ def seed(*, run_tag: str | None = None) -> dict[str, Any]:
         "consolePaperId": str(deletion_console_paper_id),
     }
 
+    mark_papers_dict = _seed_mark_papers(teacher, class_service, run_tag)
+
     _log("Creating the tutoring accounts and seeding the tutoring marketplace (T29)")
     tutoring_accounts = TutoringSeedAccounts(
         platform_admin=_signup_account(
@@ -4011,6 +4117,7 @@ def seed(*, run_tag: str | None = None) -> dict[str, Any]:
         study_plan=study_plan_dict,
         engagement=engagement_dict,
         deletion=deletion_dict,
+        mark_papers=mark_papers_dict,
         tutoring=tutoring_dict,
     )
 

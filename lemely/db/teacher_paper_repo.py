@@ -506,6 +506,32 @@ class TeacherPaperRepository:
         with self._sm() as session:
             return {pid: n for pid, n in session.execute(stmt) if pid is not None}
 
+    def oldest_open_review_item_ids(
+        self, paper_ids: Collection[uuid.UUID]
+    ) -> dict[uuid.UUID, uuid.UUID]:
+        """Each paper's oldest open review-queue item id, in one query (none open: absent).
+
+        No visibility filter: pass ids a visibility-scoped read such as :meth:`list_visible`
+        returned.
+        """
+        if not paper_ids:
+            return {}
+        stmt = (
+            select(ReviewQueueItem.teacher_paper_id, ReviewQueueItem.id)
+            .where(
+                ReviewQueueItem.teacher_paper_id.in_(paper_ids),
+                ReviewQueueItem.status == ReviewStatus.open,
+            )
+            .distinct(ReviewQueueItem.teacher_paper_id)
+            .order_by(
+                ReviewQueueItem.teacher_paper_id,
+                ReviewQueueItem.created_at,
+                ReviewQueueItem.id,
+            )
+        )
+        with self._sm() as session:
+            return {pid: iid for pid, iid in session.execute(stmt) if pid is not None}
+
     def released_batch_ids(self, batch_ids: Collection[uuid.UUID]) -> set[uuid.UUID]:
         """Which of ``batch_ids`` are released, in one query.
 

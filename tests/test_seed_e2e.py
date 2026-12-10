@@ -780,6 +780,7 @@ def _payload_kwargs(**overrides: object) -> dict[str, object]:
             "reviewItemId": "dqi1",
             "consolePaperId": "dcp1",
         },
+        "mark_papers": {"reviewItemId": "mri1"},
         "tutoring": {
             "subjectCode": "0625",
             "tutors": {"sufficient": {"tutorProfileId": "tp1"}},
@@ -907,6 +908,7 @@ class TestBuildResultPayload:
                 "reviewItemId": "dqi1",
                 "consolePaperId": "dcp1",
             },
+            "markPapers": {"reviewItemId": "mri1"},
             "tutoring": {
                 "subjectCode": "0625",
                 "tutors": {"sufficient": {"tutorProfileId": "tp1"}},
