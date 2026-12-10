@@ -903,6 +903,1348 @@
   {
     "board": "caie",
     "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2023,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 1,
+    "thresholds": {
+      "C": 29,
+      "D": 25,
+      "E": 21,
+      "F": 17,
+      "G": 13
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2023,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 24,
+      "D": 22,
+      "E": 20,
+      "F": 18,
+      "G": 16
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2023,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 3,
+    "thresholds": {
+      "C": 24,
+      "D": 22,
+      "E": 20,
+      "F": 18,
+      "G": 16
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2023,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 33,
+      "B": 26,
+      "C": 20,
+      "D": 17,
+      "E": 15,
+      "F": 13,
+      "G": 11
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2023,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 33,
+      "B": 28,
+      "C": 23,
+      "D": 20,
+      "E": 17,
+      "F": 14,
+      "G": 11
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2023,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 32,
+      "B": 26,
+      "C": 20,
+      "D": 17,
+      "E": 15,
+      "F": 13,
+      "G": 11
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2023,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 1,
+    "thresholds": {
+      "C": 49,
+      "D": 41,
+      "E": 34,
+      "F": 26,
+      "G": 18
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2023,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 42,
+      "D": 37,
+      "E": 31,
+      "F": 25,
+      "G": 19
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2023,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 3,
+    "thresholds": {
+      "C": 44,
+      "D": 38,
+      "E": 32,
+      "F": 25,
+      "G": 18
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2023,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 47,
+      "B": 38,
+      "C": 27,
+      "D": 22,
+      "E": 17,
+      "F": 13,
+      "G": 9
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2023,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 47,
+      "B": 38,
+      "C": 28,
+      "D": 23,
+      "E": 18,
+      "F": 13,
+      "G": 8
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2023,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 47,
+      "B": 38,
+      "C": 28,
+      "D": 24,
+      "E": 19,
+      "F": 14,
+      "G": 9
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2023,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 5,
+    "paperVariant": 0,
+    "thresholds": {
+      "A": 63,
+      "B": 54,
+      "C": 45,
+      "D": 38,
+      "E": 31,
+      "F": 24,
+      "G": 17
+    },
+    "maxMark": 90,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2023,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 5,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 29,
+      "B": 23,
+      "C": 18,
+      "D": 16,
+      "E": 13,
+      "F": 10,
+      "G": 7
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2023,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 5,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 32,
+      "B": 27,
+      "C": 23,
+      "D": 20,
+      "E": 17,
+      "F": 14,
+      "G": 10
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2023,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 5,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 30,
+      "B": 24,
+      "C": 19,
+      "D": 16,
+      "E": 13,
+      "F": 11,
+      "G": 9
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2023,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 6,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 30,
+      "B": 24,
+      "C": 18,
+      "D": 16,
+      "E": 13,
+      "F": 10,
+      "G": 7
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2023,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 6,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 32,
+      "B": 27,
+      "C": 23,
+      "D": 20,
+      "E": 17,
+      "F": 14,
+      "G": 10
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2023,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 6,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 30,
+      "B": 24,
+      "C": 19,
+      "D": 16,
+      "E": 13,
+      "F": 11,
+      "G": 9
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2023,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s23_gt.pdf",
+    "kind": "option",
+    "optionCode": "BX",
+    "componentNumbers": [
+      21,
+      41,
+      51
+    ],
+    "thresholds": {
+      "A*": 165,
+      "A": 137,
+      "B": 109,
+      "C": 82,
+      "D": 69,
+      "E": 57,
+      "F": 46,
+      "G": 35
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2023,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s23_gt.pdf",
+    "kind": "option",
+    "optionCode": "BY",
+    "componentNumbers": [
+      22,
+      42,
+      52
+    ],
+    "thresholds": {
+      "A*": 164,
+      "A": 140,
+      "B": 116,
+      "C": 93,
+      "D": 79,
+      "E": 65,
+      "F": 51,
+      "G": 37
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2023,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s23_gt.pdf",
+    "kind": "option",
+    "optionCode": "BZ",
+    "componentNumbers": [
+      23,
+      43,
+      53
+    ],
+    "thresholds": {
+      "A*": 164,
+      "A": 137,
+      "B": 110,
+      "C": 84,
+      "D": 71,
+      "E": 59,
+      "F": 48,
+      "G": 37
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2023,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s23_gt.pdf",
+    "kind": "option",
+    "optionCode": "CX",
+    "componentNumbers": [
+      21,
+      41,
+      61
+    ],
+    "thresholds": {
+      "A*": 166,
+      "A": 138,
+      "B": 110,
+      "C": 82,
+      "D": 69,
+      "E": 57,
+      "F": 46,
+      "G": 35
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2023,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s23_gt.pdf",
+    "kind": "option",
+    "optionCode": "CY",
+    "componentNumbers": [
+      22,
+      42,
+      62
+    ],
+    "thresholds": {
+      "A*": 164,
+      "A": 140,
+      "B": 116,
+      "C": 93,
+      "D": 79,
+      "E": 65,
+      "F": 51,
+      "G": 37
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2023,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s23_gt.pdf",
+    "kind": "option",
+    "optionCode": "CZ",
+    "componentNumbers": [
+      23,
+      43,
+      63
+    ],
+    "thresholds": {
+      "A*": 164,
+      "A": 137,
+      "B": 110,
+      "C": 84,
+      "D": 71,
+      "E": 59,
+      "F": 48,
+      "G": 37
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2023,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s23_gt.pdf",
+    "kind": "option",
+    "optionCode": "FX",
+    "componentNumbers": [
+      11,
+      31,
+      51
+    ],
+    "thresholds": {
+      "C": 123,
+      "D": 105,
+      "E": 87,
+      "F": 68,
+      "G": 49
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2023,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s23_gt.pdf",
+    "kind": "option",
+    "optionCode": "FY",
+    "componentNumbers": [
+      12,
+      32,
+      52
+    ],
+    "thresholds": {
+      "C": 112,
+      "D": 99,
+      "E": 86,
+      "F": 72,
+      "G": 58
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2023,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s23_gt.pdf",
+    "kind": "option",
+    "optionCode": "GX",
+    "componentNumbers": [
+      11,
+      31,
+      61
+    ],
+    "thresholds": {
+      "C": 123,
+      "D": 105,
+      "E": 87,
+      "F": 68,
+      "G": 49
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2023,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s23_gt.pdf",
+    "kind": "option",
+    "optionCode": "GY",
+    "componentNumbers": [
+      12,
+      32,
+      62
+    ],
+    "thresholds": {
+      "C": 112,
+      "D": 99,
+      "E": 86,
+      "F": 72,
+      "G": 58
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2023,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s23_gt.pdf",
+    "kind": "option",
+    "optionCode": "GZ",
+    "componentNumbers": [
+      13,
+      33,
+      63
+    ],
+    "thresholds": {
+      "C": 110,
+      "D": 96,
+      "E": 83,
+      "F": 69,
+      "G": 55
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2023,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s23_gt.pdf",
+    "kind": "option",
+    "optionCode": "P1",
+    "componentNumbers": [
+      50
+    ],
+    "thresholds": {
+      "A*": 72,
+      "A": 63,
+      "B": 54,
+      "C": 45,
+      "D": 38,
+      "E": 31,
+      "F": 24,
+      "G": 17
+    },
+    "maxMarkAfterWeighting": 90,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2023,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 1,
+    "thresholds": {
+      "C": 27,
+      "D": 24,
+      "E": 21,
+      "F": 18,
+      "G": 15
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2023,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 27,
+      "D": 24,
+      "E": 20,
+      "F": 17,
+      "G": 14
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2023,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 3,
+    "thresholds": {
+      "C": 25,
+      "D": 21,
+      "E": 18,
+      "F": 15,
+      "G": 12
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2023,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 34,
+      "B": 29,
+      "C": 24,
+      "D": 21,
+      "E": 18,
+      "F": 15,
+      "G": 13
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2023,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 31,
+      "B": 27,
+      "C": 23,
+      "D": 20,
+      "E": 17,
+      "F": 15,
+      "G": 13
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2023,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 29,
+      "B": 25,
+      "C": 22,
+      "D": 19,
+      "E": 16,
+      "F": 14,
+      "G": 12
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2023,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 1,
+    "thresholds": {
+      "C": 44,
+      "D": 38,
+      "E": 32,
+      "F": 27,
+      "G": 22
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2023,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 49,
+      "D": 42,
+      "E": 35,
+      "F": 28,
+      "G": 22
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2023,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 3,
+    "thresholds": {
+      "C": 43,
+      "D": 37,
+      "E": 31,
+      "F": 25,
+      "G": 19
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2023,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 46,
+      "B": 36,
+      "C": 26,
+      "D": 22,
+      "E": 17,
+      "F": 13,
+      "G": 9
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2023,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 49,
+      "B": 40,
+      "C": 30,
+      "D": 26,
+      "E": 22,
+      "F": 17,
+      "G": 13
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2023,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 40,
+      "B": 33,
+      "C": 24,
+      "D": 19,
+      "E": 15,
+      "F": 10,
+      "G": 6
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2023,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 5,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 32,
+      "B": 27,
+      "C": 22,
+      "D": 18,
+      "E": 15,
+      "F": 12,
+      "G": 9
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2023,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 5,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 30,
+      "B": 25,
+      "C": 21,
+      "D": 18,
+      "E": 15,
+      "F": 12,
+      "G": 8
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2023,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 5,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 31,
+      "B": 26,
+      "C": 22,
+      "D": 19,
+      "E": 15,
+      "F": 11,
+      "G": 7
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2023,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 6,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 32,
+      "B": 27,
+      "C": 22,
+      "D": 18,
+      "E": 15,
+      "F": 12,
+      "G": 9
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2023,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 6,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 30,
+      "B": 25,
+      "C": 21,
+      "D": 18,
+      "E": 15,
+      "F": 12,
+      "G": 8
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2023,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 6,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 31,
+      "B": 26,
+      "C": 22,
+      "D": 19,
+      "E": 15,
+      "F": 11,
+      "G": 7
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2023,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w23_gt.pdf",
+    "kind": "option",
+    "optionCode": "BX",
+    "componentNumbers": [
+      21,
+      41,
+      51
+    ],
+    "thresholds": {
+      "A*": 166,
+      "A": 141,
+      "B": 116,
+      "C": 91,
+      "D": 77,
+      "E": 63,
+      "F": 51,
+      "G": 39
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2023,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w23_gt.pdf",
+    "kind": "option",
+    "optionCode": "BY",
+    "componentNumbers": [
+      22,
+      42,
+      52
+    ],
+    "thresholds": {
+      "A*": 161,
+      "A": 138,
+      "B": 115,
+      "C": 93,
+      "D": 80,
+      "E": 68,
+      "F": 56,
+      "G": 44
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2023,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w23_gt.pdf",
+    "kind": "option",
+    "optionCode": "BZ",
+    "componentNumbers": [
+      23,
+      43,
+      53
+    ],
+    "thresholds": {
+      "A*": 145,
+      "A": 125,
+      "B": 105,
+      "C": 85,
+      "D": 71,
+      "E": 58,
+      "F": 45,
+      "G": 32
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2023,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w23_gt.pdf",
+    "kind": "option",
+    "optionCode": "CX",
+    "componentNumbers": [
+      21,
+      41,
+      61
+    ],
+    "thresholds": {
+      "A*": 166,
+      "A": 141,
+      "B": 116,
+      "C": 91,
+      "D": 77,
+      "E": 63,
+      "F": 51,
+      "G": 39
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2023,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w23_gt.pdf",
+    "kind": "option",
+    "optionCode": "CY",
+    "componentNumbers": [
+      22,
+      42,
+      62
+    ],
+    "thresholds": {
+      "A*": 161,
+      "A": 138,
+      "B": 115,
+      "C": 93,
+      "D": 80,
+      "E": 68,
+      "F": 56,
+      "G": 44
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2023,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w23_gt.pdf",
+    "kind": "option",
+    "optionCode": "CZ",
+    "componentNumbers": [
+      23,
+      43,
+      63
+    ],
+    "thresholds": {
+      "A*": 145,
+      "A": 125,
+      "B": 105,
+      "C": 85,
+      "D": 71,
+      "E": 58,
+      "F": 45,
+      "G": 32
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2023,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w23_gt.pdf",
+    "kind": "option",
+    "optionCode": "FX",
+    "componentNumbers": [
+      11,
+      31,
+      51
+    ],
+    "thresholds": {
+      "C": 118,
+      "D": 102,
+      "E": 87,
+      "F": 73,
+      "G": 59
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2023,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w23_gt.pdf",
+    "kind": "option",
+    "optionCode": "FY",
+    "componentNumbers": [
+      12,
+      32,
+      52
+    ],
+    "thresholds": {
+      "C": 123,
+      "D": 106,
+      "E": 89,
+      "F": 73,
+      "G": 57
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2023,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w23_gt.pdf",
+    "kind": "option",
+    "optionCode": "FZ",
+    "componentNumbers": [
+      13,
+      33,
+      53
+    ],
+    "thresholds": {
+      "C": 113,
+      "D": 97,
+      "E": 81,
+      "F": 65,
+      "G": 49
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2023,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w23_gt.pdf",
+    "kind": "option",
+    "optionCode": "GX",
+    "componentNumbers": [
+      11,
+      31,
+      61
+    ],
+    "thresholds": {
+      "C": 118,
+      "D": 102,
+      "E": 87,
+      "F": 73,
+      "G": 59
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2023,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w23_gt.pdf",
+    "kind": "option",
+    "optionCode": "GY",
+    "componentNumbers": [
+      12,
+      32,
+      62
+    ],
+    "thresholds": {
+      "C": 123,
+      "D": 106,
+      "E": 89,
+      "F": 73,
+      "G": 57
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2023,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w23_gt.pdf",
+    "kind": "option",
+    "optionCode": "GZ",
+    "componentNumbers": [
+      13,
+      33,
+      63
+    ],
+    "thresholds": {
+      "C": 113,
+      "D": 97,
+      "E": 81,
+      "F": 65,
+      "G": 49
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
     "sessionMonth": "feb_mar",
     "sessionYear": 2024,
     "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/biology-0610/2024/0610_m24_gt.pdf",
@@ -1123,6 +2465,666 @@
   {
     "board": "caie",
     "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2024,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 1,
+    "thresholds": {
+      "C": 26,
+      "D": 24,
+      "E": 21,
+      "F": 18,
+      "G": 15
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2024,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 27,
+      "D": 24,
+      "E": 21,
+      "F": 18,
+      "G": 15
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2024,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 3,
+    "thresholds": {
+      "C": 26,
+      "D": 24,
+      "E": 21,
+      "F": 18,
+      "G": 15
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2024,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 33,
+      "B": 29,
+      "C": 25,
+      "D": 22,
+      "E": 19,
+      "F": 17,
+      "G": 15
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2024,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 33,
+      "B": 29,
+      "C": 25,
+      "D": 22,
+      "E": 19,
+      "F": 17,
+      "G": 15
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2024,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 30,
+      "B": 26,
+      "C": 22,
+      "D": 20,
+      "E": 17,
+      "F": 15,
+      "G": 13
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2024,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 1,
+    "thresholds": {
+      "C": 46,
+      "D": 40,
+      "E": 34,
+      "F": 29,
+      "G": 24
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2024,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 45,
+      "D": 38,
+      "E": 30,
+      "F": 23,
+      "G": 16
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2024,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 3,
+    "thresholds": {
+      "C": 40,
+      "D": 34,
+      "E": 29,
+      "F": 23,
+      "G": 17
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2024,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 51,
+      "B": 41,
+      "C": 31,
+      "D": 26,
+      "E": 21,
+      "F": 16,
+      "G": 12
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2024,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 52,
+      "B": 42,
+      "C": 32,
+      "D": 27,
+      "E": 22,
+      "F": 17,
+      "G": 12
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2024,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 46,
+      "B": 38,
+      "C": 29,
+      "D": 25,
+      "E": 21,
+      "F": 16,
+      "G": 12
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2024,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 5,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 27,
+      "B": 23,
+      "C": 19,
+      "D": 16,
+      "E": 13,
+      "F": 10,
+      "G": 7
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2024,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 5,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 32,
+      "B": 28,
+      "C": 23,
+      "D": 20,
+      "E": 17,
+      "F": 13,
+      "G": 9
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2024,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 5,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 28,
+      "B": 24,
+      "C": 20,
+      "D": 17,
+      "E": 15,
+      "F": 12,
+      "G": 9
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2024,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 6,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 28,
+      "B": 24,
+      "C": 20,
+      "D": 16,
+      "E": 13,
+      "F": 10,
+      "G": 7
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2024,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 6,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 33,
+      "B": 28,
+      "C": 23,
+      "D": 20,
+      "E": 17,
+      "F": 13,
+      "G": 9
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2024,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 6,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 29,
+      "B": 25,
+      "C": 21,
+      "D": 18,
+      "E": 15,
+      "F": 12,
+      "G": 9
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2024,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w24_gt.pdf",
+    "kind": "option",
+    "optionCode": "BX",
+    "componentNumbers": [
+      21,
+      41,
+      51
+    ],
+    "thresholds": {
+      "A*": 163,
+      "A": 140,
+      "B": 117,
+      "C": 95,
+      "D": 81,
+      "E": 68,
+      "F": 56,
+      "G": 44
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2024,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w24_gt.pdf",
+    "kind": "option",
+    "optionCode": "BY",
+    "componentNumbers": [
+      22,
+      42,
+      52
+    ],
+    "thresholds": {
+      "A*": 170,
+      "A": 147,
+      "B": 124,
+      "C": 101,
+      "D": 87,
+      "E": 73,
+      "F": 60,
+      "G": 47
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2024,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w24_gt.pdf",
+    "kind": "option",
+    "optionCode": "BZ",
+    "componentNumbers": [
+      23,
+      43,
+      53
+    ],
+    "thresholds": {
+      "A*": 152,
+      "A": 131,
+      "B": 110,
+      "C": 89,
+      "D": 78,
+      "E": 67,
+      "F": 55,
+      "G": 43
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2024,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w24_gt.pdf",
+    "kind": "option",
+    "optionCode": "CX",
+    "componentNumbers": [
+      21,
+      41,
+      61
+    ],
+    "thresholds": {
+      "A*": 164,
+      "A": 141,
+      "B": 118,
+      "C": 96,
+      "D": 82,
+      "E": 68,
+      "F": 56,
+      "G": 44
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2024,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w24_gt.pdf",
+    "kind": "option",
+    "optionCode": "CY",
+    "componentNumbers": [
+      22,
+      42,
+      62
+    ],
+    "thresholds": {
+      "A*": 172,
+      "A": 148,
+      "B": 124,
+      "C": 101,
+      "D": 87,
+      "E": 73,
+      "F": 60,
+      "G": 47
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2024,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w24_gt.pdf",
+    "kind": "option",
+    "optionCode": "CZ",
+    "componentNumbers": [
+      23,
+      43,
+      63
+    ],
+    "thresholds": {
+      "A*": 153,
+      "A": 132,
+      "B": 111,
+      "C": 90,
+      "D": 78,
+      "E": 67,
+      "F": 55,
+      "G": 43
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2024,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w24_gt.pdf",
+    "kind": "option",
+    "optionCode": "FX",
+    "componentNumbers": [
+      11,
+      31,
+      51
+    ],
+    "thresholds": {
+      "C": 116,
+      "D": 101,
+      "E": 87,
+      "F": 73,
+      "G": 59
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2024,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w24_gt.pdf",
+    "kind": "option",
+    "optionCode": "FY",
+    "componentNumbers": [
+      12,
+      32,
+      52
+    ],
+    "thresholds": {
+      "C": 120,
+      "D": 103,
+      "E": 86,
+      "F": 69,
+      "G": 52
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2024,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w24_gt.pdf",
+    "kind": "option",
+    "optionCode": "FZ",
+    "componentNumbers": [
+      13,
+      33,
+      53
+    ],
+    "thresholds": {
+      "C": 109,
+      "D": 96,
+      "E": 83,
+      "F": 68,
+      "G": 53
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2024,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w24_gt.pdf",
+    "kind": "option",
+    "optionCode": "GX",
+    "componentNumbers": [
+      11,
+      31,
+      61
+    ],
+    "thresholds": {
+      "C": 117,
+      "D": 102,
+      "E": 87,
+      "F": 73,
+      "G": 59
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2024,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w24_gt.pdf",
+    "kind": "option",
+    "optionCode": "GY",
+    "componentNumbers": [
+      12,
+      32,
+      62
+    ],
+    "thresholds": {
+      "C": 120,
+      "D": 103,
+      "E": 86,
+      "F": 69,
+      "G": 52
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2024,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w24_gt.pdf",
+    "kind": "option",
+    "optionCode": "GZ",
+    "componentNumbers": [
+      13,
+      33,
+      63
+    ],
+    "thresholds": {
+      "C": 110,
+      "D": 96,
+      "E": 83,
+      "F": 68,
+      "G": 53
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
     "sessionMonth": "feb_mar",
     "sessionYear": 2025,
     "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/biology-0610/2025/0610_m25_gt.pdf",
@@ -1336,6 +3338,1326 @@
       "E": 90,
       "F": 77,
       "G": 64
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 1,
+    "thresholds": {
+      "C": 26,
+      "D": 23,
+      "E": 20,
+      "F": 17,
+      "G": 14
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 25,
+      "D": 22,
+      "E": 19,
+      "F": 16,
+      "G": 13
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 3,
+    "thresholds": {
+      "C": 27,
+      "D": 24,
+      "E": 22,
+      "F": 20,
+      "G": 18
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 30,
+      "B": 24,
+      "C": 19,
+      "D": 17,
+      "E": 15,
+      "F": 13,
+      "G": 12
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 32,
+      "B": 27,
+      "C": 23,
+      "D": 20,
+      "E": 17,
+      "F": 15,
+      "G": 13
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 29,
+      "B": 24,
+      "C": 20,
+      "D": 18,
+      "E": 16,
+      "F": 14,
+      "G": 12
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 1,
+    "thresholds": {
+      "C": 47,
+      "D": 40,
+      "E": 32,
+      "F": 25,
+      "G": 18
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 42,
+      "D": 37,
+      "E": 31,
+      "F": 26,
+      "G": 21
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 3,
+    "thresholds": {
+      "C": 43,
+      "D": 38,
+      "E": 33,
+      "F": 27,
+      "G": 22
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 45,
+      "B": 34,
+      "C": 22,
+      "D": 19,
+      "E": 15,
+      "F": 12,
+      "G": 9
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 55,
+      "B": 45,
+      "C": 33,
+      "D": 28,
+      "E": 22,
+      "F": 16,
+      "G": 10
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 48,
+      "B": 38,
+      "C": 26,
+      "D": 22,
+      "E": 17,
+      "F": 13,
+      "G": 9
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 5,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 30,
+      "B": 24,
+      "C": 19,
+      "D": 17,
+      "E": 15,
+      "F": 12,
+      "G": 9
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 5,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 31,
+      "B": 27,
+      "C": 23,
+      "D": 20,
+      "E": 18,
+      "F": 15,
+      "G": 13
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 5,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 27,
+      "B": 22,
+      "C": 18,
+      "D": 15,
+      "E": 13,
+      "F": 11,
+      "G": 9
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 6,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 31,
+      "B": 25,
+      "C": 20,
+      "D": 17,
+      "E": 15,
+      "F": 13,
+      "G": 11
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 6,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 32,
+      "B": 27,
+      "C": 23,
+      "D": 20,
+      "E": 18,
+      "F": 15,
+      "G": 13
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 6,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 28,
+      "B": 23,
+      "C": 19,
+      "D": 16,
+      "E": 14,
+      "F": 12,
+      "G": 10
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s25_gt.pdf",
+    "kind": "option",
+    "optionCode": "BX",
+    "componentNumbers": [
+      21,
+      41,
+      51
+    ],
+    "thresholds": {
+      "A*": 159,
+      "A": 131,
+      "B": 103,
+      "C": 75,
+      "D": 65,
+      "E": 56,
+      "F": 47,
+      "G": 38
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s25_gt.pdf",
+    "kind": "option",
+    "optionCode": "BY",
+    "componentNumbers": [
+      22,
+      42,
+      52
+    ],
+    "thresholds": {
+      "A*": 173,
+      "A": 148,
+      "B": 123,
+      "C": 99,
+      "D": 85,
+      "E": 71,
+      "F": 58,
+      "G": 45
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s25_gt.pdf",
+    "kind": "option",
+    "optionCode": "BZ",
+    "componentNumbers": [
+      23,
+      43,
+      53
+    ],
+    "thresholds": {
+      "A*": 156,
+      "A": 131,
+      "B": 106,
+      "C": 81,
+      "D": 69,
+      "E": 58,
+      "F": 48,
+      "G": 38
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s25_gt.pdf",
+    "kind": "option",
+    "optionCode": "CX",
+    "componentNumbers": [
+      21,
+      41,
+      61
+    ],
+    "thresholds": {
+      "A*": 160,
+      "A": 132,
+      "B": 104,
+      "C": 76,
+      "D": 66,
+      "E": 56,
+      "F": 48,
+      "G": 40
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s25_gt.pdf",
+    "kind": "option",
+    "optionCode": "CY",
+    "componentNumbers": [
+      22,
+      42,
+      62
+    ],
+    "thresholds": {
+      "A*": 174,
+      "A": 149,
+      "B": 124,
+      "C": 99,
+      "D": 85,
+      "E": 71,
+      "F": 58,
+      "G": 45
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s25_gt.pdf",
+    "kind": "option",
+    "optionCode": "CZ",
+    "componentNumbers": [
+      23,
+      43,
+      63
+    ],
+    "thresholds": {
+      "A*": 157,
+      "A": 132,
+      "B": 107,
+      "C": 82,
+      "D": 70,
+      "E": 59,
+      "F": 49,
+      "G": 39
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s25_gt.pdf",
+    "kind": "option",
+    "optionCode": "FX",
+    "componentNumbers": [
+      11,
+      31,
+      51
+    ],
+    "thresholds": {
+      "C": 117,
+      "D": 101,
+      "E": 85,
+      "F": 69,
+      "G": 53
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s25_gt.pdf",
+    "kind": "option",
+    "optionCode": "FY",
+    "componentNumbers": [
+      12,
+      32,
+      52
+    ],
+    "thresholds": {
+      "C": 113,
+      "D": 99,
+      "E": 85,
+      "F": 72,
+      "G": 59
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s25_gt.pdf",
+    "kind": "option",
+    "optionCode": "FZ",
+    "componentNumbers": [
+      13,
+      33,
+      53
+    ],
+    "thresholds": {
+      "C": 112,
+      "D": 99,
+      "E": 87,
+      "F": 75,
+      "G": 63
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s25_gt.pdf",
+    "kind": "option",
+    "optionCode": "GX",
+    "componentNumbers": [
+      11,
+      31,
+      61
+    ],
+    "thresholds": {
+      "C": 118,
+      "D": 101,
+      "E": 85,
+      "F": 70,
+      "G": 55
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s25_gt.pdf",
+    "kind": "option",
+    "optionCode": "GY",
+    "componentNumbers": [
+      12,
+      32,
+      62
+    ],
+    "thresholds": {
+      "C": 113,
+      "D": 99,
+      "E": 85,
+      "F": 72,
+      "G": 59
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s25_gt.pdf",
+    "kind": "option",
+    "optionCode": "GZ",
+    "componentNumbers": [
+      13,
+      33,
+      63
+    ],
+    "thresholds": {
+      "C": 113,
+      "D": 100,
+      "E": 88,
+      "F": 76,
+      "G": 64
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2025,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 1,
+    "thresholds": {
+      "C": 25,
+      "D": 22,
+      "E": 19,
+      "F": 16,
+      "G": 13
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2025,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 25,
+      "D": 22,
+      "E": 20,
+      "F": 18,
+      "G": 16
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2025,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 3,
+    "thresholds": {
+      "C": 25,
+      "D": 22,
+      "E": 19,
+      "F": 16,
+      "G": 13
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2025,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 31,
+      "B": 27,
+      "C": 23,
+      "D": 20,
+      "E": 18,
+      "F": 16,
+      "G": 14
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2025,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 30,
+      "B": 25,
+      "C": 21,
+      "D": 19,
+      "E": 16,
+      "F": 14,
+      "G": 12
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2025,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 31,
+      "B": 26,
+      "C": 21,
+      "D": 19,
+      "E": 16,
+      "F": 14,
+      "G": 12
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2025,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 1,
+    "thresholds": {
+      "C": 42,
+      "D": 37,
+      "E": 31,
+      "F": 25,
+      "G": 19
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2025,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 44,
+      "D": 38,
+      "E": 32,
+      "F": 26,
+      "G": 21
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2025,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 3,
+    "thresholds": {
+      "C": 42,
+      "D": 36,
+      "E": 30,
+      "F": 24,
+      "G": 18
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2025,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 51,
+      "B": 41,
+      "C": 31,
+      "D": 27,
+      "E": 22,
+      "F": 18,
+      "G": 14
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2025,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 50,
+      "B": 40,
+      "C": 29,
+      "D": 24,
+      "E": 19,
+      "F": 15,
+      "G": 11
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2025,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 48,
+      "B": 38,
+      "C": 29,
+      "D": 24,
+      "E": 20,
+      "F": 16,
+      "G": 12
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2025,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 5,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 29,
+      "B": 25,
+      "C": 21,
+      "D": 17,
+      "E": 14,
+      "F": 10,
+      "G": 6
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2025,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 5,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 30,
+      "B": 25,
+      "C": 21,
+      "D": 18,
+      "E": 15,
+      "F": 12,
+      "G": 9
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2025,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 5,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 33,
+      "B": 29,
+      "C": 24,
+      "D": 20,
+      "E": 17,
+      "F": 14,
+      "G": 11
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2025,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 6,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 30,
+      "B": 26,
+      "C": 22,
+      "D": 18,
+      "E": 15,
+      "F": 11,
+      "G": 7
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2025,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 6,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 31,
+      "B": 26,
+      "C": 21,
+      "D": 18,
+      "E": 15,
+      "F": 12,
+      "G": 9
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2025,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 6,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 32,
+      "B": 28,
+      "C": 24,
+      "D": 20,
+      "E": 17,
+      "F": 14,
+      "G": 11
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2025,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w25_gt.pdf",
+    "kind": "option",
+    "optionCode": "BX",
+    "componentNumbers": [
+      21,
+      41,
+      51
+    ],
+    "thresholds": {
+      "A*": 162,
+      "A": 139,
+      "B": 116,
+      "C": 94,
+      "D": 81,
+      "E": 69,
+      "F": 57,
+      "G": 45
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2025,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w25_gt.pdf",
+    "kind": "option",
+    "optionCode": "BY",
+    "componentNumbers": [
+      22,
+      42,
+      52
+    ],
+    "thresholds": {
+      "A*": 163,
+      "A": 138,
+      "B": 113,
+      "C": 89,
+      "D": 76,
+      "E": 63,
+      "F": 52,
+      "G": 41
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2025,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w25_gt.pdf",
+    "kind": "option",
+    "optionCode": "BZ",
+    "componentNumbers": [
+      23,
+      43,
+      53
+    ],
+    "thresholds": {
+      "A*": 164,
+      "A": 140,
+      "B": 116,
+      "C": 92,
+      "D": 79,
+      "E": 66,
+      "F": 55,
+      "G": 44
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2025,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w25_gt.pdf",
+    "kind": "option",
+    "optionCode": "CX",
+    "componentNumbers": [
+      21,
+      41,
+      61
+    ],
+    "thresholds": {
+      "A*": 163,
+      "A": 140,
+      "B": 117,
+      "C": 95,
+      "D": 82,
+      "E": 70,
+      "F": 58,
+      "G": 46
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2025,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w25_gt.pdf",
+    "kind": "option",
+    "optionCode": "CY",
+    "componentNumbers": [
+      22,
+      42,
+      62
+    ],
+    "thresholds": {
+      "A*": 164,
+      "A": 139,
+      "B": 114,
+      "C": 89,
+      "D": 76,
+      "E": 63,
+      "F": 52,
+      "G": 41
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2025,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w25_gt.pdf",
+    "kind": "option",
+    "optionCode": "CZ",
+    "componentNumbers": [
+      23,
+      43,
+      63
+    ],
+    "thresholds": {
+      "A*": 163,
+      "A": 139,
+      "B": 115,
+      "C": 92,
+      "D": 79,
+      "E": 66,
+      "F": 55,
+      "G": 44
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2025,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w25_gt.pdf",
+    "kind": "option",
+    "optionCode": "FX",
+    "componentNumbers": [
+      11,
+      31,
+      51
+    ],
+    "thresholds": {
+      "C": 111,
+      "D": 96,
+      "E": 81,
+      "F": 65,
+      "G": 49
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2025,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w25_gt.pdf",
+    "kind": "option",
+    "optionCode": "FY",
+    "componentNumbers": [
+      12,
+      32,
+      52
+    ],
+    "thresholds": {
+      "C": 114,
+      "D": 99,
+      "E": 85,
+      "F": 72,
+      "G": 59
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2025,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w25_gt.pdf",
+    "kind": "option",
+    "optionCode": "FZ",
+    "componentNumbers": [
+      13,
+      33,
+      53
+    ],
+    "thresholds": {
+      "C": 114,
+      "D": 98,
+      "E": 83,
+      "F": 68,
+      "G": 53
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2025,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w25_gt.pdf",
+    "kind": "option",
+    "optionCode": "GX",
+    "componentNumbers": [
+      11,
+      31,
+      61
+    ],
+    "thresholds": {
+      "C": 112,
+      "D": 97,
+      "E": 82,
+      "F": 66,
+      "G": 50
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2025,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w25_gt.pdf",
+    "kind": "option",
+    "optionCode": "GY",
+    "componentNumbers": [
+      12,
+      32,
+      62
+    ],
+    "thresholds": {
+      "C": 114,
+      "D": 99,
+      "E": 85,
+      "F": 72,
+      "G": 59
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2025,
+    "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w25_gt.pdf",
+    "kind": "option",
+    "optionCode": "GZ",
+    "componentNumbers": [
+      13,
+      33,
+      63
+    ],
+    "thresholds": {
+      "C": 114,
+      "D": 98,
+      "E": 83,
+      "F": 68,
+      "G": 53
     },
     "maxMarkAfterWeighting": 200,
     "parseIncomplete": false

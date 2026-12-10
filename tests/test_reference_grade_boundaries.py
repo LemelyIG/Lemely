@@ -46,6 +46,21 @@ CAIE_SESSIONS = {
     (2026, "feb_mar"),
     (2026, "may_june"),
 }
+#: 0610 also holds the May/June and Oct/Nov series of 2023 to 2025, read from the official
+#: documents, because the launch window needs every in-window session. May/June 2024 is
+#: still missing: no copy of its document had been fetched when these were added.
+EXTRA_0610_SESSIONS = {
+    (2023, "may_june"),
+    (2023, "oct_nov"),
+    (2024, "oct_nov"),
+    (2025, "may_june"),
+    (2025, "oct_nov"),
+}
+EXPECTED_CAIE_SESSIONS = {
+    "0580": CAIE_SESSIONS,
+    "0610": CAIE_SESSIONS | EXTRA_0610_SESSIONS,
+    "0625": CAIE_SESSIONS,
+}
 #: 5070 sits no March series, and June 2020 was never held, so Cambridge published no
 #: thresholds for it.
 O_LEVEL_SESSIONS = {
@@ -84,10 +99,23 @@ def test_every_row_belongs_to_its_file_and_is_read_from_a_document(code: str) ->
 @pytest.mark.parametrize("code", ["0580", "0610", "0625"])
 def test_the_igcse_files_hold_the_unverified_and_2026_sessions(code: str) -> None:
     rows = _rows(code)
-    assert _sessions(rows) == CAIE_SESSIONS
-    for session in CAIE_SESSIONS:
+    assert _sessions(rows) == EXPECTED_CAIE_SESSIONS[code]
+    for session in EXPECTED_CAIE_SESSIONS[code]:
         kinds = {r["kind"] for r in rows if (r["sessionYear"], r["sessionMonth"]) == session}
         assert kinds == {"component", "option"}, session
+
+
+def test_0610_extra_sessions_hold_every_component_and_option_the_document_prints() -> None:
+    """Each of the added 0610 sessions has papers 1 to 6 in variants 1 to 3 and the option table."""
+    rows = _rows("0610")
+    for session in EXTRA_0610_SESSIONS:
+        in_session = [r for r in rows if (r["sessionYear"], r["sessionMonth"]) == session]
+        components = {
+            (r["paperNumber"], r["paperVariant"]) for r in in_session if r["kind"] == "component"
+        }
+        assert {(p, v) for p in range(1, 7) for v in (1, 2, 3)} <= components, session
+        options = {r["optionCode"] for r in in_session if r["kind"] == "option"}
+        assert {"BX", "BY", "BZ", "CX", "CY", "CZ", "FX", "FY", "GX", "GY", "GZ"} <= options, session
 
 
 def test_5070_holds_every_session_cambridge_published() -> None:
