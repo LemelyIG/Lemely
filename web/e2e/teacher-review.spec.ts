@@ -60,10 +60,9 @@ import { readSeed } from "./seed"
  * fill cannot tell a correctly-cropped region from the wrong one or the
  * whole page uncropped) specifically so the two items' crops are
  * distinguishable by a pixel sample, not merely by both being present. The
- * navigation test below walks forward from `itemId` to `rationaleOnlyItemId`
- * (`itemId` sorts first in the teacher's queue every run -- verified
- * directly against Postgres, see `walkForwardTo`'s own doc) and back via the
- * on-screen "Next answer" and "Previous answer" controls -- real
+ * navigation test below walks from `itemId` to `rationaleOnlyItemId`
+ * (see `walkTo`'s own doc for the queue order) and back via the
+ * on-screen "Previous answer" and "Next answer" controls -- real
  * client-side transitions, never `page.goto` between two detail routes,
  * which would remount the screen and never exercise the bug at all.
  *
@@ -116,7 +115,7 @@ test("a teacher sees every point's marker verdict, with awarded, withheld and un
   // seeded fields (`ReviewItemPoint.evidenceSpan`/`ecfApplied`), not just
   // present in the wire type.
   await expect(section.getByText("“a = (v - u) / t = (20 - 0) / 4 = 5 m/s^2”")).toBeVisible()
-  await expect(section.getByText("Carried forward")).toBeVisible()
+  await expect(section.getByText("Carried forward", { exact: true })).toBeVisible()
 
   expect(errors, `console/page errors: ${JSON.stringify(errors, null, 2)}`).toEqual([])
 })
@@ -490,56 +489,27 @@ async function sampleCropCensus(
 }
 
 /**
- * Walk forward via the on-screen "Next answer" control -- a real client-side
- * `navigate()`, never `page.goto` -- from wherever `page` currently is,
- * until `targetId`'s own URL is reached. Returns the hop count.
+ * Clicks the on-screen `button` ("Next answer" / "Previous answer", a real
+ * client-side navigation) until `targetId`'s own URL is reached. Returns the
+ * hop count.
  *
- * **Ordering correction (team-lead review, second pass).** An earlier
- * version of this function assumed the teacher's queue could order the two
- * boxed items either way between runs, attributing it to `list_queue`'s
- * `ORDER BY created_at, id` tying on `created_at` and falling back to a
- * per-run-random UUID. That was never actually checked before it went into
- * a comment, and it does not happen in practice. Postgres's `now()` is
- * `transaction_timestamp()`, so rows written inside ONE transaction would tie
- * trivially -- but `inactive` and `rationale_only` are each written in their
- * own transaction (`AttemptRepository._persist`'s `with self._sm.begin()`),
- * separated by real seed-script work (signups, class creation, storage
- * writes). A tie would therefore need two independent transactions to start
- * in the same microsecond. That is not impossible the way a same-transaction
- * tie is, so the protection is empirical rather than structural -- and if it
- * ever happened, `ORDER BY created_at, id` would fall back to the UUID. If
- * that put B before A, walking forward from A would never reach B, so the
- * walk below would fail with one of its own named errors ("Back to queue",
- * or the hop limit) rather than pass on a swapped order. Measured directly
- * against Postgres
- * (`SELECT created_at FROM review_queue WHERE ...`, across several fresh
- * seed runs): the four low-confidence rows a run creates (`inactive`,
- * `self_review` -- invisible to this teacher, `legacy_review`,
- * `rationale_only`, in that call order) land tens to hundreds of
- * milliseconds apart, every time. `itemId` (`inactive`) is created before
- * `rationaleOnlyItemId` every run, so the queue orders them the same way
- * every run. The intermittent test failures that motivated the original
- * (now-removed) bidirectional-probe version of this function were a
- * SEPARATE,
- * already-filed issue (#253, `persistQueryClientRestore` in
- * `web/src/lib/offline/queryPersister.ts`) intermittently corrupting or
- * delaying `useReviewQueue()`'s client-side data, not a database ordering
- * problem at all -- this function stays simple, and the flake is tracked
- * where it actually lives.
+ * The queue's default sort is "Marks lost", biggest first, so against the seed
+ * `rationaleOnlyItemId` (lost 42) sorts BEFORE `itemId` (lost 2): reaching it
+ * from `itemId` means "Previous answer", and returning means "Next answer".
  */
-async function walkForwardTo(page: Page, targetId: string, maxHops = 5): Promise<number> {
+async function walkTo(page: Page, targetId: string, button: "Next answer" | "Previous answer", maxHops = 5): Promise<number> {
   let hops = 0
   while (!page.url().endsWith(`/teacher/review/${targetId}`)) {
     // "Next answer" is disabled on the queue's last answer, and the position
     // counter ("N of M") only reads a real position once the queue itself
     // has resolved. Waiting for the button to be enabled tells "still
     // loading" apart from "actually last", and fails fast with a named error.
-    const next = page.getByRole("button", { name: "Next answer" })
+    const next = page.getByRole("button", { name: button })
     await expect(next).toBeEnabled({ timeout: 15_000 })
     hops += 1
     if (hops > maxHops) {
       throw new Error(
-        `Did not reach ${targetId} within ${maxHops} hops via "Next answer" -- current URL: ${page.url()}`,
+        `Did not reach ${targetId} within ${maxHops} hops via "${button}" -- current URL: ${page.url()}`,
       )
     }
     await next.click()
@@ -596,10 +566,8 @@ test("navigating between two boxed items and back shows the currently-viewed ite
   await page.getByRole("button", { name: /sign in/i }).click()
   await expect(page).toHaveURL(/\/teacher$/, { timeout: 15_000 })
 
-  // `itemId` (A, red) sorts before `rationaleOnlyItemId` (B, green) in the
-  // teacher's queue every run -- `walkForwardTo`'s own doc has the direct
-  // Postgres verification for why this is safe to assume rather than
-  // something this test needs to detect at runtime.
+  // `rationaleOnlyItemId` (B, green) sorts before `itemId` (A, red) under the
+  // default "Marks lost" sort -- see `walkTo`'s doc.
   const OUTSIDE_RGB: [number, number, number] = [0, 0, 255]
   const boxA: [number, number, number] = [255, 0, 0]
 
@@ -630,7 +598,7 @@ test("navigating between two boxed items and back shows the currently-viewed ite
 
   // Walk forward via the on-screen "Next item" control -- a real client-side
   // `navigate()`, never `page.goto` -- until B's own URL is reached.
-  const hops = await walkForwardTo(page, reviewItem.rationaleOnlyItemId)
+  const hops = await walkTo(page, reviewItem.rationaleOnlyItemId, "Previous answer")
   const colorB = await sampleCropCentrePixel(page.getByAltText(SCAN_CROP_ALT))
   expect(colorB).not.toEqual(sampleA1.color)
 
@@ -644,7 +612,7 @@ test("navigating between two boxed items and back shows the currently-viewed ite
   // still-live object URL under A's name before the render-time `itemId` tag
   // (`useReviewItemCrop`) closed it.
   for (let i = 0; i < hops; i += 1) {
-    await page.getByRole("button", { name: "Previous answer" }).click()
+    await page.getByRole("button", { name: "Next answer" }).click()
     await expect(page.getByRole("status", { name: "Loading" })).toHaveCount(0, { timeout: 15_000 })
   }
   expect(page.url()).toContain(`/teacher/review/${reviewItem.itemId}`)

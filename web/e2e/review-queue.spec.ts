@@ -94,9 +94,20 @@ test("closing the tab (pagehide) flushes a pending decision before the undo wind
   const { reviewItem } = readSeed()
   await login(page)
   const posts = await interceptResolve(page)
-  // Registered before any navigation so the unload-time request cannot be missed.
-  const seen: { method: string; url: string }[] = []
-  page.on("request", (r) => seen.push({ method: r.method(), url: r.url() }))
+  // Playwright reports no request issued while a document unloads, and a real one would resolve
+  // the seeded row for later specs. So the page's own fetch is wrapped before any navigation: a
+  // keepalive resolve POST is counted in localStorage (which outlives the unload) and answered locally.
+  await page.addInitScript(() => {
+    const real = window.fetch.bind(window)
+    window.fetch = (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : String(input), location.href)
+      if (init?.keepalive && init.method === "POST" && /\/api\/teacher\/review\/[^/]+\/resolve$/.test(url.pathname)) {
+        localStorage.setItem("keepalive-resolves", String(Number(localStorage.getItem("keepalive-resolves") ?? 0) + 1))
+        return Promise.resolve(new Response(JSON.stringify({ itemId: "x", status: "resolved" }), { status: 200, headers: { "content-type": "application/json" } }))
+      }
+      return real(input, init)
+    }
+  })
 
   await page.goto("/teacher/review")
   await page.locator(`[data-review-row="${reviewItem.itemId}"]`).click()
@@ -106,16 +117,13 @@ test("closing the tab (pagehide) flushes a pending decision before the undo wind
   expect(posts).toEqual([])
 
   // A full document navigation fires `pagehide`; the keepalive request carries the decision out.
-  // OBSERVATION ONLY: Chromium does not guarantee `page.route` can fulfil a keepalive fetch
-  // issued during unload, so this asserts the request was issued (method and URL) and never
-  // depends on a response. The hard assertion that the flush happens, and happens early, is
-  // the in-app-navigation (unmount) test above.
+  // The hard assertion that the flush happens, and happens early, is the in-app-navigation
+  // (unmount) test above; this one proves the `pagehide` path also issues it.
   await page.goto("/teacher/classes")
   await expect
-    .poll(() => seen.filter((r) => r.method === "POST" && /\/api\/teacher\/review\/[^/]+\/resolve$/.test(r.url)).length, {
-      timeout: 4_000,
-    })
+    .poll(() => page.evaluate(() => Number(localStorage.getItem("keepalive-resolves") ?? 0)), { timeout: 4_000 })
     .toBeGreaterThanOrEqual(1)
+  expect(posts).toEqual([])
 })
 
 test("on a phone an answer opens full screen and Queue goes back", async ({ page }, info) => {

@@ -135,14 +135,16 @@ describe("histogramColumns", () => {
     expect(histogramColumns(ladder({ B: 3 }), extended).map((c) => c.grade)).toEqual(["A*", "A", "B", "C", "D", "E", "U"])
     expect(histogramColumns(ladder({ F: 1 }), extended).map((c) => c.grade)).toContain("F")
   })
-  it("shows only awarded grades while the served vocabulary is still loading", () => {
-    expect(histogramColumns(ladder({ B: 3, C: 1 })).map((c) => c.grade)).toEqual(["B", "C"])
+  it("falls back to the full A* to U ladder when the catalogue has no vocabulary for the paper", () => {
+    expect(histogramColumns(ladder({ B: 3, C: 1 })).map((c) => c.grade)).toEqual(["A*", "A", "B", "C", "D", "E", "F", "G", "U"])
+    expect(histogramColumns(ladder({ B: 3 }), []).map((c) => c.grade)).toContain("A*")
   })
-  it("scales to the tallest bar with a 6% floor", () => {
-    const cols = histogramColumns(ladder({ A: 10, B: 5 }), extended)
+  it("scales positive counts with a 6% floor and keeps zero counts at zero height", () => {
+    const cols = histogramColumns(ladder({ A: 100, B: 50, C: 1 }), extended)
     expect(cols.find((c) => c.grade === "A")?.heightPct).toBe(100)
     expect(cols.find((c) => c.grade === "B")?.heightPct).toBe(50)
-    expect(cols.find((c) => c.grade === "U")?.heightPct).toBe(6)
+    expect(cols.find((c) => c.grade === "C")?.heightPct).toBe(6)
+    expect(cols.find((c) => c.grade === "U")?.heightPct).toBe(0)
   })
 })
 
