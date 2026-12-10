@@ -193,6 +193,21 @@ _BIOLOGY_PROFILE = SubjectProfile(
     },
 )
 
+_CHEMISTRY_PROFILE = SubjectProfile(
+    code="0620",
+    name="Chemistry",
+    keeps_multi_idea_points_whole=True,
+    strict_science_shapes=True,
+    paper_type_by_number={
+        1: PaperType.MCQ,
+        2: PaperType.MCQ,
+        3: PaperType.THEORY_CORE,
+        4: PaperType.THEORY_EXTENDED,
+        5: PaperType.PRACTICAL,
+        6: PaperType.ALTERNATIVE_PRACTICAL,
+    },
+)
+
 _CHEMISTRY_O_LEVEL_PROFILE = SubjectProfile(
     code="5070",
     name="Chemistry",
@@ -235,6 +250,7 @@ _REGISTRY: dict[str, SubjectProfile] = {
     "0580": _MATHEMATICS_PROFILE,
     "0606": _ADDITIONAL_MATHEMATICS_PROFILE,
     "0610": _BIOLOGY_PROFILE,
+    "0620": _CHEMISTRY_PROFILE,
     "5070": _CHEMISTRY_O_LEVEL_PROFILE,
     "4MA1": _PEARSON_MATHEMATICS_A_PROFILE,
     "4WM": _PEARSON_MATHEMATICS_A_PROFILE,
