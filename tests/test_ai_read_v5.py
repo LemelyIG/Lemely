@@ -1005,10 +1005,10 @@ def test_an_accept_string_is_relaxed_the_same_way_and_a_foreign_one_is_not() -> 
 
 
 # --- K: a cell that prints "R each additional <noun>" over exact answers gets a penalty node ------
-# The 2026-12-10 live read: 35 cells (0610 P3 circle / tick / line picks, one P4, one holdout) were
-# read as a flat sum and rightly refused extra_answer_rule_no_penalty, because the ai-read-5 prompt
-# told the reader to leave the penalty out when the cell prints no wrong rows. The scheme prints only
-# the right answers, so the one extra the penalty can name is the guidance wording itself.
+# The 2026-12-10 live read: 35 cells (0610 P3 circle / tick / line picks, one P4, one holdout)
+# were read as a flat sum and rightly refused extra_answer_rule_no_penalty, because the ai-read-5
+# prompt told the reader to leave the penalty out when the cell prints no wrong rows. The scheme
+# prints only the right answers, so the one extra the penalty can name is the guidance wording.
 
 
 def _circle_cell(guidance: str = "R each additional circle") -> Any:
