@@ -559,7 +559,7 @@ describe("resolveTrail — D1.5's back affordance", () => {
     ["/teacher/classes/c1/papers/k1", ["Overview", "Classes", "This class", "Papers", "This exam"]],
     // The marking console is not a nav item, so it must not fall through to the bare root: its header and
     // breadcrumb name the Papers section it is reached from.
-    ["/teacher/grading", ["Overview", "Papers", "Mark papers"]],
+    ["/teacher/grading", ["Overview", "Papers", "Grading"]],
     ["/teacher/students/s9", ["Overview", "This student"]],
     ["/teacher/quizzes/q1", ["Overview", "AI quizzes", "This quiz"]],
     [
@@ -709,7 +709,7 @@ describe("teacher route table: class papers", () => {
     const title = (pathname: string) =>
       (matchRoutes([teacherRoute], pathname)!.at(-1)!.route.handle as { title: string }).title
     expect(title("/teacher/papers")).toBe("Papers")
-    expect(title("/teacher/grading")).toBe("Mark papers")
+    expect(title("/teacher/grading")).toBe("Grading")
     expect(title("/teacher/classes/c1/papers")).toBe("Class papers")
   })
 })

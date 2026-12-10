@@ -155,7 +155,7 @@ export function resolveTrail(pathname: string): TrailCrumb[] {
   // The marking console is not a nav item (Papers is), so it is not a flat section above. It is reached from
   // the Papers screens, and a teacher leaving it is going back to them.
   if (path === "/teacher/grading") {
-    return [root, { label: "Papers", to: "/teacher/papers" }, { label: "Mark papers" }]
+    return [root, { label: "Papers", to: "/teacher/papers" }, { label: "Grading" }]
   }
 
   const reviewItem = path.match(/^\/teacher\/review\/[^/]+$/)
