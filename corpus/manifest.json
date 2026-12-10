@@ -406,6 +406,10 @@
     "0620_m22_ms_42.json": "c1ccd62dc6b14cb5b39d3e2c3f94a358851715d88b018f50779e7252990e9c90",
     "0620_m22_ms_52.json": "a1a593421e27aae585b5a0e2087f9ea8e5cdc874ba410937183f18f4fa405390",
     "0620_m22_ms_62.json": "fd2a72ea6d81acf48738b30bf821964729f3a4203ff1e1b170dded8763edc7a2",
+    "0620_m26_ms_12.json": "2d33fe22e3c582fc3bc262a47925bf4a1312d8d38bbb794f59e6359826bb4887",
+    "0620_m26_ms_22.json": "788b3aa47d08d93cd45e0ccfef5d1a253aa3446209740bcc51817f3ef3266cc0",
+    "0620_m26_ms_42.json": "26447df73dee97cf67d6afdd967eac0fff06c49ef1fe8eaadf28303cc5fbaa03",
+    "0620_m26_ms_62.json": "545fa0b3e3b1675d6838108abb82aace702be45318562cbdaadafe64287ac947",
     "0620_s23_ms_11.json": "c491bf694a4d136763115a9d3b35800e9a9407a3bb9d975c39070037a31d10c9",
     "0620_s23_ms_12.json": "e9f5bceab9d2b90d9d5f46d224044e17f6d18edef9b73123ac1763c228e789e3",
     "0620_s23_ms_13.json": "843ba4730777993d9046bbba98270a4d3519b6d238280c5932cb3e35629ff3c9",
@@ -445,6 +449,20 @@
     "0620_s25_ms_61.json": "843fc48a6675ab0b16af2b2ad3c808845458dc048eef006289148dd7fa6c64ea",
     "0620_s25_ms_62.json": "653ea04e01c9e335f169802f3e7e98a5b419f1c15cfe7048d273b881078611f0",
     "0620_s25_ms_63.json": "ea47ca312be0538d97186cc24f49d83d1ab2caeff188d11b865dae309d1f53b6",
+    "0620_s26_ms_11.json": "d82baa96a55043071f98392be92f924315c0d4e7b31301ed734f29cd8e50fe7c",
+    "0620_s26_ms_12.json": "e19518dc4c4620b98c981c2c752b31dfb3d03c86aa2420173b2486af12e4de09",
+    "0620_s26_ms_13.json": "509785853fbd463f0939769dc197c4b5b5212c03ed55e75a52fdc87a8cba0758",
+    "0620_s26_ms_17.json": "13a97358fc8076d6175f56d5a8ab76ca874e3f4a8d321a6810679ec5ad8b1f04",
+    "0620_s26_ms_21.json": "6c783c7e8038b7de9bcc9d507db1de6f963858e2687ec3ec717cbceb3984cd65",
+    "0620_s26_ms_22.json": "8472e12e24d7cc64b678db77143d60068e8777ac9f697e093fbe065039b61d23",
+    "0620_s26_ms_23.json": "d4ebab4020b597647485c013b04d9aec544c5f67fef9c9d2084c52251098a214",
+    "0620_s26_ms_27.json": "07300562a9b144db3a2c90a8541e40888ade95ff19e4408fb817051124b571be",
+    "0620_s26_ms_41.json": "f5a1b2664c842b9dc3621e8c57da0aa047a755265ce857556c2c1f691edee569",
+    "0620_s26_ms_42.json": "94aab1e0a5d3f7fed8c57da8bc3b401d61706ca416da4cf77311698441e8af91",
+    "0620_s26_ms_43.json": "276c47e7128a173d40be5cc9c15f8ac0cb991e7f4a14cc098ad6d8ef5bd4157e",
+    "0620_s26_ms_61.json": "cb1dcaab2eed4252e3428f6db1975562103b33b01215ae41b934b56d0e388cf7",
+    "0620_s26_ms_62.json": "e21b4a71488c3331a3df99d68b63cfb5f9f7e171057b89bd9494f6f09c3fcdce",
+    "0620_s26_ms_63.json": "5c87a72c3a0b5d6931441d0a17123314cdffed91eda1d0f938412f42b030b416",
     "0620_w23_ms_11.json": "a98de6e4b8c989bc2e5f903bdff07de0edb4ffe085a6b9b84e84f6fffce84880",
     "0620_w23_ms_12.json": "5ce159343c559bc8808f4b40c0505c0ef78edad664702199dff0d698374b34cf",
     "0620_w23_ms_13.json": "ecdb6eab26a68a7f9f683c62643513f5312230b4a6c8db16e40fd02bd8e2f6c6",
@@ -1446,6 +1464,51 @@
         "0620_m21_ms_62.json",
         "0620_m22_ms_42.json",
         "0620_m22_ms_62.json"
+      ]
+    },
+    {
+      "added_on": "2026-12-10",
+      "parser_sha": "718a39b473b1e16863bbbc7d7c0202dea77ac42b",
+      "method": "det",
+      "count": 10,
+      "paper_type_counts": {
+        "mcq": 10
+      },
+      "files": [
+        "0620_m26_ms_12.json",
+        "0620_m26_ms_22.json",
+        "0620_s26_ms_11.json",
+        "0620_s26_ms_12.json",
+        "0620_s26_ms_13.json",
+        "0620_s26_ms_17.json",
+        "0620_s26_ms_21.json",
+        "0620_s26_ms_22.json",
+        "0620_s26_ms_23.json",
+        "0620_s26_ms_27.json"
+      ]
+    },
+    {
+      "added_on": "2026-12-10",
+      "parser_sha": "718a39b473b1e16863bbbc7d7c0202dea77ac42b",
+      "method": "ai_read",
+      "count": 8,
+      "paper_type_counts": {
+        "alternative_practical": 4,
+        "theory_extended": 4
+      },
+      "postprocess": [
+        "ai_read_splice:ai-read-4",
+        "l8r_overlay:l8r-overlay-1"
+      ],
+      "files": [
+        "0620_m26_ms_42.json",
+        "0620_m26_ms_62.json",
+        "0620_s26_ms_41.json",
+        "0620_s26_ms_42.json",
+        "0620_s26_ms_43.json",
+        "0620_s26_ms_61.json",
+        "0620_s26_ms_62.json",
+        "0620_s26_ms_63.json"
       ]
     }
   ]
