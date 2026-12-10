@@ -314,3 +314,77 @@ def test_control_a_cell_with_no_printed_total_is_still_one_mark_per_row() -> Non
 def test_a_parsed_refusal_is_not_an_accepted_reply() -> None:
     with pytest.raises(AiReadRejected):
         parse_reply(json.dumps({"question_id": "5e", "refuse": "block_mark"}))
+
+
+# --- E: a call that got no answer is booked at an allowance, not at the reservation's bound -------
+# The 2026-12-10 holdout run: four calls hit the 120 s deadline, kept their $0.0686 reservations and
+# held $0.2746 of a $0.35 cap on a run that had spent $0.016, so the run stopped six cells early.
+
+
+def _no_answer_failures() -> list[tuple[str, Exception]]:
+    import anthropic
+    import httpx
+
+    from lemely.io.providers import ProviderError, ProviderTransientError
+    from tests.test_ai_read_v4 import _provider_failure
+
+    request = httpx.Request("POST", "http://127.0.0.1:3425/v1/messages")
+    causes: list[BaseException] = [
+        TimeoutError("timed out"),
+        anthropic.APITimeoutError(request=request),
+        anthropic.APIConnectionError(request=request),
+    ]
+    return [
+        (f"{kind.__name__}<-{type(cause).__name__}", _provider_failure(kind, cause))
+        for cause in causes
+        for kind in (ProviderError, ProviderTransientError)
+    ]
+
+
+def test_a_call_with_no_answer_is_booked_at_an_allowance_not_the_bound(tmp_path: Any) -> None:
+    from tests.test_ai_read_v4 import _ledgered, plain_cell, script
+
+    for index, (name, failure) in enumerate(_no_answer_failures()):
+        sub = tmp_path / str(index)
+        sub.mkdir()
+        path, ledger, client = _ledgered(sub, failure)
+        assert read_cell(client, plain_cell()).reason == "call_failed", name
+        reserve, settle = (json.loads(line) for line in path.read_text().splitlines())
+        assert (reserve["kind"], reserve["usd"]) == ("reserve", 0.068), name
+        assert settle["kind"] == "settle" and settle["id"] == reserve["id"], name
+        assert settle["usd"] == script().TIMEOUT_CALL_USD, name
+        assert "allowance" in settle["note"], name
+        assert ledger.spent_usd == pytest.approx(script().TIMEOUT_CALL_USD), name
+        assert script().lane_committed(path, "l8")[1] == 0, name  # nothing left open
+
+
+def test_the_allowance_is_above_the_dearest_call_seen_and_far_below_the_bound() -> None:
+    from tests.test_ai_read_v4 import script
+
+    # 820 saved reads: median $0.0011, p99 $0.0028, dearest $0.0036; the bound is about $0.0686
+    assert 0.0036 * 2 < script().TIMEOUT_CALL_USD <= 0.02
+
+
+def test_timeouts_no_longer_fill_the_cap_of_a_run_that_spent_almost_nothing(tmp_path: Any) -> None:
+    from lemely.io.providers import ProviderError
+    from tests.test_ai_read_v4 import _provider_failure, plain_cell, script
+
+    ledger = script().SpendLedger(tmp_path / "ledger.jsonl", lane="l8", max_usd=0.35)
+    failures = [_provider_failure(ProviderError, TimeoutError("timed out")) for _ in range(8)]
+    client = script().LedgeredClient(FakeClient(failures, bound=0.0686), ledger)
+    for _ in range(8):  # at the bound the sixth reservation would stop the run (AiReadStopped)
+        assert read_cell(client, plain_cell()).reason == "call_failed"
+    assert ledger.spent_usd == pytest.approx(8 * script().TIMEOUT_CALL_USD)
+
+
+def test_a_server_error_status_still_keeps_its_reservation_at_the_bound(tmp_path: Any) -> None:
+    # unchanged: a 502 / 504 may follow an upstream call that ran and billed
+    from lemely.io.providers import ProviderTransientError
+    from tests.test_ai_read_v4 import _HttpStatus, _ledgered, _provider_failure, plain_cell
+
+    path, ledger, client = _ledgered(
+        tmp_path, _provider_failure(ProviderTransientError, _HttpStatus(504))
+    )
+    assert read_cell(client, plain_cell()).reason == "call_failed"
+    assert [json.loads(line)["kind"] for line in path.read_text().splitlines()] == ["reserve"]
+    assert ledger.spent_usd == pytest.approx(0.068)

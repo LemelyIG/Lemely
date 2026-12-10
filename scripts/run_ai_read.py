@@ -350,6 +350,24 @@ class SpendLedger:
 #: this is an allowance (the expected cost of one call), never the reservation's bound of ~$0.07.
 FAILED_CALL_USD = 0.0015
 
+#: What a call is booked at when it got no answer at all: the deadline passed or the connection
+#: dropped, so nothing says what it cost. A reply cost at most $0.0036 over 820 saved reads (median
+#: $0.0011, p99 $0.0028), so this allowance is nearly three times the dearest one, and far below the
+#: reservation's bound (about $0.0686, which prices the output at the gateway's ceiling). Keeping
+#: the bound made four timeouts hold $0.2746 of a $0.35 cap on a run that had spent $0.016, and the
+#: run stopped six cells early. The ledger line says it is an allowance; the provider's own bill is
+#: the check on it. A call whose process was killed has no exception to read: ``--settle-open``
+#: still charges it at the bound.
+TIMEOUT_CALL_USD = 0.01
+
+
+def _no_answer(exc: BaseException) -> bool:
+    """The call got no answer: a timeout or a dropped connection (a cause with no HTTP status)."""
+    if not isinstance(exc, (ProviderError, ProviderTransientError)):
+        return False
+    cause = exc.__cause__
+    return cause is not None and not isinstance(getattr(cause, "status_code", None), int)
+
 
 def _rejected_unbilled(status: int) -> bool:
     """The provider turned the request away: every 4xx and 529 (overloaded).
@@ -368,11 +386,15 @@ def failed_call_usd(exc: BaseException) -> float | None:
     ``lemely/runtime/errors.py``) or a passed deadline (``SchemeDeadlineExceeded``).
     :data:`FAILED_CALL_USD` when the provider rejected the request (a 4xx or 529: the SDK's status
     error is the exception's cause), or when the adapter refused it before sending (no cause).
+    :data:`TIMEOUT_CALL_USD` when no answer came back (a timeout or a dropped connection).
     ``None`` for every other outcome, so the reservation stays and ``--settle-open`` charges it at
-    the bound: a timeout, a dropped connection, a kill, a 5xx other than 529, anything else.
+    the bound: a 5xx other than 529 (a gateway may answer after the upstream call ran and billed),
+    anything else.
     """
     if isinstance(exc, (RunStopError, SchemeDeadlineExceeded)):
         return 0.0
+    if _no_answer(exc):
+        return TIMEOUT_CALL_USD
     if isinstance(exc, (ProviderError, ProviderTransientError)):
         cause = exc.__cause__
         status = getattr(cause, "status_code", None)
@@ -395,9 +417,13 @@ class LedgeredClient:
             reply = self._inner.complete_mark_scheme(request, deadline=deadline)
         except BaseException as exc:
             if (usd := failed_call_usd(exc)) is not None:
-                self._ledger.settle(
-                    call_id, usd, note=f"failed call, not the bound: {type(exc).__name__}"
+                note = (
+                    f"no answer before the deadline, booked at an allowance, not the bound: "
+                    f"{type(exc).__name__}"
+                    if _no_answer(exc)
+                    else f"failed call, not the bound: {type(exc).__name__}"
                 )
+                self._ledger.settle(call_id, usd, note=note)
             raise
         self._ledger.settle(call_id, self._inner.mark_scheme_reply_usd(reply))
         return reply

@@ -1701,7 +1701,11 @@ def test_a_call_stopped_before_it_was_sent_costs_nothing(tmp_path: Any) -> None:
     assert ledger.spent_usd == 0.0
 
 
-def test_a_timeout_or_dropped_connection_keeps_the_reservation(tmp_path: Any) -> None:
+def test_a_timeout_or_dropped_connection_is_booked_at_an_allowance_not_the_bound(
+    tmp_path: Any,
+) -> None:
+    # Was "keeps the reservation" (charged at the bound). Four timeouts then held $0.2746 of a
+    # $0.35 cap on a run that had spent $0.016 (2026-12-10); see test_ai_read_v5.py, section E.
     from lemely.io.ai_read import read_cell
     from lemely.io.providers import ProviderError
 
@@ -1709,8 +1713,9 @@ def test_a_timeout_or_dropped_connection_keeps_the_reservation(tmp_path: Any) ->
         tmp_path, _provider_failure(ProviderError, TimeoutError("timed out"))
     )
     assert read_cell(client, plain_cell()).reason == "call_failed"
-    assert [json.loads(line)["kind"] for line in path.read_text().splitlines()] == ["reserve"]
-    assert ledger.spent_usd == pytest.approx(0.068)  # unknown outcome: charged at the bound
+    kinds = [json.loads(line)["kind"] for line in path.read_text().splitlines()]
+    assert kinds == ["reserve", "settle"]
+    assert ledger.spent_usd == pytest.approx(script().TIMEOUT_CALL_USD)
 
 
 # --- run_ai_read.py: results are kept as they come, and a run can resume -------------------------

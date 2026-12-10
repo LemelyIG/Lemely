@@ -1000,9 +1000,14 @@ def test_a_call_with_an_unknown_outcome_keeps_its_reservation(tmp_path: Path) ->
     script = _load_script()
     path = tmp_path / "ledger.jsonl"
     ledger = script.SpendLedger(path, lane="l6", max_usd=1.0)
-    # a dropped connection or a timeout: no error status came back, so the call may have been billed
+
+    # a 502 from the gateway may follow an upstream call that ran and billed, so the outcome is
+    # unknown (a timeout is booked at an allowance, see tests/test_ai_read_v5.py, section E)
+    class _Status(Exception):
+        status_code = 502
+
     down = ProviderTransientError("down")
-    down.__cause__ = TimeoutError("timed out")
+    down.__cause__ = _Status("bad gateway")
     client = script.LedgeredClient(FakeClient([down], bound=0.2), ledger)
     outcome = read_cell(client, section_cell())
     assert outcome.reason == "call_failed"
