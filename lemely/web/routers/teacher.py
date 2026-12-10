@@ -207,7 +207,10 @@ from lemely.web.schemas_teacher import (
     OverviewDTO,
     PaperDetailDTO,
     PaperKind,
+    PaperLifecycle,
+    PaperLinkDTO,
     PaperListDTO,
+    PaperProgressDTO,
     PaperSummaryDTO,
     PipelineStepDTO,
     PreviewQuestionDTO,
@@ -1862,7 +1865,32 @@ def _run_cover_retry(
         current_run_id.reset(token)
 
 
-def _paper_summary(row: TeacherPaperRow, viewer_id: uuid.UUID) -> PaperSummaryDTO:
+def _lifecycle(
+    row: TeacherPaperRow, kind: PaperKind, *, open_reviews: int, batch_released: bool
+) -> PaperLifecycle:
+    """Where a paper is on its way to the student.
+
+    A finished review is not "needs review": a graded paper with no open review item waits
+    for its batch to be released. Released wins once the batch is released or a released
+    attempt exists.
+    """
+    if kind == "failed":
+        return "failed"
+    if kind in ("processing", "queued"):
+        return "processing"
+    if batch_released or row.result_attempt_id is not None:
+        return "released"
+    return "review" if open_reviews > 0 else "waiting"
+
+
+def _paper_summary(
+    row: TeacherPaperRow,
+    viewer_id: uuid.UUID,
+    *,
+    open_reviews: int = 0,
+    batch_released: bool = False,
+    roster: Mapping[uuid.UUID, RosterStudent] | None = None,
+) -> PaperSummaryDTO:
     """Build the grid-card DTO for one stored paper.
 
     ``canDelete`` mirrors the uploader-only rule ``DELETE /papers/{id}``
@@ -1871,6 +1899,28 @@ def _paper_summary(row: TeacherPaperRow, viewer_id: uuid.UUID) -> PaperSummaryDT
     kind = _row_kind(row)
     can_delete = row.uploaded_by == viewer_id
     report = row.report if kind in ("graded", "review") else None
+    lifecycle = _lifecycle(row, kind, open_reviews=open_reviews, batch_released=batch_released)
+    link = effective_link(row, roster or {}) if row.uploaded_by == viewer_id else None
+    shared = {
+        "lifecycle": lifecycle,
+        "openReviewCount": open_reviews,
+        "batchId": None if row.batch_id is None else str(row.batch_id),
+        "link": None
+        if link is None
+        else PaperLinkDTO(
+            state=link.state,
+            studentId=None if link.student is None else link.student.studentId,
+            studentName=None if link.student is None else link.student.displayName,
+        ),
+        "stage": row.stage,
+        "progress": None
+        if row.progress is None
+        else PaperProgressDTO(done=row.progress[0], total=row.progress[1]),
+        "uploadedAt": row.created_at,
+        "attemptId": str(row.result_attempt_id)
+        if lifecycle == "released" and row.result_attempt_id is not None
+        else None,
+    }
     if report is None:
         return PaperSummaryDTO(
             id=str(row.id),
@@ -1879,6 +1929,7 @@ def _paper_summary(row: TeacherPaperRow, viewer_id: uuid.UUID) -> PaperSummaryDT
             status="Failed" if kind == "failed" else kind.capitalize(),
             error=_row_error(row),
             canDelete=can_delete,
+            **shared,
         )
     correction = report.correction
     # Finding E (US-039 consumer-fixes brief): the minimum must be over
@@ -1904,23 +1955,24 @@ def _paper_summary(row: TeacherPaperRow, viewer_id: uuid.UUID) -> PaperSummaryDT
         awardedMarks=correction.awarded_marks,
         maxMarks=correction.maximum_marks,
         confidence=round(min_conf, 2),
-        needsReview=correction.needs_teacher_review,
+        needsReview=open_reviews > 0,
         canDelete=can_delete,
+        **shared,
     )
 
 
-def _batch_tabs(rows: list[TeacherPaperRow]) -> list[BatchTabDTO]:
-    """Compute live batch-filter tab counts from the visible papers."""
-    kinds = [_row_kind(r) for r in rows]
-    total = len(kinds)
-    review = sum(1 for k in kinds if k == "review")
-    graded = sum(1 for k in kinds if k == "graded")
-    processing = sum(1 for k in kinds if k in {"processing", "queued"})
+def _batch_tabs(summaries: list[PaperSummaryDTO]) -> list[BatchTabDTO]:
+    """Live tab counts. A failed paper shows under All only."""
+
+    def count(lifecycle: str) -> str:
+        return str(sum(1 for p in summaries if p.lifecycle == lifecycle))
+
     return [
-        BatchTabDTO(id="all", label="All", count=str(total)),
-        BatchTabDTO(id="review", label="Need review", count=str(review)),
-        BatchTabDTO(id="graded", label="Auto-graded", count=str(graded)),
-        BatchTabDTO(id="processing", label="Processing", count=str(processing)),
+        BatchTabDTO(id="all", label="All", count=str(len(summaries))),
+        BatchTabDTO(id="processing", label="Marking", count=count("processing")),
+        BatchTabDTO(id="review", label="Needs review", count=count("review")),
+        BatchTabDTO(id="waiting", label="Waiting to release", count=count("waiting")),
+        BatchTabDTO(id="released", label="Released", count=count("released")),
     ]
 
 
@@ -1933,10 +1985,21 @@ def list_papers(
     auth = actor.auth
     viewer_id, viewer_role = _viewer(auth)
     rows = repo.list_visible(viewer_id=viewer_id, viewer_role=viewer_role)
-    return PaperListDTO(
-        papers=[_paper_summary(r, viewer_id) for r in rows],
-        tabs=_batch_tabs(rows),
-    )
+    open_reviews = repo.open_review_counts([r.id for r in rows])
+    released = repo.released_batch_ids({r.batch_id for r in rows if r.batch_id is not None})
+    mine = any(r.uploaded_by == viewer_id and r.student_id is not None for r in rows)
+    roster = {s.student_id: s for s in repo.roster_with_classes(viewer_id)} if mine else {}
+    papers = [
+        _paper_summary(
+            r,
+            viewer_id,
+            open_reviews=open_reviews.get(r.id, 0),
+            batch_released=r.batch_id in released,
+            roster=roster,
+        )
+        for r in rows
+    ]
+    return PaperListDTO(papers=papers, tabs=_batch_tabs(papers))
 
 
 @router.post("/papers/{paper_id}/regrade", status_code=202)

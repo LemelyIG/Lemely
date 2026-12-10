@@ -506,6 +506,19 @@ class TeacherPaperRepository:
         with self._sm() as session:
             return {pid: n for pid, n in session.execute(stmt) if pid is not None}
 
+    def released_batch_ids(self, batch_ids: Collection[uuid.UUID]) -> set[uuid.UUID]:
+        """Which of ``batch_ids`` are released, in one query.
+
+        No visibility filter: pass the ``batch_id`` of rows a visibility-scoped read returned.
+        """
+        if not batch_ids:
+            return set()
+        stmt = select(TeacherUploadBatch.id).where(
+            TeacherUploadBatch.id.in_(batch_ids), TeacherUploadBatch.released_at.is_not(None)
+        )
+        with self._sm() as session:
+            return set(session.scalars(stmt))
+
     def uploader_names(self, user_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, str]:
         """Display name (else email) per user, for attributing a colleague's paper.
 
