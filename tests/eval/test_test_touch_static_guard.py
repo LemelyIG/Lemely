@@ -23,6 +23,10 @@ _SANCTIONED_MODULE = _REPO_ROOT / "lemely" / "eval" / "test_touch.py"
 # fixtures, generated migrations).
 _EXCLUDED_DIR_NAMES = {"__pycache__", "migrations"}
 
+# The standard-library text/path methods whose name contains "split": a call to one of these is
+# string handling, never a read of a record's ``split`` field.
+_TEXT_SPLIT_METHODS = frozenset({"split", "rsplit", "splitlines", "splitext", "splitdrive"})
+
 
 def _is_split_test_comparison(node: ast.AST) -> bool:
     """True if ``node`` branches on a split field being (or not being) ``"test"``.
@@ -70,10 +74,25 @@ def _is_split_test_comparison(node: ast.AST) -> bool:
         literal_present = any(_names_test(o) for o in operands)
 
     def _mentions_split(n: ast.AST) -> bool:
+        # The string/path method calls (``label.split()[0]``, ``os.path.splitext(p)``) are not a
+        # dataset split: only the exact stdlib method names, only when called, are skipped.
+        # ``record.split`` read as a value, ``record.split.lower()``, ``record.get_split()`` and
+        # ``split_name`` all still count.
+        text_method_calls = {
+            id(sub.func)
+            for sub in ast.walk(n)
+            if isinstance(sub, ast.Call)
+            and isinstance(sub.func, ast.Attribute)
+            and sub.func.attr in _TEXT_SPLIT_METHODS
+        }
         for sub in ast.walk(n):
             if isinstance(sub, ast.Name) and "split" in sub.id:
                 return True
-            if isinstance(sub, ast.Attribute) and "split" in sub.attr:
+            if (
+                isinstance(sub, ast.Attribute)
+                and "split" in sub.attr
+                and id(sub) not in text_method_calls
+            ):
                 return True
             if isinstance(sub, ast.Constant) and sub.value == "split":
                 return True
@@ -159,6 +178,37 @@ def test_guard_catches_each_branching_idiom(tmp_path: Path) -> None:
     clean = tmp_path / "clean.py"
     clean.write_text('if record.split == "train":\n    join()\n', encoding="utf-8")
     assert _offending_sites(clean) == [], "guard false-positives on a train-split branch"
+
+
+def test_guard_ignores_text_methods_but_not_a_split_field(tmp_path: Path) -> None:
+    """``str.split()`` is string handling, not a read of a record's ``split``.
+
+    ``scripts/scheme_defect_scan.py`` compares ``label.split()[0]`` (a rule label's first word)
+    to a set of rule codes: the matcher took the method name for the field. The exemption is
+    the exact stdlib method names, only when called; every way of reading the field itself
+    must still be flagged, including one that chains a text method after the field.
+    """
+    text_handling = {
+        "str_split_not_in": "if label.split()[0] not in wanted:\n    skip()\n",
+        "rsplit_eq": 'if name.rsplit(".", 1)[-1] == "test":\n    skip()\n',
+        "splitext_in": 'if os.path.splitext(p)[1] in ("test", "x"):\n    skip()\n',
+    }
+    for name, src in text_handling.items():
+        path = tmp_path / f"{name}.py"
+        path.write_text(src, encoding="utf-8")
+        assert _offending_sites(path) == [], f"guard flagged text handling {name!r}:\n{src}"
+
+    field_reads = {
+        "field": 'if record.split == "test":\n    join()\n',
+        "field_then_lower": 'if record.split.lower() == "test":\n    join()\n',
+        "field_then_split": 'if row.split.split("-")[0] == "test":\n    join()\n',
+        "getter": 'if record.get_split() == "test":\n    join()\n',
+        "named_variable": 'if split_name == "test":\n    join()\n',
+    }
+    for name, src in field_reads.items():
+        path = tmp_path / f"{name}.py"
+        path.write_text(src, encoding="utf-8")
+        assert _offending_sites(path), f"guard missed the field read {name!r}:\n{src}"
 
 
 def test_no_untokened_test_split_join_in_source() -> None:
