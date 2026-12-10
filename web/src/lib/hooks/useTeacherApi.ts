@@ -956,7 +956,9 @@ export function usePapers(): UseQueryResult<PaperList, Error> {
     queryKey: ["teacher", "papers"],
     queryFn: () => request<PaperList>("/papers"),
     refetchInterval: (query) =>
-      query.state.data?.papers.some((p) => IN_FLIGHT.has(p.kind)) ? PAPER_POLL_MS : false,
+      query.state.data?.papers.some((p) => IN_FLIGHT.has(p.kind) || p.lifecycle === "processing" || p.link?.state === "reading")
+        ? PAPER_POLL_MS
+        : false,
   })
 }
 

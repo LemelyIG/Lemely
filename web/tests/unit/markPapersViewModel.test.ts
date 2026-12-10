@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest"
 import {
-  asLedgerPaper,
   cardTitle,
   filterLedger,
   funnelCounts,
@@ -31,7 +30,7 @@ function paper(over: Partial<LedgerPaper> & { id: string }): LedgerPaper {
     link: null,
     stage: null,
     progress: null,
-    uploadedAt: null,
+    uploadedAt: "2026-12-01T10:00:00Z",
     attemptId: null,
     ...over,
   }
@@ -55,11 +54,6 @@ describe("ledger order and filters", () => {
   it("filters by funnel step", () => {
     expect(filterLedger(sortLedger(mixed), "processing").map((p) => p.id)).toEqual(["proc", "fail"])
     expect(filterLedger(mixed, "all")).toHaveLength(5)
-  })
-  it("falls back to the paper's kind before the server sends a lifecycle", () => {
-    const { lifecycle: _l, ...old } = paper({ id: "x", kind: "review" })
-    expect(asLedgerPaper(old).lifecycle).toBe("review")
-    expect(asLedgerPaper({ ...old, kind: "graded" }).lifecycle).toBe("released")
   })
 })
 

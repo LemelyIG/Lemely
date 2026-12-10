@@ -1,8 +1,8 @@
 import type { PaperLink } from "@/lib/markingTypes"
-import type { LedgerLink } from "./markPapersViewModel"
+import type { PaperLink as ListLink } from "@/lib/teacherTypes"
 
 /** The list's link fields in the shape the marking screens' `linkLine` reads. */
-export function toPaperLink(link: LedgerLink | null): PaperLink | null {
+export function toPaperLink(link: ListLink | null): PaperLink | null {
   if (!link?.state) return null
   return {
     state: link.state,

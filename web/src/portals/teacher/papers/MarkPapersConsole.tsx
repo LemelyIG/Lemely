@@ -22,7 +22,6 @@ import { LedgerCard } from "./LedgerCard"
 import { LedgerEmpty } from "./LedgerEmpty"
 import { LedgerSheet } from "./LedgerSheet"
 import {
-  asLedgerPaper,
   filterLedger,
   funnelCounts,
   openPath,
@@ -96,7 +95,7 @@ export function MarkPapersConsole() {
 
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ["teacher", "papers"] })
 
-  const ledger = useMemo(() => sortLedger((papersQuery.data?.papers ?? []).map(asLedgerPaper)), [papersQuery.data])
+  const ledger = useMemo(() => sortLedger(papersQuery.data?.papers ?? []), [papersQuery.data])
 
   async function choose(paper: LedgerPaper, option: StudentOption | null) {
     const result = await chooseStudent(paper.id, option, paper.batchId)

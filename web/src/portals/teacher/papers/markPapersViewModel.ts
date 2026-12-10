@@ -1,5 +1,4 @@
-import type { PaperKind, PaperSummary } from "@/lib/teacherTypes"
-import type { LinkState } from "@/lib/markingTypes"
+import type { BatchTab, PaperLifecycle, PaperLink, PaperSummary } from "@/lib/teacherTypes"
 import { LEDGER_COPY } from "@/lib/marking/linkCopy"
 
 /*
@@ -8,51 +7,10 @@ import { LEDGER_COPY } from "@/lib/marking/linkCopy"
  * waiting, not "needs review"; its next step is Release.
  */
 
-export type Lifecycle = "processing" | "review" | "waiting" | "released" | "failed"
-export type LedgerTab = "all" | "processing" | "review" | "waiting" | "released"
-
-export interface LedgerLink {
-  state: LinkState | null
-  studentId: string | null
-  studentName: string | null
-}
-
-/** The fields the papers list adds for the ledger (`PaperSummaryDTO`). */
-export interface LedgerFields {
-  lifecycle: Lifecycle
-  openReviewCount: number
-  batchId: string | null
-  link: LedgerLink | null
-  stage: string | null
-  progress: { done: number; total: number } | null
-  uploadedAt: string | null
-  attemptId: string | null
-}
-
-export type LedgerPaper = PaperSummary & LedgerFields
-
-const FALLBACK: Record<PaperKind, Lifecycle> = {
-  queued: "processing",
-  processing: "processing",
-  failed: "failed",
-  review: "review",
-  graded: "released",
-}
-
-/** A list row with the ledger fields filled in; a server that has not sent them yet falls back to the paper's kind. */
-export function asLedgerPaper(p: PaperSummary & Partial<LedgerFields>): LedgerPaper {
-  return {
-    ...p,
-    lifecycle: p.lifecycle ?? FALLBACK[p.kind],
-    openReviewCount: p.openReviewCount ?? (p.kind === "review" ? 1 : 0),
-    batchId: p.batchId ?? null,
-    link: p.link ?? null,
-    stage: p.stage ?? null,
-    progress: p.progress ?? null,
-    uploadedAt: p.uploadedAt ?? null,
-    attemptId: p.attemptId ?? null,
-  }
-}
+export type Lifecycle = PaperLifecycle
+export type LedgerTab = BatchTab["id"]
+export type LedgerLink = PaperLink
+export type LedgerPaper = PaperSummary
 
 const RANK: Record<Lifecycle, number> = { processing: 0, failed: 1, review: 2, waiting: 3, released: 4 }
 
