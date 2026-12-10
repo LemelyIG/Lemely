@@ -9,6 +9,7 @@ All scans are synthetic (``tests/test_web_review.py``'s generator).
 
 from __future__ import annotations
 
+import io
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -18,8 +19,17 @@ import pytest
 import sqlalchemy as sa
 import structlog
 from fastapi.testclient import TestClient
+from PIL import Image
 
-from lemely.core.schemas import SourceBox
+from lemely.core.analytics import predict_grade
+from lemely.core.schemas import (
+    AccuracyReport,
+    BoundarySourceTag,
+    CorrectionResult,
+    ExamMetadata,
+    SourceBox,
+    WeaknessReport,
+)
 from lemely.db.attempt_repo import AttemptRepository
 from lemely.db.class_repo import ClassService
 from lemely.db.models import ParentChildLink
@@ -214,13 +224,18 @@ MATRIX = [
 ]
 
 
+#: The image routes are authenticated only, so a role that may never see a scan (teacher,
+#: admins) is the same 404 as an attempt that is not yours; `/result` keeps its role 403.
+IMAGE_MATRIX = [(c, t, 404 if st == 403 else st) for c, t, st in MATRIX]
+
+
 def _not_found_for(caller: str) -> dict[str, object]:
     """A parent reads the uniform child_not_found 404; every other caller, the paper one."""
     return CHILD_NOT_FOUND if ROLES[caller] == Role.parent else NOT_FOUND
 
 
 @pytest.mark.usefixtures("in_process_sandbox")
-@pytest.mark.parametrize(("caller", "target", "status"), MATRIX)
+@pytest.mark.parametrize(("caller", "target", "status"), IMAGE_MATRIX)
 def test_crop_matrix(
     client: TestClient, world: World, caller: str, target: str, status: int
 ) -> None:
@@ -420,6 +435,236 @@ def test_crop_scan_rejected_is_422_with_its_message(
     assert event["reason"] == "crop_page_cap"
 
 
+def _page_url(attempt: object, question: object) -> str:
+    return f"/api/attempts/{attempt}/questions/{question}/page"
+
+
+@pytest.mark.usefixtures("in_process_sandbox")
+@pytest.mark.parametrize(("caller", "target", "status"), IMAGE_MATRIX)
+def test_page_matrix(
+    client: TestClient, world: World, caller: str, target: str, status: int
+) -> None:
+    """The whole-page route answers every caller and target exactly as the crop does."""
+    _as(client, world.users[caller], ROLES[caller])
+    attempt, question = _target(world, target)
+    resp = client.get(_page_url(attempt, question))
+    assert resp.status_code == status
+    if status == 200:
+        assert resp.headers["content-type"] == "image/png"
+        assert resp.headers["cache-control"] == "private, no-store"
+    if status == 404:
+        assert resp.json() == _not_found_for(caller)
+        if ROLES[caller] == Role.parent:
+            assert resp.headers["cache-control"] == "private, no-store"
+
+
+@pytest.mark.usefixtures("in_process_sandbox")
+@pytest.mark.parametrize("caller", ["owner", "linked_parent"])
+def test_page_serves_the_whole_page_with_the_answer_outlined(
+    client: TestClient, world: World, caller: str
+) -> None:
+    _as(client, world.users[caller], ROLES[caller])
+    resp = client.get(_page_url(world.attempt, world.qr))
+    assert resp.status_code == 200
+    got = Image.open(io.BytesIO(resp.content)).convert("RGB")
+    page_aspect = _review._PAGE_WIDTH_PT / _review._PAGE_HEIGHT_PT
+    assert abs(got.width / got.height - page_aspect) < 0.02 * page_aspect, "a page, not a crop"
+    reddish, bluish, _ = _review._colour_counts(got)
+    assert reddish > 0, "the answer region is on the page"
+    assert bluish > 0, "the rest of the page is there too"
+    assert _review._outline_pixels(got) > 200, "the answer is outlined"
+
+
+@pytest.mark.usefixtures("in_process_sandbox")
+@pytest.mark.parametrize("caller", ["owner", "linked_parent"])
+def test_crop_carries_no_outline(client: TestClient, world: World, caller: str) -> None:
+    """The outline belongs to the whole-page view only: the crop is the answer, unframed."""
+    _as(client, world.users[caller], ROLES[caller])
+    resp = client.get(f"/api/attempts/{world.attempt}/questions/{world.qr}/crop")
+    assert resp.status_code == 200
+    got = Image.open(io.BytesIO(resp.content)).convert("RGB")
+    reddish, _, _ = _review._colour_counts(got)
+    assert reddish > 0, "the answer region is in the crop"
+    assert _review._outline_pixels(got) == 0, "the crop is not outlined"
+
+
+@pytest.mark.usefixtures("in_process_sandbox")
+def test_page_never_takes_a_page_index_from_the_client(client: TestClient, world: World) -> None:
+    """The page is the stored box's own; a query string cannot pick another (or a negative)."""
+    _as(client, world.users["owner"], Role.student)
+    plain = client.get(_page_url(world.attempt, world.qr))
+    assert plain.status_code == 200
+    for query in ("?page=-1", "?page=99", "?page=0&page=1", "?page=../../etc/passwd"):
+        resp = client.get(_page_url(world.attempt, world.qr) + query)
+        assert resp.status_code == 200, query
+        assert resp.content == plain.content, query
+
+
+@pytest.mark.usefixtures("in_process_sandbox")
+@pytest.mark.parametrize("route", ["crop", "page"])
+@pytest.mark.parametrize("caller", ["owner", "linked_parent"])
+def test_a_stored_page_past_the_end_is_a_422_not_another_page(
+    client: TestClient,
+    world: World,
+    pg_sessionmaker: sessionmaker[Session],
+    route: str,
+    caller: str,
+) -> None:
+    with pg_sessionmaker.begin() as session:
+        session.execute(
+            sa.update(QuestionResult)
+            .where(QuestionResult.id == world.qr)
+            .values(source_box_page=99)
+        )
+    _as(client, world.users[caller], ROLES[caller])
+    resp = client.get(f"/api/attempts/{world.attempt}/questions/{world.qr}/{route}")
+    assert resp.status_code == 422
+    assert not resp.content.startswith(b"\x89PNG")
+
+
+@pytest.mark.usefixtures("in_process_sandbox")
+@pytest.mark.parametrize("route", ["crop", "page"])
+@pytest.mark.parametrize(
+    "caller", ["other_student", "other_parent", "teacher", "school_admin", "platform_admin"]
+)
+def test_a_past_the_end_page_is_the_uniform_404_for_a_caller_who_may_not_see_it(
+    client: TestClient,
+    world: World,
+    pg_sessionmaker: sessionmaker[Session],
+    route: str,
+    caller: str,
+) -> None:
+    """Visibility is decided before the box is read, so a bad stored page is not an oracle."""
+    with pg_sessionmaker.begin() as session:
+        session.execute(
+            sa.update(QuestionResult)
+            .where(QuestionResult.id == world.qr)
+            .values(source_box_page=99)
+        )
+    _as(client, world.users[caller], ROLES[caller])
+    resp = client.get(f"/api/attempts/{world.attempt}/questions/{world.qr}/{route}")
+    assert resp.status_code == 404
+    assert resp.json() == _not_found_for(caller)
+
+
+@pytest.mark.usefixtures("in_process_sandbox")
+@pytest.mark.parametrize("route", ["crop", "page"])
+def test_a_parent_cannot_splice_one_childs_attempt_onto_anothers_answer(
+    client: TestClient, world: World, route: str
+) -> None:
+    _as(client, world.users["linked_parent"], ROLES["linked_parent"])
+    spliced = client.get(f"/api/attempts/{world.attempt}/questions/{world.other_qr}/{route}")
+    assert spliced.status_code == 404
+    assert spliced.json() == CHILD_NOT_FOUND
+    _as(client, world.users["other_parent"], ROLES["other_parent"])
+    foreign = client.get(f"/api/attempts/{world.other_attempt}/questions/{world.qr}/{route}")
+    assert foreign.status_code == 404
+    assert foreign.json() == CHILD_NOT_FOUND
+
+
+@pytest.mark.usefixtures("in_process_sandbox")
+@pytest.mark.parametrize("caller", ["teacher", "school_admin", "platform_admin"])
+def test_a_role_that_may_not_see_a_scan_gets_the_unknown_id_response(
+    client: TestClient, world: World, caller: str
+) -> None:
+    """Status, body and headers match an id that does not exist at all."""
+    _as(client, world.users[caller], ROLES[caller])
+    real = client.get(_page_url(world.attempt, world.qr))
+    unknown = client.get(_page_url(uuid.uuid4(), uuid.uuid4()))
+    assert real.status_code == unknown.status_code == 404
+    assert real.content == unknown.content
+    assert real.headers.get("cache-control") == unknown.headers.get("cache-control")
+
+
+@pytest.mark.usefixtures("in_process_sandbox")
+def test_page_absences_share_the_crop_bodies(
+    client: TestClient, pg_sessionmaker: sessionmaker[Session], storage: FakeStorageBackend
+) -> None:
+    owner = _seed_user(pg_sessionmaker, Role.student)
+    q = lambda: _question("1", awarded=1, maximum=4, confidence_score=0.95, needs_review=False)  # noqa: E731
+    no_box = seed_scanned_attempt(pg_sessionmaker, storage, owner, [q()], with_box=False)
+    expired = seed_scanned_attempt(pg_sessionmaker, storage, owner, [q()], store_object=False)
+    _as(client, owner, Role.student)
+    for attempt, body in ((no_box, NOT_FOUND), (expired, CROP_ABSENT)):
+        qr = qr_id(pg_sessionmaker, attempt)
+        page = client.get(_page_url(attempt, qr))
+        crop = client.get(f"/api/attempts/{attempt}/questions/{qr}/crop")
+        assert page.status_code == crop.status_code == 404
+        assert page.json() == crop.json() == body
+
+
+@pytest.mark.usefixtures("in_process_sandbox")
+@pytest.mark.parametrize("caller", ["owner", "linked_parent"])
+def test_soft_deleted_upload_denies_the_page(
+    client: TestClient, world: World, pg_sessionmaker: sessionmaker[Session], caller: str
+) -> None:
+    with pg_sessionmaker.begin() as session:
+        upload_id = session.scalars(
+            sa.select(Attempt.upload_id).where(Attempt.id == world.attempt)
+        ).one()
+        session.execute(
+            sa.update(Upload)
+            .where(Upload.id == upload_id)
+            .values(deleted_at=datetime.now(UTC))
+            .execution_options(include_deleted=True)
+        )
+    _as(client, world.users[caller], ROLES[caller])
+    resp = client.get(_page_url(world.attempt, world.qr))
+    assert resp.status_code == 404
+    assert resp.json() == _not_found_for(caller)
+
+
+@pytest.mark.usefixtures("in_process_sandbox")
+def test_a_parent_whose_link_was_removed_loses_the_page_and_the_crop(
+    client: TestClient, world: World, pg_sessionmaker: sessionmaker[Session]
+) -> None:
+    _as(client, world.users["linked_parent"], Role.parent)
+    assert client.get(_page_url(world.attempt, world.qr)).status_code == 200
+    with pg_sessionmaker.begin() as session:
+        session.execute(
+            sa.delete(ParentChildLink).where(
+                ParentChildLink.parent_id == world.users["linked_parent"]
+            )
+        )
+    for route in ("page", "crop"):
+        resp = client.get(f"/api/attempts/{world.attempt}/questions/{world.qr}/{route}")
+        assert resp.status_code == 404
+        assert resp.json() == CHILD_NOT_FOUND
+
+
+def test_unauthenticated_is_401_on_the_page(client: TestClient, world: World) -> None:
+    client.app.dependency_overrides.pop(get_auth_context, None)  # type: ignore[union-attr]
+    assert client.get(_page_url(world.attempt, world.qr)).status_code == 401
+
+
+@pytest.mark.usefixtures("sandboxed")
+def test_page_is_503_when_no_worker_can_start(
+    client: TestClient, world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(sandbox.INTERACTIVE_WORKER, "_spawn", lambda: False)
+    _as(client, world.users["owner"], Role.student)
+    with structlog.testing.capture_logs() as logs:
+        resp = client.get(_page_url(world.attempt, world.qr))
+    assert resp.status_code == 503, resp.text
+    (failed,) = [e for e in logs if e["event"] == "answer_page_render_failed"]
+    assert failed["reason"] == "unavailable"
+    assert failed["attempt_id"] == str(world.attempt)
+
+
+@pytest.mark.usefixtures("in_process_sandbox")
+def test_page_scan_rejected_is_422_with_its_message(
+    client: TestClient, world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(*_args: object, **_kwargs: object) -> bytes:
+        raise ScanRejectedError("This scan is too large to show.", reason="crop_page_cap")
+
+    monkeypatch.setattr(sandbox.INTERACTIVE_WORKER, "call", refuse)
+    _as(client, world.users["owner"], Role.student)
+    resp = client.get(_page_url(world.attempt, world.qr))
+    assert resp.status_code == 422
+    assert resp.json() == {"detail": "This scan is too large to show."}
+
+
 def test_student_payload_shape(client: TestClient, world: World) -> None:
     _as(client, world.users["owner"], Role.student)
     body = client.get(f"/api/attempts/{world.attempt}/result").json()
@@ -439,6 +684,75 @@ def test_student_payload_shape(client: TestClient, world: World) -> None:
     flat = str(body)
     for banned in ("plagiarism", "reviewReason", "matchedPointIds", "awardedPoints"):
         assert banned not in flat
+
+
+def _marked_with(
+    pg_sessionmaker: sessionmaker[Session],
+    owner: uuid.UUID,
+    boundaries: dict[str, float],
+    source: BoundarySourceTag,
+) -> uuid.UUID:
+    """An attempt marked by the real grade step against ``boundaries`` of the given source."""
+    correction = CorrectionResult(
+        metadata=ExamMetadata(
+            subject_code="9999",
+            paper_number=1,
+            paper_variant=1,
+            session_month="May/June",
+            session_year=2020,
+        ),
+        questions=[_question("1", awarded=3, maximum=4, confidence_score=0.95, needs_review=False)],
+    )
+    report = AccuracyReport(
+        correction=correction,
+        weaknesses=WeaknessReport(weak_areas=[]),
+        grade_prediction=predict_grade(correction, boundaries=boundaries, boundary_source=source),
+    )
+    return AttemptRepository(pg_sessionmaker).persist_correction(user_id=str(owner), report=report)
+
+
+def test_an_estimated_grade_is_shown_like_any_other_and_flagged_for_analytics(
+    client: TestClient, world: World, pg_sessionmaker: sessionmaker[Session]
+) -> None:
+    attempt = _marked_with(
+        pg_sessionmaker, world.users["owner"], {"A": 70.0, "B": 60.0}, "interpolated"
+    )
+    _as(client, world.users["owner"], Role.student)
+    body = client.get(f"/api/attempts/{attempt}/result").json()
+    assert (body["awardedMarks"], body["maxMarks"], body["percentage"]) == (3, 4, 75)
+    assert body["grade"] == "A"
+    assert body["boundaryEstimated"] is True
+    # No sentence about the estimate travels with the result.
+    assert not [
+        key
+        for key in body
+        if "note" in key.lower() or "estimate" in key.lower().replace("boundaryestimated", "")
+    ]
+
+
+def test_a_paper_nothing_was_published_for_shows_its_mark_and_no_grade(
+    client: TestClient, world: World, pg_sessionmaker: sessionmaker[Session]
+) -> None:
+    attempt = _marked_with(pg_sessionmaker, world.users["owner"], {}, "unavailable")
+    _as(client, world.users["owner"], Role.student)
+    response = client.get(f"/api/attempts/{attempt}/result")
+    assert response.status_code == 200
+    body = response.json()
+    assert (body["awardedMarks"], body["maxMarks"], body["percentage"]) == (3, 4, 75)
+    assert body["grade"] is None
+    assert body["nextGrade"] is None
+    assert body["marksToNextGrade"] is None
+    assert body["boundaryEstimated"] is False
+
+
+def test_a_published_series_is_not_flagged(
+    client: TestClient, world: World, pg_sessionmaker: sessionmaker[Session]
+) -> None:
+    attempt = _marked_with(pg_sessionmaker, world.users["owner"], {"A": 70.0}, "exact")
+    _as(client, world.users["owner"], Role.student)
+    body = client.get(f"/api/attempts/{attempt}/result").json()
+    assert body["grade"] == "A"
+    assert body["boundaryEstimated"] is False
 
 
 def test_parent_payload_cannot_challenge(client: TestClient, world: World) -> None:

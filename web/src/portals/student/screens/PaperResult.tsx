@@ -16,7 +16,8 @@ import { canRememberReveal, hasRevealed, markRevealed, shouldReveal } from "./re
 /*
  * S1 paper result (lane L7). Two sources, as before:
  *   - live: `location.state` from CorrectPaper right after marking (justMarked);
- *   - history: `GET /student/result/{paperId}` (history index) for the attempt id.
+ *   - history: `GET /student/result/{paperId}` for the attempt id. `paperId` is an attempt id
+ *     (a finished marking run opens by it) or a history index (older links).
  * Either way the page itself comes from `GET /api/attempts/{attemptId}/result`.
  * The hold-to-reveal plays only on proof the student has not seen this mark:
  * straight off marking, or the first open of the attempt on this device.

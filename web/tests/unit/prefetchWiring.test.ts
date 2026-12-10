@@ -52,9 +52,17 @@ describe("pdf-lib is only ever reached through a dynamic import", () => {
     expect(source).not.toMatch(/^import\s*\{[^}]*assemblePagesToPdf[^}]*\}\s*from\s*"@\/lib\/pdf\/assemblePages"/m)
   })
 
-  it.each(files)("%s dynamically imports assemblePages", (file) => {
+  // The screens send through the shared hook, which is the one place that lazy-loads the PDF assembly.
+  it.each(files)("%s reaches assemblePages only through useNormalisedPages", (file) => {
     const source = read(file)
+    expect(source).toMatch(/import\s*\{[^}]*\buseNormalisedPages\b[^}]*\}\s*from\s*"@\/lib\/scan\/useNormalisedPages"/)
+    expect(source).not.toMatch(/@\/lib\/pdf\/assemblePages/)
+  })
+
+  it("useNormalisedPages dynamically imports assemblePages", () => {
+    const source = read("lib/scan/useNormalisedPages.ts")
     expect(source).toMatch(/await\s+import\("@\/lib\/pdf\/assemblePages"\)/)
+    expect(source).not.toMatch(/^import[^\n]*from\s*"@\/lib\/pdf\/assemblePages"/m)
   })
 
   it.each(files)("%s has no static import naming pdf-lib itself", (file) => {

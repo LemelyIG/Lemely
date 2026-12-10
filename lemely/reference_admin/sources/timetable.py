@@ -39,6 +39,7 @@ if TYPE_CHECKING:
 DATASET: DatasetId = "exam_dates"
 
 _WINDOWS: dict[SessionMonth, tuple[int, int]] = {
+    SessionMonth.january: (1, 1),  # Pearson only (migration 0081); Cambridge sits none
     SessionMonth.feb_mar: (2, 3),
     SessionMonth.may_june: (4, 6),
     SessionMonth.oct_nov: (10, 11),

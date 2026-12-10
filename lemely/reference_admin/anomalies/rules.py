@@ -63,7 +63,9 @@ Environment = Literal["staging", "production"] | None
 OUTLIER_MARKS: Final = 8
 #: Sessions of history the boundary rules compare with.
 HISTORY: Final = 3
-_RANK: Final = {"feb_mar": 0, "may_june": 1, "oct_nov": 2}  # specimen has no history
+#: Specimen has no history. Pearson's January (migration 0081) sits where Cambridge's Feb/Mar does:
+#: first in the year, and no board has both.
+_RANK: Final = {"january": 0, "feb_mar": 0, "may_june": 1, "oct_nov": 2}
 #: The tables that hold each dataset's rows (``dataset_empty``).
 _TABLES: Final[Mapping[str, tuple[str, ...]]] = {
     "grade_boundaries": ("component_thresholds", "option_thresholds"),

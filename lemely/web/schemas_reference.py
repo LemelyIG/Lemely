@@ -39,6 +39,10 @@ class SubjectCatalogueDTO(ApiModel):
     qualificationLevel: str | None = None
     papers: list[SubjectPaperDTO]
     topics: list[str]
+    sessionMonths: list[LabelledValueDTO] = Field(default_factory=list)
+    """The sessions a student can pick for this subject, by its board: Cambridge's four, and
+    Pearson's January as well for an Edexcel subject. The top-level ``sessionMonths`` stays the
+    Cambridge four, for pickers that are not about one subject (a target exam session)."""
 
 
 class LabelledValueDTO(ApiModel):
@@ -84,6 +88,8 @@ class ReferenceDTO(ApiModel):
     """Everything the frontend used to hardcode."""
 
     subjects: list[SubjectCatalogueDTO]
+    retiredSubjectCodes: list[str] = Field(default_factory=list)
+    """Catalogued subjects that are switched off; a code the catalogue never held is not listed."""
     targetGradeVocabularies: list[TargetGradeVocabularyDTO] = Field(default_factory=list)
     qualificationLevels: list[LabelledValueDTO]
     sessionMonths: list[LabelledValueDTO]

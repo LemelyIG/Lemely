@@ -18,6 +18,9 @@ import type { NavShellItem } from "@/components/ui/nav-shells"
 import type { ScreenOverlay } from "@/components/ui/screen-outlet"
 import { useProfile, useStudentProfile } from "@/lib/hooks/useMeApi"
 import { useReference } from "@/lib/hooks/useReferenceApi"
+import { isRetiredSubject } from "@/lib/reference"
+import type { ReferenceData } from "@/lib/referenceTypes"
+import { useCameraAllowed } from "@/lib/scan/entryMode"
 import { useOverview } from "@/lib/hooks/useStudentApi"
 import { underlyingPathname } from "@/lib/nav/backgroundLocation"
 import type { prefetchOnIntent } from "@/lib/prefetchOnIntent"
@@ -93,14 +96,14 @@ const STUDENT_ACCOUNT_LINKS: readonly AccountLink[] = studentAccountLinks.map((l
   icon: <NavGlyph icon={link.icon} />,
 }))
 
-function subjectRows(subjects: readonly SubjectRow[]): ShellTreeRow[] {
+function subjectRows(subjects: readonly SubjectRow[], reference: ReferenceData | undefined): ShellTreeRow[] {
   return subjects.map((s) => ({
     id: s.code,
     label: s.name,
     title: `${s.name} · ${s.code}`,
     // No trailing code: design A hides `.as-code` in the sidebar (`.as-side .as-subj .as-code`).
     adornment: s.grade ? <GradeRing grade={s.grade} pct={s.pct} /> : null,
-    children: [
+    children: isRetiredSubject(s.code, reference) ? [{ id: `${s.code}-papers`, label: "Past papers", to: `/student/subject/${s.code}/papers`, icon: <ShellIcon name="review" /> }] : [
       { id: `${s.code}-practice`, label: "Practice", to: `/student/practice/${s.code}`, icon: <ShellIcon name="practice" /> },
       { id: `${s.code}-cards`, label: "Flashcards", to: `/student/flashcards/${s.code}`, icon: <ShellIcon name="cards" /> },
       { id: `${s.code}-plan`, label: "Study plan", to: `/student/plan/${s.code}`, icon: <ShellIcon name="plan" /> },
@@ -130,6 +133,8 @@ export interface StudentShellProps {
 /** The student portal's content for the shared shell (portal shell spec §1). */
 export function StudentShell({ pending, prefetchCorrectPaper, overlay }: StudentShellProps) {
   const location = useLocation()
+  // A camera glyph only where there is a camera: the same input rule as the scan screens.
+  const camera = useCameraAllowed()
   // Same queries Overview and Profile read; react-query dedupes by key.
   const overview = useOverview()
   const profile = useProfile()
@@ -178,7 +183,7 @@ export function StudentShell({ pending, prefetchCorrectPaper, overlay }: Student
   const onScanScreen = matchPath({ path: "/student/correct", end: false }, pagePath) !== null
   const scan = (className?: string) => (
     <Link to="/student/correct" viewTransition className={cn(SHELL_BUTTON_OUTLINE, className)} {...prefetchCorrectPaper}>
-      <ShellIcon name="cam" />
+      <ShellIcon name={camera ? "cam" : "up"} />
       <span>Scan a paper</span>
     </Link>
   )
@@ -202,7 +207,7 @@ export function StudentShell({ pending, prefetchCorrectPaper, overlay }: Student
             render: (labelId) => (
               <ShellTree
                 labelledBy={labelId}
-                rows={subjectRows(subjects)}
+                rows={subjectRows(subjects, reference)}
                 currentId={currentSubjectCode(pagePath)}
                 empty={overview.isPending ? null : "Your subjects show up here after your first marked paper."}
               />
@@ -250,20 +255,21 @@ export function StudentShell({ pending, prefetchCorrectPaper, overlay }: Student
         settingsTo: STUDENT_SETTINGS_BASE,
         account: { links: STUDENT_ACCOUNT_LINKS, detail },
       }}
-      bottomTabs={STUDENT_BOTTOM_TABS.map(
-        (tab): NavShellItem => ({
+      bottomTabs={STUDENT_BOTTOM_TABS.map((tab): NavShellItem => {
+        const upload = tab.id === "scan" && !camera
+        return {
           id: tab.id,
           to: tab.to,
           end: tab.end,
           label: tab.label,
-          icon: <tab.icon size={22} aria-hidden="true" />,
-          activeIcon: <tab.icon size={22} weight="fill" aria-hidden="true" />,
+          icon: upload ? <ShellIcon name="up" size={22} /> : <tab.icon size={22} aria-hidden="true" />,
+          activeIcon: upload ? <ShellIcon name="up" size={22} /> : <tab.icon size={22} weight="fill" aria-hidden="true" />,
           active: sectionActive(tab.id) ?? under(tab.to, tab.end),
           // Practice and Plan only redirect to a subject page: that page is the tab's root.
           isRoot: tab.id === "practice" || tab.id === "plan" ? isStudentSubjectRoot : undefined,
           prefetch: tab.id === "scan" ? prefetchCorrectPaper.onPointerEnter : undefined,
-        }),
-      )}
+        }
+      })}
       bottomEmphasisId="scan"
       moreTab={false}
       phoneMenu

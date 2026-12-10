@@ -369,6 +369,14 @@ _SCAN_PAGE_BOUND = _PageBound(MAX_SCAN_PAGES, _SCAN_PAGES_MESSAGE, "page_cap")
 _CROP_PAGE_BOUND = _PageBound(MAX_CROP_PAGES, _CROP_PAGES_MESSAGE, "crop_page_cap")
 
 
+def _scan_page_bound(max_pages: int) -> _PageBound:
+    """:func:`check_pdf_content`'s bound for ``max_pages``: the scan cap's own when it is that."""
+    if max_pages == MAX_SCAN_PAGES:
+        return _SCAN_PAGE_BOUND
+    message = f"The document has more than {max_pages} pages; the limit is {max_pages}."
+    return _PageBound(max_pages, message, "page_cap")
+
+
 def _page_tree(doc: pymupdf.Document, *, bound: _PageBound) -> _PageTree:
     """The page tree's object numbers and each page's resource holders.
 
@@ -1176,7 +1184,9 @@ def _check_object_streams(doc: pymupdf.Document) -> None:
             raise ScanTooLargeError(_OBJECT_STREAMS_MESSAGE, reason="objstm_bomb") from exc
 
 
-def check_pdf_content(doc: pymupdf.Document, *, pdfium_pages: int | None = None) -> None:
+def check_pdf_content(
+    doc: pymupdf.Document, *, pdfium_pages: int | None = None, max_pages: int = MAX_SCAN_PAGES
+) -> None:
     """Refuse a document whose page content would blow the render (Task 11b).
 
     Per page, into the shared :data:`MAX_PAGE_CONTENT_BYTES` /
@@ -1206,9 +1216,10 @@ def check_pdf_content(doc: pymupdf.Document, *, pdfium_pages: int | None = None)
     The page tree (:func:`_page_tree`) is read once, up front: a walk that
     reaches it from a page's drawing resources rejects the file (see
     :func:`_walk_resource_graph`), and each page's walk starts from the
-    ``/Resources`` it inherits. That read also holds :data:`MAX_SCAN_PAGES`
-    against the tree's real pages, not only the declared ``/Count``, and
-    stops once past it, so its cost is bounded by the cap too.
+    ``/Resources`` it inherits. That read also holds ``max_pages`` (by
+    default :data:`MAX_SCAN_PAGES`; the mark-scheme reader passes its own,
+    larger limit) against the tree's real pages, not only the declared
+    ``/Count``, and stops once past it, so its cost is bounded by the cap too.
 
     Left alone: an encrypted document (its streams cannot be read;
     extraction fails on it later) and a non-PDF document (an ``image/*``
@@ -1252,9 +1263,9 @@ def check_pdf_content(doc: pymupdf.Document, *, pdfium_pages: int | None = None)
     # page cap is refused before any of it is read, whoever the caller is.
     # `page_count` is the declared `/Count`; `_page_tree` holds the same cap
     # against the real tree, so understating `/Count` does not dodge it.
-    if page_count > MAX_SCAN_PAGES:
+    if page_count > max_pages:
         raise ScanTooLargeError(
-            f"The scan has {page_count} pages; the limit is {MAX_SCAN_PAGES}.", reason="page_cap"
+            f"The scan has {page_count} pages; the limit is {max_pages}.", reason="page_cap"
         )
     # Task 9b: extraction renders with pdfium. A page it counts that MuPDF
     # does not is a page this walk never measures (a `/Count 0` over real
@@ -1262,7 +1273,7 @@ def check_pdf_content(doc: pymupdf.Document, *, pdfium_pages: int | None = None)
     if pdfium_pages is not None and page_count != pdfium_pages:
         raise ScanRejectedError(_PAGE_COUNT_UNREADABLE_MESSAGE, reason="reader_disagreement")
     try:
-        tree = _page_tree(doc, bound=_SCAN_PAGE_BOUND)
+        tree = _page_tree(doc, bound=_scan_page_bound(max_pages))
     except ScanRejectedError:
         raise
     except Exception as exc:

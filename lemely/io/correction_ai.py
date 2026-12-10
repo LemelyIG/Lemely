@@ -8,8 +8,9 @@ import math
 import os
 import re
 import statistics
+import threading
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Hashable, Mapping, Sequence
 from typing import TYPE_CHECKING, Literal, NamedTuple, TypedDict, cast
 
 import structlog
@@ -17,7 +18,7 @@ import structlog
 from lemely.core.binding import BindingVerdict
 from lemely.core.binding_gate import GateThresholds, check_off_topic, verdict
 from lemely.core.cited_marks import flag_uncited, uncited
-from lemely.core.correction import _exam_metadata, _load_mark_scheme
+from lemely.core.correction import _exam_metadata, _load_mark_scheme, credit_discounted_question
 from lemely.core.equivalence import Verdict, VerdictKind, equivalent
 from lemely.core.leaf_kind import leaf_kind
 from lemely.core.loose_schemas import (
@@ -29,7 +30,7 @@ from lemely.core.loose_schemas import (
     Question,
     QuestionType,
 )
-from lemely.core.point_groups import group_capped_points_total, group_points
+from lemely.core.point_groups import group_capped_points_total, group_credit, group_points
 from lemely.core.schemas import (
     REVIEW_CONFIDENCE_THRESHOLD,
     AIMarkResponse,
@@ -43,14 +44,18 @@ from lemely.core.schemas import (
     dedupe_point_verdicts,
     marker_response_schema,
 )
+from lemely.core.scoring_rules import evaluate_scoring_rule
+from lemely.core.selection_snapshot import snapshot_for_scheme
 from lemely.io.gemini import (
     CallRecord,
     GeminiClient,
     SharedPrefix,
     process_call_records,
     record_calls,
+    stop_waits_on,
     thinking_rank,
 )
+from lemely.io.marking_fanout import CacheWarmGate, run_groups
 from lemely.io.prompts.correction_ai import (
     VERSION,
     build_marker_user_prompt,
@@ -532,8 +537,14 @@ class AICorrector:
         return True
 
     def _checked(self, question: Question, reply: AIMarkResponse) -> AIMarkResponse:
-        """``reply`` made to agree with its verdicts under lever H2b; unchanged without it."""
-        return _verdict_checked(question, reply) if self._reason_first() else reply
+        """``reply`` made to agree with its verdicts under lever H2b; unchanged without it.
+
+        A question with an explicit ``scoring_rule`` is checked whatever the lever is: its
+        mark is the rule's score of the verdicts, so samples must be compared on that score.
+        """
+        if question.scoring_rule is not None or self._reason_first():
+            return _verdict_checked(question, reply)
+        return reply
 
     def __init__(
         self, gemini_client: GeminiClient, *, mark_scheme: MarkScheme | None = None
@@ -554,9 +565,9 @@ class AICorrector:
             _log_noop_levers(g)
         #: Built once per value of ``reader_describes_drawings``, not once per leaf.
         self._prefixes: dict[bool, SharedPrefix] = {}
-        #: The model whose response the last :meth:`mark_question` returned (the
-        #: escalation model when it escalated); ``None`` before the first call.
-        self.last_mark_model: str | None = None
+        self._prefix_lock = threading.Lock()
+        #: Per thread, see :attr:`last_mark_model`.
+        self._last_model = threading.local()
         #: Leaves whose escalation the per-script cap postponed: id -> (question, system
         #: prompt, user prompt, prefix kwargs, confidence). See :meth:`escalate_deferred`.
         self.deferred: dict[str, tuple[Question, str, str, _PrefixKwargs, float]] = {}
@@ -566,6 +577,28 @@ class AICorrector:
         #: ``mark_question`` again for the same leaf and merges into the first mark, which a
         #: deferred escalation would overwrite. Such a run keeps the inline escalation.
         self.defer_escalation = True
+
+    @property
+    def last_mark_model(self) -> str | None:
+        """The model whose response this thread's last :meth:`mark_question` returned.
+
+        The escalation model when it escalated; ``None`` before this thread's first call. Kept
+        per thread because leaves are marked concurrently: each reads it right after its own
+        call, and a value shared between threads would be another leaf's model.
+        """
+        model: str | None = getattr(self._last_model, "value", None)
+        return model
+
+    @last_mark_model.setter
+    def last_mark_model(self, model: str | None) -> None:
+        self._last_model.value = model
+
+    def caches_prefix(self) -> bool:
+        """Whether every call on the paper shares one cacheable prefix (shared-prefix lever)."""
+        return (
+            self._client._settings.gemini.correction_shared_prefix is True
+            and self._mark_scheme is not None
+        )
 
     def review_threshold(self) -> float:
         """The review threshold for the last mark: :func:`review_threshold_for` its model."""
@@ -591,20 +624,26 @@ class AICorrector:
             return None
         prefix = self._prefixes.get(reader_describes_drawings)
         if prefix is None:
-            prefix = SharedPrefix(
-                instructions=shared_prefix_instructions(
-                    reader_describes_drawings=reader_describes_drawings
-                ),
-                paper=render_paper_mark_scheme(self._mark_scheme, conventions=self._conventions()),
-                text=build_shared_prefix(
-                    self._mark_scheme,
-                    reader_describes_drawings=reader_describes_drawings,
-                    conventions=self._conventions(),
-                ),
-                cache=g.correction_prefix_cache,
-                version=VERSION,
-            )
-            self._prefixes[reader_describes_drawings] = prefix
+            # Leaves are marked on several threads: build each variant once, not once per leaf.
+            with self._prefix_lock:
+                prefix = self._prefixes.get(reader_describes_drawings)
+                if prefix is None:
+                    prefix = SharedPrefix(
+                        instructions=shared_prefix_instructions(
+                            reader_describes_drawings=reader_describes_drawings
+                        ),
+                        paper=render_paper_mark_scheme(
+                            self._mark_scheme, conventions=self._conventions()
+                        ),
+                        text=build_shared_prefix(
+                            self._mark_scheme,
+                            reader_describes_drawings=reader_describes_drawings,
+                            conventions=self._conventions(),
+                        ),
+                        cache=g.correction_prefix_cache,
+                        version=VERSION,
+                    )
+                    self._prefixes[reader_describes_drawings] = prefix
         return prefix
 
     def mark_question(
@@ -1304,6 +1343,301 @@ def _extract_fraction_values(text: str) -> list[float]:
     return out
 
 
+_SUPERSCRIPT_RUN_RE = re.compile(r"[⁻⁺]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+")
+_SUPERSCRIPT_TABLE = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺", "0123456789-+")
+_GROUP_SEPARATORS_RE = re.compile(r"[ ,\u00a0\u202f\u2009]")
+_SI_PREFIX_FACTOR = {"k": 1e3, "M": 1e6, "G": 1e9}
+#: The unit symbols a ``k`` / ``M`` / ``G`` prefix may sit on in ``_NUMERIC_FORM_RE``.
+_SI_UNIT_PATTERN = r"W|J|N|Pa|Hz|V|A|\u03a9|eV|Bq|g|m|s|C"
+#: The prefixed units read when the point names no unit of its own. ``g`` and ``s`` are left
+#: out: ``5 kg`` in working is a given mass, not 5000, and ``4 Ms`` is not a quantity.
+_DEFAULT_PREFIX_UNITS = frozenset(
+    {"W", "J", "N", "Pa", "Hz", "V", "A", "\u03a9", "eV", "Bq", "m", "C"}
+)
+#: One numeric literal as a student or a mark scheme prints it. The branches of
+#: ``num`` are ordered most specific first: ``3,300,000`` must read as grouped
+#: thousands before ``3,3`` can read as a comma decimal mark.
+_NUMERIC_FORM_RE = re.compile(
+    r"""
+    (?<![\w.,^])                                  # not glued to a word, number or exponent
+    (?P<sign>[-+\u2212\u2013]?)
+    (?:
+        (?P<grouped>\d{1,3}(?:[ ,\u00a0\u202f\u2009]\d{3})+(?:\.\d+)?)(?!\d)
+      | (?P<comma>\d+,\d{1,2})(?![\d,])           # 4,4 (comma as the decimal mark)
+      | (?P<plain>\d+(?:\.\d+)?)
+    )
+    (?:
+        \s*(?:[\u00d7xX*\u00b7]|\\times)\s*10\s*(?:\^|\*\*)\s*\(?(?P<exp>[-+]?\d{1,3})\)?
+      | \s*(?P<pct>%)
+      | \s*(?P<prefix>[kMG])(?=\((?P<punit>@UNIT@)\)|(?P<unit>@UNIT@))   # kW, k(W): not k(x+2)
+    )?
+    """.replace("@UNIT@", _SI_UNIT_PATTERN),
+    re.VERBOSE,
+)
+
+
+def _fold_superscripts(text: str) -> str:
+    """Rewrite Unicode superscript runs as ``^<digits>`` so ``10⁶`` reads like ``10^6``."""
+    return _SUPERSCRIPT_RUN_RE.sub(lambda m: "^" + m.group().translate(_SUPERSCRIPT_TABLE), text)
+
+
+_LIST_OPENERS = ("(", "[", "{", ",", ";")
+_LIST_CLOSERS = (")", "]", "}", ",", ";")
+
+
+def _in_bracket_or_list(m: re.Match[str]) -> bool:
+    """True if the match sits inside ``(a,b)`` / ``[a,b]`` or in a comma-separated list."""
+    before = m.string[: m.start()].rstrip()[-1:]
+    after = m.string[m.end() :].lstrip()[:1]
+    return before in _LIST_OPENERS or after in _LIST_CLOSERS
+
+
+#: What follows the left side of an equation: an optional unit (the ``m`` of ``5 km``, ``(W)`` of
+#: ``k(W)``), ``=``, and a number within a few characters. Every part is bounded, so a long run
+#: of spaces or letters costs a fixed amount per literal.
+_EQUATION_LHS_RE = re.compile(
+    r"(?:[ \t]{0,3}[A-Za-z\u03a9\u00b5\u00b0/\u00b2\u00b3\u00b7^()-]{1,12})?"
+    r"[ \t]{0,8}=[^\d]{0,16}\d"
+)
+
+
+def _is_equation_lhs(m: re.Match[str]) -> bool:
+    """True if the literal is the left side of ``<literal> <unit> = <number>``.
+
+    ``5 km = 500 m`` restates a given and then converts it: the answer is the right side.
+    """
+    return _EQUATION_LHS_RE.match(m.string, m.end()) is not None
+
+
+def _prefix_units(unit: str | None) -> frozenset[str] | None:
+    """The unit symbols in a scheme unit string (``kg m / s`` -> kg, m, s), or ``None`` if blank."""
+    return frozenset(re.findall(r"[A-Za-z\u03a9\u00b5\u03bc]+", unit or "")) or None
+
+
+def _numeric_form_value(
+    m: re.Match[str],
+    *,
+    comma_decimal: bool = True,
+    units: frozenset[str] | None = None,
+) -> tuple[float, bool] | None:
+    """The value of one ``_NUMERIC_FORM_RE`` match, and whether its form needed reading.
+
+    The flag is False for a plain ASCII-signed decimal: ``_extract_decimals``
+    already yields exactly that number. ``None`` when the literal is not finite
+    (``9 x 10^308``), or when a comma is read as a mark: a comma decimal only
+    with ``comma_decimal``, and never inside brackets or a list (``(4,5)`` is
+    a coordinate pair, not 4.5). An SI prefix scales the value only when the
+    unit it sits on is one the point names (``units``: the symbols of the
+    scheme unit), or, when the point names none, one of ``_DEFAULT_PREFIX_UNITS``;
+    otherwise the number is read as printed (``m = 5 kg`` is not 5000).
+    """
+    comma_form = m["comma"] is not None or (m["grouped"] is not None and "," in m["grouped"])
+    if comma_form and ((m["comma"] is not None and not comma_decimal) or _in_bracket_or_list(m)):
+        return None
+    try:
+        if m["grouped"] is not None:
+            value, normalised = float(_GROUP_SEPARATORS_RE.sub("", m["grouped"])), True
+        elif m["comma"] is not None:
+            value, normalised = float(m["comma"].replace(",", ".")), True
+        else:
+            value, normalised = float(m["plain"]), False
+        if m["exp"] is not None:
+            value, normalised = value * 10.0 ** int(m["exp"]), True
+        elif m["pct"] is not None:
+            value, normalised = value / 100, True
+        elif m["prefix"] is not None and (m["unit"] or m["punit"]) in (
+            units or _DEFAULT_PREFIX_UNITS
+        ):
+            value, normalised = value * _SI_PREFIX_FACTOR[m["prefix"]], True
+    except (ValueError, OverflowError):
+        return None
+    if m["sign"] in ("-", "\u2212", "\u2013"):
+        value = -value
+        normalised = normalised or m["sign"] != "-"
+    if not math.isfinite(value):  # 9 x 10^308 or a 400-digit run: float multiplication gives inf
+        return None
+    return value, normalised
+
+
+def _extract_normalised_numbers(
+    text: str,
+    *,
+    comma_decimal: bool = True,
+    units: frozenset[str] | None = None,
+    standard_form_only: bool = False,
+) -> list[float]:
+    """Numbers written in a printed-correct form ``_extract_decimals`` cannot read.
+
+    Extra *candidates* for ``_verify_calculated_answers`` only; the plain
+    decimals are still extracted separately, so this can only add. Pure string
+    matching, never evaluates the student's arithmetic. Forms read: standard
+    form (``3.3 x 10^6``, the Unicode times sign and superscripts, ``2.2 x 10^-18``),
+    grouped thousands (``11 000``, ``3,300,000``) alone or before an SI prefix (``14 000 kJ``), an
+    SI prefix on the unit (``1.7 MJ``, ``7.1 kW``, ``2.2 k(J)``; k, M and G
+    only), a percentage (``12.5 %`` -> ``0.125``), a comma decimal mark
+    (``4,4``), and a Unicode minus sign. The sign is kept: ``-3.3 x 10^6`` is
+    not ``3.3 x 10^6``. The unit itself is never checked, as for plain decimals.
+
+    A comma decimal is read only with ``comma_decimal`` (the student's final
+    answer, not their working), and never inside brackets or a list: ``(4,5)``
+    and ``costs 2,50 and 3`` are not 4.5 and 2.5. ``units`` is the point's own
+    unit symbols (see ``_numeric_form_value``).
+
+    ``standard_form_only`` is for the student's working: only a plain coefficient
+    times a power of ten counts. A prefix or a percentage there is usually the
+    restated given of a conversion (``5 km x 100`` for 5000 m), and a spaced
+    group of digits (``2 100 times``) is two numbers; neither is the answer.
+
+    In the answer, a standard form, a percentage or a prefixed literal that is the left side of
+    an equation with a number on its right (``5 km = 500 m``) is not read: the student restates
+    a given and converts it, and the right side is the answer.
+    """
+    out: list[float] = []
+    for m in _NUMERIC_FORM_RE.finditer(_fold_superscripts(text)):
+        if standard_form_only and (
+            m["exp"] is None or m["grouped"] is not None or m["comma"] is not None
+        ):
+            continue
+        if (
+            not standard_form_only
+            and (m["exp"] is not None or m["pct"] is not None or m["prefix"] is not None)
+            and _is_equation_lhs(m)
+        ):
+            continue
+        parsed = _numeric_form_value(m, comma_decimal=comma_decimal, units=units)
+        if parsed is not None and parsed[1]:
+            out.append(parsed[0])
+    return out
+
+
+#: A scheme's ``accept`` entry may list several values (``7300 (W) OR 7.3 k(W)``,
+#: ``4.4 (m / s) to 4.6 (m / s) inclusive``): each side is read on its own.
+_ACCEPT_ALT_SPLIT_RE = re.compile(r"\s+(?:or|to)\s+", re.IGNORECASE)
+#: Conditions a printed accept value may carry; the marker already weighed them.
+_ACCEPT_CONDITION_RE = re.compile(r"\s+(?:for\s+\d+\s+marks?|if\b.*|inclusive)\s*$", re.IGNORECASE)
+#: A condition that says when *nothing* is credited (``0 if no working``): marking
+#: guidance, not a printed answer.
+_ACCEPT_NEGATED_CONDITION_RE = re.compile(
+    r"\b(?:no|not|without|missing|absent|unsupported)\b", re.IGNORECASE
+)
+#: Precision and mark counts (``3sf``, ``2 s.f.``, ``2 s f``, ``1 dp``, ``2 decimal
+#: places``, ``2 marks``): the number beside them is a count, never an answer.
+_ACCEPT_PRECISION_WORD_RE = re.compile(
+    r"(?<![A-Za-z])(?:s\.?\s?f\b\.?|d\.?\s?p\b\.?|sig\w*|figures?|decimals?|places?|marks?)(?![A-Za-z])",
+    re.IGNORECASE,
+)
+#: A run of three or more whitespace characters is read as two: ``\s+`` in the
+#: split and condition patterns backtracks quadratically over a long run.
+_ACCEPT_WHITESPACE_RUN_RE = re.compile(r"\s{3,}")
+#: The longest accept entry read. Printed values and their conditions are far
+#: shorter; a longer entry is prose or a corrupt parse and prints no answer.
+_ACCEPT_MAX_ENTRY_CHARS = 200
+#: ``3.8(4)`` and ``-273.1(5)``: the bracketed digits are optional.
+_ACCEPT_OPTIONAL_DIGITS_RE = re.compile(r"(?<=\d)\((\.?\d+)\)")
+#: One unit symbol, at most three letters, with its power written straight after it
+#: (``s``, ``m2``, ``s^-1``, ``m^2``). A digit is allowed nowhere else in the tail, and
+#: ``^`` only inside a power: ``1/12``, ``5²``, ``2^3`` and ``3 by 4`` are not a number
+#: with a unit. The look-aheads make a letter run and a power match one way only.
+_ACCEPT_UNIT_WORD = r"[A-Za-zµμΩ°]{1,3}(?![A-Za-zµμΩ°])(?:\^?[-+]?\d{1,2}(?!\d))?"
+#: What may follow the number: a unit expression (``m / s^2``, ``J / (kg °C)``, ``N·m``).
+_ACCEPT_UNIT_TAIL_RE = re.compile(rf"(?:[\s()·./*]|{_ACCEPT_UNIT_WORD})*")
+#: Short words that follow a number in prose but are no unit: ``4 pi`` is not 4.
+_ACCEPT_NON_UNIT_WORDS = frozenset(
+    {"pi", "of", "by", "out", "per", "and", "or", "to", "if", "for", "the", "is", "not", "no"}
+)
+#: A simple fraction as a scheme prints it (``1/12``, ``-5/8``): the value is the quotient.
+_ACCEPT_FRACTION_RE = re.compile(
+    r"(?P<sign>[-+\u2212\u2013]?)(?P<num>\d{1,15})\s*/\s*(?P<den>\d{1,15})(?![\d.])"
+)
+
+
+def _accept_leading_number(text: str, units: frozenset[str] | None) -> tuple[float | None, str]:
+    """The number an accept side starts with, and what follows it.
+
+    A simple fraction is its quotient (``1/12`` is 0.0833, never 1); otherwise the number is
+    one ``_NUMERIC_FORM_RE`` literal. ``(None, "")`` when the side starts with neither.
+    """
+    fraction = _ACCEPT_FRACTION_RE.match(text)
+    if fraction is not None:
+        denominator = int(fraction["den"])
+        if denominator == 0:
+            return None, ""
+        value = int(fraction["num"]) / denominator
+        if fraction["sign"] in ("-", "\u2212", "\u2013"):
+            value = -value
+        return value, text[fraction.end() :]
+    m = _NUMERIC_FORM_RE.match(text)
+    if m is None:
+        return None, ""
+    parsed = _numeric_form_value(m, comma_decimal=False, units=units)
+    return (parsed[0] if parsed else None), text[m.end() :]
+
+
+def _accept_unit_tail_is_clean(tail: str) -> bool:
+    """True if what follows an accept number is blank or a plain unit expression."""
+    if _ACCEPT_UNIT_TAIL_RE.fullmatch(tail) is None:
+        return False
+    return not any(w.lower() in _ACCEPT_NON_UNIT_WORDS for w in re.findall(r"[A-Za-zµμΩ°]+", tail))
+
+
+def _accept_side_values(side: str, units: frozenset[str] | None = None) -> list[float] | None:
+    """The values one side of an accept entry prints, or ``None`` if it is not a clean value.
+
+    A clean side is *a number with its unit*, optionally followed by
+    ``for N marks`` / ``if <condition>`` / ``inclusive``. Anything else
+    (prose, a precision rule, a count of marks) is ``None``.
+    """
+    side = side.strip()
+    condition = _ACCEPT_CONDITION_RE.search(side)
+    if condition is not None:
+        if _ACCEPT_NEGATED_CONDITION_RE.search(condition.group()):
+            return None
+        side = side[: condition.start()]
+    if _ACCEPT_PRECISION_WORD_RE.search(side):
+        return None
+    values: list[float] = []
+    for variant in (
+        _ACCEPT_OPTIONAL_DIGITS_RE.sub("", side),
+        _ACCEPT_OPTIONAL_DIGITS_RE.sub(r"\1", side),
+    ):
+        folded = _fold_superscripts(variant)
+        value, tail = _accept_leading_number(folded, units)
+        if value is None or len(tail) > 40 or not _accept_unit_tail_is_clean(tail):
+            continue
+        if value not in values:
+            values.append(value)
+    return values or None
+
+
+def _extract_accepted_values(
+    accept: Sequence[str], units: frozenset[str] | None = None
+) -> list[float]:
+    """Values a point's own ``accept`` list prints as acceptable answers.
+
+    An entry counts only if *every* side of it (split on ``OR`` / ``to``) is a
+    number with its unit (see ``_accept_side_values``). One side that is prose
+    drops the whole entry: ``allow 2 or 3 s.f.`` and ``5.37 correct to 2 dp``
+    are rounding rules, and the ``3`` or ``2`` left over is a count, not an
+    answer. A printed range contributes its two printed ends, not the values
+    between them (the schema carries no range data for those;
+    ``CalculatedAnswer.tolerance`` is free text only the note-only
+    equivalence module reads).
+    """
+    out: list[float] = []
+    for raw in accept:
+        # Scheme text is the input here, but a corrupt parse must not stall a paper:
+        # bound the whitespace runs the alternation regexes backtrack over, and the length.
+        entry = _ACCEPT_WHITESPACE_RUN_RE.sub("  ", raw)
+        if len(entry) > _ACCEPT_MAX_ENTRY_CHARS:
+            continue
+        sides = [_accept_side_values(side, units) for side in _ACCEPT_ALT_SPLIT_RE.split(entry)]
+        if any(values is None for values in sides):
+            continue
+        for values in sides:
+            out.extend(v for v in values or [] if v not in out)
+    return out
+
+
 def _sig_round(value: float, sig_figs: int) -> float:
     if value == 0:
         return 0.0
@@ -1316,9 +1650,11 @@ def _calculated_value_present(calc: CalculatedAnswer, candidates: list[float]) -
     Matches within the mark scheme's stated precision (dp/sig_figs), or else a
     default 1% relative tolerance.
     """
-    if calc.value is None or not candidates:
+    if calc.value is None or not math.isfinite(calc.value) or not candidates:
         return False
     for c in candidates:
+        if not math.isfinite(c):  # "1e400" reads as inf: no match, and _sig_round(inf) raises
+            continue
         if calc.dp is not None and round(c, calc.dp) == round(calc.value, calc.dp):
             return True
         if calc.sig_figs is not None and _sig_round(c, calc.sig_figs) == _sig_round(
@@ -1328,6 +1664,21 @@ def _calculated_value_present(calc: CalculatedAnswer, candidates: list[float]) -
         if abs(c - calc.value) <= max(abs(calc.value) * 0.01, 1e-6):
             return True
     return False
+
+
+def _accepted_value_present(point: AnswerPoint, candidates: list[float]) -> bool:
+    """True if a value the point's own ``accept`` list prints is among the candidates.
+
+    Each printed value is compared with the same precision rule as the point's
+    ``calculated_answer.value`` (its dp / sig_figs, else 1% relative).
+    """
+    calc = point.calculated_answer
+    if calc is None or not point.accept:
+        return False
+    return any(
+        _calculated_value_present(calc.model_copy(update={"value": value}), candidates)
+        for value in _extract_accepted_values(point.accept, _prefix_units(calc.unit))
+    )
 
 
 def _equivalence_fallback_verdict(
@@ -1406,6 +1757,14 @@ def _verify_calculated_answers(
     answer or working text. Points without a ``calculated_answer`` (method
     steps, prose, levels-based criteria) are untouched.
 
+    The value is also found when the student prints it in a form
+    ``_extract_decimals`` cannot read (standard form, spaced or comma thousands,
+    an SI prefix on the unit, a percentage, a comma decimal mark: see
+    ``_extract_normalised_numbers``), and a value the point's own ``accept``
+    list prints counts as well (``_accepted_value_present``). A bare
+    ``0.125`` against a scheme value of ``12.5``, with no ``%`` sign, is a
+    different number and is still rejected.
+
     Literal decimals are matched across both ``student_answer`` and
     ``student_working`` — extraction commonly splits a question's final
     requested value into ``answer`` while an intermediate value that still
@@ -1427,10 +1786,23 @@ def _verify_calculated_answers(
     Returns (adjusted_awarded_marks, adjusted_matched_point_ids, rejection_reasons).
     """
     points_by_id = {p.id: p for p in question.answer_points}
-    candidates = _extract_fraction_values(student_answer)
-    candidates += _extract_decimals(student_answer)
+    plain = _extract_fraction_values(student_answer) + _extract_decimals(student_answer)
     if student_working:
-        candidates += _extract_decimals(student_working)
+        plain += _extract_decimals(student_working)
+    # The normalised forms depend on the unit a point names (an SI prefix), so they are
+    # read once per distinct unit, not once per paper.
+    candidates_by_units: dict[frozenset[str] | None, list[float]] = {}
+
+    def candidates_for(point: AnswerPoint) -> list[float]:
+        units = _prefix_units(point.calculated_answer.unit if point.calculated_answer else None)
+        if units not in candidates_by_units:
+            read = _extract_normalised_numbers(student_answer, units=units)
+            if student_working:
+                read += _extract_normalised_numbers(
+                    student_working, comma_decimal=False, units=units, standard_form_only=True
+                )
+            candidates_by_units[units] = plain + read
+        return candidates_by_units[units]
 
     awarded = starting_awarded
     matched: list[str] = []
@@ -1441,7 +1813,8 @@ def _verify_calculated_answers(
             point is not None
             and point.calculated_answer is not None
             and point.calculated_answer.value is not None
-            and not _calculated_value_present(point.calculated_answer, candidates)
+            and not _calculated_value_present(point.calculated_answer, candidates_for(point))
+            and not _accepted_value_present(point, candidates_for(point))
         ):
             reason = (
                 f"{point_id}: expected value {point.calculated_answer.value!r} not found "
@@ -1588,6 +1961,15 @@ def _check_coherence(
             dangling
         )
 
+    if question.scoring_rule is not None:
+        expected, _ = _group_capped_total(question, set(matched_point_ids))
+        if awarded_marks != expected:
+            return (
+                f"awarded {awarded_marks} mark(s) but {COHERENCE_TRIGGER_MARKER} "
+                f"implies {expected} under the scoring rule"
+            )
+        return None
+
     if not matched_point_ids:
         if awarded_marks > 0:
             return f"{awarded_marks} mark(s) awarded but {COHERENCE_TRIGGER_MARKER} is empty"
@@ -1608,9 +1990,10 @@ def _check_coherence(
             implied_max += p.marks
         else:
             by_group.setdefault(key, (cap or 0, []))[1].append(p.marks)
-    for cap, tariffs in by_group.values():
+    for key, (cap, tariffs) in by_group.items():
         implied_min += min(cap, max(tariffs))
-        implied_max += min(cap, sum(tariffs))
+        # An exclusive (``best``) group is worth its best matched member, never the sum.
+        implied_max += group_credit(key, cap, tariffs)
     # Triage F6: `awarded_marks` reaches here already clamped at
     # `question.marks` (`_group_capped_total`), so the interval must be
     # too, or a fully-correct answer is routed to review. Three shapes
@@ -1783,6 +2166,14 @@ def _group_capped_total(question: Question, awarded_ids: set[str]) -> tuple[int,
     legacy path's :func:`_awarded_after_backstop` (both triage F4) cannot
     disagree.
     """
+    if question.scoring_rule is not None:
+        # Explicit rule: the tree is the arithmetic; the flag-derived groups are not consulted.
+        point_marks = {p.id: p.marks for p in question.answer_points if p.marks > 0}
+        additive = sum(marks for pid, marks in point_marks.items() if pid in awarded_ids)
+        capped = evaluate_scoring_rule(
+            question.scoring_rule, point_marks, awarded_ids, maximum_marks=question.marks
+        )
+        return capped, min(additive, question.marks)
     points, groups = _scheme_groups(question)
     awarded = [
         (point.marks, key, cap)
@@ -1925,9 +2316,15 @@ def _build_ai_corrected_from_verdicts(
     student_working: str | None,
     extraction_confidence: float | None,
     *,
+    equivalence_gate: bool = True,
     review_threshold: float = REVIEW_CONFIDENCE_THRESHOLD,
 ) -> CorrectedQuestion:
     """I6 (US-013): the point-verdict marking path.
+
+    Also the only path for a question with an explicit ``scoring_rule``, whatever
+    ``equivalence_gate`` is (then forwarded to the backstop as given): the rule's
+    arithmetic needs per-point verdicts, and a verdict list that does not cover
+    exactly the question's points is a review reason of its own.
 
     Reached only from :func:`_build_ai_corrected` when ``equivalence_gate``
     is on AND the marker returned at least one ``PointVerdict`` -- see that
@@ -2004,6 +2401,16 @@ def _build_ai_corrected_from_verdicts(
             f"maximum but the marker's own claim ({mark.awarded_marks}) was higher -- "
             "this question's answer_points may not fully describe its marking scheme"
         )
+    if question.scoring_rule is not None:
+        judged = {pv.point_id for pv in mark.point_verdicts}
+        scheme_ids = {p.id for p in question.answer_points}
+        gaps = [
+            f"{label} point id(s) {', '.join(sorted(ids))}"
+            for label, ids in (("missing", scheme_ids - judged), ("unknown", judged - scheme_ids))
+            if ids
+        ]
+        if gaps:
+            coverage_reason = "point verdicts do not cover the scoring rule: " + "; ".join(gaps)
     coverage_mismatch = coverage_reason is not None
 
     pre_verify_point_ids = set(matched_point_ids)
@@ -2013,7 +2420,7 @@ def _build_ai_corrected_from_verdicts(
         student_working,
         matched_point_ids,
         capped,
-        equivalence_gate=True,
+        equivalence_gate=equivalence_gate,
     )
     value_mismatch = bool(rejections)
     # Triage F4: the backstop's own arithmetic subtracts a rejected point's
@@ -2199,18 +2606,31 @@ def _build_ai_corrected(
        confidence: a marker can be fully confident about an internally
        inconsistent result.
     """
-    if equivalence_gate and mark.point_verdicts and question.answer_points:
+    explicit = question.scoring_rule is not None
+    if (equivalence_gate or explicit) and mark.point_verdicts and question.answer_points:
         return _build_ai_corrected_from_verdicts(
             question,
             student_answer,
             mark,
             student_working,
             extraction_confidence,
+            equivalence_gate=equivalence_gate or not explicit,
             review_threshold=review_threshold,
         )
 
     clamped = max(0, min(mark.awarded_marks, question.marks))
     out_of_range = mark.awarded_marks != clamped
+    missing_verdicts_reason: str | None = None
+    if explicit:
+        # No verdicts came back for a rule that needs them. The marker's own integer
+        # cannot be trusted against a nested rule, so the mark is the rule's score of
+        # the ids it listed, and a teacher always sees it.
+        clamped, _ = _group_capped_total(question, set(mark.matched_point_ids))
+        out_of_range = False
+        missing_verdicts_reason = (
+            "marker returned no point verdicts for an explicit scoring rule; mark derived "
+            f"from matched_point_ids (marker claimed {mark.awarded_marks})"
+        )
 
     _, groups = _scheme_groups(question)
     coherence_reason = _check_coherence(
@@ -2238,6 +2658,8 @@ def _build_ai_corrected(
     low_confidence = mark.confidence < review_threshold
 
     reasons: list[str] = []
+    if missing_verdicts_reason:
+        reasons.append(missing_verdicts_reason)
     if out_of_range:
         reasons.append(
             f"marker returned {mark.awarded_marks} marks for a "
@@ -2272,7 +2694,9 @@ def _build_ai_corrected(
         maximum_marks=question.marks,
         confidence=confidence_band_for_score(mark.confidence),
         confidence_score=mark.confidence,
-        needs_teacher_review=low_confidence or out_of_range or value_mismatch or coherence_mismatch,
+        needs_teacher_review=(
+            low_confidence or out_of_range or value_mismatch or coherence_mismatch or explicit
+        ),
         review_reason=review_reason,
         student_answer=student_answer or None,
         expected_answer=None,
@@ -2688,6 +3112,23 @@ def _top_level_ancestor_id(question_id: str, all_by_id: dict[str, Question]) -> 
             break
         seen.add(q.id)
     return q.id
+
+
+def _fanout_group_key(
+    q: Question, all_by_id: dict[str, Question], *, ecf_substitution: bool
+) -> Hashable:
+    """The group a leaf is marked in: leaves with the same key are marked one after another.
+
+    A leaf's marking prompt carries the marks of its earlier siblings (same ``parent_id``);
+    with ECF substitution the leaves of its whole top-level question. A leaf with no parent
+    depends on nothing and is a group of its own.
+    """
+    if ecf_substitution:
+        top = all_by_id[_top_level_ancestor_id(q.id, all_by_id)]
+        # A chain that ends at a parent the scheme does not hold still names its leaves'
+        # question: they share that missing id, rather than each standing alone.
+        return top.parent_id if top.parent_id is not None else top.id
+    return q.parent_id if q.parent_id is not None else ("leaf", q.id)
 
 
 def _group_leaves_by_top_level(
@@ -3220,6 +3661,7 @@ def _with_off_topic_check(
         if not unverified:
             return result
         return CorrectionResult(
+            selection_snapshot=result.selection_snapshot,
             metadata=result.metadata,
             questions=_unverified_sent_to_review(result.questions, extracted_answers),
         )
@@ -3239,7 +3681,46 @@ def _with_off_topic_check(
     if not check.passed and check.scope == "question":
         questions = _sent_to_review(questions, set(check.question_ids), OFF_TOPIC_REVIEW_REASON)
     questions = _unverified_sent_to_review(questions, extracted_answers)
-    return CorrectionResult(metadata=result.metadata, questions=questions, binding=report)
+    return CorrectionResult(
+        selection_snapshot=result.selection_snapshot,
+        metadata=result.metadata,
+        questions=questions,
+        binding=report,
+    )
+
+
+def _without_review_on_discounted(
+    result: CorrectionResult, discounted_ids: frozenset[str]
+) -> CorrectionResult:
+    """``result`` with no discounted question sent to teacher review.
+
+    A discounted question is credited whatever the candidate wrote, so a doubt about what
+    was read (a crop re-read that disagreed, an unverified binding, check G8) cannot change
+    its mark and is not a reason to ask a teacher. The passes that raise those doubts run
+    over every row, so this one runs after them and has the last word. The paper's own
+    verdict, which can hold it, is untouched.
+    """
+    flagged = {
+        cq.question_id
+        for cq in result.questions
+        if cq.question_id in discounted_ids and (cq.needs_teacher_review or cq.review_reason)
+    }
+    if not flagged:
+        return result
+    questions = [
+        cq.model_copy(update={"needs_teacher_review": False, "review_reason": None})
+        if cq.question_id in flagged
+        else cq
+        for cq in result.questions
+    ]
+    # A copy, not a rebuild, so every other field (and any added later) survives. A copy skips
+    # the validator that derives the paper-level flag from the rows, so refresh that one here.
+    return result.model_copy(
+        update={
+            "questions": questions,
+            "needs_teacher_review": any(cq.needs_teacher_review for cq in questions),
+        }
+    )
 
 
 def _forget_reads_of_a_held_paper(
@@ -3293,6 +3774,22 @@ def _warn_adjudication_without_pages(client: GeminiClient | None) -> None:
         )
 
 
+def _marking_concurrency(gemini_client: GeminiClient | None) -> int:
+    """How many leaves ``correct_paper`` may mark at once: ``gemini.marking_concurrency``.
+
+    1 (one leaf at a time, in the scheme's order) when the client has no usable setting -- a
+    stand-in object in a test -- and while the cascade leaf log is on: it reads the process-wide
+    call records between leaves, which only make sense with one call in flight.
+    """
+    g = getattr(getattr(gemini_client, "_settings", None), "gemini", None)
+    workers = getattr(g, "marking_concurrency", None)
+    if not isinstance(workers, int) or isinstance(workers, bool) or workers < 1:
+        return 1
+    if getattr(g, "cascade_enabled", None) is True and os.environ.get(CASCADE_LEAF_LOG_ENV):
+        return 1
+    return workers
+
+
 def correct_paper(
     mark_scheme: MarkScheme | str | Mapping[str, object],
     extracted_answers: ExtractedAnswers | Mapping[str, str],
@@ -3341,6 +3838,7 @@ def correct_paper(
     scheme = _load_mark_scheme(mark_scheme)
     leaves = [q for q in scheme.all_questions_flat() if _is_leaf_marked(q)]
     leaf_by_id: dict[str, Question] = {q.id: q for q in leaves}
+    discounted_ids = frozenset(q.id for q in leaves if q.discounted)
     # Fix round 1 (spec 2026-09-26 §4): substitution needs to know whether a
     # leaf is MCQ before it can decide the re-read is usable, so `leaf_by_id`
     # is built before the substitution step now, not after it.
@@ -3392,7 +3890,6 @@ def correct_paper(
             message=f"Mark scheme validation [{w.question_id}]: {w.message}",
         )
 
-    prior_results_accumulated: dict[str, int] = {}  # question_id -> awarded_marks
     #: Leaves whose escalation the per-script cap deferred: the arguments to rebuild them.
     pending: dict[str, tuple[Question, str, str | None, float | None]] = {}
     # I7: for _point_was_awarded. Predates the post-loop `source_box`
@@ -3423,18 +3920,66 @@ def correct_paper(
     default_rules = default_marking_rules(scheme.metadata)
     reader_ids = _reader_answer_ids(extracted_answers)
 
-    corrected: list[CorrectedQuestion] = []
-    # `index` comes from enumerate over `leaves` — the true position in the work
-    # list — and never from a counter of MARKING_PROGRESS frames emitted. A
-    # question whose AI call raises publishes ERROR instead of MARKING_PROGRESS
-    # (see the except branch below), so a frame counter would silently drift and
-    # the UI would show a question number that no longer matches reality.
+    # Each leaf's record goes to its own position in the work list, so the paper comes out in the
+    # scheme's order whatever order the leaves finish in.
+    results: list[CorrectedQuestion | None] = [None] * len(leaves)
     total_leaves = len(leaves)
-    for index, q in enumerate(leaves, start=1):
+    # MARKING_PROGRESS `index` counts the leaves finished so far, under one lock with the
+    # publish, so frames reach the bus in count order even when leaves finish out of order. A
+    # question whose AI call raises publishes ERROR instead of a frame but still counts, so the
+    # count never drifts from the work list. With one leaf at a time it is the leaf's own
+    # position in the work list, as it always was.
+    progress_lock = threading.Lock()
+    finished = 0
+
+    def _publish_progress(**frame: object) -> None:
+        nonlocal finished
+        with progress_lock:
+            finished += 1
+            bus.publish(EventType.MARKING_PROGRESS, index=finished, total=total_leaves, **frame)
+
+    def _count_failed_leaf() -> None:
+        nonlocal finished
+        with progress_lock:
+            finished += 1
+
+    def _mark_leaf(
+        index: int,
+        q: Question,
+        prior_accumulated: dict[str, int],
+        stop: threading.Event | None,
+        warm_gate: CacheWarmGate | None,
+    ) -> None:
+        """Mark one leaf into ``results[index - 1]``.
+
+        ``prior_accumulated`` holds the marks of the leaves already marked in this leaf's
+        group (its siblings, with ECF substitution its whole top-level question). ``stop`` is
+        set once the run has failed; the leaf is then left unmarked. ``warm_gate`` makes the
+        first AI call per prompt prefix run alone (see :class:`CacheWarmGate`).
+        """
+        if stop is not None and stop.is_set():
+            return
         flat = answers.get(q.id)
         student_answer = flat.answer if flat else None
         student_working = flat.working_out if flat else None
         extraction_confidence = flat.confidence if flat else None
+
+        # A question the mark scheme prints as "Question Discounted" is credited to every
+        # candidate, so it comes first: a blank, a dropped answer or one the binder could
+        # not place (all below) must not take it away, and nothing is read or marked.
+        if q.discounted:
+            cq = credit_discounted_question(q, student_answer, extraction_confidence)
+            results[index - 1] = cq
+            prior_accumulated[q.id] = cq.awarded_marks
+            corrected_by_id[q.id] = cq
+            _publish_progress(
+                question_id=q.id,
+                marker_source="deterministic",
+                confidence=1.0,
+                awarded=cq.awarded_marks,
+                max_marks=q.marks,
+            )
+            return
 
         # US-031 review MUST-FIX 7 (stronger fix): a dropped answer must be
         # distinguishable from a genuine student blank BEFORE dispatching to
@@ -3451,53 +3996,44 @@ def correct_paper(
                 if q.id in unbound_ids
                 else _build_dropped_corrected(q)
             )
-            corrected.append(cq)
-            prior_results_accumulated[q.id] = 0
+            results[index - 1] = cq
+            prior_accumulated[q.id] = 0
             corrected_by_id[q.id] = cq
-            bus.publish(
-                EventType.MARKING_PROGRESS,
+            _publish_progress(
                 question_id=q.id,
                 marker_source="dropped",
                 confidence=0.0,
                 awarded=0,
                 max_marks=q.marks,
-                index=index,  # enumerate position, not an emitted-frame count
-                total=total_leaves,
             )
-            continue
+            return
 
         if q.type == QuestionType.MCQ:
             cq = _build_mcq_corrected(q, student_answer, extraction_confidence)
-            corrected.append(cq)
-            prior_results_accumulated[q.id] = cq.awarded_marks
+            results[index - 1] = cq
+            prior_accumulated[q.id] = cq.awarded_marks
             corrected_by_id[q.id] = cq
-            bus.publish(
-                EventType.MARKING_PROGRESS,
+            _publish_progress(
                 question_id=q.id,
                 marker_source="deterministic",
                 confidence=1.0,
                 awarded=cq.awarded_marks,
                 max_marks=q.marks,
-                index=index,  # enumerate position, not an emitted-frame count
-                total=total_leaves,
             )
-            continue
+            return
         if ai is None:
             cq = _build_missing_corrected(q, student_answer, extraction_confidence)
-            corrected.append(cq)
-            prior_results_accumulated[q.id] = 0
+            results[index - 1] = cq
+            prior_accumulated[q.id] = 0
             corrected_by_id[q.id] = cq
-            bus.publish(
-                EventType.MARKING_PROGRESS,
+            _publish_progress(
                 question_id=q.id,
                 marker_source="missing",
                 confidence=0.0,
                 awarded=0,
                 max_marks=q.marks,
-                index=index,  # enumerate position, not an emitted-frame count
-                total=total_leaves,
             )
-            continue
+            return
 
         # US-039: a non-MCQ leaf the student left BLANK earns an unflagged 0
         # with no paid call. Checked here -- AFTER the MCQ branch (already
@@ -3512,11 +4048,10 @@ def correct_paper(
         # marker. See `_build_blank_corrected` for the full ruling.
         if _is_blank(student_answer) and _is_blank(student_working):
             cq = _build_blank_corrected(q, extraction_confidence)
-            corrected.append(cq)
-            prior_results_accumulated[q.id] = 0
+            results[index - 1] = cq
+            prior_accumulated[q.id] = 0
             corrected_by_id[q.id] = cq
-            bus.publish(
-                EventType.MARKING_PROGRESS,
+            _publish_progress(
                 question_id=q.id,
                 # Read off the record rather than repeating the builder's
                 # literal: this frame said "missing" for a blank until task
@@ -3528,16 +4063,14 @@ def correct_paper(
                 confidence=0.0,
                 awarded=0,
                 max_marks=q.marks,
-                index=index,  # enumerate position, not an emitted-frame count
-                total=total_leaves,
             )
-            continue
+            return
 
         sibling_prior: dict[str, int] = {}
         if q.parent_id is not None:
             sibling_prior = {
                 qid: marks
-                for qid, marks in prior_results_accumulated.items()
+                for qid, marks in prior_accumulated.items()
                 if leaf_by_id[qid].parent_id == q.parent_id
             }
         # `Drawing:` opens a description only in text the label binder's reader wrote.
@@ -3545,19 +4078,34 @@ def correct_paper(
         # is not asked for the word.
         reader_describes_drawings = q.id in reader_ids and student_answer == original[q.id].answer
         try:
-            mark = ai.mark_question(
-                q,
-                student_answer or "",
-                student_working,
-                prior_results=sibling_prior or None,
-                # #41 / A13: the paper's OWN printed principles govern the M/A
-                # dependency. `extract_gmp` has always populated
-                # `generic_marking_principles` and it was discarded here.
-                principles=principles,
-                default_rules=default_rules,
-                reader_describes_drawings=reader_describes_drawings,
-                equivalence_gate=equivalence_gate,
-            )
+            with (
+                warm_gate.around_call(reader_describes_drawings)
+                if warm_gate is not None
+                else contextlib.nullcontext()
+            ):
+                if stop is not None and stop.is_set():
+                    # The run failed while this leaf waited for the first call's cache write.
+                    return
+                try:
+                    mark = ai.mark_question(
+                        q,
+                        student_answer or "",
+                        student_working,
+                        prior_results=sibling_prior or None,
+                        # #41 / A13: the paper's OWN printed principles govern the M/A
+                        # dependency. `extract_gmp` has always populated
+                        # `generic_marking_principles` and it was discarded here.
+                        principles=principles,
+                        default_rules=default_rules,
+                        reader_describes_drawings=reader_describes_drawings,
+                        equivalence_gate=equivalence_gate,
+                    )
+                except RunStopError:
+                    # Raised inside the gate so the leaves waiting on it see `stop` the
+                    # moment they are let go, and send nothing more.
+                    if stop is not None:
+                        stop.set()
+                    raise
         except RunStopError:
             # US-030: a per-run token/USD ceiling breach is a stop signal for
             # the whole run, not a per-question marking failure. The broad
@@ -3576,20 +4124,26 @@ def correct_paper(
         except Exception as exc:
             # The detail (it can quote SQL, a connection string or a provider's request
             # body) goes to the log only; the browser gets fixed copy below.
-            log.warning("ai_marking_failed", question_id=q.id, error=str(exc), exc_info=True)
+            try:
+                log.warning("ai_marking_failed", question_id=q.id, error=str(exc), exc_info=True)
+            except Exception:
+                # Rendering the traceback walks the frames' locals while the other leaves'
+                # threads still change them, and structlog's default renderer can raise there
+                # ("dictionary changed size during iteration"). A log line must never turn one
+                # failed leaf into a failed paper.
+                log.warning("ai_marking_failed", question_id=q.id, error=str(exc))
             cq = _build_missing_corrected(q, student_answer, extraction_confidence)
             cq = cq.model_copy(update={"review_reason": "AI marking failed"})
-            corrected.append(cq)
+            results[index - 1] = cq
             corrected_by_id[q.id] = cq
-            # Deliberately no index/total here: the per-question counter belongs to
-            # MARKING_PROGRESS, and ERROR is not a progress frame. This `index` is
-            # simply skipped — the next question still reports its own enumerate
-            # position, so the counter stays aligned with the work list.
+            # Deliberately no progress frame: ERROR is not one. The leaf still counts as
+            # finished, so the next frame's count stays aligned with the work list.
+            _count_failed_leaf()
             bus.publish(
                 EventType.ERROR,
                 message=f"AI marking failed for q={q.id}. It has been flagged for review.",
             )
-            continue
+            return
         review_threshold = ai.review_threshold()
         cq = _build_ai_corrected(
             q,
@@ -3622,21 +4176,48 @@ def correct_paper(
             log=log,
             review_threshold=review_threshold,
         )
-        corrected.append(cq)
-        prior_results_accumulated[q.id] = cq.awarded_marks
+        results[index - 1] = cq
+        prior_accumulated[q.id] = cq.awarded_marks
         corrected_by_id[q.id] = cq
         if q.id in ai.deferred:
             pending[q.id] = (q, student_answer or "", student_working, extraction_confidence)
-        bus.publish(
-            EventType.MARKING_PROGRESS,
+        _publish_progress(
             question_id=q.id,
             marker_source="ai",
             confidence=mark.confidence,
             awarded=cq.awarded_marks,
             max_marks=q.marks,
-            index=index,  # enumerate position, not an emitted-frame count
-            total=total_leaves,
         )
+
+    workers = _marking_concurrency(gemini_client) if ai is not None else 1
+    if workers <= 1:
+        # One leaf at a time, in the scheme's order: the loop this function always ran.
+        sequential_prior: dict[str, int] = {}
+        for index, q in enumerate(leaves, start=1):
+            _mark_leaf(index, q, sequential_prior, None, None)
+    else:
+        # Leaves that depend on each other run in order inside one group; the groups overlap.
+        # A leaf is told the marks of its earlier siblings (same parent), and with ECF
+        # substitution reads the earlier leaves of its whole top-level question.
+        groups: dict[Hashable, list[tuple[int, Question]]] = {}
+        for index, q in enumerate(leaves, start=1):
+            key = _fanout_group_key(q, all_by_id, ecf_substitution=ecf_substitution is True)
+            groups.setdefault(key, []).append((index, q))
+        warm_gate = CacheWarmGate() if ai is not None and ai.caches_prefix() else None
+
+        def _mark_group(group: list[tuple[int, Question]], stop: threading.Event) -> None:
+            group_prior: dict[str, int] = {}
+            # A call of this group that waits for the provider's rate limit stops waiting once
+            # another group has failed (``stop``), so it never sends after the run has failed.
+            with stop_waits_on(stop):
+                for index, q in group:
+                    _mark_leaf(index, q, group_prior, stop, warm_gate)
+
+        run_groups(list(groups.values()), _mark_group, concurrency=workers)
+    unmarked = [q.id for q, cq in zip(leaves, results, strict=True) if cq is None]
+    if unmarked:
+        raise LemelyError(f"leaves left unmarked: {unmarked}")
+    corrected = [cq for cq in results if cq is not None]
 
     # Sub-project C: the capped escalations, most uncertain first, before adjudication.
     if gemini_client is not None and ai is not None:
@@ -3686,8 +4267,16 @@ def correct_paper(
     omitted = sum(1 for cq in marked if cq.addresses_question is None)
     if omitted:
         log.warning("marker_omitted_addresses_question", omitted=omitted, marked=len(marked))
-    result = _with_off_topic_check(
-        CorrectionResult(metadata=_exam_metadata(scheme), questions=corrected), extracted_answers
+    result = _without_review_on_discounted(
+        _with_off_topic_check(
+            CorrectionResult(
+                selection_snapshot=snapshot_for_scheme(scheme),
+                metadata=_exam_metadata(scheme),
+                questions=corrected,
+            ),
+            extracted_answers,
+        ),
+        discounted_ids,
     )
     if pages is None and expects_pages and not mcq_only:
         _warn_adjudication_without_pages(gemini_client)

@@ -145,6 +145,20 @@ def _disable_dotenv_file() -> Iterator[None]:
         Settings.model_config["env_file"] = original
 
 
+def _drop_cached_settings() -> None:
+    """Forget the process-wide ``get_settings()`` so the next read sees the current environment.
+
+    A module that calls ``create_app()`` at import (``test_authz_matrix_complete`` does, and
+    ``test_team_permission_adoption`` imports it) fills that ``lru_cache`` during collection,
+    before the session fixtures below patch the environment. Without this the cached
+    ``Settings`` keeps ``usage.enforce`` / ``team.enforce_teacher_seats`` at their defaults for
+    every later test in the process, whatever the patched variables say.
+    """
+    deps = sys.modules.get("lemely.web.deps")
+    if deps is not None:
+        deps.get_settings.cache_clear()
+
+
 @pytest.fixture(scope="session", autouse=True)
 def _disable_usage_enforcement() -> Iterator[None]:
     """Route tests run without the usage ledger (paymob billing phase 04, deviation 11).
@@ -155,10 +169,12 @@ def _disable_usage_enforcement() -> Iterator[None]:
     """
     patch = pytest.MonkeyPatch()
     patch.setenv("LEMELY_USAGE__ENFORCE", "0")
+    _drop_cached_settings()
     try:
         yield
     finally:
         patch.undo()
+        _drop_cached_settings()
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -171,10 +187,12 @@ def _disable_teacher_seat_enforcement() -> Iterator[None]:
     """
     patch = pytest.MonkeyPatch()
     patch.setenv("LEMELY_TEAM__ENFORCE_TEACHER_SEATS", "0")
+    _drop_cached_settings()
     try:
         yield
     finally:
         patch.undo()
+        _drop_cached_settings()
 
 
 @pytest.fixture(autouse=True)

@@ -879,12 +879,25 @@ def test_drafts_list_in_the_order_publish_writes(
 
     written: list[tuple[str, str]] = []
     write = TableDataset._write
+    write_batched = TableDataset._write_batched
+    batching = False
 
     def spy(self: TableDataset, session: Session, kind: Any, key: Any, *rest: Any) -> None:
-        written.append((self.id, key_id(key)))
+        if not batching:  # a batch falling back to row by row is counted once
+            written.append((self.id, key_id(key)))
         write(self, session, kind, key, *rest)
 
+    def spy_batched(self: TableDataset, session: Session, pending: Any) -> None:
+        nonlocal batching
+        written.extend((self.id, key_id(item.key)) for item in pending)
+        batching = True
+        try:
+            write_batched(self, session, pending)
+        finally:
+            batching = False
+
     monkeypatch.setattr(TableDataset, "_write", spy)
+    monkeypatch.setattr(TableDataset, "_write_batched", spy_batched)
     with sm() as s:  # the drafts as staged, which is not the order they apply in
         staged = s.execute(
             sa.text(
