@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     import pytest
 
     from lemely.core.loose_schemas import MarkScheme
+    from lemely.runtime.config import Settings
 
 
 class SchemeWork:
@@ -31,13 +32,16 @@ class SchemeWork:
 
 
 def spy_on_scheme_work(
-    monkeypatch: pytest.MonkeyPatch, paid_parse: Callable[[], MarkScheme]
+    monkeypatch: pytest.MonkeyPatch, paid_parse: Callable[[], MarkScheme], settings: Settings
 ) -> SchemeWork:
     """Swap the scheme resolver's parsers for spies and count its cover reads.
 
     The deterministic parse always hands on (a ``ParseError``), so a run that reaches it reaches
-    the paid model parse, which returns ``paid_parse()``. The cover read is the real one, run
-    for real (pair this with the ``in_process_sandbox`` fixture).
+    the paid model parse (the fin4 Claude parse behind ``[gemini] mark_scheme_fallback_enabled``),
+    which returns ``paid_parse()``. The flag is turned on for *settings* (the object the app under
+    test is handed): with it off the resolver never builds the paid parser, so a spy on it could
+    not go red when a refused paper reached it. The cover read is the real one, run for real
+    (pair this with the ``in_process_sandbox`` fixture).
     """
     work = SchemeWork()
 
@@ -49,7 +53,9 @@ def spy_on_scheme_work(
             raise ParseError("needs the model parser")
 
     class _Paid:
-        def __init__(self, _client: object) -> None: ...
+        def __init__(
+            self, _client: object, _settings: object, *, request_deadline: float | None = None
+        ) -> None: ...
 
         def __call__(self, _path: object) -> MarkScheme:
             work.parses.append("paid")
@@ -61,6 +67,7 @@ def spy_on_scheme_work(
             return super().__call__(pdf_path)
 
     monkeypatch.setattr(student, "WorkerSchemeParser", _Deterministic)
-    monkeypatch.setattr(student, "GeminiMarkSchemeParser", _Paid)
+    monkeypatch.setattr(student, "Fin4MarkSchemeParser", _Paid)
+    monkeypatch.setattr(settings.gemini, "mark_scheme_fallback_enabled", True)
     monkeypatch.setattr(student, "WorkerSchemeIdentity", _CountedIdentity)
     return work
