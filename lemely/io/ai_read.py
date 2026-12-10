@@ -432,21 +432,154 @@ def _printed(text: str, source: str, *, after_negation: bool = False) -> bool:
     A number at the start of the text is part of the text ("35 °C" is not "25 °C"), so it is
     never dropped before the check. It is only read as a mark label ("1. idea A" for a cell that
     prints "1 idea A", "M2: idea" for "M2 idea") when the cell prints that same label directly
-    before the rest of the text. ``after_negation`` is for a reject or ignore string, see
-    :func:`_occurs`.
+    before the rest of the text. A text that differs from the cell only by the joiners the parser
+    puts between table cells, or by the column header it glues into every row, is printed too
+    (:func:`_printed_by_tokens`). ``after_negation`` is for a reject or ignore string, see
+    :func:`_occurs`; those strings keep the strict check.
     """
     folded = _fold(text)
     if _in_source(folded, source, after_negation=after_negation):
         return True
     lead = _LEADING_MARK.match(folded)
-    if lead is None or not (rest := folded[lead.end() :]):
+    if lead is not None and (rest := folded[lead.end() :]):
+        label = re.escape(lead["label"])
+        for printed, tail in ((source, rest), (_squash(source), _squash(rest))):
+            pattern = re.compile(rf"(?<![\w.,]){label}[\s.:)\-]*{re.escape(tail)}")
+            if any(
+                _right_ok(tail[-1], printed, found.end()) for found in pattern.finditer(printed)
+            ):
+                return True
+    return not after_negation and _printed_by_tokens(folded, source)
+
+
+#: What a reply and a cell are compared by in :func:`_printed_by_tokens`: words, numbers (a minus
+#: sign kept) and the symbols that change what a line says, a tick included (a tick the cell does
+#: not print is a read of the page image, not of the text). ":" "," "." and brackets are joiners
+#: the parser puts between table cells ("neurones.: \u2713"), so they never count.
+_TOKEN = re.compile(
+    r"(?:(?<![\w.,])[-\u2212])?\d+(?:[.,]\d+)*|[^\W\d_]+"
+    r"|[<>=+*^%\u00b0/\u00d7\u00f7\u2264\u2265\u00b1\u2192\u2713\u2714]"
+)
+#: Words a skipped stretch of the cell may never hold: dropping one changes what the cell credits.
+_NEVER_SKIPPED = frozenset(
+    [
+        "not",
+        "no",
+        "never",
+        "nor",
+        "neither",
+        "without",
+        "only",
+        "except",
+        "r",
+        "i",
+        "reject",
+        "rejected",
+        "ignore",
+        "ignored",
+        "allow",
+        "allowed",
+        "accept",
+        "accepted",
+        "credit",
+        "credited",
+        "award",
+        "con",
+        "ecf",
+        "owtte",
+        "aw",
+        "ora",
+        "max",
+        "any",
+        "each",
+        "or",
+        "and",
+        "both",
+        "all",
+        "more",
+        "less",
+        "than",
+        "least",
+        "most",
+        "fewer",
+        "greater",
+        "lower",
+        "higher",
+        "if",
+        "unless",
+        "must",
+        "should",
+        "one",
+        "two",
+        "three",
+        "four",
+        "✓",
+        "✔",
+    ]
+)
+#: How many cell words may stand between two of the reply's words (a glued column header).
+_MAX_SKIPPED_RUN = 12
+#: How far back from a match a negation is looked for, in cell words.
+_NEGATION_REACH = 6
+
+
+def _printed_by_tokens(folded: str, source: str) -> bool:
+    """V4 for a reply that only differs from the cell by joiners or by glued table header words.
+
+    The parser joins the cells of a table row with ": " and keeps the column header inside the row
+    ("uterus: letter in fig. 7.1 a, function ..."). A reply that copies the answer without the
+    header ("uterus: A") has every word, in the cell's order. It passes when its words are the
+    cell's words in the same order and every stretch of the cell skipped between two of them is
+    printed at least twice in the cell (a header repeats down the rows), holds no word of
+    :data:`_NEVER_SKIPPED`, holds a word of three letters and is not only numbers. A word the cell
+    does not print, a word moved, a number or a sign changed, a tick the cell does not print, and a
+    match that starts straight after a negation never pass.
+    """
+    reply = _TOKEN.findall(folded)
+    found = [(m.group(), m.start()) for m in _TOKEN.finditer(source)]
+    cell = [word for word, _ in found]
+    if not reply or len(reply) > len(cell):
         return False
-    label = re.escape(lead["label"])
-    for printed, tail in ((source, rest), (_squash(source), _squash(rest))):
-        pattern = re.compile(rf"(?<![\w.,]){label}[\s.:)\-]*{re.escape(tail)}")
-        if any(_right_ok(tail[-1], printed, found.end()) for found in pattern.finditer(printed)):
+    repeats: dict[tuple[int, int], bool] = {}
+
+    def repeated_header(start: int, end: int) -> bool:
+        """The cell words ``start`` to ``end`` are a header: one that repeats and says no rule."""
+        if (start, end) not in repeats:
+            run = cell[start:end]
+            width = len(run)
+            repeats[start, end] = (
+                not any(word in _NEVER_SKIPPED for word in run)
+                and not all(word[0].isdigit() for word in run)
+                and any(len(word) >= 3 and word.isalpha() for word in run)
+                and sum(1 for k in range(len(cell) - width + 1) if cell[k : k + width] == run) >= 2
+            )
+        return repeats[start, end]
+
+    failed: set[tuple[int, int]] = set()
+
+    def match_from(i: int, at: int) -> bool:
+        """Reply word ``i`` onwards, the next one at cell index ``at`` or later."""
+        if i == len(reply):
             return True
-    return False
+        if (i, at) in failed:
+            return False
+        for k in range(at, min(len(cell), at + _MAX_SKIPPED_RUN)):
+            matches = cell[k] == reply[i] and (k == at or repeated_header(at, k))
+            if matches and match_from(i + 1, k + 1):
+                return True
+        failed.add((i, at))
+        return False
+
+    def after_negation(index: int) -> bool:
+        """A negation stands just before cell word ``index``, in the words or in the raw text."""
+        before = " ".join(cell[max(0, index - _NEGATION_REACH) : index])
+        raw = source[max(0, found[index][1] - 40) : found[index][1]]
+        return _NEGATED.search(before) is not None or _NEGATED.search(raw) is not None
+
+    return any(
+        word == reply[0] and not after_negation(start) and match_from(1, start + 1)
+        for start, word in enumerate(cell)
+    )
 
 
 def _contained(needle: str, haystack: str) -> bool:

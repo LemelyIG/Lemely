@@ -869,3 +869,136 @@ def test_an_avp_heading_is_not_an_extra_answer_rule(heading: str) -> None:
     cell = cell_of(refusal(text, qid="2", marks=3, reason="other"))
     payload = reply("2", 3, ["idea A", "idea B", "AVP"], sm(pt(1), pt(2), pt(3)))
     assert check_reply(cell, json.dumps(payload)).marks == 3
+
+
+# --- J: the parser's joiners and glued table headers are no reason to refuse a point's text -------
+# The 2026-12-10 live read: 90 cells were refused text_not_in_source. The parser joins the cells
+# of a table row with ": " and keeps the column header inside every row ("uterus: letter in fig.
+# 7.1 A, function ..."), and the reader copies the answer without them ("uterus: A"). A reply
+# whose words are the cell's words in the cell's order passes when what it skips is a header that
+# repeats down
+# the rows. A word the cell does not print, a moved word, a changed number or sign, an inserted
+# negation, a skipped rule word and a tick the cell does not print are still refused.
+
+
+def _printed_in(text: str, cell: str, *, after_negation: bool = False) -> bool:
+    from lemely.io import ai_read
+
+    return bool(ai_read._printed(text, ai_read._fold(cell), after_negation=after_negation))
+
+
+#: 0610_s23_ms_31 7a, as the parser wrote it.
+_ORGANS = (
+    "lungs ;: letter E ;, function excretes carbon dioxide from the body\n"
+    "heart: letter B, function pumps blood ;\n"
+    "(urinary) bladder ;: letter F, function stores urine\n"
+    "kidney ;: letter A ;, function excretes urea, excess water and ions"
+)
+#: 0610_m23_ms_42 2b: a three-row table whose column headers are glued into every row.
+_ENZYMES = (
+    "lipase: protein fats / oils / lipids, amino acids / peptides fatty acid and glycerol\n"
+    "trypsin: protein protein, amino acids / peptides amino acids / peptides\n"
+    "maltase: protein maltose, amino acids / peptides glucose"
+)
+#: 0610_m23_ms_32 6b: a matching list, its letters on their own lines.
+_MATCHING = (
+    "combustion\nA\ndecomposition\nB\nformation of fossil fuel\nC\nphotosynthesis\nD\nrespiration"
+)
+#: Two rows with the same glued header words ("letter in fig. 7.1", "function").
+_HEADED = (
+    "heart: letter in fig. 7.1 B, function pumps blood ;\n"
+    "lungs: letter in fig. 7.1 E, function excretes carbon dioxide ;"
+)
+
+
+@pytest.mark.parametrize(
+    ("text", "cell"),
+    [
+        ("lungs: letter E", _ORGANS),  # whitespace before the joiner
+        ("kidney: letter A", _ORGANS),
+        ("C: photosynthesis", _MATCHING),  # ":" the cell does not print between two lines
+        ("lipase: fats / oils / lipids, fatty acid and glycerol", _ENZYMES),  # glued headers
+        ("trypsin: protein, amino acids / peptides", _ENZYMES),
+        ("maltase: maltose, glucose", _ENZYMES),
+        ("heart: B", _HEADED),  # a repeated header with a number in it
+        ("lungs: E", _HEADED),
+        ("heart: B, pumps blood", _HEADED),  # two stretches skipped, both repeated
+        (
+            "Information is transported by neurones. ✓",
+            "Information is transported by neurones.: ✓ ;",
+        ),
+        ("rate (of reaction) increases", "the rate of reaction increases ;"),
+    ],
+)
+def test_a_reply_that_differs_from_the_cell_only_by_joiners_or_glued_headers_is_printed(
+    text: str, cell: str
+) -> None:
+    assert _printed_in(text, cell)
+
+
+@pytest.mark.parametrize(
+    ("text", "cell"),
+    [
+        ("pepsin: protein, amino acids / peptides", _ENZYMES),  # a word the cell does not print
+        ("A: combustion", _MATCHING),  # the same words, the other way round
+        ("B: respiration", _MATCHING),  # re-paired: what lies between them is no header
+        ("D: formation of fossil fuel", _MATCHING),
+        ("heart: pumps blood", _ORGANS),  # skips "letter B function": printed once, not a header
+        ("heart: E", _HEADED),  # a letter from another row
+        ("5 mol", "15 mol of gas ;"),  # a number is whole
+        ("x < 5", "x > 5 ;"),  # an inequality is not a joiner
+        ("x = 3.2", "x = -3.2 ;"),  # a minus sign is part of the number
+        ("credit: heat", "do not credit heat ;"),  # the match may not follow a negation
+        ("credit: heat", "doesn't credit heat ;"),
+        ("credit: heat", "not (credit heat) ;"),
+        ("Information is transported by neurones. ✓", "Information is transported by neurones. ;"),
+        ("uterus: A", "uterus: function A ;\nlungs: B ;"),  # "function" is printed once
+        ("heart: valve", "heart: not valve ;\nlungs: not valve ;"),  # a rule word is never skipped
+        ("heart: valve", "heart: only valve ;\nlungs: only valve ;"),
+        ("heart: valve", "heart: 1 2 valve ;\nlungs: 1 2 valve ;"),  # only numbers are no header
+        ("heart: valve", "heart: a an valve ;\nlungs: a an valve ;"),  # no word of three letters
+        ("heart blood", "lungs ;"),  # nothing of the reply is in the cell
+    ],
+)
+def test_a_reply_with_a_word_moved_missing_changed_or_negated_is_still_not_printed(
+    text: str, cell: str
+) -> None:
+    assert not _printed_in(text, cell)
+
+
+def test_a_reject_or_ignore_string_is_not_relaxed() -> None:
+    # the lists keep the strict check: a relaxed one would let a rule line pass as an answer
+    assert not _printed_in("lungs: letter E", _ORGANS, after_negation=True)
+    assert _printed_in("lungs: letter E", _ORGANS)
+
+
+def test_a_long_reply_is_not_an_exponential_search() -> None:
+    cell = " ".join(["table"] * 60) + " end"
+    reply = " ".join(["table"] * 40) + " absent"
+    assert not _printed_in(reply, cell)  # must return, not hang
+
+
+def _headed_cell() -> Any:
+    return cell_of(refusal(_HEADED, qid="7a", marks=2, reason="table_cells"))
+
+
+def test_a_table_read_without_its_glued_headers_is_accepted_as_a_cell() -> None:
+    payload = reply("7a", 2, ["heart: B", "lungs: E"], sm(pt(1), pt(2)))
+    assert [p.marks for p in check_reply(_headed_cell(), json.dumps(payload)).answer_points] == [
+        1,
+        1,
+    ]
+
+
+def test_a_table_read_with_the_answers_of_two_rows_swapped_is_refused() -> None:
+    payload = reply("7a", 2, ["heart: E", "lungs: B"], sm(pt(1), pt(2)))
+    assert rejects_with(_headed_cell(), payload).code == "text_not_in_source"
+
+
+def test_an_accept_string_is_relaxed_the_same_way_and_a_foreign_one_is_not() -> None:
+    ok = reply("7a", 2, ["heart: B", "lungs: E"], sm(pt(1), pt(2)))
+    ok["points"][0]["accept"] = ["heart: B, pumps blood"]
+    assert check_reply(_headed_cell(), json.dumps(ok)).marks == 2
+    bad = reply("7a", 2, ["heart: B", "lungs: E"], sm(pt(1), pt(2)))
+    bad["points"][0]["accept"] = ["heart: pumps water"]
+    assert rejects_with(_headed_cell(), bad).code == "text_not_in_source"
