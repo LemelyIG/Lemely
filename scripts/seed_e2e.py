@@ -1198,10 +1198,14 @@ def accuracy_report_for_score(
     percentage, grade = score
     awarded = round(percentage)
     maximum = 100
+    # A question carrying per-point verdicts is marked out of its scheme's points, so the
+    # review screen's ticks can add up to Lemely's mark; the paper-level prediction stays as is.
+    question_awarded = len(matched_point_ids or []) if point_verdicts else awarded
+    question_maximum = len(point_verdicts) if point_verdicts else maximum
     question = CorrectedQuestion(
         question_id="1",
-        awarded_marks=awarded,
-        maximum_marks=maximum,
+        awarded_marks=question_awarded,
+        maximum_marks=question_maximum,
         confidence=confidence,
         confidence_score=confidence_score,
         needs_teacher_review=needs_teacher_review,
