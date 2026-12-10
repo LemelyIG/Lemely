@@ -41,6 +41,9 @@ export function examGrades(reference: ReferenceData | undefined, paperCode: stri
   const tier = tierForPapers(subjectFor(reference, subjectCode), Number.isNaN(paper) ? [] : [paper])
   return targetGradesFor(reference, subjectCode, tier)
 }
+
+/** The ladder drawn when the catalogue has no vocabulary for the paper (still loading, unknown code, or no ingested thresholds). */
+export const DEFAULT_EXAM_GRADES: readonly string[] = ["A*", "A", "B", "C", "D", "E", "U"]
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
 export type ClassExamsState = "first-run" | "sparse" | "normal"
@@ -91,7 +94,8 @@ export interface HistogramColumn {
 }
 /** A column for every grade the paper can award (`examGrades`), plus any grade that was awarded anyway. */
 export function histogramColumns(counts: GradeCount[], awardable: readonly string[] = []): HistogramColumn[] {
-  const shown = counts.filter((c) => awardable.includes(c.grade) || c.count > 0)
+  const ladder = awardable.length > 0 ? awardable : DEFAULT_EXAM_GRADES
+  const shown = counts.filter((c) => ladder.includes(c.grade) || c.count > 0)
   const tallest = Math.max(1, ...shown.map((c) => c.count))
   return shown.map((c) => ({
     grade: c.grade,

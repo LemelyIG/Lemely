@@ -135,8 +135,9 @@ describe("histogramColumns", () => {
     expect(histogramColumns(ladder({ B: 3 }), extended).map((c) => c.grade)).toEqual(["A*", "A", "B", "C", "D", "E", "U"])
     expect(histogramColumns(ladder({ F: 1 }), extended).map((c) => c.grade)).toContain("F")
   })
-  it("shows only awarded grades while the served vocabulary is still loading", () => {
-    expect(histogramColumns(ladder({ B: 3, C: 1 })).map((c) => c.grade)).toEqual(["B", "C"])
+  it("falls back to the full A* to U ladder when the catalogue has no vocabulary for the paper", () => {
+    expect(histogramColumns(ladder({ B: 3, C: 1 })).map((c) => c.grade)).toEqual(["A*", "A", "B", "C", "D", "E", "U"])
+    expect(histogramColumns(ladder({ B: 3 }), []).map((c) => c.grade)).toContain("A*")
   })
   it("scales to the tallest bar with a 6% floor", () => {
     const cols = histogramColumns(ladder({ A: 10, B: 5 }), extended)
