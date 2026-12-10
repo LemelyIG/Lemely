@@ -357,6 +357,24 @@ def test_unmarked_rows_equal_to_the_tariff_are_still_one_mark_per_row() -> None:
     assert [p.marks for p in question.answer_points] == [1, 1, 1]
 
 
+def test_one_mark_each_for_any_n_of_a_list_is_a_pick_n_list_not_an_unmarked_table() -> None:
+    texts = ["plastics", "sewage", "microbes"]
+    cell = band_cell("1 mark each for any two of:\n" + "\n".join(texts), 2)
+    question = check_reply(cell, json.dumps(per_row(texts, 2)))
+    assert [p.marks for p in question.answer_points] == [1, 1, 1]
+    other = band_cell("1 mark each for any three of:\n" + "\n".join(texts), 2)
+    assert rejects_with(other, per_row(texts, 2)).code == "reason_shape"
+
+
+def test_one_mark_each_for_any_n_of_a_list_is_a_pick_n_list_not_an_unmarked_table() -> None:
+    texts = ["plastics", "sewage", "microbes"]
+    cell = band_cell("1 mark each for any two of:\n" + "\n".join(texts), 2)
+    question = check_reply(cell, json.dumps(per_row(texts, 2)))
+    assert [p.marks for p in question.answer_points] == [1, 1, 1]
+    other = band_cell("1 mark each for any three of:\n" + "\n".join(texts), 2)
+    assert rejects_with(other, per_row(texts, 2)).code == "reason_shape"
+
+
 def test_a_banded_sum_capped_below_its_own_point_count_is_refused() -> None:
     # Valid on its face (attainable 3 = tariff, three points for 3 marks), yet "b or c" scores once.
     cell = band_cell(BAND_ROWS, 3, guidance="all correct = 3 marks", reason="table_cells")
