@@ -2374,3 +2374,167 @@ def test_a_reject_string_that_only_sounds_like_a_third_mark_rule_is_listed(answe
         rows_cell(PLAIN_TEXT, f"R {answer}"), json.dumps(rows_reply(reject=[answer]))
     )
     assert question.rejected_answers == [answer]
+
+
+# --- fix round 6 (B1''): any number below the tariff refuses a one-point read ---------------------
+
+
+@pytest.mark.parametrize(
+    "printed",
+    [
+        "all three correct = 2 marks; one error - 1",
+        "all three correct = 2 marks; one error \u2013 1",
+        "two marks for all four correct; one for two or three correct",
+        "2 marks for all four correct; one for two or three",
+        "all four correct = 2 marks; award one if two or three are correct",
+        "all four correct = 2 marks; otherwise one",
+        "all four correct = 2 marks; else 1",
+        "all four correctly labelled - 2; two or three correctly labelled - 1",
+        "all four labelled correctly: two marks; two or three labelled correctly: one",
+        "four correct - 2 marks, two or three - one",
+        "award 0, 1 or 2 marks",
+        "C2 all four correct; C1 two or three correct",
+        "all four correct = 2 marks; 2 or 3 correct, one",
+        "all four correct = 2 marks; ½ mark each",
+        "all four correct = 2 marks; half a mark for two",
+        "all four correct = 3 marks; two correct = two",
+        "all four correct (3); (2) for three",
+    ],
+)
+def test_any_number_below_the_tariff_refuses_a_one_point_read(printed: str) -> None:
+    # Review 483g B1'': _MARK_COUNT cannot read every form a lower mark is printed in, so a
+    # graded band shipped as one all-or-nothing point. Any number token below the tariff refuses.
+    tariff = 3 if "= 3 marks" in printed or "(3)" in printed else 2
+    for reason in ("other", "unmarked_rows"):
+        cell = band_cell(FOUR_ROWS, tariff, guidance=printed, reason=reason)
+        caught = rejects_with(cell, whole_table(" ".join(FOUR_TEXTS), tariff))
+        assert caught.code == "reason_shape", (reason, printed)
+        assert "graded band" in caught.detail, (reason, printed)
+
+
+@pytest.mark.parametrize(
+    ("printed", "tariff"),
+    [
+        ("all three correct = 2 marks", 2),
+        ("both correct = 2 marks", 2),
+        ("all 4 correct (2)", 2),
+        ("all four correct = 2 marks, otherwise = 0", 2),
+        ("all four correct = 2 marks; otherwise 0 marks", 2),
+        ("all four correct = 3 marks; five or six wrong = 0", 3),
+        ("all four correct = 3 marks", 3),
+        ("all four correct = 1 mark", 1),
+        ("all four needed for the mark", 1),
+        ("all four correct = 1 mark; one error = 0", 1),
+    ],
+)
+def test_no_number_below_the_tariff_still_leaves_a_one_point_read_accepted(
+    printed: str, tariff: int
+) -> None:
+    for reason in ("other", "unmarked_rows"):
+        cell = band_cell(FOUR_ROWS, tariff, guidance=printed, reason=reason)
+        question = check_reply(cell, json.dumps(whole_table(" ".join(FOUR_TEXTS), tariff)))
+        assert [p.marks for p in question.answer_points] == [tariff], (reason, printed)
+
+
+def test_a_number_below_the_tariff_in_a_multi_point_read_is_left_alone() -> None:
+    # the rule applies to a one-point read only: two 1-mark points on tariff 2 print "1 mark"
+    cell = band_cell("river\nsea", 2, guidance="one mark for each; 1 mark per row", reason="other")
+    question = check_reply(cell, json.dumps(per_row(["river", "sea"], 2)))
+    assert [p.marks for p in question.answer_points] == [1, 1]
+
+
+# --- fix round 6 (S2''): a credit statement printed after an answer ends the reach of a marker ---
+
+
+@pytest.mark.parametrize(
+    "guidance",
+    [
+        "R heat, warmth gets the mark",
+        "R heat, warmth gets a mark",
+        "R heat, warmth gets credit",
+        "R heat, warmth earns the mark",
+        "R heat, warmth receives credit",
+        "R heat, warmth gets 1 mark",
+        "R heat, give marks for warmth",
+        "R heat, give the mark for warmth",
+        "R heat, gives a mark for warmth",
+    ],
+)
+def test_a_credit_statement_after_the_answer_ends_the_reach_of_a_marker(guidance: str) -> None:
+    # Review 483g S2'': each of these listed "warmth", a credited alternative, as a reject string.
+    caught = rejects_with(rows_cell(PLAIN_TEXT, guidance), rows_reply(reject=["warmth"]))
+    assert caught.code == "text_not_in_source", guidance
+    assert "does not follow" in caught.detail, guidance
+
+
+@pytest.mark.parametrize(
+    ("guidance", "listed"),
+    [
+        ("R heat, warmth gets the mark", "heat"),
+        ("R heat, give marks for warmth", "heat"),
+        ("R heat, warmth does not get the mark", "warmth"),
+        ("R heat, warmth never gets credit", "warmth"),
+        ("R heat given off", "heat given off"),
+        ("R gives off heat", "gives off heat"),
+        ("R gets hot", "gets hot"),
+    ],
+)
+def test_a_credit_statement_still_lists_the_reject_before_it_and_a_negated_one_cuts_nothing(
+    guidance: str, listed: str
+) -> None:
+    question = check_reply(rows_cell(PLAIN_TEXT, guidance), json.dumps(rows_reply(reject=[listed])))
+    assert question.rejected_answers == [listed]
+
+
+# --- fix round 6 (S3''): more mark rules are no reject or ignore string ---------------------------
+
+
+@pytest.mark.parametrize(
+    "rule",
+    [
+        "a second tick",
+        "second tick",
+        "over four ticks",
+        "5 or more ticks",
+        "five ticks",
+        "any more ticks",
+        "at most two ticks",
+        "at least two ticks",
+        "no more than two",
+        "no more than two answers",
+        "two ticks in one row",
+        "contradictions",
+        "lists",
+        "a list of more than two",
+        "list of more than three answers",
+    ],
+)
+def test_still_more_printed_mark_rules_are_no_reject_or_ignore_string(rule: str) -> None:
+    # Review 483g S3'': each of these was accepted as a string the cell does not credit.
+    for label, marker in (("reject", "R"), ("ignore", "IGNORE")):
+        cell = rows_cell(PLAIN_TEXT, f"{marker} {rule}")
+        caught = rejects_with(cell, rows_reply(**{label: [rule]}))
+        assert caught.code == "text_not_in_source", (label, rule)
+        assert "mark rule" in caught.detail, (label, rule)
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "second law",
+        "two atoms",
+        "five carbon atoms",
+        "most of the heat",
+        "at the top",
+        "no more heat",
+        "contradiction",
+        "list",
+        "more than one",
+        "a second",
+    ],
+)
+def test_a_reject_string_that_only_sounds_like_a_fourth_mark_rule_is_listed(answer: str) -> None:
+    question = check_reply(
+        rows_cell(PLAIN_TEXT, f"R {answer}"), json.dumps(rows_reply(reject=[answer]))
+    )
+    assert question.rejected_answers == [answer]

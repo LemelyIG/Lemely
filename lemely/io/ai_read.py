@@ -520,29 +520,34 @@ _REJECT_MARKER = re.compile(
 #: How far before a reject or ignore string its R / I / "not" marker may stand.
 _MARKER_REACH = 40
 #: What a cell prints in front of text it DOES credit: "A", "allow", "accept", "credit", "award",
-#: "condone", "CON", "ecf". Only an upper-case "A" or "CON" is one (a lower-case "a" is the
-#: article), checked before the text is case-folded, and not the "A" of "vitamin A" or "blood group
-#: A". A word that follows a negation ("do not credit heat") lists what is NOT credited and ends
-#: nothing.
+#: "condone", "CON", "ecf", "give marks". Only an upper-case "A" or "CON" is one (a lower-case "a"
+#: is the article), checked before the text is case-folded, and not the "A" of "vitamin A" or "blood
+#: group A". A word that follows a negation ("do not credit heat") lists what is NOT credited and
+#: ends nothing.
 _ALLOW_TOKEN = re.compile(
     r"(?<!\w)(?<![Vv]itamin )(?<![Gg]roup )(?<![Pp]oint )(?<![Tt]ype )(?<![Hh]epatitis )A(?!\w)"
     r"|(?<!\w)(?:CON|Con|FT|ft)(?!\w)"
     r"|(?i:(?<!not )(?<!n't )(?<!\bno )(?<!never )\b"
     r"(?:allow(?:s|ed|able)?|accept(?:s|ed|able)?|credit(?:s|ed)?|award(?:s|ed)?|condone[ds]?"
     r"|ecf|e\.c\.f\.?|ora)(?!\w))"
+    r"|(?i:(?<!not )(?<!n't )(?<!\bno )(?<!never )\bgive[sn]?\s+"
+    r"(?:(?:the|a|one|1|full)\s+)?marks?(?!\w))"
 )
 #: What a cell prints AFTER an answer it does credit: "warmth acceptable", "warmth is allowed",
 #: "warmth can be credited", "warmth gains credit", "warmth scores", "warmth is fine", "warmth ora",
-#: "warmth (A)", "warmth = A", "warmth \u2713". The credited stretch is cut from the clause back to
-#: the last "," or "." or bracket before it and the clause is split there (the stretch is dropped,
-#: the text after it is a part of its own), so a marker earlier on the line never reaches either. A
-#: negated word ("heat not acceptable") says the answer is NOT credited and cuts nothing.
+#: "warmth (A)", "warmth = A", "warmth \u2713", "warmth gets the mark", "warmth earns credit"
+#: ("give marks for warmth" puts the credit word before the answer: :data:`_ALLOW_TOKEN`). The
+#: credited stretch is cut from the clause back to the last "," or "." or bracket before it and the
+#: clause is split there (the stretch is dropped, the text after it is a part of its own), so a
+#: marker earlier on the line never reaches either. A negated word ("heat not acceptable") says the
+#: answer is NOT credited and cuts nothing.
 _POSTFIX_CREDIT = re.compile(
     r"[^,.;(\[{]*?(?:"
     r"\(\s*(?:A|CON)\s*\)|=\s*(?:A|CON)(?!\w)|[\u2713\u2714]"
     r"|(?i:(?<!not )(?<!n't )(?<!\bno )(?<!never )\b(?:(?:is|are|also|can\s+be|may\s+be|be)\s+)*"
     r"(?<!not )(?<!n't )(?:acceptable|allowable|allowed|accepted|credited|creditable|fine|ok|okay"
-    r"|gains?\s+credit|scores?|ora)(?!\w))"
+    r"|(?:gains?|gets?|earns?|receives?)\s+(?:(?:the|a|one|1|full)\s+)?(?:credit|marks?)"
+    r"|scores?|ora)(?!\w))"
     r")"
 )
 _EDGE = re.compile(r"^\W+|\W+$")
@@ -811,6 +816,31 @@ def _lower_mark(source: str, tariff: int) -> str | None:
     return None
 
 
+#: Any number a cell prints, in digits or words, or a mark code ("B1", "C1"), in folded text: not
+#: part of a word or a number ("CO2", "H2O", "1.5.2" are no token; "1.5" is one).
+_NUMBER_TOKEN = re.compile(
+    rf"(?<![\w.])(?:[bmac](?P<code>\d+)|(?P<digit>{_MARK_NUM})|(?P<word>{_MARK_WORD}))(?![\w])"
+)
+
+
+def _lower_number(source: str, tariff: int) -> str | None:
+    """The first number the folded source prints that is more than 0 and below the tariff.
+
+    Broader than :func:`_lower_mark` on purpose: that one reads the forms a scheme prints a mark in,
+    and a form it cannot read ("- 1", "one for two or three", "otherwise one", "C1", "0, 1 or 2")
+    ships a graded band as one all-or-nothing point. A one point read worth the tariff has no use
+    for a smaller number anywhere in its cell, so any of them refuses it, a mark or not. A 0 is what
+    one point already says, and the tariff itself or a larger number refuses nothing.
+    """
+    for found in _NUMBER_TOKEN.finditer(source):
+        token = next(value for value in found.groupdict().values() if value is not None)
+        token = token.replace(",", ".")
+        value = _MARK_WORDS[token] if token in _MARK_WORDS else float(token)
+        if 0 < value < tariff:
+            return found.group()
+    return None
+
+
 def _graded_band(source: str, tariff: int) -> str | None:
     """Why the printed bands are graded (a lower mark for fewer right answers), or ``None``.
 
@@ -1025,6 +1055,7 @@ _RULE_NOUN = (
     r"(?:ticks?|crosse?s?|answers?|responses?|box(?:es)?|lines?|labels?|words?|circles?|names?"
     r"|items?|choices?)"
 )
+_COUNT_WORD = r"(?:one|two|three|four|five|six|seven|eight|nine|ten)"
 _MARK_RULE = re.compile(
     r"\b(?:each|any|every|per)\s+(?:additional|extra)\b|\bin\s+combination\b|\bonly\s+once\b"
     rf"|\b(?:additional|extra|excess|incorrect|wrong|further|surplus)\s+{_RULE_NOUN}\b"
@@ -1034,6 +1065,13 @@ _MARK_RULE = re.compile(
     r"|\bonce\s+only\b|\bnot\s+both\b|\bonly\s+the\s+first\b"
     r"|\bfirst\s+(?:\w+\s+)?(?:answers?|responses?)\s+only\b"
     r"|\b(?:contradictory|conflicting)\s+(?:answers?|responses?)\b|\blist\s+of\s+answers\b"
+    # review 483g S3'': a count of ticks or answers ("a second tick", "five ticks", "5 or more
+    # ticks", "two ticks in one row"), "at most", "at least", "no more than", "any more", and the
+    # plural of a heading ("contradictions", "lists", "a list of more than two")
+    rf"|\b(?:second|third|fourth|fifth|sixth)\s+{_RULE_NOUN}\b"
+    rf"|\b(?:\d+|{_COUNT_WORD})\s+(?:or\s+(?:more|fewer|less)\s+)?{_RULE_NOUN}\b"
+    r"|\bat\s+(?:most|least)\b|\bno\s+(?:more|fewer)\s+than\b|\bany\s+more\b"
+    r"|\bcontradictions\b|\blists\b|\blist\s+of\s+(?:more|over|at\s+least|up\s+to)\b"
 )
 
 
@@ -1190,8 +1228,14 @@ def _check_unmarked_table(
         )
     # A band `_BAND` does not recognise ("two marks for all four; one mark for two or three") is
     # read as one all-or-nothing point too (the prompt says so), so a lower mark printed anywhere
-    # beside one point worth the tariff refuses the leaf, band found or not.
-    if one_point and tariff >= 2 and (lower := _lower_mark(source, tariff)) is not None:
+    # beside one point worth the tariff refuses the leaf, band found or not. A form of a lower mark
+    # `_MARK_COUNT` cannot read ("- 1", "one for", "otherwise one", "C1", "0, 1 or 2") is no way
+    # out: any number below the tariff refuses (review 483g, B1'').
+    if (
+        one_point
+        and tariff >= 2
+        and (lower := _lower_mark(source, tariff) or _lower_number(source, tariff)) is not None
+    ):
         raise AiReadRejected(
             REASON_SHAPE,
             f"a graded band cannot be read: a lower mark ('{lower}') is printed beside one point "
