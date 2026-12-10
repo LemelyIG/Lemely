@@ -101,7 +101,10 @@ def _subset_scores(
 
 
 def test_the_selection_covers_the_expected_files_and_groups() -> None:
-    assert len(FILES) == 45
+    # 45 fin4-offline schemes + the 23 ai_read schemes of launch wave 1 (theory Biology/Chemistry).
+    # The ai_read schemes join the scope on purpose (no exclusive rows, no unreviewed either/or
+    # group reaching its cap), so the selection below is unchanged.
+    assert len(FILES) == 68
     assert {entry["file"] for entry in SELECTION} <= set(FILES)
     assert len(SELECTION) == 166
     assert len(FLAGGED) == 138
