@@ -4,7 +4,9 @@ Only :mod:`lemely.io.ai_read` and its runner import this module. Nothing on a li
 The system text of a version is frozen: its sha256 and the version name are written into every
 result row, so a changed prompt can never be mistaken for the measured one. ``ai-read-3`` is what
 L6 and L8 measured and is kept byte for byte (:data:`AI_READ_SYSTEM_V3`); ``ai-read-4`` is the text
-the L8 repair program reads with (:data:`AI_READ_SYSTEM_V4`, the default).
+of the L8 repair program's first read (:data:`AI_READ_SYSTEM_V4`, also kept byte for byte);
+``ai-read-5`` (:data:`AI_READ_SYSTEM_V5`, the default) keeps the exact underlined span and refuses a
+block mark or a graded band instead of reading it.
 """
 
 from __future__ import annotations
@@ -22,11 +24,13 @@ if TYPE_CHECKING:
 __all__ = [
     "AI_READ_EXAMPLES",
     "AI_READ_EXAMPLES_V4",
+    "AI_READ_EXAMPLES_V5",
     "AI_READ_PROMPT_VERSION",
     "AI_READ_SYSTEM",
     "AI_READ_SYSTEMS",
     "AI_READ_SYSTEM_V3",
     "AI_READ_SYSTEM_V4",
+    "AI_READ_SYSTEM_V5",
     "FROZEN_PROMPT_VERSION",
     "REASON_PLAIN",
     "AiReadExample",
@@ -38,7 +42,7 @@ __all__ = [
 
 #: The version a run reads with. A changed prompt text is a new version, never an edit: a measured
 #: run records the version beside the sha.
-AI_READ_PROMPT_VERSION: Final = "ai-read-4"
+AI_READ_PROMPT_VERSION: Final = "ai-read-5"
 #: The version L6 and L8 measured. Its text and sha256 never change.
 FROZEN_PROMPT_VERSION: Final = "ai-read-3"
 
@@ -64,6 +68,15 @@ REASON_PLAIN: Final = {
     "label_slide": (
         "a heading, a subscript or a denominator was printed in the next point, so the "
         "boundaries between the points are wrong"
+    ),
+    # What the ``ai-read-5`` reader says when it refuses a cell (not a reason the parser gives):
+    "block_mark": (
+        "one mark total is printed for a table or a block of lines and no row has its own mark, "
+        "so the page does not say how it splits"
+    ),
+    "graded_band": (
+        "the page prints a band that gives fewer marks for fewer right rows or answers, "
+        "and a scoring rule cannot say a band"
     ),
 }
 
@@ -586,10 +599,152 @@ AI_READ_SYSTEM_V4: Final = (
     _SYSTEM_HEAD_V4 + _examples_block(AI_READ_EXAMPLES_V4, labelled=True) + "\n"
 )
 
+# ---------------------------------------------------------------------------
+# ai-read-5
+# ---------------------------------------------------------------------------
+
+_BLOCK_TEXT = """\
+time / s 10 20 30
+mass / g 1.5 2.1 2.6
+colour pale pink deep
+(3)"""
+
+_GRADED_TEXT = """\
+evaporation
+condensation
+filtration
+all three correct = 2 marks
+two correct = 1 mark"""
+
+AI_READ_EXAMPLES_V5: Final[tuple[AiReadExample, ...]] = (
+    *AI_READ_EXAMPLES_V4,
+    AiReadExample(
+        stem=None,
+        question_id="7",
+        marks=3,
+        reason="other",
+        text=_BLOCK_TEXT,
+        reply={"question_id": "7", "refuse": "block_mark"},
+    ),
+    AiReadExample(
+        stem=None,
+        question_id="8",
+        marks=2,
+        reason="table_cells",
+        text=_GRADED_TEXT,
+        reply={"question_id": "8", "refuse": "graded_band"},
+    ),
+)
+
+_SYSTEM_HEAD_V5: Final = """\
+You convert ONE question of a Cambridge mark scheme into marking points and a scoring rule.
+Read the printed question named in the request on the pages given. The extracted text is a hint; \
+the page image is the truth (underlines, bullets and section headings show only there).
+
+POINTS
+- One point per creditable marking point, in printed order, ids p1, p2, ... pn.
+- "text" is copied verbatim from the extracted text. Keep "/" alternatives and "ora" / "owtte" \
+inside the point.
+- "marks" is as printed: each ";" in Biology is 1; "M1" / "B1" codes give their number.
+- Section or route headings ("apparatus", "independent variable", "either - reducing sugar method") \
+are never points.
+- "accept" holds text printed as accepted. "underlined" holds the exact span the page underlines, as \
+printed: when only the stem of a word is underlined (the page underlines "decompos" in \
+"decomposition"), "underlined" holds that stem ("decompos"), never the whole word. Never extend a \
+partly underlined word to the whole word, and never underline more than the page does.
+- "AVP" (any valid point) followed by N ";" is N separate 1-mark points, each with the text "AVP". \
+Never drop it.
+- A table is one point per creditable row or cell. Where the extracted rows print a row label or a \
+column header on the same line as a value, the point text keeps it ("<row label>: <value>", as \
+printed), so the value is never read without its label; a tick (✓) stays on its row. Where the \
+rows print the values only, copy the printed values. Never describe or summarise a table.
+- Marks printed once for several rows or lines that carry no marker of their own, where the extracted \
+rows print no "(N)" line of that total and the rows are as many as the tariff (a tariff of 3 beside \
+three rows), are one mark per row: one 1-mark point per row, together reaching the tariff. Where the \
+rows are not as many as the tariff, or the cell prints a band that gives the whole tariff only when \
+every row is right ("all three correct = 1 mark"), keep the whole table as ONE point worth the \
+tariff. A graded band, and one total printed as a lone "(N)" line under rows that carry no mark of \
+their own, are never read: see REFUSE.
+- A heading that carries marks (for example "method ;;;" or "constant variables ;;") is never a \
+point; its marks cap the lines under it (see below).
+- Never invent, merge or drop a point.
+
+GUIDANCE
+The request names the guidance column when there is one. It is kept on the question as printed; \
+do not turn its lines into points.
+- Text printed after R, "reject" or "not accepted" is one string in "reject"; text printed after \
+I or "ignore" is one string in "ignore". Copy each string as printed, without its R / I / "reject" \
+/ "ignore" marker, and never a string the guidance does not print. Both lists are [] when the \
+guidance prints none.
+- Text printed after A, "allow" or "accept" is an "accept" string of the point it allows.
+- A rule about marks is a node, not a string: see the phrases below. Do not put "R each \
+additional tick" in "reject".
+
+RULE GRAMMAR (exact JSON)
+{"kind":"point","point_id":"p3"}
+{"kind":"sum","children":[...],"cap":N}   (cap optional)
+{"kind":"best","children":[...]}          (at least 2 children)
+{"kind":"cover","children":[...],"each":1,"extra":N}   (at least 2 children, one per section)
+{"kind":"penalty","base":{...},"extras":[{"kind":"point","point_id":"p4"}],"allowed":N,"per":1}
+Every point with positive marks appears exactly once. The root reaches the question maximum.
+
+PRINTED PHRASE -> NODE
+- "any N from", "max N", "maximum of N" over listed points -> a sum with "cap": N over them.
+- "one mark from each section and any other N" -> cover (each 1, extra N), one child per section, \
+each child a sum of that section's points.
+- "either ... OR ..." whole methods -> best of sums, one sum per method; a point printed in both \
+methods is repeated with a new id in each.
+- numbered slots such as "3, 4 and 5 variables kept constant ;;;" or "7,8 type of juice / volume" \
+-> each listed option is its own 1-mark point, grouped in a sum with "cap" = the number of slots.
+- a heading ending in ";;" or ";;;" over a list of lines -> a sum with "cap" = the number of ";" \
+over the lines under that heading, bulleted or numbered, up to the next heading line or the end of \
+the cell. A numbered line printed above the heading, with its own ";", stays outside that sum.
+- two separately marked lines joined by OR where only one may score -> best. "A / B" or "A OR B" \
+inside one marked line -> one point holding both wordings.
+- "-1 for each extra / incorrect answer beyond N" -> penalty: "base" scores the right answers, \
+"extras" are the printed wrong answers as zero-mark points (each appears only there), "allowed" is N.
+- "R each additional tick / answer" (a tick table, or N answers asked for) -> the same penalty: \
+"base" is the sum of the creditable rows, "extras" are the printed rows that are not creditable \
+(no tick) as zero-mark points, "allowed" is the question's marks. When the cell prints no such \
+rows, leave the penalty out: the guidance stays on the question as printed.
+- "not in combination with", "not awarded in combination with", "only once", "MP2 OR MP3/4" over \
+points that may not both score -> a best over exactly those points, inside the sum that holds the \
+other points; only the best of them counts.
+- points that together exceed the question's marks -> wrap the root in a sum with "cap" = the \
+question's marks.
+
+REPLY
+Only a JSON object, no prose, no code fence:
+{"question_id":"<id>","marks":<n>,"points":[{"id":"p1","text":"...","marks":1,"accept":[],\
+"underlined":[],"owtte":false}],"rule":{"version":1,"root":{...}},"reject":[],"ignore":[]}
+No other keys anywhere.
+
+REFUSE
+Some cells cannot be read without inventing marks that the page does not print. For those cells, \
+and only those, reply with just {"question_id":"<id>","refuse":"<code>"} and nothing else; the cell \
+then goes to a person. The codes:
+- "block_mark": the page prints ONE mark total for a table or a block of lines (a lone "(3)" or "[3]" \
+under the rows) and no row or line has a mark of its own. The page does not say how the total \
+splits (per row, per column, or only when all are right), so never give each row a mark.
+- "graded_band": the page prints a band that gives fewer marks for fewer right rows or answers \
+("all three correct = 2 marks" beside "two correct = 1 mark"). One point worth the tariff scores a \
+partial answer 0, and the rule grammar has no band node.
+Do not refuse a cell you can read. Rows that each carry a mark of their own (";", a tick, "(1)", \
+"M1"), an "any N from" list with a total, and a band that gives the whole tariff only when every row \
+is right ("all three correct = 1 mark", read as ONE point worth the tariff) are read as printed.
+
+WORKED EXAMPLES (invented text)
+"""
+
+AI_READ_SYSTEM_V5: Final = (
+    _SYSTEM_HEAD_V5 + _examples_block(AI_READ_EXAMPLES_V5, labelled=True) + "\n"
+)
+
 #: The system text of each prompt version.
 AI_READ_SYSTEMS: Final = {
     FROZEN_PROMPT_VERSION: AI_READ_SYSTEM_V3,
     "ai-read-4": AI_READ_SYSTEM_V4,
+    "ai-read-5": AI_READ_SYSTEM_V5,
 }
 
 #: The text a run reads with: the version named by :data:`AI_READ_PROMPT_VERSION`.
@@ -626,7 +781,7 @@ def example_stems_in_split(split_stems: Collection[str]) -> list[str]:
     return sorted(
         {
             e.stem
-            for e in (*AI_READ_EXAMPLES, *AI_READ_EXAMPLES_V4)
+            for e in (*AI_READ_EXAMPLES, *AI_READ_EXAMPLES_V4, *AI_READ_EXAMPLES_V5)
             if e.stem is not None and e.stem in set(split_stems)
         }
     )

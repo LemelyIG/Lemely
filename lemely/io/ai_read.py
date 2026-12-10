@@ -125,6 +125,13 @@ TYPE: Final = "type"
 TEXT_NOT_IN_SOURCE: Final = "text_not_in_source"
 POINTS_MISSING: Final = "points_missing"
 REASON_SHAPE: Final = "reason_shape"
+#: One mark total is printed for a table or a block and no row has a mark of its own: the page does
+#: not say how it splits, so a read that gives each row a mark invents the split (``ai-read-5``).
+BLOCK_MARK: Final = "block_mark"
+#: The page prints a band that gives fewer marks for fewer right rows (``ai-read-5``).
+GRADED_BAND: Final = "graded_band"
+#: The two codes a reply of ``ai-read-5`` may refuse a cell with: ``{"question_id", "refuse"}``.
+_REFUSE_CODES: Final = frozenset({BLOCK_MARK, GRADED_BAND})
 #: The refusal reason for marks printed once against several rows that carry no marker of their own.
 _UNMARKED_ROWS: Final = "unmarked_rows"
 #: Outcomes that are not a validation verdict: nothing usable came back from the call.
@@ -171,6 +178,18 @@ class AiReadRejected(Exception):
         super().__init__(f"{code}: {detail}" if detail else code)
         self.code = code
         self.detail = detail
+
+
+class AiReadRefused(AiReadRejected):
+    """The reader refused the cell on purpose (``ai-read-5``): ``code`` says why, not that it erred.
+
+    It is a rejection like any other (nothing is read, the cell goes to a person), but it is not an
+    invalid reply, so the corrective retry never follows it.
+    """
+
+    def __init__(self, code: str, question_id: str) -> None:
+        super().__init__(code, f"the reader refused question {question_id}: {code}")
+        self.question_id = question_id
 
 
 class AiReadStopped(Exception):
@@ -321,6 +340,20 @@ def _forbid_rule_extras(rule: object) -> None:
             raise AiReadRejected(INVALID_REPLY, f"unexpected key in rule node: {sorted(extra)}")
 
 
+def _refusal(raw: dict[str, Any]) -> AiReadRejected:  # type: ignore[explicit-any]
+    """The rejection a refusal reply stands for, or an ``invalid_reply`` for one of another shape.
+
+    A refusal is exactly ``{"question_id": "<id>", "refuse": "<code>"}`` with a code of
+    :data:`_REFUSE_CODES`; any other key beside it, or any other code, is an invalid reply.
+    """
+    question_id, code = raw.get("question_id"), raw.get("refuse")
+    if set(raw) != {"question_id", "refuse"} or not isinstance(question_id, str) or not question_id:
+        return AiReadRejected(INVALID_REPLY, "a refusal is exactly question_id and refuse")
+    if not isinstance(code, str) or code not in _REFUSE_CODES:
+        return AiReadRejected(INVALID_REPLY, f"refuse: {_short(str(code))} is not a refusal code")
+    return AiReadRefused(code, question_id)
+
+
 def parse_reply(text: str) -> AiReadReply:
     """V1: the reply text as an :class:`AiReadReply`, or an ``invalid_reply`` rejection."""
     body = text.strip()
@@ -332,6 +365,8 @@ def parse_reply(text: str) -> AiReadReply:
         raise AiReadRejected(INVALID_REPLY, f"not JSON: {_short(str(exc))}") from exc
     if not isinstance(raw, dict):
         raise AiReadRejected(INVALID_REPLY, "the reply is not a JSON object")
+    if "refuse" in raw:
+        raise _refusal(raw)
     _forbid_rule_extras(raw.get("rule"))
     try:
         return AiReadReply.model_validate(raw)
@@ -1062,6 +1097,65 @@ def _check_extras(reply: AiReadReply, source: str) -> None:
             )
 
 
+#: A line that prints only a mark total: "(3)", "[3]", "( 3 )".
+_TOTAL_LINE = re.compile(r"^\s*[\(\[]\s*(?P<n>\d+)\s*[\)\]]\s*$")
+#: A mark a line prints for itself: "(1)", "[2]", ";", a tick, or a code such as "M1" / "B1" / "A1".
+_OWN_MARK = re.compile(r"[\(\[]\s*\d+\s*[\)\]]|;|[✓✔]|\b[MBA]\d\b")
+
+
+def _unmarked_block(lines: Sequence[str], total_at: int) -> list[str]:
+    """The lines straight above the total line at ``total_at`` that print no mark of their own.
+
+    Blank lines are skipped; the walk up stops at a line that carries a mark of its own, at an
+    earlier total line, or at the start of the cell.
+    """
+    block: list[str] = []
+    for line in reversed(lines[:total_at]):
+        if not line.strip():
+            continue
+        if _OWN_MARK.search(line) or _TOTAL_LINE.match(line):
+            break
+        block.append(line)
+    block.reverse()
+    return block
+
+
+def _check_block_mark(refusal: StructureRefusal, reply: AiReadReply) -> None:
+    """``ai-read-5``: one printed total for a block is never split into rows that carry marks.
+
+    A cell that prints a lone "(3)" under two or more lines that have no mark of their own (a
+    titration table) gives 3 marks to the block as a whole; the page does not say whether they go
+    one per row, one per column or only when every row is right. A reply that holds two or more
+    points worth marks inside that block invents the split, so the leaf is refused and goes to a
+    person. Rows that print a mark of their own (";", "(1)", a tick, "M1") end the block, a total of
+    1 is a marker, a pick-N list ("any two from") with a total is a cap and not a split, and one
+    point that holds the whole block is not a split.
+    """
+    lines = refusal.text.splitlines()
+    for at, line in enumerate(lines):
+        total = _TOTAL_LINE.match(line)
+        if total is None or int(total["n"]) < 2:
+            continue
+        block = _unmarked_block(lines, at)
+        if len(block) < 2:
+            continue
+        block_text = _fold(" ".join(block))
+        if _ANY_N.search(block_text) or _MAX_N.search(block_text):
+            continue
+        marked = [
+            point
+            for point in reply.points
+            if point.marks > 0 and (own := _fold(point.text)) and _contained(own, block_text)
+        ]
+        if len(marked) >= 2:
+            raise AiReadRejected(
+                BLOCK_MARK,
+                f"one total '({total['n']})' is printed under {len(block)} lines that carry no "
+                f"mark of their own, and {len(marked)} points inside them are worth marks: the "
+                "page does not say how the total splits",
+            )
+
+
 def _check_unmarked_table(
     refusal: StructureRefusal, source: str, reply: AiReadReply, rule: ScoringRule
 ) -> None:
@@ -1203,13 +1297,23 @@ def validate(cell: AiReadCell, reply: AiReadReply) -> Question:
         raise AiReadRejected(code, "a printed phrase has no matching node in the rule")
     if not _reason_shape_ok(refusal.reason, rule, refusal.text, refusal.marks):
         raise AiReadRejected(REASON_SHAPE, f"the rule has no node for {refusal.reason}")
+    _check_block_mark(refusal, reply)
     _check_unmarked_table(refusal, source, reply, rule)
     return question
 
 
 def check_reply(cell: AiReadCell, text: str) -> Question:
-    """V1 to V8 on a reply's text."""
-    return validate(cell, parse_reply(text))
+    """V1 to V8 on a reply's text (a refusal reply, ``ai-read-5``, is a rejection with its code)."""
+    try:
+        parsed = parse_reply(text)
+    except AiReadRefused as refused:
+        asked = cell.refusal.question_id
+        if not _same_id(refused.question_id, asked):
+            raise AiReadRejected(
+                IDENTITY, f"refusal is for {refused.question_id!r}, expected {asked!r}"
+            ) from refused
+        raise
+    return validate(cell, parsed)
 
 
 # ---------------------------------------------------------------------------

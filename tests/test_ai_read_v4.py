@@ -1117,11 +1117,11 @@ def test_ai_read_4_text_is_pinned() -> None:
     assert prompts().prompt_sha256("ai-read-4") == AI_READ_4_SHA256
 
 
-def test_the_default_prompt_is_ai_read_4_with_its_own_sha() -> None:
+def test_ai_read_4_is_its_own_version_with_its_own_sha() -> None:
+    # ai-read-5 is the default since the holdout check (test_ai_read_v5.py); 4 stays reachable.
     prompt = prompts()
-    assert prompt.AI_READ_PROMPT_VERSION == "ai-read-4"
-    assert prompt.AI_READ_SYSTEM == prompt.AI_READ_SYSTEM_V4
-    assert prompt.prompt_sha256() == prompt.prompt_sha256("ai-read-4") != AI_READ_3_SHA256
+    assert prompt.AI_READ_SYSTEMS["ai-read-4"] == prompt.AI_READ_SYSTEM_V4
+    assert prompt.prompt_sha256("ai-read-4") != AI_READ_3_SHA256
 
 
 def test_an_unknown_prompt_version_has_no_sha() -> None:
@@ -1129,11 +1129,13 @@ def test_an_unknown_prompt_version_has_no_sha() -> None:
         prompts().prompt_sha256("ai-read-9")
 
 
-def test_a_request_is_built_from_the_default_prompt_and_can_name_the_frozen_one() -> None:
+def test_a_request_can_name_ai_read_4_and_the_frozen_ai_read_3() -> None:
     from lemely.io.ai_read import build_request
 
     prompt = prompts()
-    assert build_request(plain_cell()).system == prompt.AI_READ_SYSTEM_V4
+    assert (
+        build_request(plain_cell(), prompt_version="ai-read-4").system == prompt.AI_READ_SYSTEM_V4
+    )
     frozen = build_request(plain_cell(), prompt_version="ai-read-3")
     assert frozen.system == prompt.AI_READ_SYSTEM_V3
 

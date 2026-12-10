@@ -1,0 +1,305 @@
+"""AI read v5 (holdout check of ``ai-read-4``): exact underlined span, no invented block-mark split.
+
+The Opus check of the 11 cells ``ai-read-4`` accepted on the holdout found two wrong against the
+page, both from patterns the validators let through: a stem underline widened to the whole word
+(0610_w25_ms_43 2b: the page underlines only "decompos") and one printed "(3)" for a whole titration
+table split into one mark per row (5070_w22_ms_42 5e). ``ai-read-5`` is the new prompt version; the
+validators refuse the block-mark split. ``ai-read-3`` and ``ai-read-4`` stay byte for byte what
+was measured.
+"""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+import pytest
+
+from lemely.io.ai_read import (
+    ACCEPTED,
+    REJECTED,
+    AiReadRejected,
+    agree,
+    check_reply,
+    parse_reply,
+    read_cell,
+)
+from tests.test_ai_read import FakeClient, cell_of, pt, refusal, reply, sm
+from tests.test_ai_read_v4 import AI_READ_3_SHA256, AI_READ_4_SHA256, prompts
+
+#: The extracted text of 5070_w22_ms_42 5e as the parser handed it over: one "(3)" under a 3 x 3
+#: table, and the mean's own "(1)".
+TITRATION_TEXT = "1 2 3\n24.2 46.5 32.7\n0.0 25.2 11.2\n24.2 21.3 21.5\n(3)\nAverage =21.4(1)"
+TITRATION_ROWS = ["24.2 46.5 32.7", "0.0 25.2 11.2", "24.2 21.3 21.5", "Average =21.4"]
+
+
+def titration_cell(text: str = TITRATION_TEXT) -> Any:
+    return cell_of(refusal(text, qid="5e", marks=4, reason="other", parent="5", pages=(10,)))
+
+
+def titration_reply(rows: list[str] = TITRATION_ROWS) -> dict[str, Any]:
+    """The reply ``ai-read-4`` gave for 5e: one 1-mark point per row, all four summed."""
+    return reply("5e", 4, rows, sm(*(pt(n) for n in range(1, len(rows) + 1))))
+
+
+def rejects_with(cell: Any, payload: dict[str, Any] | str) -> AiReadRejected:
+    text = payload if isinstance(payload, str) else json.dumps(payload)
+    with pytest.raises(AiReadRejected) as caught:
+        check_reply(cell, text)
+    return caught.value
+
+
+#: The sha256 of the system text of ``ai-read-5``. Until the first paid run reads with it this pin
+#: moves with the text; from then on the text never changes (a change is ``ai-read-6``).
+AI_READ_5_SHA256 = "3e82f8c9f65e87ed7efbc5a1e0fc5e6b13a75ac529f1b734c1f80557e7146f5d"
+
+
+# --- A: the prompt -------------------------------------------------------------------------------
+
+
+def v5_system() -> str:
+    return str(prompts().AI_READ_SYSTEM_V5)
+
+
+def test_ai_read_5_is_a_new_version_with_its_own_sha_and_is_the_default() -> None:
+    prompt = prompts()
+    shas = {v: prompt.prompt_sha256(v) for v in ("ai-read-3", "ai-read-4", "ai-read-5")}
+    assert len(set(shas.values())) == 3
+    assert prompt.AI_READ_PROMPT_VERSION == "ai-read-5"
+    assert prompt.AI_READ_SYSTEM == prompt.AI_READ_SYSTEM_V5 == prompt.AI_READ_SYSTEMS["ai-read-5"]
+    assert prompt.prompt_sha256() == shas["ai-read-5"]
+
+
+def test_ai_read_5_text_is_pinned() -> None:
+    import hashlib
+
+    assert hashlib.sha256(v5_system().encode()).hexdigest() == AI_READ_5_SHA256
+    assert prompts().prompt_sha256("ai-read-5") == AI_READ_5_SHA256
+
+
+def test_ai_read_3_and_4_stay_reachable_and_byte_identical() -> None:
+    prompt = prompts()
+    assert prompt.prompt_sha256("ai-read-3") == AI_READ_3_SHA256
+    assert prompt.prompt_sha256("ai-read-4") == AI_READ_4_SHA256
+    assert prompt.AI_READ_SYSTEMS["ai-read-4"] == prompt.AI_READ_SYSTEM_V4
+    assert prompt.AI_READ_SYSTEMS["ai-read-3"] == prompt.AI_READ_SYSTEM_V3
+
+
+def test_ai_read_5_keeps_the_exact_underlined_span() -> None:
+    system = " ".join(v5_system().split())
+    assert "Never extend a partly underlined word to the whole word" in system
+    assert '"underlined" holds that stem ("decompos")' in system
+    assert "Never extend" not in " ".join(str(prompts().AI_READ_SYSTEM_V4).split())
+
+
+def test_ai_read_5_refuses_a_block_mark_and_a_graded_band_instead_of_reading_them() -> None:
+    prompt = prompts()
+    system = " ".join(v5_system().split())
+    assert '{"question_id":"<id>","refuse":"<code>"}' in system
+    assert '"block_mark"' in system
+    assert '"graded_band"' in system
+    assert "never give each row a mark" in system
+    plain = prompt.REASON_PLAIN
+    for code in ("block_mark", "graded_band"):
+        assert plain[code] != plain["other"]
+    assert plain["block_mark"] != plain["graded_band"]
+
+
+def test_ai_read_5_drops_the_example_that_taught_a_graded_band_as_one_point() -> None:
+    graded = "4 correct = 2 marks; 2 or 3 correct = 1 mark"
+    assert graded in str(prompts().AI_READ_SYSTEM_V4)  # the example is in the frozen text
+    system = " ".join(v5_system().split())
+    assert graded not in system
+    assert "2 or 3 correct = 1 mark" not in system
+    assert "(all or nothing)" not in system
+    # a band that scores less for fewer correct rows is refused, never one point worth the tariff
+    assert "scores a partial answer 0" in system
+    assert "only when every row is right" in system  # the all-or-nothing band is still ONE point
+
+
+def test_no_ai_read_5_example_comes_from_the_measured_split() -> None:
+    assert prompts().example_stems_in_split({"5070_w22_ms_42", "0610_w25_ms_43"}) == []
+    assert all(e.stem is None for e in prompts().AI_READ_EXAMPLES_V5)
+
+
+def test_a_request_is_built_from_ai_read_5_by_default_and_names_4_and_3_on_request() -> None:
+    from lemely.io.ai_read import build_request
+
+    prompt = prompts()
+    cell = titration_cell()
+    assert build_request(cell).system == prompt.AI_READ_SYSTEM_V5
+    assert build_request(cell, prompt_version="ai-read-4").system == prompt.AI_READ_SYSTEM_V4
+    assert build_request(cell, prompt_version="ai-read-3").system == prompt.AI_READ_SYSTEM_V3
+
+
+# --- B: the refusal reply ------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("code", ["block_mark", "graded_band"])
+def test_a_refusal_reply_is_a_rejection_with_the_readers_code(code: str) -> None:
+    caught = rejects_with(titration_cell(), {"question_id": "5e", "refuse": code})
+    assert caught.code == code
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"question_id": "5e", "refuse": "because"},  # a code that is not one
+        {"question_id": "5e", "refuse": 3},
+        {"question_id": "5e", "refuse": "block_mark", "marks": 4},  # another key beside it
+        {"refuse": "block_mark"},  # no question id
+    ],
+)
+def test_a_refusal_reply_of_another_shape_is_an_invalid_reply(payload: dict[str, Any]) -> None:
+    assert rejects_with(titration_cell(), payload).code == "invalid_reply"
+
+
+def test_a_refused_cell_is_one_call_then_rejected_with_the_code_and_a_fault_is_not_retried() -> (
+    None
+):
+    client = FakeClient([{"question_id": "5e", "refuse": "block_mark"}])
+    outcome = read_cell(client, titration_cell())
+    assert (outcome.status, outcome.reason, outcome.calls) == (REJECTED, "block_mark", 1)
+    assert len(client.requests) == 1
+
+
+def test_two_refusals_are_a_rejected_cell_and_a_refusal_with_a_read_is_a_disagreement() -> None:
+    cell = titration_cell()
+    refused = {"question_id": "5e", "refuse": "block_mark"}
+    both = [read_cell(FakeClient([refused]), cell, repeat=n) for n in (1, 2)]
+    verdict = agree(cell, both)
+    assert (verdict.status, verdict.reason) == (REJECTED, "block_mark")
+    whole = reply(
+        "5e",
+        4,
+        ["24.2 46.5 32.7 0.0 25.2 11.2 24.2 21.3 21.5", "Average =21.4"],
+        sm(pt(1), pt(2)),
+        point_marks={1: 3},
+    )
+    read = read_cell(FakeClient([whole]), cell, repeat=2)
+    assert read.status == ACCEPTED
+    assert agree(cell, [both[0], read]).status == "disagree"
+
+
+# --- C: the validator ----------------------------------------------------------------------------
+
+
+def test_one_printed_block_mark_split_into_rows_is_refused_5e() -> None:
+    caught = rejects_with(titration_cell(), titration_reply())
+    assert caught.code == "block_mark"
+    assert "(3)" in caught.detail
+
+
+def test_the_split_is_refused_with_the_two_repeats_of_the_holdout_run() -> None:
+    # the same reply on both repeats: the verdict is a rejection, never an accepted leaf
+    cell = titration_cell()
+    text = json.dumps(titration_reply())
+    outcomes = [read_cell(FakeClient([text]), cell, repeat=n) for n in (1, 2)]
+    assert [o.status for o in outcomes] == [REJECTED, REJECTED]
+    assert agree(cell, outcomes).reason == "block_mark"
+
+
+def test_two_rows_of_the_block_are_enough_to_refuse() -> None:
+    cell = titration_cell()
+    payload = reply(
+        "5e",
+        4,
+        [TITRATION_ROWS[0], TITRATION_ROWS[1], TITRATION_ROWS[3]],
+        sm(pt(1), pt(2), pt(3)),
+        point_marks={1: 1, 2: 2, 3: 1},
+    )
+    assert rejects_with(cell, payload).code == "block_mark"
+
+
+def test_the_block_stops_at_a_row_that_carries_its_own_mark() -> None:
+    # "Average =21.4(1)" is its own point: one point inside the block and the mean is not a split
+    cell = titration_cell()
+    payload = reply(
+        "5e", 4, [TITRATION_ROWS[0], TITRATION_ROWS[3]], sm(pt(1), pt(2)), point_marks={1: 3}
+    )
+    assert check_reply(cell, json.dumps(payload)).marks == 4
+
+
+# Controls: cells that print per-row marks, or that the check must not read as a split.
+
+
+def test_control_rows_each_marked_with_a_semicolon_are_accepted() -> None:
+    text = "1 2 3\n24.2 46.5 32.7 ;\n0.0 25.2 11.2 ;\n24.2 21.3 21.5 ;\n(3)\nAverage =21.4(1)"
+    question = check_reply(titration_cell(text), json.dumps(titration_reply()))
+    assert [p.marks for p in question.answer_points] == [1, 1, 1, 1]
+
+
+def test_control_rows_each_marked_with_a_tick_are_accepted() -> None:
+    text = "1 2 3\n24.2 46.5 32.7 ✓\n0.0 25.2 11.2 ✓\n24.2 21.3 21.5 ✓\n(3)\nAverage =21.4(1)"
+    rows = [f"{r} ✓" for r in TITRATION_ROWS[:3]] + TITRATION_ROWS[3:]
+    question = check_reply(titration_cell(text), json.dumps(titration_reply(rows)))
+    assert len(question.answer_points) == 4
+
+
+def test_control_rows_each_carrying_a_bracketed_mark_are_accepted() -> None:
+    text = (
+        "final reading 24.2 46.5 32.7 (1)\ninitial reading 0.0 25.2 11.2 (1)\n"
+        "titre 24.2 21.3 21.5 (1)\n(3)\nAverage =21.4(1)"
+    )
+    rows = [
+        "final reading 24.2 46.5 32.7",
+        "initial reading 0.0 25.2 11.2",
+        "titre 24.2 21.3 21.5",
+        "Average =21.4",
+    ]
+    question = check_reply(titration_cell(text), json.dumps(titration_reply(rows)))
+    assert len(question.answer_points) == 4
+
+
+def test_control_rows_carrying_mark_codes_are_accepted() -> None:
+    text = (
+        "M1 final readings 24.2 46.5 32.7\nM1 initial readings 0.0 25.2 11.2\n"
+        "A1 titres 24.2 21.3 21.5\n(3)\nAverage =21.4(1)"
+    )
+    rows = [
+        "final readings 24.2 46.5 32.7",
+        "initial readings 0.0 25.2 11.2",
+        "titres 24.2 21.3 21.5",
+        "Average =21.4",
+    ]
+    assert check_reply(titration_cell(text), json.dumps(titration_reply(rows))).marks == 4
+
+
+def test_control_a_block_mark_read_as_one_point_worth_the_marks_is_not_a_split() -> None:
+    # not refused by this check: one point that holds the whole block invents no per-row marks
+    cell = titration_cell()
+    payload = reply(
+        "5e",
+        4,
+        ["24.2 46.5 32.7 0.0 25.2 11.2 24.2 21.3 21.5", "Average =21.4"],
+        sm(pt(1), pt(2)),
+        point_marks={1: 3},
+    )
+    assert check_reply(cell, json.dumps(payload)).marks == 4
+
+
+def test_control_a_pick_n_list_with_a_printed_total_is_a_cap_not_a_split() -> None:
+    text = "any two from:\nidea a\nidea b\nidea c\n(2)"
+    cell = cell_of(refusal(text, qid="2", marks=2, reason="other"))
+    payload = reply("2", 2, ["idea a", "idea b", "idea c"], sm(pt(1), pt(2), pt(3), cap=2))
+    assert check_reply(cell, json.dumps(payload)).marks == 2
+
+
+def test_control_a_block_mark_of_one_is_a_marker_not_a_block() -> None:
+    cell = cell_of(refusal("idea a\nidea b\n(1)", qid="2", marks=1, reason="other"))
+    payload = reply("2", 1, ["idea a idea b"], pt(1))
+    assert check_reply(cell, json.dumps(payload)).marks == 1
+
+
+def test_control_a_cell_with_no_printed_total_is_still_one_mark_per_row() -> None:
+    # decision O3 stays: the tariff beside three rows with no "(N)" line printed
+    cell = cell_of(
+        refusal("evaporation\ncondensation\nfiltration", qid="2", marks=3, reason="unmarked_rows")
+    )
+    payload = reply("2", 3, ["evaporation", "condensation", "filtration"], sm(pt(1), pt(2), pt(3)))
+    assert [p.marks for p in check_reply(cell, json.dumps(payload)).answer_points] == [1, 1, 1]
+
+
+def test_a_parsed_refusal_is_not_an_accepted_reply() -> None:
+    with pytest.raises(AiReadRejected):
+        parse_reply(json.dumps({"question_id": "5e", "refuse": "block_mark"}))
