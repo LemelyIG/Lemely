@@ -212,6 +212,26 @@ def test_a_subject_with_a_later_first_year_has_no_cells_before_it(
     assert _cell(coverage, "s23") == Cell("s23", "missing", 0, 1)
 
 
+def test_biology_and_chemistry_cells_start_in_2023_and_the_others_in_2019(
+    sm: sessionmaker[Session],
+) -> None:
+    # Owner decision 149: the real defaults, no monkeypatch.
+    for code in ("0580", "0610", "5070"):
+        _exec(
+            sm,
+            "INSERT INTO subjects (code, name, board, active) VALUES (:c, 'S', 'caie', true)",
+            c=code,
+        )
+        _syllabus(sm, 1, subject=code)
+    coverage = _coverage(sm)
+    assert coverage.sessions[0] == "m19"
+    assert _cell(coverage, "w22", "0580") == Cell("w22", "missing", 0, 1)
+    for code in ("0610", "5070"):
+        assert _cell(coverage, "m19", code) == Cell("m19", "not_offered", 0, 0)
+        assert _cell(coverage, "w22", code) == Cell("w22", "not_offered", 0, 0)
+        assert _cell(coverage, "s23", code) == Cell("s23", "missing", 0, 1)
+
+
 def test_practical_papers_are_never_expected(sm: sessionmaker[Session]) -> None:
     _syllabus(sm, 1)
     _exec(
