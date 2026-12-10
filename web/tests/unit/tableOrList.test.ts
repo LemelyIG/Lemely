@@ -49,7 +49,6 @@ describe("TableOrList (brief decision 4)", () => {
   })
   it("every remaining teacher table screen uses it", () => {
     const screens = [
-      "ClassPapers",
       "AtRiskList",
       "MarkSchemes",
       "Quizzes",

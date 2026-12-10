@@ -666,7 +666,7 @@ export const teacherRoute: RouteObject = {
     {
       path: "grading",
       element: <MarkPapersConsole />,
-      handle: { title: "Mark papers", skeleton: "page-header" },
+      handle: { title: "Grading", skeleton: "page-header" },
     },
     {
       path: "upload",

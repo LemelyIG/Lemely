@@ -50,8 +50,16 @@ from lemely.db.at_risk_repo import AtRiskAckService
 from lemely.db.base import Base
 from lemely.db.class_repo import ClassService
 from lemely.db.exam_cells_repo import ExamCellsRepository
-from lemely.db.models import TeacherPaper, User
-from lemely.db.models.enums import DifficultySource, QuestionDifficulty, QuestionSource, Role
+from lemely.db.models import Attempt, ClassEnrollment, ReviewQueueItem, TeacherPaper, User
+from lemely.db.models.enums import (
+    AttemptOrigin,
+    DifficultySource,
+    QuestionDifficulty,
+    QuestionSource,
+    ReviewStatus,
+    Role,
+    UploadStatus,
+)
 from lemely.db.models.quizzes import QuestionBank
 from lemely.db.question_bank_repo import QuestionBankService
 from lemely.db.scheme_corpus_repo import SchemeCorpusRepository
@@ -448,6 +456,7 @@ def _report(
     topic: str = "Moments",
     grade: str = "D",
     question_ids: tuple[str, ...] = ("5b",),
+    plagiarism_flagged: bool = False,
 ) -> AccuracyReport:
     """Build a real AccuracyReport with one non-MCQ question per id in ``question_ids``.
 
@@ -468,6 +477,7 @@ def _report(
             needs_teacher_review=needs_review,
             marker_source="ai",
             topic=topic,
+            plagiarism_flagged=plagiarism_flagged,
         )
         for question_id in question_ids
     ]
@@ -1206,7 +1216,7 @@ def test_upload_with_mark_scheme_grades_instead_of_stalling_at_queued(
     assert teacher._row_kind(row) == "graded"
     assert row.report == report
     counts = {tab["id"]: tab["count"] for tab in client.get("/api/papers").json()["tabs"]}
-    assert counts == {"all": "1", "review": "0", "graded": "1", "processing": "0"}
+    assert counts == {"all": "1", "processing": "0", "review": "1", "waiting": "0", "released": "0"}
 
 
 def test_grade_reports_worker_failure_as_an_error_frame(
@@ -1400,7 +1410,7 @@ def test_upload_grades_without_the_client_ever_asking(
     assert teacher._row_kind(row) == "graded"
     assert row.report == report
     counts = {tab["id"]: tab["count"] for tab in client.get("/api/papers").json()["tabs"]}
-    assert counts == {"all": "1", "review": "0", "graded": "1", "processing": "0"}
+    assert counts == {"all": "1", "processing": "0", "review": "1", "waiting": "0", "released": "0"}
 
 
 def test_console_upload_writes_no_history_record(
@@ -3063,7 +3073,7 @@ def test_list_papers_empty(client: TestClient) -> None:
     body = client.get("/api/papers").json()
     assert body["papers"] == []
     counts = {tab["id"]: tab["count"] for tab in body["tabs"]}
-    assert counts == {"all": "0", "review": "0", "graded": "0", "processing": "0"}
+    assert counts == {"all": "0", "processing": "0", "review": "0", "waiting": "0", "released": "0"}
 
 
 def test_list_papers_reports_counts(
@@ -3074,7 +3084,10 @@ def test_list_papers_reports_counts(
 ) -> None:
     """Graded/review papers are summarised with data-backed marks and tab counts."""
     p1 = _seed_graded_paper(
-        paper_repo, storage_backend, teacher_user, _report(needs_review=False, grade="A")
+        paper_repo,
+        storage_backend,
+        teacher_user,
+        _report(needs_review=False, confidence_score=0.95, grade="A"),
     )
     p2 = _seed_graded_paper(
         paper_repo, storage_backend, teacher_user, _report(needs_review=True, grade="D")
@@ -3088,9 +3101,11 @@ def test_list_papers_reports_counts(
     assert by_id[p1]["maxMarks"] == 4
     assert by_id[p2]["kind"] == "review"
     assert by_id[p2]["needsReview"] is True
+    assert by_id[p2]["lifecycle"] == "review"
+    assert by_id[p1]["lifecycle"] == "waiting"
 
     counts = {tab["id"]: tab["count"] for tab in body["tabs"]}
-    assert counts == {"all": "2", "review": "1", "graded": "1", "processing": "0"}
+    assert counts == {"all": "2", "processing": "0", "review": "1", "waiting": "1", "released": "0"}
 
 
 def test_get_paper_detail(
@@ -5122,3 +5137,186 @@ def test_teacher_console_paper_with_a_pass_verdict_is_graded_as_before(
 
     assert teacher._row_kind(row) == "graded"
     assert row.error is None and row.report is not None
+
+
+def _lifecycle_world(
+    sm: sessionmaker[Session],
+    repo: TeacherPaperRepository,
+    storage: FakeStorageBackend,
+    teacher: uuid.UUID,
+) -> dict[str, str]:
+    """One paper per lifecycle state, ids keyed by state (plus a resolved-review paper)."""
+    from lemely.db.models import SchoolClass, TeacherUploadBatch
+
+    def calm() -> AccuracyReport:
+        return _report(needs_review=False, confidence_score=0.95)
+
+    ids = {
+        "review": _seed_graded_paper(
+            repo, storage, teacher, _report(needs_review=True, plagiarism_flagged=True)
+        ),
+        "resolved": _seed_graded_paper(repo, storage, teacher, _report(needs_review=True)),
+        "waiting": _seed_graded_paper(repo, storage, teacher, calm()),
+        "released": _seed_graded_paper(repo, storage, teacher, calm()),
+        "failed": _seed_graded_paper(repo, storage, teacher, calm()),
+    }
+    student = uuid.uuid4()
+    open_batch, released_batch = uuid.uuid4(), uuid.uuid4()
+    with sm.begin() as session:
+        session.add(
+            User(
+                id=student,
+                email=f"{student.hex}@e.com",
+                role=Role.student,
+                display_name="Ahmed Said",
+            )
+        )
+        klass = SchoolClass(id=uuid.uuid4(), teacher_id=teacher, name="C1")
+        session.add(klass)
+        session.flush()
+        session.add(ClassEnrollment(class_id=klass.id, student_id=student))
+        session.add(TeacherUploadBatch(id=open_batch, uploaded_by=teacher))
+        session.add(
+            TeacherUploadBatch(
+                id=released_batch,
+                uploaded_by=teacher,
+                released_at=datetime.now(UTC),
+                released_by=teacher,
+            )
+        )
+        session.flush()
+        for key, batch, link, sid in (
+            ("review", open_batch, "weak", None),
+            ("resolved", open_batch, "confirmed", student),
+            ("waiting", open_batch, "declined", None),
+            ("released", released_batch, "auto", student),
+        ):
+            session.execute(
+                sa.update(TeacherPaper)
+                .where(TeacherPaper.id == uuid.UUID(ids[key]))
+                .values(batch_id=batch, link_state=link, student_id=sid)
+            )
+        # ``finish`` already queued the open items of a needs-review report; the "resolved"
+        # paper's are closed, as a teacher finishing the review would leave them.
+        session.execute(
+            sa.update(ReviewQueueItem)
+            .where(ReviewQueueItem.teacher_paper_id == uuid.UUID(ids["resolved"]))
+            .values(status=ReviewStatus.resolved)
+        )
+        session.execute(
+            sa.update(TeacherPaper)
+            .where(TeacherPaper.id == uuid.UUID(ids["failed"]))
+            .values(status=UploadStatus.failed, error="boom")
+        )
+    ids["student"] = str(student)
+    return ids
+
+
+def test_list_papers_lifecycle_link_and_tabs(
+    client: TestClient,
+    pg_sessionmaker: sessionmaker[Session],
+    paper_repo: TeacherPaperRepository,
+    storage_backend: FakeStorageBackend,
+    teacher_user: uuid.UUID,
+) -> None:
+    """Each lifecycle state, the link shaping, the review counts and the tab counts."""
+    ids = _lifecycle_world(pg_sessionmaker, paper_repo, storage_backend, teacher_user)
+    body = client.get("/api/papers").json()
+    by_id = {p["id"]: p for p in body["papers"]}
+
+    review = by_id[ids["review"]]
+    assert review["lifecycle"] == "review"
+    assert review["openReviewCount"] == 2
+    assert review["openReviewQuestionCount"] == 1
+    with pg_sessionmaker() as session:
+        oldest = session.scalars(
+            select(ReviewQueueItem.id)
+            .where(
+                ReviewQueueItem.teacher_paper_id == uuid.UUID(ids["review"]),
+                ReviewQueueItem.status == ReviewStatus.open,
+            )
+            .order_by(ReviewQueueItem.created_at, ReviewQueueItem.id)
+        ).first()
+    assert review["reviewItemId"] == str(oldest)
+    assert review["needsReview"] is True
+    assert review["batchId"] is not None
+    assert review["link"] == {"state": "weak", "studentId": None, "studentName": None}
+    assert review["attemptId"] is None
+    assert review["uploadedAt"]
+
+    # A finished review is "waiting to release", not "needs review".
+    resolved = by_id[ids["resolved"]]
+    assert resolved["lifecycle"] == "waiting"
+    assert resolved["needsReview"] is False
+    assert resolved["openReviewCount"] == 0
+    assert resolved["openReviewQuestionCount"] == 0
+    assert resolved["reviewItemId"] is None
+    assert resolved["link"] == {
+        "state": "confirmed",
+        "studentId": ids["student"],
+        "studentName": "Ahmed Said",
+    }
+
+    assert by_id[ids["waiting"]]["lifecycle"] == "waiting"
+    assert by_id[ids["waiting"]]["link"]["state"] == "declined"
+    assert by_id[ids["released"]]["lifecycle"] == "released"
+    assert by_id[ids["released"]]["link"]["studentName"] == "Ahmed Said"
+    failed = by_id[ids["failed"]]
+    assert failed["lifecycle"] == "failed"
+    assert failed["link"] is None
+    assert failed["batchId"] is None
+
+    counts = {t["id"]: t["count"] for t in body["tabs"]}
+    assert counts == {"all": "5", "processing": "0", "review": "1", "waiting": "2", "released": "1"}
+    assert [t["label"] for t in body["tabs"]] == [
+        "All",
+        "Marking",
+        "Needs review",
+        "Waiting to release",
+        "Released",
+    ]
+
+
+def test_list_papers_released_attempt_and_processing(
+    client: TestClient,
+    pg_sessionmaker: sessionmaker[Session],
+    paper_repo: TeacherPaperRepository,
+    storage_backend: FakeStorageBackend,
+    teacher_user: uuid.UUID,
+) -> None:
+    """A paper with a released attempt is released and carries its id; a running one is marking."""
+    ids = _lifecycle_world(pg_sessionmaker, paper_repo, storage_backend, teacher_user)
+    pid = uuid.uuid4()
+    paper_repo.create(
+        paper_id=pid,
+        uploaded_by=teacher_user,
+        storage_path=f"teacher/{teacher_user}/{pid.hex}/scan.pdf",
+        scheme_storage_path=None,
+        original_filename="scan.pdf",
+        content_type="application/pdf",
+        byte_size=1,
+    )
+    paper_repo.claim_run(pid)
+    attempt_id = uuid.uuid4()
+    with pg_sessionmaker.begin() as session:
+        session.add(
+            Attempt(
+                id=attempt_id,
+                user_id=uuid.UUID(ids["student"]),
+                origin=AttemptOrigin.past_paper,
+                recorded_at=datetime.now(UTC),
+                awarded_marks=2,
+                maximum_marks=4,
+                percentage=50,
+            )
+        )
+        session.flush()
+        session.execute(
+            sa.update(TeacherPaper)
+            .where(TeacherPaper.id == uuid.UUID(ids["waiting"]))
+            .values(result_attempt_id=attempt_id)
+        )
+    by_id = {p["id"]: p for p in client.get("/api/papers").json()["papers"]}
+    assert by_id[ids["waiting"]]["lifecycle"] == "released"
+    assert by_id[ids["waiting"]]["attemptId"] == str(attempt_id)
+    assert by_id[str(pid)]["lifecycle"] == "processing"

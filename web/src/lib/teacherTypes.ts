@@ -106,9 +106,31 @@ export interface PipelineStep {
 
 /** A grading batch filter tab with a live count (mirrors `BatchTabDTO`). */
 export interface BatchTab {
-  id: "all" | "review" | "graded" | "processing"
+  id: "all" | "processing" | "review" | "waiting" | "released"
   label: string
   count: string
+}
+
+/** Where a paper is on its way to the student (mirrors `PaperLifecycle`). */
+export type PaperLifecycle = "processing" | "review" | "waiting" | "released" | "failed"
+
+/**
+ * A batch paper's cover link (mirrors `PaperLinkDTO`). `state` is also `no_match`,
+ * `no_name` or `no_roster`; the student fields are set only for a linked student.
+ */
+export interface PaperLink {
+  state:
+    | "reading"
+    | "auto"
+    | "weak"
+    | "confirmed"
+    | "declined"
+    | "read_failed"
+    | "no_match"
+    | "no_name"
+    | "no_roster"
+  studentId: string | null
+  studentName: string | null
 }
 
 /**
@@ -135,6 +157,22 @@ export interface PaperSummary {
    * A school/platform admin viewing another teacher's paper gets `false` —
    * the grading grid must not offer a delete control that would 404. */
   canDelete: boolean
+  lifecycle: PaperLifecycle
+  /** Open review-queue items; `needsReview` is true iff this is > 0. */
+  openReviewCount: number
+  /** Distinct questions with open review items. */
+  openReviewQuestionCount: number
+  /** Oldest open review item of this paper: open `/teacher/review/:id`; `null` if none. */
+  reviewItemId: string | null
+  batchId: string | null
+  /** Uploader's own batch papers only; `null` otherwise. */
+  link: PaperLink | null
+  stage: string | null
+  progress: { done: number; total: number } | null
+  /** ISO timestamp. */
+  uploadedAt: string
+  /** Set for a released paper: open `/teacher/students/:studentId/papers/:attemptId`. */
+  attemptId: string | null
 }
 
 /** Response for `GET /papers` (mirrors `PaperListDTO`). */
@@ -1305,23 +1343,3 @@ export interface DeletedTeacherPapers {
 }
 
 // ── Class-scoped paper visibility (controller addition, Task 13's review) ─
-
-/** One rostered student's paper as seen from a class (mirrors `ClassPaperRowDTO`). */
-export interface ClassPaperRow {
-  attemptId: string
-  studentId: string
-  studentName: string
-  subjectCode: string
-  paperNumber: number
-  paperVariant: number
-  /** e.g. "May/June" — already human-readable, no lookup table needed. */
-  sessionMonth: string
-  sessionYear: number | null
-  recordedAt: string
-  unshared: boolean
-}
-
-/** Payload for `GET /classes/{classId}/papers`. */
-export interface ClassPapers {
-  papers: ClassPaperRow[]
-}

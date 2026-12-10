@@ -780,6 +780,7 @@ def _payload_kwargs(**overrides: object) -> dict[str, object]:
             "reviewItemId": "dqi1",
             "consolePaperId": "dcp1",
         },
+        "mark_papers": {"reviewItemId": "mri1"},
         "tutoring": {
             "subjectCode": "0625",
             "tutors": {"sufficient": {"tutorProfileId": "tp1"}},
@@ -907,6 +908,7 @@ class TestBuildResultPayload:
                 "reviewItemId": "dqi1",
                 "consolePaperId": "dcp1",
             },
+            "markPapers": {"reviewItemId": "mri1"},
             "tutoring": {
                 "subjectCode": "0625",
                 "tutors": {"sufficient": {"tutorProfileId": "tp1"}},
@@ -980,21 +982,9 @@ class TestReviewItemVerdicts:
 
     def test_review_item_question_carries_all_three_verdicts(self) -> None:
         from lemely.db.question_points import derive_point_rows
-        from scripts.seed_e2e import (
-            REVIEW_ITEM_MATCHED_POINT_IDS,
-            review_item_point_verdicts,
-            review_item_scheme,
-        )
+        from scripts.seed_e2e import inactive_review_report, review_item_scheme
 
-        report = accuracy_report_for_score(
-            INACTIVE_SCORE,
-            paper_number=1,
-            confidence=ConfidenceBand.LOW,
-            confidence_score=REVIEW_ITEM_CONFIDENCE_SCORE,
-            needs_teacher_review=True,
-            matched_point_ids=REVIEW_ITEM_MATCHED_POINT_IDS,
-            point_verdicts=review_item_point_verdicts(),
-        )
+        report = inactive_review_report()
         scheme = review_item_scheme()
         question = report.correction.questions[0]
         rows = derive_point_rows(question, scheme)
@@ -1002,9 +992,11 @@ class TestReviewItemVerdicts:
         assert any(r["evidence_span"] for r in rows)
         assert any(r["ecf_applied"] for r in rows)
         assert [r["awarded"] for r in rows] == [True, False, False]
-        # Score/grade untouched by attaching a scheme + verdicts -- same
-        # invariant TestAccuracyReportForScore.
-        # test_low_confidence_override_carries_the_score_and_needs_review pins.
+        # A no-op mark override must recompute the same roster percentage.
+        assert (question.awarded_marks, question.maximum_marks) == (1, 3)
+        assert (report.correction.awarded_marks, report.correction.maximum_marks) == (9, 12)
+        assert report.grade_prediction.awarded_marks == report.correction.awarded_marks
+        assert report.grade_prediction.maximum_marks == report.correction.maximum_marks
         assert report.grade_prediction.percentage == INACTIVE_SCORE[0]
         assert report.grade_prediction.grade == INACTIVE_SCORE[1]
 

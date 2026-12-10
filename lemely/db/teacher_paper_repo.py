@@ -490,12 +490,24 @@ class TeacherPaperRepository:
         There is no visibility filter: pass ids a visibility-scoped read such as
         :meth:`list_visible` returned.
         """
+        return self._count_open_reviews(paper_ids, distinct_questions=False)
+
+    def open_review_question_counts(self, paper_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, int]:
+        """Distinct questions with open items per paper. Pass visibility-scoped paper ids."""
+        return self._count_open_reviews(paper_ids, distinct_questions=True)
+
+    def _count_open_reviews(
+        self, paper_ids: Collection[uuid.UUID], *, distinct_questions: bool
+    ) -> dict[uuid.UUID, int]:
         if not paper_ids:
             return {}
+        counted = (
+            sa.distinct(ReviewQueueItem.question_id) if distinct_questions else ReviewQueueItem.id
+        )
         stmt = (
             select(
                 ReviewQueueItem.teacher_paper_id,
-                sa.func.count(ReviewQueueItem.id),
+                sa.func.count(counted),
             )
             .where(
                 ReviewQueueItem.teacher_paper_id.in_(paper_ids),
@@ -505,6 +517,45 @@ class TeacherPaperRepository:
         )
         with self._sm() as session:
             return {pid: n for pid, n in session.execute(stmt) if pid is not None}
+
+    def oldest_open_review_item_ids(
+        self, paper_ids: Collection[uuid.UUID]
+    ) -> dict[uuid.UUID, uuid.UUID]:
+        """Each paper's oldest open review-queue item id, in one query (none open: absent).
+
+        No visibility filter: pass ids a visibility-scoped read such as :meth:`list_visible`
+        returned.
+        """
+        if not paper_ids:
+            return {}
+        stmt = (
+            select(ReviewQueueItem.teacher_paper_id, ReviewQueueItem.id)
+            .where(
+                ReviewQueueItem.teacher_paper_id.in_(paper_ids),
+                ReviewQueueItem.status == ReviewStatus.open,
+            )
+            .distinct(ReviewQueueItem.teacher_paper_id)
+            .order_by(
+                ReviewQueueItem.teacher_paper_id,
+                ReviewQueueItem.created_at,
+                ReviewQueueItem.id,
+            )
+        )
+        with self._sm() as session:
+            return {pid: iid for pid, iid in session.execute(stmt) if pid is not None}
+
+    def released_batch_ids(self, batch_ids: Collection[uuid.UUID]) -> set[uuid.UUID]:
+        """Which of ``batch_ids`` are released, in one query.
+
+        No visibility filter: pass the ``batch_id`` of rows a visibility-scoped read returned.
+        """
+        if not batch_ids:
+            return set()
+        stmt = select(TeacherUploadBatch.id).where(
+            TeacherUploadBatch.id.in_(batch_ids), TeacherUploadBatch.released_at.is_not(None)
+        )
+        with self._sm() as session:
+            return set(session.scalars(stmt))
 
     def uploader_names(self, user_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, str]:
         """Display name (else email) per user, for attributing a colleague's paper.

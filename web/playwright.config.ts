@@ -179,7 +179,7 @@ export default defineConfig({
       use: { ...devices["iPhone 15"], defaultBrowserType: "chromium" },
       // review-queue.spec.ts is matched too: its desktop tests skip on this
       // project by name and its one phone test skips everywhere else.
-      testMatch: /(native-feel|review-queue)\.spec\.ts/,
+      testMatch: /(native-feel|review-queue|grading-ledger)\.spec\.ts/,
     },
     {
       name: "pixel-7",
