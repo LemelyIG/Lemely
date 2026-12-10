@@ -141,7 +141,7 @@ test.describe("student detail", () => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(declining.displayName, { timeout: 15_000 })
     // The history Back control is the phone's way out; from md up the sidebar and breadcrumb are. It stays in the
     // page, hidden by CSS: the count keeps this from passing when the control is gone altogether.
-    const back = page.getByRole("button", { name: "Back", exact: true })
+    const back = page.getByRole("button", { name: "Back", exact: true, includeHidden: true })
     await expect(back).toHaveCount(1)
     await expect(back).toBeHidden()
 
@@ -192,7 +192,8 @@ test.describe("on a phone", () => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(EXAM_TITLE)
     // The Summary and Heatmap switch is for md and up, and the phone's download is the icon button.
     // The switch is in the page and hidden by CSS: the count keeps this from passing when it is gone altogether.
-    const heatmapSwitch = page.getByRole("radio", { name: "Heatmap" })
+    // getByRole leaves out display:none elements, so includeHidden is what finds the switch to count it.
+    const heatmapSwitch = page.getByRole("radio", { name: "Heatmap", includeHidden: true })
     await expect(heatmapSwitch).toHaveCount(1)
     await expect(heatmapSwitch).toBeHidden()
     await expect(page.getByRole("button", { name: "Download marks" })).toBeVisible()
