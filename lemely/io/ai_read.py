@@ -841,6 +841,45 @@ def _lower_number(source: str, tariff: int) -> str | None:
     return None
 
 
+#: A reference to a figure, a table or a question ("Fig. 1.1", "table 2"): its number is a label.
+_REFERENCE = re.compile(r"\b(?:fig(?:ure)?s?|tables?|questions?)\b\.?\s*\d+(?:\.\d+)*")
+#: Words that make a line read as a rule about marks and not as an answer (folded text).
+_RULE_WORDS = re.compile(
+    r"\b(?:correct|right|wrong|incorrect|errors?|mistakes?|partial(?:ly)?|otherwise|only|each|per"
+    r"|all|both|any|either|if|for|or|and|marks?|mks?|credit(?:ed)?|scores?|awards?|deduct\w*"
+    r"|lose[sd]?|penalty|max(?:imum)?|first|second|third|fewer|more|single|half)\b"
+)
+_DECIMAL = re.compile(r"\d[.,]\d")
+
+
+def _number_source(refusal: StructureRefusal, answer: str) -> str:
+    """The folded cell for :func:`_lower_number`, less what is no lower mark (review 483h, S2).
+
+    A number the credited answer is made of ("0.5", "2.5", "1.2 x 10^3") and a figure or table
+    reference ("Fig. 1.1") are not marks, yet any number below the tariff refuses one point worth
+    the tariff. Only two things are left out, and only for this broad number check (the mark
+    forms of :func:`_lower_mark` still read the whole cell): the references, and the one row of
+    the answer cell that is the credited point's own text, when that row prints a decimal, says
+    nothing about marks (no :data:`_RULE_WORDS`, no leading sign), and no other row has the same
+    text. Any doubt keeps the number in, and the leaf refused.
+    """
+    rows = refusal.text.splitlines()
+    same = [i for i, row in enumerate(rows) if (folded := _fold(row)) and folded == answer]
+    if len(same) == 1 and _answer_row(answer):
+        rows = [row for i, row in enumerate(rows) if i != same[0]]
+    text = _fold(f"{chr(10).join(rows)}\n{refusal.guidance or ''}")
+    return _REFERENCE.sub(" ", text)
+
+
+def _answer_row(folded: str) -> bool:
+    """A row that is a decimal answer and no rule: the one kind of row whose number is skipped."""
+    return (
+        _DECIMAL.search(folded) is not None
+        and _RULE_WORDS.search(folded) is None
+        and not folded.startswith(("-", "+"))
+    )
+
+
 def _graded_band(source: str, tariff: int) -> str | None:
     """Why the printed bands are graded (a lower mark for fewer right answers), or ``None``.
 
@@ -1231,10 +1270,15 @@ def _check_unmarked_table(
     # beside one point worth the tariff refuses the leaf, band found or not. A form of a lower mark
     # `_MARK_COUNT` cannot read ("- 1", "one for", "otherwise one", "C1", "0, 1 or 2") is no way
     # out: any number below the tariff refuses (review 483g, B1'').
+    credited = next((_fold(p.text) for p in reply.points if p.marks > 0), "") if one_point else ""
     if (
         one_point
         and tariff >= 2
-        and (lower := _lower_mark(source, tariff) or _lower_number(source, tariff)) is not None
+        and (
+            lower := _lower_mark(source, tariff)
+            or _lower_number(_number_source(refusal, credited), tariff)
+        )
+        is not None
     ):
         raise AiReadRejected(
             REASON_SHAPE,

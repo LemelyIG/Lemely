@@ -458,7 +458,9 @@ def test_a_run_stop_on_the_retry_still_stops_the_run() -> None:
         read_cell(client, plain_cell())
 
 
-def test_both_calls_of_a_retried_timeout_are_booked_the_first_at_the_allowance(tmp_path: Any) -> None:
+def test_both_calls_of_a_retried_timeout_are_booked_the_first_at_the_allowance(
+    tmp_path: Any,
+) -> None:
     from tests.test_ai_read_v4 import plain_cell, plain_reply, script
 
     path = tmp_path / "ledger.jsonl"
@@ -470,3 +472,80 @@ def test_both_calls_of_a_retried_timeout_are_booked_the_first_at_the_allowance(t
     assert [r["kind"] for r in rows] == ["reserve", "settle", "reserve", "settle"]
     assert [r["usd"] for r in rows if r["kind"] == "settle"] == [script().TIMEOUT_CALL_USD, 0.0012]
     assert script().lane_committed(path, "l8")[1] == 0
+
+
+# --- G: review 483h S2: the credited answer's own number is not a lower mark --------------------
+# `_lower_number` refused one point worth the tariff when ANY number below the tariff was printed,
+# so the answer "0.5" worth 2, "2.5" worth 3, "1.2 x 10^3" worth 2 and "see Fig. 1.1" were refused
+# as a graded band. The unsafe rows (a band whose number is no mark form) must stay refused.
+
+
+def _one_point(text: str, marks: int, answer: str | None = None) -> tuple[Any, dict[str, Any]]:
+    cell = cell_of(refusal(text, qid="2", marks=marks, reason="other"))
+    return cell, reply(
+        "2", marks, [answer if answer is not None else text], pt(1), point_marks={1: marks}
+    )
+
+
+@pytest.mark.parametrize(
+    ("text", "marks", "answer"),
+    [
+        ("0.5 ;", 2, "0.5"),
+        ("2.5 ;", 3, "2.5"),
+        ("1.2 \u00d7 10\u00b3 ;", 2, "1.2 \u00d7 10\u00b3"),  # 1.2 x 10^3, multiplication sign
+        (
+            "area of the shaded region (see Fig. 1.1) ;",
+            2,
+            "area of the shaded region (see Fig. 1.1)",
+        ),
+        ("answer from Table 1 ;", 2, "answer from Table 1"),
+    ],
+)
+def test_the_credited_answers_own_number_or_a_figure_reference_is_no_lower_mark(
+    text: str, marks: int, answer: str
+) -> None:
+    cell, payload = _one_point(text, marks, answer)
+    assert check_reply(cell, json.dumps(payload)).marks == marks
+
+
+@pytest.mark.parametrize(
+    ("text", "marks", "answer"),
+    [
+        # a band whose number is no mark form: the line is the point's own text, but it says a rule
+        ("one for two or three ;", 2, "one for two or three"),
+        ("otherwise one ;", 2, "otherwise one"),
+        ("0, 1 or 2 ;", 2, "0, 1 or 2"),
+        ("- 1 ;", 2, "- 1"),
+        ("0.5 each ;", 2, "0.5 each"),
+        # the credited line is not alone: the same number printed on another line
+        ("0.5 ;\n0.5 for two correct", 2, "0.5"),
+        ("0.5 ;\n0.5 each", 2, "0.5"),
+        # a bare lower decimal on another row is a mark the one point cannot say
+        ("2.5 ;\n1.5", 3, "2.5"),
+        # an integer answer keeps the old rule (a bare 1 may be a band row)
+        ("1 ;", 2, "1"),
+        # the same text printed twice: which line is the answer is not known
+        ("0.5 ;\n0.5 ;", 2, "0.5"),
+        # a lower mark in a form the mark check reads, beside a decimal answer
+        ("2.5 ;\ntwo correct = 1 mark", 3, "2.5"),
+        ("2.5 ;\nFig. 1.1 (1)", 3, "2.5"),
+    ],
+)
+def test_a_graded_band_whose_number_is_no_mark_form_stays_refused(
+    text: str, marks: int, answer: str
+) -> None:
+    cell, payload = _one_point(text, marks, answer)
+    assert rejects_with(cell, payload).code in {"reason_shape", "points_missing"}
+
+
+def test_a_figure_reference_never_hides_a_printed_band() -> None:
+    text = "answer (see Fig. 1.1) ;\nall four correct = 2 marks\ntwo correct = 1 mark"
+    cell, payload = _one_point(text, 2, "answer")
+    assert rejects_with(cell, payload).code == "reason_shape"
+
+
+def test_a_decimal_answer_in_guidance_is_not_masked() -> None:
+    # only the rows can hold the credited answer; a number in the guidance column is a rule
+    cell = cell_of(refusal("0.5 ;", qid="2", marks=2, reason="other", guidance="0.5 each"))
+    payload = reply("2", 2, ["0.5"], pt(1), point_marks={1: 2})
+    assert rejects_with(cell, payload).code == "reason_shape"
