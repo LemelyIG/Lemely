@@ -53,6 +53,7 @@ if TYPE_CHECKING:
     from sqlalchemy.orm import Session, sessionmaker
 
     from lemely.db.teacher_paper_repo import TeacherPaperRepository
+    from lemely.runtime.config import Settings
     from tests.storage_fakes import FakeStorageBackend
 
 
@@ -307,9 +308,11 @@ def _hold_was_released_uncharged(sm: sessionmaker[Session], teacher_user: uuid.U
 
 
 @pytest.fixture
-def scheme_work(monkeypatch: pytest.MonkeyPatch, in_process_sandbox: None) -> SchemeWork:
+def scheme_work(
+    monkeypatch: pytest.MonkeyPatch, in_process_sandbox: None, settings: Settings
+) -> SchemeWork:
     """Both parsers spies (``tests.scheme_work_spies``), the cover read real, run in-process."""
-    return spy_on_scheme_work(monkeypatch, _scheme)
+    return spy_on_scheme_work(monkeypatch, _scheme, settings)
 
 
 @pytest.mark.parametrize("off", [False, True])

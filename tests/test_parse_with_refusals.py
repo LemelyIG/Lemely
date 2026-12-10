@@ -23,7 +23,7 @@ from lemely.core.loose_schemas import SessionMonth as LooseSessionMonth
 from lemely.io.det import parser as det_parser
 from lemely.io.det.parser import DeterministicMarkSchemeParser, parse_with_refusals
 from lemely.io.det.refusals import StructureRefusal, locate_pages
-from lemely.io.det.tables import select_tables_with_pages
+from lemely.io.det.tables import ExtractedTable, select_tables_with_pages
 from lemely.runtime.errors import ParseError, SchemeStructureRefused
 from tests.test_bio_chem_schemes import _cell
 from tests.test_parsers_det import _fake_page, _fake_pdf
@@ -230,6 +230,16 @@ def _scheme_pdf(
     import pdfplumber
 
     monkeypatch.setattr(pdfplumber, "open", lambda *a, **k: _fake_pdf(pages))
+    # 0610 and 5070 rebuild their cells from the page's characters, which a fake page has not:
+    # hand them the tables the fake page lists (the rebuild itself: test_det_extraction_bio_chem).
+    monkeypatch.setattr(
+        det_parser,
+        "select_tables_with_emphasis",
+        lambda pdf, page_start, max_mark=40: [
+            ExtractedTable(page=number, rows=rows)
+            for number, rows in select_tables_with_pages(pdf, page_start, max_mark)
+        ],
+    )
     return Path("5070_s24_ms_41.pdf")
 
 
