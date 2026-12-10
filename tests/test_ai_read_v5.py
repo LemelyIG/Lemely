@@ -172,11 +172,13 @@ def test_two_refusals_are_a_rejected_cell_and_a_refusal_with_a_read_is_a_disagre
     whole = reply(
         "5e",
         4,
-        ["24.2 46.5 32.7 0.0 25.2 11.2 24.2 21.3 21.5", "Average =21.4"],
-        sm(pt(1), pt(2)),
-        point_marks={1: 3},
+        ["24.2 46.5 32.7", "0.0 25.2 11.2", "24.2 21.3 21.5", "Average =21.4"],
+        sm(pt(1), pt(2), pt(3), pt(4)),
     )
-    read = read_cell(FakeClient([whole]), cell, repeat=2)
+    accepting = titration_cell(
+        "1 2 3\n24.2 46.5 32.7 ;\n0.0 25.2 11.2 ;\n24.2 21.3 21.5 ;\n(3)\nAverage =21.4(1)"
+    )
+    read = read_cell(FakeClient([whole]), accepting, repeat=2)
     assert read.status == ACCEPTED
     assert agree(cell, [both[0], read]).status == "disagree"
 
@@ -211,13 +213,14 @@ def test_two_rows_of_the_block_are_enough_to_refuse() -> None:
     assert rejects_with(cell, payload).code == "block_mark"
 
 
-def test_the_block_stops_at_a_row_that_carries_its_own_mark() -> None:
-    # "Average =21.4(1)" is its own point: one point inside the block and the mean is not a split
-    cell = titration_cell()
-    payload = reply(
-        "5e", 4, [TITRATION_ROWS[0], TITRATION_ROWS[3]], sm(pt(1), pt(2)), point_marks={1: 3}
-    )
-    assert check_reply(cell, json.dumps(payload)).marks == 4
+def test_the_block_stops_at_a_line_that_carries_its_own_mark() -> None:
+    # "idea A ;" has its own mark, so only the two lines under it are the block: a reply that gives
+    # each of those two lines a mark is refused, one that leaves them to one 1-mark point is not.
+    cell = cell_of(refusal("idea A ;\nidea B\nidea C\n(2)", qid="2", marks=3, reason="other"))
+    split = reply("2", 3, ["idea A", "idea B", "idea C"], sm(pt(1), pt(2), pt(3)))
+    assert rejects_with(cell, split).code == "block_mark"
+    whole = reply("2", 3, ["idea A", "idea B idea C"], sm(pt(1), pt(2)), point_marks={2: 1})
+    assert rejects_with(cell, whole).code != "block_mark"
 
 
 # Controls: cells that print per-row marks, or that the check must not read as a split.
@@ -265,17 +268,25 @@ def test_control_rows_carrying_mark_codes_are_accepted() -> None:
     assert check_reply(titration_cell(text), json.dumps(titration_reply(rows))).marks == 4
 
 
-def test_control_a_block_mark_read_as_one_point_worth_the_marks_is_not_a_split() -> None:
-    # not refused by this check: one point that holds the whole block invents no per-row marks
+def test_a_block_mark_read_as_one_all_or_nothing_point_is_refused_too() -> None:
+    # The saved ai-read-3 replies of four 5070 titration tables (w22 41/42 5e, w21 41/42 4f/4g): one
+    # point worth the whole block. The page prints no band, so all or nothing is as unprinted as a
+    # split: a student with two rows right would lose marks the scheme may give.
     cell = titration_cell()
-    payload = reply(
-        "5e",
-        4,
-        ["24.2 46.5 32.7 0.0 25.2 11.2 24.2 21.3 21.5", "Average =21.4"],
-        sm(pt(1), pt(2)),
-        point_marks={1: 3},
-    )
-    assert check_reply(cell, json.dumps(payload)).marks == 4
+    for block in (
+        "24.2 46.5 32.7 / 0.0 25.2 11.2 / 24.2 21.3 21.5",
+        "1 2 3 24.2 46.5 32.7 0.0 25.2 11.2 24.2 21.3 21.5",
+    ):
+        payload = reply("5e", 4, [block, "Average =21.4"], sm(pt(1), pt(2)), point_marks={1: 3})
+        assert rejects_with(cell, payload).code == "block_mark"
+
+
+def test_control_a_block_total_over_a_printed_band_is_not_refused_here() -> None:
+    # a printed band is handled by the band checks (one point worth the tariff for "all correct")
+    text = "evaporation\ncondensation\nfiltration\nall three correct = 3 marks\n(3)"
+    cell = cell_of(refusal(text, qid="2", marks=3, reason="table_cells"))
+    payload = reply("2", 3, ["evaporation condensation filtration"], pt(1), point_marks={1: 3})
+    assert check_reply(cell, json.dumps(payload)).marks == 3
 
 
 def test_control_a_pick_n_list_with_a_printed_total_is_a_cap_not_a_split() -> None:

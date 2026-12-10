@@ -1128,15 +1128,17 @@ def _unmarked_block(lines: Sequence[str], total_at: int) -> list[str]:
 
 
 def _check_block_mark(refusal: StructureRefusal, reply: AiReadReply) -> None:
-    """``ai-read-5``: one printed total for a block is never split into rows that carry marks.
+    """``ai-read-5``: one printed total for a block is never split or made all-or-nothing.
 
     A cell that prints a lone "(3)" under two or more lines that have no mark of their own (a
     titration table) gives 3 marks to the block as a whole; the page does not say whether they go
     one per row, one per column or only when every row is right. A reply that holds two or more
-    points worth marks inside that block invents the split, so the leaf is refused and goes to a
-    person. Rows that print a mark of their own (";", "(1)", a tick, "M1") end the block, a total of
-    1 is a marker, a pick-N list ("any two from") with a total is a cap and not a split, and one
-    point that holds the whole block is not a split.
+    points worth marks inside that block invents the split, and one point worth two or more marks
+    that holds the block invents the all-or-nothing read (a student with two rows right would lose
+    marks the scheme may give), so the leaf is refused and goes to a person. Rows that print a mark
+    of their own (";", "(1)", a tick, "M1") end the block, a total of 1 is a marker, a pick-N list
+    ("any two from") with a total is a cap, and a printed band ("all three correct = 3 marks")
+    is read by the band checks.
     """
     lines = refusal.text.splitlines()
     for at, line in enumerate(lines):
@@ -1147,19 +1149,19 @@ def _check_block_mark(refusal: StructureRefusal, reply: AiReadReply) -> None:
         if len(block) < 2:
             continue
         block_text = _fold(" ".join(block))
-        if _ANY_N.search(block_text) or _MAX_N.search(block_text):
+        if _ANY_N.search(block_text) or _MAX_N.search(block_text) or _BAND.search(block_text):
             continue
         marked = [
             point
             for point in reply.points
             if point.marks > 0 and (own := _fold(point.text)) and _contained(own, block_text)
         ]
-        if len(marked) >= 2:
+        if len(marked) >= 2 or any(point.marks >= 2 for point in marked):
             raise AiReadRejected(
                 BLOCK_MARK,
                 f"one total '({total['n']})' is printed under {len(block)} lines that carry no "
-                f"mark of their own, and {len(marked)} points inside them are worth marks: the "
-                "page does not say how the total splits",
+                f"mark of their own, and {len(marked)} point(s) inside them carry marks: the "
+                "page does not say how the total splits, or that it is all or nothing",
             )
 
 
