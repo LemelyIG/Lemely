@@ -70,7 +70,7 @@ async function openLedger(page: Page, papers: Over[] | "error" | "slow") {
     },
   )
   await page.route(
-    (url) => /^\/api\/teacher\/papers\/[^/]+$/.test(url.pathname),
+    (url) => /^\/api\/papers\/[^/]+$/.test(url.pathname),
     (route) => {
       const id = route.request().url().split("/").pop()
       const p = (Array.isArray(papers) ? papers : []).find((x) => x.id === id) ?? {}
@@ -115,7 +115,10 @@ test.describe("grading ledger", () => {
     await card(page, "waiting").getByRole("button", { name: /Omar Said/ }).click()
     const sheet = page.getByTestId("ledger-sheet")
     await expect(sheet).toBeVisible()
-    await expect(sheet.getByText("Physics")).toBeVisible()
+    await expect(sheet.getByText("May/June 2024")).toBeVisible()
+    await expect(sheet.getByText("31 of 31")).toBeVisible()
+    await expect(sheet.getByText("3 to review")).toHaveCount(0)
+    await expect(sheet.getByText("10 confirmed")).toBeVisible()
     await expect(sheet.getByRole("button", { name: "Release its batch" })).toBeVisible()
     await page.keyboard.press("Escape")
     await expect(sheet).toHaveCount(0)
@@ -168,6 +171,34 @@ test.describe("grading ledger", () => {
   })
 })
 
+test.describe("grading ledger on the seeded papers", () => {
+  test("funnel counts match the list, Review opens its item, a released paper opens the student's result", async ({ page }) => {
+    const errors = watchConsole(page)
+    const { teacher, markPapers } = readSeed()
+    await injectSession(page, { accessToken: teacher.accessToken, userId: teacher.userId, role: "teacher" })
+    await page.goto("/teacher/grading")
+    const cards = page.getByTestId("ledger-card")
+    await expect(cards.first()).toBeVisible()
+    for (const [step, label] of [["processing", /Marking/], ["review", /Need review/], ["waiting", /Waiting to be released/], ["released", /Released/]] as const) {
+      const lifecycles = step === "processing" ? ["processing", "failed"] : [step]
+      const n = await page.locator(lifecycles.map((l) => `[data-testid="ledger-card"][data-lifecycle="${l}"]`).join(",")).count()
+      expect(n, step).toBeGreaterThan(0)
+      await expect(page.getByRole("button", { name: label }).filter({ hasText: String(n) }).first()).toBeVisible()
+    }
+    const byId = (id: string) => page.locator(`[data-paper-id="${id}"]`)
+    await expect(byId(markPapers.processingPaperId)).toHaveAttribute("data-lifecycle", "processing")
+    await expect(byId(markPapers.waitingPaperId)).toHaveAttribute("data-lifecycle", "waiting")
+
+    await byId(markPapers.reviewPaperId).getByRole("button", { name: /^Review/ }).click()
+    await expect(page).toHaveURL(new RegExp(`/teacher/review/${markPapers.reviewItemId}$`))
+
+    await page.goto("/teacher/grading")
+    await byId(markPapers.releasedPaperId).getByRole("button", { name: new RegExp("") }).first().click()
+    await expect(page).toHaveURL(new RegExp(`/teacher/students/${markPapers.student.userId}/papers/${markPapers.releasedAttemptId}$`))
+    expect(errors).toEqual([])
+  })
+})
+
 test.describe("grading ledger screenshots", () => {
   test.skip(!process.env.GRADING_SHOTS, "set GRADING_SHOTS=1 to capture")
   const states: [string, Over[] | "error" | "slow"][] = [
@@ -178,15 +209,19 @@ test.describe("grading ledger screenshots", () => {
     ["loading", "slow"],
   ]
   for (const [name, papers] of states) {
-    test(`shot ${name}`, async ({ page }, info) => {
+    for (const width of [390, 834, 1280]) test(`shot ${name} ${width}`, async ({ page }, info) => {
       mkdirSync(SHOTS, { recursive: true })
+      await page.setViewportSize({ width, height: width < 500 ? 844 : 900 })
       await openLedger(page, papers)
-      await page.waitForTimeout(600)
-      await page.screenshot({ path: `${SHOTS}/${info.project.name}-${name}.png`, fullPage: true })
+      if (Array.isArray(papers) && papers.length > 0) await expect(page.getByTestId("ledger-card").first()).toBeVisible()
+      else if (papers === "error") await expect(page.getByText("Couldn't load papers")).toBeVisible()
+      else if (papers !== "slow") await expect(page.getByRole("heading", { name: "No papers to grade yet" })).toBeVisible()
+      await page.waitForTimeout(300)
+      await page.screenshot({ path: `${SHOTS}/${info.project.name}-${width}-${name}.png`, fullPage: true })
       if (name === "full") {
         await card(page, "waiting").getByRole("button", { name: /Omar Said/ }).click()
         await page.waitForTimeout(500)
-        await page.screenshot({ path: `${SHOTS}/${info.project.name}-sheet.png` })
+        await page.screenshot({ path: `${SHOTS}/${info.project.name}-${width}-sheet.png` })
       }
     })
   }

@@ -71,6 +71,7 @@ export function LedgerCard({
     <article
       ref={setNode}
       data-testid="ledger-card"
+      data-paper-id={paper.id}
       data-lifecycle={paper.lifecycle}
       className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-3 rounded-board bg-surface-container-lowest p-4 shadow-[inset_0_0_0_1px_var(--color-outline-variant)] tablet:grid-cols-[auto_minmax(0,1fr)_auto] tablet:items-center"
     >
@@ -93,7 +94,7 @@ export function LedgerCard({
         {who.kind === "named" ? (
           <p className="truncate text-body-md text-on-surface-variant">{paper.name}</p>
         ) : link ? (
-          <LinkLineView line={link} onAction={onLinkAction} chooser={chooser} />
+          <LinkLineView line={{ ...link, hint: null }} onAction={onLinkAction} chooser={chooser} />
         ) : null}
         {live ? <p className="text-body-md text-on-surface-variant">{live}</p> : null}
         {paper.lifecycle === "failed" && paper.error ? <p className="text-body-md text-error">{paper.error}</p> : null}
