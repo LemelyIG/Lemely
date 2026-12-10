@@ -5,9 +5,9 @@ A cell is one subject in one exam session. Its expected components are the
 ``syllabus_papers`` number (any variant then counts). Practical tests are never expected.
 
 The grade boundaries, mark schemes and question papers are judged over each subject's window
-(:mod:`lemely.core.coverage_window`: from 2019 to the latest published series), so a gap in
-2019 to 2021 is as red as one last year. Exam dates keep the five-year look-back: a timetable
-is only useful ahead of its session.
+(:mod:`lemely.core.coverage_window`: from the subject's first year, 2019 unless it says
+otherwise, to the latest published series), so a gap in 2019 to 2021 is as red as one last
+year. Exam dates keep the five-year look-back: a timetable is only useful ahead of its session.
 """
 
 from __future__ import annotations

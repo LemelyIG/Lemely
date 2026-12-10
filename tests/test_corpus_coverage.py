@@ -35,6 +35,47 @@ def test_series_rules_follow_decision_120() -> None:
     assert len(comps) == 4 * (1 + 3 + 3 + 1 + 3)
 
 
+LAUNCH_SPECS = ["-s", "0610:1,2,3,4,6", "-s", "5070:1,2,4"]
+
+
+def test_the_default_from_year_is_each_subjects_first_year() -> None:
+    bio = cov.expected_components("0610", (1, 2, 3, 4, 6), through="m26")
+    chem = cov.expected_components("5070", (1, 2, 4), through="m26")
+    maths = cov.expected_components("0580", (1, 2, 3, 4), through="m26")
+    # Biology and Chemistry: m23 to m26 is 4 Feb/Mar + 3 May/June + 3 Oct/Nov series
+    # (1 + 3 + 3 variants each) per paper: 22 components a paper (owner decision 149).
+    assert bio[0].series == "m23"
+    assert {c.series[1:] for c in bio} == {"23", "24", "25", "26"}
+    assert len(bio) == 5 * 22
+    assert len(chem) == 3 * 22
+    assert maths[0].series == "m19"
+    # Every other subject keeps 2019: 8 Feb/Mar + 7 May/June + 7 Oct/Nov series.
+    assert len(maths) == 4 * (8 + 3 * 7 + 3 * 7)
+
+
+def test_an_explicit_from_year_wins_over_the_subjects_first_year() -> None:
+    comps = cov.expected_components("0610", (1,), from_year=2019, through="m26")
+    assert comps[0].series == "m19"
+    assert len(comps) == 8 + 3 * 7 + 3 * 7
+
+
+def test_the_launch_grid_reports_176_components_by_default(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    corpus = build_corpus(tmp_path, march_2019())  # another subject's files: none of ours exist
+    assert cov.main([*LAUNCH_SPECS, "--through", "m26", "--corpus-dir", str(corpus)]) == 1
+    assert "176 components, 0 covered, 0 excepted, 176 red" in capsys.readouterr().out
+
+
+def test_the_launch_grid_from_2019_is_the_wider_grid(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    corpus = build_corpus(tmp_path, march_2019())
+    args = [*LAUNCH_SPECS, "--through", "m26", "--from-year", "2019", "--corpus-dir", str(corpus)]
+    assert cov.main(args) == 1
+    assert "400 components, 0 covered, 0 excepted, 400 red" in capsys.readouterr().out
+
+
 def test_subject_spec_names_its_own_papers() -> None:
     assert cov.parse_subject("0580") == ("0580", (1, 2, 3, 4))
     assert cov.parse_subject("5070:1,2") == ("5070", (1, 2))
