@@ -115,7 +115,9 @@ def test_0610_extra_sessions_hold_every_component_and_option_the_document_prints
         }
         assert {(p, v) for p in range(1, 7) for v in (1, 2, 3)} <= components, session
         options = {r["optionCode"] for r in in_session if r["kind"] == "option"}
-        assert {"BX", "BY", "BZ", "CX", "CY", "CZ", "FX", "FY", "GX", "GY", "GZ"} <= options, session
+        assert set(["BX", "BY", "BZ", "CX", "CY", "CZ", "FX", "FY", "GX", "GY", "GZ"]) <= options, (
+            session
+        )
 
 
 def test_5070_holds_every_session_cambridge_published() -> None:
