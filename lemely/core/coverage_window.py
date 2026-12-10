@@ -24,8 +24,8 @@ Verdict = Literal["in_window", "too_old", "too_new"]
 FIRST_YEAR: Final = 2019
 #: Subjects whose window starts in another year (subject code to first year). Biology (0610) and
 #: Chemistry (5070) start in 2023 at launch; older years widen in a later release (owner
-#: decision 149).
-FIRST_YEAR_BY_SUBJECT: Final[dict[str, int]] = {"0610": 2023, "5070": 2023}
+#: decision 149). IGCSE Chemistry (0620) is named at 2019, the year its schemes now start.
+FIRST_YEAR_BY_SUBJECT: Final[dict[str, int]] = {"0610": 2023, "0620": 2019, "5070": 2023}
 
 #: ``(years after the session's year, month)``: the first day a series' mark scheme is public,
 #: always the first of the month. The one source for the coverage grid's "expected" dates.
