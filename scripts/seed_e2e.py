@@ -376,7 +376,9 @@ from lemely.core.tutor_outcomes import (
     outcome_for_subject,
 )
 from lemely.db.attempt_repo import AttemptRepository
+from lemely.db.models import PlanTier, Subscription
 from lemely.db.models.academic import Subject
+from lemely.db.models.billing import PlanAudience
 from lemely.db.models.attempts import Upload
 from lemely.db.models.engagement import XpEvent
 from lemely.db.models.enums import (
@@ -384,11 +386,13 @@ from lemely.db.models.enums import (
     BookingState,
     DifficultySource,
     QuestionSource,
+    PlanInterval,
     QuizQuestionStatus,
     ReportReason,
     ReportResolution,
     ReportTargetType,
     Role,
+    SubscriptionStatus,
     TutorAccessAction,
     TutoringMode,
     UploadStatus,
@@ -1949,6 +1953,40 @@ def _log(message: str) -> None:
 SEED_PHONE = "+201012345678"
 
 
+SEED_TEACHER_SEATS = 50
+
+
+def _grant_seed_teacher_seats(teacher_id: uuid.UUID) -> None:
+    """Give a seed teacher a complimentary plan so class joins can claim seats."""
+    tier_id = uuid.uuid4()
+    with get_sessionmaker().begin() as session:
+        session.add(
+            PlanTier(
+                id=tier_id,
+                code=f"seed_{tier_id.hex[:8]}",
+                name="Seed",
+                price_minor=0,
+                interval=PlanInterval.monthly,
+                audience=PlanAudience.teacher,
+                allowance_units=0,
+                included_seats=SEED_TEACHER_SEATS,
+                seat_allowance_units=0,
+                extra_seat_price_minor=0,
+                is_active=True,
+            )
+        )
+        session.flush()
+        session.add(
+            Subscription(
+                user_id=teacher_id,
+                payer_user_id=None,
+                plan_tier_id=tier_id,
+                status=SubscriptionStatus.active,
+                extra_seats=0,
+            )
+        )
+
+
 def _signup_account(
     role_label: str, role: Role, run_tag: str, *, email_verified: bool = False
 ) -> dict[str, Any]:
@@ -1972,6 +2010,8 @@ def _signup_account(
         phone=SEED_PHONE,
         email_verified=email_verified,
     )
+    if role is Role.teacher:
+        _grant_seed_teacher_seats(result.user_id)
     return {
         "userId": str(result.user_id),
         "email": email,
