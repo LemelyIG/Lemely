@@ -83,6 +83,9 @@ _SEMICOLONS_RE = re.compile(r";(?:\s*;)*")
 # "0.122(4) mol") unless it ends the line ("Average = 22.4(1)").
 _BRACKET_MARK_RE = re.compile(r"(?<![\d.])\((\d)\)|(?<=\d)\((\d)\)(?=[^\S\n]*$)", re.MULTILINE)
 _NUMBERED_RE = re.compile(r"^[^\S\n]*MP?\s?(\d+)\b", re.MULTILINE)
+# A line that opens with a plain point number ("6 Q is one cell thick ..."): the mark scheme
+# numbers its points, and each one should carry its own terminator.
+_POINT_NUMBER_RE = re.compile(r"^[^\S\n]*(\d{1,2})[^\S\n]+[A-Za-z(]", re.MULTILINE)
 _BULLET_RE = re.compile(r"[•]")
 # "ora" (or reverse argument) printed after an idea's marker, on the same line or the next, is
 # part of that idea. It is never the start of the next one.
@@ -251,6 +254,7 @@ def split_ideas(text: str, marks: int, *, strict: bool = False) -> list[Idea] | 
     ideas = _split_ideas(text, marks)
     if strict and ideas:
         _refuse_misplaced_text(ideas)
+        _refuse_merged_numbered_points(ideas)
     return ideas
 
 
@@ -288,6 +292,25 @@ def _refuse_misplaced_text(ideas: list[Idea]) -> None:
             and not _OPERATOR_LINE_RE.match(rest.lstrip())
         ):
             raise Ambiguous("an idea that starts with the tail of the one before", LABEL_SLIDE)
+
+
+def _refuse_merged_numbered_points(ideas: list[Idea]) -> None:
+    """Raise when one idea holds the next numbered point as well.
+
+    A scheme that numbers its points ("any six from:" over twelve) can omit the ``;`` after one
+    of them (0610_s22_ms_43 4b: after point 6), so point 7 reads as the rest of point 6 and a
+    candidate who gives both ideas is credited for one. Only a line that opens with the next
+    consecutive number counts, and only when at least two ideas are numbered: a number inside a
+    line ("2 x 10") or a lone "1 mole" in an unnumbered list is not a point.
+    """
+    numbered = [m for idea in ideas if (m := _POINT_NUMBER_RE.search(idea.text))]
+    if len(numbered) < 2:
+        return
+    for idea, first in ((i, m) for i in ideas if (m := _POINT_NUMBER_RE.search(i.text))):
+        later = idea.text[first.end() :]
+        wanted = int(first.group(1)) + 1
+        if any(int(m.group(1)) == wanted for m in _POINT_NUMBER_RE.finditer(later)):
+            raise Ambiguous(f"numbered point {wanted - 1} holds point {wanted} as well", OTHER)
 
 
 def _split_ideas(text: str, marks: int) -> list[Idea] | None:

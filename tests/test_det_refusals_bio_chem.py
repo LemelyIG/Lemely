@@ -7,6 +7,9 @@ and parsed as before without it, so every other subject reads exactly as it did.
 
 from __future__ import annotations
 
+import os
+from pathlib import Path
+
 import pytest
 
 from lemely.core.loose_schemas import Question
@@ -680,3 +683,84 @@ def test_a_label_printed_twice_gives_two_refusals_in_print_order() -> None:
     ]
     _, refusals = _parse(rows, strict=True)
     assert [(r.question_id, r.marks) for r in refusals] == [("3a", 2), ("3a", 3)]
+
+
+# --- a missing ";" must not merge two numbered points into one -------------------------------
+
+_MS_IN = Path(os.environ.get("LEMELY_L8_MS_IN", "/home/sico/.cache/lemely-synth/scratch/l8/ms-in"))
+_NUMBERED_POOL = "any two from:\n1 first idea ;\n2 second idea ;\n3 third idea ;\n4 fourth idea ;"
+
+
+def test_numbered_points_that_each_end_in_a_semicolon_are_parsed_one_by_one() -> None:
+    questions, refusals = _parse([["1", _NUMBERED_POOL, "2"]], strict=True)
+    assert refusals == []
+    assert [p.point for p in _leaf(questions, "1").answer_points] == [
+        "1 first idea",
+        "2 second idea",
+        "3 third idea",
+        "4 fourth idea",
+    ]
+
+
+def test_a_numbered_point_that_swallows_the_next_one_is_split_at_the_number_or_refused() -> None:
+    """0610_s22_ms_43 4b: no ";" after point 6, so 6 and 7 were one point: a student who gives both
+    ideas among the six was marked as if they had given one. A list the sections reader can prove
+    (every line a numbered point, the cap printed) is read point by point under that cap."""
+    cell = "any two from:\n1 first idea ;\n2 second idea\n3 third idea ;\n4 fourth idea ;"
+    questions, refusals = _parse([["1", cell, "2"]], strict=True)
+    assert refusals == []
+    leaf = _leaf(questions, "1")
+    assert [p.point for p in leaf.answer_points] == [
+        "1 first idea",
+        "2 second idea",
+        "3 third idea",
+        "4 fourth idea",
+    ]
+    assert leaf.scoring_rule is not None
+    assert leaf.scoring_rule.root.cap == 2
+
+
+def test_the_next_number_in_a_later_line_of_a_bracket_marked_list_is_refused_too() -> None:
+    cell = "any two from:\n1 first idea (1)\n2 second idea\n3 third idea (1)\n4 fourth idea (1)"
+    _refused_with([["1", cell, "2"]], "other")
+
+
+@pytest.mark.parametrize(
+    "cell",
+    [
+        # a number inside a line is not the next point's number
+        "any two from:\n1 amount is 2 x 10 mol ;\n2 volume is 1 mole of gas ;\n3 third idea ;",
+        "any two from:\n1 the ratio is 1 : 2\nand 3 times more ;\n2 second idea ;\n3 third idea ;",
+        # a later line that starts with a number which is not the next one
+        "any two from:\n1 mass of the sample is\n5 g ;\n2 second idea ;\n3 third idea ;",
+        # points that are not numbered at all
+        "any two from:\nfirst idea ;\n1 mole of gas ;\n2 moles of liquid ;\nfourth idea ;",
+    ],
+)
+def test_a_number_that_is_not_the_next_point_opening_a_line_is_not_refused(cell: str) -> None:
+    questions, refusals = _parse([["1", cell, "2"]], strict=True)
+    assert refusals == []
+    assert len(_leaf(questions, "1").answer_points) >= 3
+
+
+def test_numbered_points_with_a_missing_semicolon_are_unchanged_without_the_flag() -> None:
+    cell = "any two from:\n1 first idea ;\n2 second idea\n3 third idea ;\n4 fourth idea ;"
+    questions, refusals = _parse([["1", cell, "2"]], strict=False)
+    assert refusals == []
+    assert len(_leaf(questions, "1").answer_points) == 3
+
+
+def test_0610_s22_ms_43_question_4b_keeps_points_six_and_seven_apart() -> None:
+    """The real scheme: "any six from:" over twelve numbered points, ";" omitted after the sixth."""
+    pdf = _MS_IN / "0610_s22_ms_43.pdf"
+    if not pdf.exists():
+        pytest.skip(f"{pdf.name} is not staged in {_MS_IN}")
+    _, questions, refusals = parse_with_refusals(pdf)
+    if "4b" in {r.question_id for r in refusals}:  # a refusal is as safe: nothing is mis-marked
+        return
+    leaf = _leaf(questions, "4b")
+    points = [p.point for p in leaf.answer_points]
+    assert len(points) == 12
+    assert not any("6 Q is one cell" in p and "7 Q is site" in p for p in points)
+    assert leaf.scoring_rule is not None
+    assert leaf.scoring_rule.root.cap == 6
