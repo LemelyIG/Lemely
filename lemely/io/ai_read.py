@@ -776,6 +776,31 @@ def _lower_mark(source: str, tariff: int) -> str | None:
     return None
 
 
+#: Any number a cell prints, in digits or words, or a mark code ("B1", "C1"), in folded text: not
+#: part of a word or a number ("CO2", "H2O", "1.5.2" are no token; "1.5" is one).
+_NUMBER_TOKEN = re.compile(
+    rf"(?<![\w.])(?:[bmac](?P<code>\d+)|(?P<digit>{_MARK_NUM})|(?P<word>{_MARK_WORD}))(?![\w])"
+)
+
+
+def _lower_number(source: str, tariff: int) -> str | None:
+    """The first number the folded source prints that is more than 0 and below the tariff.
+
+    Broader than :func:`_lower_mark` on purpose: that one reads the forms a scheme prints a mark in,
+    and a form it cannot read ("- 1", "one for two or three", "otherwise one", "C1", "0, 1 or 2")
+    ships a graded band as one all-or-nothing point. A one point read worth the tariff has no use
+    for a smaller number anywhere in its cell, so any of them refuses it, a mark or not. A 0 is what
+    one point already says, and the tariff itself or a larger number refuses nothing.
+    """
+    for found in _NUMBER_TOKEN.finditer(source):
+        token = next(value for value in found.groupdict().values() if value is not None)
+        token = token.replace(",", ".")
+        value = _MARK_WORDS[token] if token in _MARK_WORDS else float(token)
+        if 0 < value < tariff:
+            return found.group()
+    return None
+
+
 def _graded_band(source: str, tariff: int) -> str | None:
     """Why the printed bands are graded (a lower mark for fewer right answers), or ``None``.
 
@@ -1094,8 +1119,14 @@ def _check_unmarked_table(
         )
     # A band `_BAND` does not recognise ("two marks for all four; one mark for two or three") is
     # read as one all-or-nothing point too (the prompt says so), so a lower mark printed anywhere
-    # beside one point worth the tariff refuses the leaf, band found or not.
-    if one_point and tariff >= 2 and (lower := _lower_mark(source, tariff)) is not None:
+    # beside one point worth the tariff refuses the leaf, band found or not. A form of a lower mark
+    # `_MARK_COUNT` cannot read ("- 1", "one for", "otherwise one", "C1", "0, 1 or 2") is no way
+    # out: any number below the tariff refuses (review 483g, B1'').
+    if (
+        one_point
+        and tariff >= 2
+        and (lower := _lower_mark(source, tariff) or _lower_number(source, tariff)) is not None
+    ):
         raise AiReadRejected(
             REASON_SHAPE,
             f"a graded band cannot be read: a lower mark ('{lower}') is printed beside one point "

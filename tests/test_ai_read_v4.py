@@ -2372,3 +2372,70 @@ def test_a_reject_string_that_only_sounds_like_a_third_mark_rule_is_listed(answe
         rows_cell(PLAIN_TEXT, f"R {answer}"), json.dumps(rows_reply(reject=[answer]))
     )
     assert question.rejected_answers == [answer]
+
+
+# --- fix round 6 (B1''): any number below the tariff refuses a one-point read ---------------------
+
+
+@pytest.mark.parametrize(
+    "printed",
+    [
+        "all three correct = 2 marks; one error - 1",
+        "all three correct = 2 marks; one error \u2013 1",
+        "two marks for all four correct; one for two or three correct",
+        "2 marks for all four correct; one for two or three",
+        "all four correct = 2 marks; award one if two or three are correct",
+        "all four correct = 2 marks; otherwise one",
+        "all four correct = 2 marks; else 1",
+        "all four correctly labelled - 2; two or three correctly labelled - 1",
+        "all four labelled correctly: two marks; two or three labelled correctly: one",
+        "four correct - 2 marks, two or three - one",
+        "award 0, 1 or 2 marks",
+        "C2 all four correct; C1 two or three correct",
+        "all four correct = 2 marks; 2 or 3 correct, one",
+        "all four correct = 2 marks; ½ mark each",
+        "all four correct = 2 marks; half a mark for two",
+        "all four correct = 3 marks; two correct = two",
+        "all four correct (3); (2) for three",
+    ],
+)
+def test_any_number_below_the_tariff_refuses_a_one_point_read(printed: str) -> None:
+    # Review 483g B1'': _MARK_COUNT cannot read every form a lower mark is printed in, so a
+    # graded band shipped as one all-or-nothing point. Any number token below the tariff refuses.
+    tariff = 3 if "= 3 marks" in printed or "(3)" in printed else 2
+    for reason in ("other", "unmarked_rows"):
+        cell = band_cell(FOUR_ROWS, tariff, guidance=printed, reason=reason)
+        caught = rejects_with(cell, whole_table(" ".join(FOUR_TEXTS), tariff))
+        assert caught.code == "reason_shape", (reason, printed)
+        assert "graded band" in caught.detail, (reason, printed)
+
+
+@pytest.mark.parametrize(
+    ("printed", "tariff"),
+    [
+        ("all three correct = 2 marks", 2),
+        ("both correct = 2 marks", 2),
+        ("all 4 correct (2)", 2),
+        ("all four correct = 2 marks, otherwise = 0", 2),
+        ("all four correct = 2 marks; otherwise 0 marks", 2),
+        ("all four correct = 3 marks; five or six wrong = 0", 3),
+        ("all four correct = 3 marks", 3),
+        ("all four correct = 1 mark", 1),
+        ("all four needed for the mark", 1),
+        ("all four correct = 1 mark; one error = 0", 1),
+    ],
+)
+def test_no_number_below_the_tariff_still_leaves_a_one_point_read_accepted(
+    printed: str, tariff: int
+) -> None:
+    for reason in ("other", "unmarked_rows"):
+        cell = band_cell(FOUR_ROWS, tariff, guidance=printed, reason=reason)
+        question = check_reply(cell, json.dumps(whole_table(" ".join(FOUR_TEXTS), tariff)))
+        assert [p.marks for p in question.answer_points] == [tariff], (reason, printed)
+
+
+def test_a_number_below_the_tariff_in_a_multi_point_read_is_left_alone() -> None:
+    # the rule applies to a one-point read only: two 1-mark points on tariff 2 print "1 mark"
+    cell = band_cell("river\nsea", 2, guidance="one mark for each; 1 mark per row", reason="other")
+    question = check_reply(cell, json.dumps(per_row(["river", "sea"], 2)))
+    assert [p.marks for p in question.answer_points] == [1, 1]
