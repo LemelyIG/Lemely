@@ -2465,6 +2465,643 @@
   {
     "board": "caie",
     "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2024,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/biology-0610/2024/0610_s24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 1,
+    "thresholds": {
+      "C": 28,
+      "D": 24,
+      "E": 21,
+      "F": 17,
+      "G": 13
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2024,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/biology-0610/2024/0610_s24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 26,
+      "D": 24,
+      "E": 21,
+      "F": 18,
+      "G": 15
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2024,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/biology-0610/2024/0610_s24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 3,
+    "thresholds": {
+      "C": 27,
+      "D": 24,
+      "E": 22,
+      "F": 20,
+      "G": 18
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2024,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/biology-0610/2024/0610_s24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 33,
+      "B": 27,
+      "C": 21,
+      "D": 19,
+      "E": 17,
+      "F": 15,
+      "G": 13
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2024,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/biology-0610/2024/0610_s24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 32,
+      "B": 27,
+      "C": 22,
+      "D": 19,
+      "E": 16,
+      "F": 13,
+      "G": 11
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2024,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/biology-0610/2024/0610_s24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 31,
+      "B": 25,
+      "C": 19,
+      "D": 17,
+      "E": 15,
+      "F": 13,
+      "G": 11
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2024,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/biology-0610/2024/0610_s24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 1,
+    "thresholds": {
+      "C": 46,
+      "D": 40,
+      "E": 33,
+      "F": 26,
+      "G": 19
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2024,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/biology-0610/2024/0610_s24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 42,
+      "D": 38,
+      "E": 33,
+      "F": 28,
+      "G": 23
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2024,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/biology-0610/2024/0610_s24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 3,
+    "thresholds": {
+      "C": 43,
+      "D": 38,
+      "E": 33,
+      "F": 27,
+      "G": 22
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2024,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/biology-0610/2024/0610_s24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 46,
+      "B": 36,
+      "C": 26,
+      "D": 21,
+      "E": 17,
+      "F": 13,
+      "G": 9
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2024,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/biology-0610/2024/0610_s24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 50,
+      "B": 40,
+      "C": 28,
+      "D": 23,
+      "E": 17,
+      "F": 12,
+      "G": 7
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2024,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/biology-0610/2024/0610_s24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 47,
+      "B": 38,
+      "C": 29,
+      "D": 25,
+      "E": 21,
+      "F": 16,
+      "G": 12
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2024,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/biology-0610/2024/0610_s24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 5,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 27,
+      "B": 21,
+      "C": 15,
+      "D": 14,
+      "E": 12,
+      "F": 10,
+      "G": 8
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2024,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/biology-0610/2024/0610_s24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 5,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 35,
+      "B": 29,
+      "C": 24,
+      "D": 21,
+      "E": 19,
+      "F": 16,
+      "G": 13
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2024,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/biology-0610/2024/0610_s24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 5,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 27,
+      "B": 22,
+      "C": 18,
+      "D": 15,
+      "E": 13,
+      "F": 10,
+      "G": 7
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2024,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/biology-0610/2024/0610_s24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 6,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 28,
+      "B": 22,
+      "C": 16,
+      "D": 14,
+      "E": 12,
+      "F": 10,
+      "G": 8
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2024,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/biology-0610/2024/0610_s24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 6,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 34,
+      "B": 28,
+      "C": 23,
+      "D": 20,
+      "E": 18,
+      "F": 15,
+      "G": 12
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2024,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/biology-0610/2024/0610_s24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 6,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 28,
+      "B": 23,
+      "C": 19,
+      "D": 16,
+      "E": 14,
+      "F": 11,
+      "G": 8
+    },
+    "maxMark": 40,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2024,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/biology-0610/2024/0610_s24_gt.pdf",
+    "kind": "option",
+    "optionCode": "BX",
+    "componentNumbers": [
+      21,
+      41,
+      51
+    ],
+    "thresholds": {
+      "A*": 162,
+      "A": 134,
+      "B": 106,
+      "C": 79,
+      "D": 69,
+      "E": 59,
+      "F": 49,
+      "G": 39
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2024,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/biology-0610/2024/0610_s24_gt.pdf",
+    "kind": "option",
+    "optionCode": "BY",
+    "componentNumbers": [
+      22,
+      42,
+      52
+    ],
+    "thresholds": {
+      "A*": 173,
+      "A": 146,
+      "B": 119,
+      "C": 92,
+      "D": 78,
+      "E": 64,
+      "F": 51,
+      "G": 38
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2024,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/biology-0610/2024/0610_s24_gt.pdf",
+    "kind": "option",
+    "optionCode": "BZ",
+    "componentNumbers": [
+      23,
+      43,
+      53
+    ],
+    "thresholds": {
+      "A*": 157,
+      "A": 132,
+      "B": 107,
+      "C": 83,
+      "D": 72,
+      "E": 62,
+      "F": 50,
+      "G": 38
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2024,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/biology-0610/2024/0610_s24_gt.pdf",
+    "kind": "option",
+    "optionCode": "CX",
+    "componentNumbers": [
+      21,
+      41,
+      61
+    ],
+    "thresholds": {
+      "A*": 163,
+      "A": 135,
+      "B": 107,
+      "C": 80,
+      "D": 69,
+      "E": 59,
+      "F": 49,
+      "G": 39
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2024,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/biology-0610/2024/0610_s24_gt.pdf",
+    "kind": "option",
+    "optionCode": "CY",
+    "componentNumbers": [
+      22,
+      42,
+      62
+    ],
+    "thresholds": {
+      "A*": 172,
+      "A": 145,
+      "B": 118,
+      "C": 91,
+      "D": 77,
+      "E": 63,
+      "F": 50,
+      "G": 37
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2024,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/biology-0610/2024/0610_s24_gt.pdf",
+    "kind": "option",
+    "optionCode": "CZ",
+    "componentNumbers": [
+      23,
+      43,
+      63
+    ],
+    "thresholds": {
+      "A*": 158,
+      "A": 133,
+      "B": 108,
+      "C": 84,
+      "D": 73,
+      "E": 63,
+      "F": 51,
+      "G": 39
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2024,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/biology-0610/2024/0610_s24_gt.pdf",
+    "kind": "option",
+    "optionCode": "FX",
+    "componentNumbers": [
+      11,
+      31,
+      51
+    ],
+    "thresholds": {
+      "C": 115,
+      "D": 100,
+      "E": 85,
+      "F": 68,
+      "G": 51
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2024,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/biology-0610/2024/0610_s24_gt.pdf",
+    "kind": "option",
+    "optionCode": "FY",
+    "componentNumbers": [
+      12,
+      32,
+      52
+    ],
+    "thresholds": {
+      "C": 116,
+      "D": 104,
+      "E": 92,
+      "F": 78,
+      "G": 64
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2024,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/biology-0610/2024/0610_s24_gt.pdf",
+    "kind": "option",
+    "optionCode": "GX",
+    "componentNumbers": [
+      11,
+      31,
+      61
+    ],
+    "thresholds": {
+      "C": 116,
+      "D": 100,
+      "E": 85,
+      "F": 68,
+      "G": 51
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2024,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/biology-0610/2024/0610_s24_gt.pdf",
+    "kind": "option",
+    "optionCode": "GY",
+    "componentNumbers": [
+      12,
+      32,
+      62
+    ],
+    "thresholds": {
+      "C": 115,
+      "D": 103,
+      "E": 91,
+      "F": 77,
+      "G": 63
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
+    "sessionMonth": "may_june",
+    "sessionYear": 2024,
+    "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/biology-0610/2024/0610_s24_gt.pdf",
+    "kind": "option",
+    "optionCode": "GZ",
+    "componentNumbers": [
+      13,
+      33,
+      63
+    ],
+    "thresholds": {
+      "C": 113,
+      "D": 100,
+      "E": 88,
+      "F": 75,
+      "G": 62
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0610",
     "sessionMonth": "oct_nov",
     "sessionYear": 2024,
     "sourceUrl": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w24_gt.pdf",

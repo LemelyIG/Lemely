@@ -47,11 +47,11 @@ CAIE_SESSIONS = {
     (2026, "may_june"),
 }
 #: 0610 also holds the May/June and Oct/Nov series of 2023 to 2025, read from the official
-#: documents, because the launch window needs every in-window session. May/June 2024 is
-#: still missing: no copy of its document had been fetched when these were added.
+#: documents, because the launch window needs every in-window session.
 EXTRA_0610_SESSIONS = {
     (2023, "may_june"),
     (2023, "oct_nov"),
+    (2024, "may_june"),
     (2024, "oct_nov"),
     (2025, "may_june"),
     (2025, "oct_nov"),
