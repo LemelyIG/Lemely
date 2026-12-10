@@ -388,6 +388,24 @@
     "0610_w25_ms_61.json": "ad3e581891924a2a03745e50dd6f0c06bfb23c7b3cd5ef98a1a2235db981b82f",
     "0610_w25_ms_62.json": "e5d8a6f5911880989998c68b14ab248eab13457fe0717c382331788d6a76489c",
     "0610_w25_ms_63.json": "bc8b329b6b9040110979f3c9313a6414b63dadb8892f6d8bc6483f8f5a492b81",
+    "0620_m19_ms_12.json": "adee907f3e4b429b20dcf36d31c14219a4e548f4b08f23e62e1a4b2cf62d396b",
+    "0620_m19_ms_22.json": "2b906306d9bfa79bfa5f877af652221ee6b1be5db0e6cd2fca243e7975c5c50c",
+    "0620_m19_ms_42.json": "326218c8cb6ebb71f392c63a0972c64a7ffa72f2ab32fda8b95e27a27471aeba",
+    "0620_m19_ms_52.json": "4d0e32a59a334580b8f793be5dc1fea731fda8bbb82296a989fecd494ba4f8fc",
+    "0620_m19_ms_62.json": "e80148986f5742cf1baad94e7bac7601bb8b21820e255733c4187cbda306ff60",
+    "0620_m20_ms_12.json": "3307f6d0d6cfb3b230a0490189732273f7a2c67a026cbdb74567fc767dc07901",
+    "0620_m20_ms_22.json": "243acb49e580562d2a4acb4c88ccfb8846bc0b2335ee5152a2d486096bba8841",
+    "0620_m20_ms_42.json": "0df70aa4bf116091a9da9c9dbbd5ce162ba1eaa84512b543decd9c055c8294ea",
+    "0620_m20_ms_62.json": "042841c240aed2960fbf6f3eff8da8a7e50d8033a398932a97eda5d39c84cc23",
+    "0620_m21_ms_12.json": "7280a0907d4211845e9342f5234819eecd6be5fc8b8ab88613cfb075927e3e7c",
+    "0620_m21_ms_22.json": "f8c460821f78a6846346d935c7c22c16fb01ab9688d186ea2819aa3adafc9e5e",
+    "0620_m21_ms_42.json": "2f84ad6dc2afc90172f739b9622b554d3334b2c6580707852237f191033b285d",
+    "0620_m21_ms_62.json": "7d7ce6b904404b4ce18ba0544e615a803be40479d108527dbe764599b2e77a35",
+    "0620_m22_ms_12.json": "d8f8ac140a88858f22d96db90ef2294108676b05bfcfaefd066d3ded590ce59d",
+    "0620_m22_ms_22.json": "9aa0611df686ed9d3a41f3dc59e13bf1180b295c0e0c90a8e397717719a96f13",
+    "0620_m22_ms_42.json": "c1ccd62dc6b14cb5b39d3e2c3f94a358851715d88b018f50779e7252990e9c90",
+    "0620_m22_ms_52.json": "a1a593421e27aae585b5a0e2087f9ea8e5cdc874ba410937183f18f4fa405390",
+    "0620_m22_ms_62.json": "fd2a72ea6d81acf48738b30bf821964729f3a4203ff1e1b170dded8763edc7a2",
     "0620_s23_ms_11.json": "c491bf694a4d136763115a9d3b35800e9a9407a3bb9d975c39070037a31d10c9",
     "0620_s23_ms_12.json": "e9f5bceab9d2b90d9d5f46d224044e17f6d18edef9b73123ac1763c228e789e3",
     "0620_s23_ms_13.json": "843ba4730777993d9046bbba98270a4d3519b6d238280c5932cb3e35629ff3c9",
@@ -1381,6 +1399,53 @@
         "0620_w25_ms_43.json",
         "0620_w25_ms_62.json",
         "0620_w25_ms_63.json"
+      ]
+    },
+    {
+      "added_on": "2026-12-10",
+      "parser_sha": "718a39b473b1e16863bbbc7d7c0202dea77ac42b",
+      "method": "det",
+      "count": 11,
+      "paper_type_counts": {
+        "alternative_practical": 1,
+        "mcq": 8,
+        "practical": 2
+      },
+      "files": [
+        "0620_m19_ms_12.json",
+        "0620_m19_ms_22.json",
+        "0620_m19_ms_52.json",
+        "0620_m19_ms_62.json",
+        "0620_m20_ms_12.json",
+        "0620_m20_ms_22.json",
+        "0620_m21_ms_12.json",
+        "0620_m21_ms_22.json",
+        "0620_m22_ms_12.json",
+        "0620_m22_ms_22.json",
+        "0620_m22_ms_52.json"
+      ]
+    },
+    {
+      "added_on": "2026-12-10",
+      "parser_sha": "718a39b473b1e16863bbbc7d7c0202dea77ac42b",
+      "method": "ai_read",
+      "count": 7,
+      "paper_type_counts": {
+        "alternative_practical": 3,
+        "theory_extended": 4
+      },
+      "postprocess": [
+        "ai_read_splice:ai-read-4",
+        "l8r_overlay:l8r-overlay-1"
+      ],
+      "files": [
+        "0620_m19_ms_42.json",
+        "0620_m20_ms_42.json",
+        "0620_m20_ms_62.json",
+        "0620_m21_ms_42.json",
+        "0620_m21_ms_62.json",
+        "0620_m22_ms_42.json",
+        "0620_m22_ms_62.json"
       ]
     }
   ]
