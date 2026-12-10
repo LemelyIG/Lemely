@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import { sobelMagnitude } from "@/lib/scanner/edges"
-import { findDocumentQuad, orderQuad, type Point } from "@/lib/scanner/quad"
+import { alignedRegion, findDocumentQuad, orderQuad, type Point, type Quad } from "@/lib/scanner/quad"
 
 function rectangleLuma(
   width: number,
@@ -83,5 +83,36 @@ describe("orderQuad", () => {
     const bl = { x: 3, y: 42 }
 
     expect(orderQuad([br, tl, bl, tr])).toEqual([tl, tr, br, bl])
+  })
+})
+
+describe("alignedRegion", () => {
+  const quad = (tl: [number, number], tr: [number, number], br: [number, number], bl: [number, number]): Quad =>
+    [tl, tr, br, bl].map(([x, y]) => ({ x, y })) as Quad
+
+  it("is the rectangle an upright quad covers, so the warp can be a plain crop", () => {
+    expect(alignedRegion(quad([10, 20], [310, 20], [310, 260], [10, 260]))).toEqual({ x: 10, y: 20, width: 300, height: 240 })
+  })
+
+  it("covers every quad findDocumentQuad finds, since it only finds upright ones", () => {
+    const edges = new Float32Array(60 * 40)
+    for (let x = 5; x <= 50; x++) edges[8 * 60 + x] = edges[30 * 60 + x] = 255
+    for (let y = 8; y <= 30; y++) edges[y * 60 + 5] = edges[y * 60 + 50] = 255
+    const found = findDocumentQuad(edges, 60, 40)
+    expect(found && alignedRegion(found)).toEqual({ x: 5, y: 8, width: 45, height: 22 })
+  })
+
+  it("keeps a sub-pixel wobble from scaling, which is still a crop", () => {
+    expect(alignedRegion(quad([10, 20.3], [310, 20], [310.2, 260], [10, 260.1]))).not.toBeNull()
+  })
+
+  it("is null for a tilted or skewed quad, which needs the real warp", () => {
+    expect(alignedRegion(quad([10, 20], [310, 40], [300, 260], [20, 250]))).toBeNull()
+    expect(alignedRegion(quad([30, 20], [310, 20], [310, 260], [10, 260]))).toBeNull()
+  })
+
+  it("is null for a collapsed or unreadable quad", () => {
+    expect(alignedRegion(quad([10, 20], [10, 20], [10, 20], [10, 20]))).toBeNull()
+    expect(alignedRegion(quad([Number.NaN, 20], [310, 20], [310, 260], [Number.NaN, 260]))).toBeNull()
   })
 })

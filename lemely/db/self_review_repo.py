@@ -83,7 +83,12 @@ import structlog
 from sqlalchemy import func, select
 
 from lemely.core.binding_review import has_binding_doubt, is_unbound_question
-from lemely.core.point_groups import group_capped_points_total
+from lemely.core.point_groups import (
+    BEST_GROUP_PREFIX,
+    RULE_GROUP_KEY,
+    group_capped_points_total,
+    group_credit,
+)
 from lemely.core.self_review import (
     JudgeRequest,
     JudgeVerdict,
@@ -292,6 +297,7 @@ class AttemptQuestion:
     matched_point_ids: list[str]
     self_reviewable: bool
     pending_teacher: bool
+    not_counted: bool = False
 
 
 def question_sort_key(question_id: str) -> tuple[tuple[int, int, str], ...]:
@@ -677,6 +683,7 @@ class SelfReviewService:
                     and points_are_settleable(group_flags[qr.id])
                     and qr.id not in withheld,
                     pending_teacher=qr.id in open_review_ids,
+                    not_counted=qr.not_counted,
                 )
                 for qr in results
             ]
@@ -812,14 +819,17 @@ def _settle_groups(passes: list[_PointPass]) -> int:
         by_group.setdefault(item.point.group_key or ("point", index), []).append(item)
 
     delta = 0
-    for members in by_group.values():
+    for key, members in by_group.items():
         cap = members[0].point.group_max_marks
         if cap is None:
             cap = sum(m.point.tariff for m in members)
-        before = min(cap, sum(m.point.tariff for m in members if m.point.awarded))
-        after = min(
+        name = key if isinstance(key, str) else ""
+        best = name.startswith(BEST_GROUP_PREFIX)
+        before = group_credit(name, cap, (m.point.tariff for m in members if m.point.awarded))
+        after = group_credit(
+            name,
             cap,
-            sum(m.point.tariff for m in members if (m.earned if m.granted else m.point.awarded)),
+            (m.point.tariff for m in members if (m.earned if m.granted else m.point.awarded)),
         )
         group_delta = after - before
         delta += group_delta
@@ -841,11 +851,13 @@ def _settle_groups(passes: list[_PointPass]) -> int:
             # total; the rest are `absorbed_by_group`.
             running_before = running_after = 0
             capped_before_prev = capped_after_prev = 0
+            # A ``best`` group's running credit is its highest member so far, not a sum.
+            fold = max if best else int.__add__
             for m in members:
-                running_before += m.point.tariff if m.point.awarded else 0
+                running_before = fold(running_before, m.point.tariff if m.point.awarded else 0)
                 capped_before = min(cap, running_before)
                 after_flag = m.earned if m.granted else m.point.awarded
-                running_after += m.point.tariff if after_flag else 0
+                running_after = fold(running_after, m.point.tariff if after_flag else 0)
                 capped_after = min(cap, running_after)
                 if m.granted:
                     m.mark_changed = (capped_after - capped_after_prev) != (
@@ -964,6 +976,16 @@ class _PointFlags:
     group_max_marks: int | None
 
 
+def unsettleable_reason(points: Iterable[_HasGroupFlags]) -> str:
+    """Why :func:`points_are_settleable` refused these points, for the error text."""
+    if any(point.group_key == RULE_GROUP_KEY for point in points):
+        return (
+            "is scored by a scoring rule, which self-review cannot settle; "
+            "a teacher reviews its mark"
+        )
+    return "has mark points written before the group columns existed"
+
+
 def points_are_settleable(points: Iterable[_HasGroupFlags]) -> bool:
     """Can this question's points be capped by the scheme groups they belong to?
 
@@ -990,7 +1012,9 @@ def points_are_settleable(points: Iterable[_HasGroupFlags]) -> bool:
     """
     return not any(
         ((point.is_alternative or point.is_optional) and point.group_key is None)
-        # A named group with no cap is the same hole from the other side:
+        # A named group with no cap is the same hole from the other side (and
+        # how a rule-scored question is written, ``RULE_GROUP_KEY``: its nested
+        # caps are not in these columns, so it is refused rather than settled flat):
         # _settle_groups falls back to the sum of the members' tariffs, which
         # is exactly the uncapped arithmetic the group data exists to prevent.
         or (point.group_key is not None and point.group_max_marks is None)
@@ -1035,9 +1059,7 @@ def _owned_question(
         # the surface is absent — derived from the rows, not a flag.
         raise SelfReviewNotFoundError(f"Question {qr_uuid} has no mark points to self-review")
     if not points_are_settleable(qr.points):
-        raise SelfReviewNotFoundError(
-            f"Question {qr_uuid} has mark points written before the group columns existed"
-        )
+        raise SelfReviewNotFoundError(f"Question {qr_uuid} {unsettleable_reason(qr.points)}")
     if self_review_withheld(qr):
         # Not offered (see :func:`self_review_withheld`): a binding doubt a teacher has yet to
         # settle, a question never read, or an integrity-flagged question of a released paper.

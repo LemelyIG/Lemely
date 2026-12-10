@@ -78,6 +78,7 @@ from lemely.core.study_plan import (
     TopicAvailability,
     build_study_plan,
 )
+from lemely.db.catalogue_repo import require_active_subject
 from lemely.db.models.attempts import Attempt, WeaknessRecord
 from lemely.db.models.enums import AttemptOrigin, QuestionSource, QuizKind, QuizSubmissionStatus
 from lemely.db.models.flashcards import Flashcard, FlashcardDeck
@@ -304,6 +305,7 @@ class StudyPlanService:
         week_start = _week_start(moment)
 
         with self._sessionmaker() as session, session.begin():
+            require_active_subject(session, subject_code)
             weaknesses = self._weaknesses(session, student_uuid, subject_code)
             placement_results = self._placement_results(session, student_uuid, subject_code)
             confidence_ratings = self._confidence_ratings(session, student_uuid, subject_code)

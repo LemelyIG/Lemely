@@ -135,6 +135,8 @@ export function unavailableText(reason: string | null): string {
   switch (reason) {
     case "no_weaknesses":
       return "No weak topics yet. Turn this off to pick any topic."
+    case "inactive_subject":
+      return "This subject is no longer offered."
     case "no_questions":
       return "Nothing matches. Try other topics or another difficulty."
     default:

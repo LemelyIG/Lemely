@@ -122,6 +122,20 @@ def _rowcount(result: object) -> int:
     return int(cast("_HasRowcount", result).rowcount or 0)
 
 
+#: What a winning run claim writes: the row is ``processing``, stamped with the run's start time
+#: (its token), at the first stage, with the last run's progress and error cleared. Shared by
+#: :meth:`TeacherPaperRepository.claim_run` and :meth:`TeacherPaperRepository.claim_first_run`,
+#: which differ only in which rows they admit.
+_RUN_START_VALUES: dict[str, object] = {
+    "status": UploadStatus.processing,
+    "run_started_at": sa.func.now(),
+    "stage": "detect",
+    "progress_index": None,
+    "progress_total": None,
+    "error": None,
+}
+
+
 class TeacherPaperDeletedError(Exception):
     """The paper was deleted (or purged) while a run on it was in flight.
 
@@ -589,11 +603,19 @@ class TeacherPaperRepository:
         batch_id: uuid.UUID | None = None,
         own_batch: bool = False,
         page_crops: list[dict[str, object]] | None = None,
+        idempotency_key: str | None = None,
     ) -> uuid.UUID:
         """Insert a ``pending`` row under the caller-generated ``paper_id``.
 
         ``page_crops`` (the per-page crops a phone capture produced) go in the same insert, so a
         paper never exists without the crops its upload carried.
+
+        ``idempotency_key``, when given, is unique per uploader among live papers
+        (``ux_teacher_papers_uploader_idempotency``). A request that lost the race to another
+        with the same key gets the winner's id back instead of an error: a caller that wrote
+        objects under its own ``paper_id`` first must compare the returned id with it, and
+        remove those objects when they differ (they are the loser's, never the winner's: every
+        request names its own keys).
 
         With a ``batch_id`` the batch row is locked ``FOR SHARE`` first: it must be the
         uploader's and still open, and the retention purge (which locks it ``FOR UPDATE``)
@@ -605,35 +627,79 @@ class TeacherPaperRepository:
             BatchNotFoundError: no such batch, or it is not the uploader's.
             BatchReleasedError: the batch is released, so it takes no more papers.
         """
-        with self._sm.begin() as session:
-            if batch_id is None and own_batch:
-                batch_id = uuid.uuid4()
-                session.add(TeacherUploadBatch(id=batch_id, uploaded_by=uploaded_by))
-                session.flush()
-            elif batch_id is not None:
-                batch = session.scalars(
-                    select(TeacherUploadBatch)
-                    .where(TeacherUploadBatch.id == batch_id)
-                    .with_for_update(read=True)
-                ).one_or_none()
-                if batch is None or batch.uploaded_by != uploaded_by:
-                    raise BatchNotFoundError(str(batch_id))
-                if batch.released_at is not None:
-                    raise BatchReleasedError(str(batch_id))
-            session.add(
-                TeacherPaper(
-                    id=paper_id,
-                    uploaded_by=uploaded_by,
-                    batch_id=batch_id,
-                    storage_path=storage_path,
-                    scheme_storage_path=scheme_storage_path,
-                    original_filename=original_filename,
-                    content_type=content_type,
-                    byte_size=byte_size,
-                    page_crops=page_crops or None,
+        try:
+            with self._sm.begin() as session:
+                if batch_id is None and own_batch:
+                    batch_id = uuid.uuid4()
+                    session.add(TeacherUploadBatch(id=batch_id, uploaded_by=uploaded_by))
+                    session.flush()
+                elif batch_id is not None:
+                    batch = session.scalars(
+                        select(TeacherUploadBatch)
+                        .where(TeacherUploadBatch.id == batch_id)
+                        .with_for_update(read=True)
+                    ).one_or_none()
+                    if batch is None or batch.uploaded_by != uploaded_by:
+                        raise BatchNotFoundError(str(batch_id))
+                    if batch.released_at is not None:
+                        raise BatchReleasedError(str(batch_id))
+                session.add(
+                    TeacherPaper(
+                        id=paper_id,
+                        uploaded_by=uploaded_by,
+                        batch_id=batch_id,
+                        storage_path=storage_path,
+                        scheme_storage_path=scheme_storage_path,
+                        original_filename=original_filename,
+                        content_type=content_type,
+                        byte_size=byte_size,
+                        page_crops=page_crops or None,
+                        idempotency_key=idempotency_key,
+                    )
                 )
-            )
+        except IntegrityError:
+            # Two requests with one key both passed the caller's lookup and both reached the
+            # insert: only one wins the unique index, and its row is the answer. With no key, or
+            # no row holding it, the conflict is some other constraint's: surface it.
+            if idempotency_key is None:
+                raise
+            winner = self.find_by_idempotency_key(uploaded_by=uploaded_by, key=idempotency_key)
+            if winner is None:
+                raise
+            return winner
         return paper_id
+
+    def find_by_idempotency_key(self, *, uploaded_by: uuid.UUID, key: str) -> uuid.UUID | None:
+        """The id of the uploader's live paper stored under ``key``, if any."""
+        stmt = select(TeacherPaper.id).where(
+            TeacherPaper.uploaded_by == uploaded_by,
+            TeacherPaper.idempotency_key == key,
+            # The unique index skips deleted rows, so the lookup must too.
+            TeacherPaper.deleted_at.is_(None),
+        )
+        with self._sm() as session:
+            return session.scalars(stmt).first()
+
+    def awaiting_first_run(self, paper_id: uuid.UUID) -> bool:
+        """``True`` iff the live paper is ``pending`` and no run has ever claimed it.
+
+        What an upload leaves behind when its row was committed but its run never claimed
+        it (the claim raised before it won): a paper nothing will mark. A claimed paper
+        carries a ``run_started_at`` for good, so a finished, failed or running one is never
+        this. A run that claimed the row and then failed to reach the pool is not covered: its
+        row is ``processing``.
+
+        A look, not a gate: the row can be claimed right after it. :meth:`claim_first_run` is
+        the claim that decides.
+        """
+        stmt = select(TeacherPaper.id).where(
+            TeacherPaper.id == paper_id,
+            TeacherPaper.deleted_at.is_(None),
+            TeacherPaper.status == UploadStatus.pending,
+            TeacherPaper.run_started_at.is_(None),
+        )
+        with self._sm() as session:
+            return session.scalars(stmt).first() is not None
 
     def claim_run(self, paper_id: uuid.UUID) -> bool:
         """Atomically move the row to ``processing``; ``True`` iff this caller now owns the run.
@@ -661,14 +727,31 @@ class TeacherPaperRepository:
                     ),
                 ),
             )
-            .values(
-                status=UploadStatus.processing,
-                run_started_at=sa.func.now(),
-                stage="detect",
-                progress_index=None,
-                progress_total=None,
-                error=None,
+            .values(**_RUN_START_VALUES)
+        )
+        with self._sm.begin() as session:
+            result = session.execute(stmt)
+            return _rowcount(result) == 1
+
+    def claim_first_run(self, paper_id: uuid.UUID) -> bool:
+        """:meth:`claim_run`, only for a paper no run has ever claimed; ``True`` iff it won.
+
+        One conditional UPDATE whose condition is :meth:`awaiting_first_run`'s: ``pending`` with
+        no ``run_started_at``. :meth:`claim_run` also takes a ``failed`` or ``complete`` paper (a
+        regrade), so it cannot tell a retry of an upload from a regrade: a retry that looked
+        while the first request's run had not claimed yet could take the paper after that run
+        ended, and start (and charge) a second one. This claim cannot: a paper that has had a run
+        always carries a ``run_started_at``.
+        """
+        stmt = (
+            sa.update(TeacherPaper)
+            .where(
+                TeacherPaper.id == paper_id,
+                TeacherPaper.deleted_at.is_(None),
+                TeacherPaper.status == UploadStatus.pending,
+                TeacherPaper.run_started_at.is_(None),
             )
+            .values(**_RUN_START_VALUES)
         )
         with self._sm.begin() as session:
             result = session.execute(stmt)
@@ -1234,6 +1317,36 @@ class TeacherPaperRepository:
                 TeacherPaper.run_started_at.is_not_distinct_from(run_token),
             )
             .values(status=UploadStatus.failed, error=error)
+        )
+        with self._sm.begin() as session:
+            return _rowcount(session.execute(stmt)) == 1
+
+    def refuse(self, paper_id: uuid.UUID, reason: str, *, run_token: datetime | None) -> bool:
+        """End a run the catalogue refused; ``True`` iff it was written.
+
+        A paper with a saved grade stays ``complete`` with that grade (and its review
+        queue) untouched, showing ``reason`` beside it; one with none is ``failed``.
+        Same superseded-run and deleted-paper conditions as :meth:`fail`.
+        """
+        stmt = (
+            sa.update(TeacherPaper)
+            .where(
+                TeacherPaper.id == paper_id,
+                TeacherPaper.deleted_at.is_(None),
+                TeacherPaper.run_started_at.is_not_distinct_from(run_token),
+            )
+            .values(
+                status=sa.cast(
+                    sa.case(
+                        (TeacherPaper.report_json.is_not(None), UploadStatus.complete.value),
+                        else_=UploadStatus.failed.value,
+                    ),
+                    TeacherPaper.status.type,
+                ),
+                error=reason,
+                progress_index=None,
+                progress_total=None,
+            )
         )
         with self._sm.begin() as session:
             return _rowcount(session.execute(stmt)) == 1

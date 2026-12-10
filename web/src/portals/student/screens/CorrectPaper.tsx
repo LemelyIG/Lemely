@@ -4,7 +4,7 @@ import { useLocation, useNavigate, useNavigationType } from "react-router-dom"
 import { EstimateRange } from "@/components/billing/estimate-range"
 import { MAIN_CONTENT_ID } from "@/components/ui/skip-link"
 import { CameraStateScreen } from "@/components/scan/CameraStateScreen"
-import { ChangePaperSheet } from "@/components/scan/ChangePaperSheet"
+import { ChangePaperSheet, toSubjectOptions } from "@/components/scan/ChangePaperSheet"
 import { CheckPaper } from "@/components/scan/CheckPaper"
 import { DropVeil, useFileDragOver } from "@/components/scan/DropVeil"
 import { DropZone } from "@/components/scan/DropZone"
@@ -40,6 +40,7 @@ import { shouldQueueUpload } from "@/lib/offline/queueDecision"
 import { useUploadQueue } from "@/lib/offline/useUploadQueue"
 import { captureReducer, initialCapture, pageCrops } from "@/lib/scan/captureModel"
 import { splitPicked } from "@/lib/scan/acceptFiles"
+import { useNormalisedPages } from "@/lib/scan/useNormalisedPages"
 import { useCameraAllowed } from "@/lib/scan/entryMode"
 import { flowReducer, initialFlow } from "@/lib/scan/flowMachine"
 import { photoToPage } from "@/lib/scan/photoPage"
@@ -73,6 +74,8 @@ export function CorrectPaper() {
   const wantsFile = new URLSearchParams(location.search).get("source") === "file"
   const [flow, send] = useReducer(flowReducer, undefined, () => initialFlow(camera && !wantsFile ? "camera" : "upload"))
   const [capture, dispatch] = useReducer(captureReducer, initialCapture)
+  // Each page is made ready in the background as it is picked or shot, so Send has little left to wait for.
+  const assembleScan = useNormalisedPages(capture.pages)
   const [cameraTapped, setCameraTapped] = useState(false)
   const [sheetOpen, setSheetOpen] = useState(false)
   const [sheetError, setSheetError] = useState<string | null>(null)
@@ -213,9 +216,7 @@ export function CorrectPaper() {
 
   async function buildScan(): Promise<File> {
     if (flow.file) return flow.file
-    const { assemblePagesToPdf } = await import("@/lib/pdf/assemblePages")
-    const blobs = await Promise.all(capture.pages.map((p) => fetch(p.url).then((r) => r.blob())))
-    return assemblePagesToPdf(blobs, { filename: "scan.pdf" })
+    return assembleScan("scan.pdf")
   }
 
   // One send at a time, and only from a step the reducer lets leave: a second Next, or one drawn from a
@@ -323,7 +324,8 @@ export function CorrectPaper() {
   async function downloadServerPdf() {
     if (!flow.paperId) return
     try {
-      downloadUrl(await fetchMarkingPdf(flow.paperId), "scan.pdf")
+      const pdf = await fetchMarkingPdf(flow.paperId)
+      downloadUrl(pdf.url, pdf.filename ?? "scan.pdf")
     } catch {
       toast({ title: "Couldn’t download the PDF", description: "Check your connection and try again.", variant: "error" })
     }
@@ -494,7 +496,7 @@ function ChangePaperSheetHost({ open, onOpenChange, paperId, detect, onResult, c
   choose: ReturnType<typeof useChoosePaper>
 }) {
   const reference = useReference()
-  const subjects = (reference.data?.subjects ?? []).map((s) => ({ code: s.code, name: s.name, papers: s.papers.map((p) => ({ number: p.number })) }))
+  const subjects = toSubjectOptions(reference.data?.subjects)
   const p = detect?.paper
   const initial: PaperChoice | null = p
     ? { subjectCode: p.subjectCode, paperNumber: p.paperNumber, variant: p.variant, sessionMonth: p.sessionMonth as PaperChoice["sessionMonth"], sessionYear: p.sessionYear }

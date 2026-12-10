@@ -358,9 +358,10 @@ class MarkSchemesDataset(TableDataset):
         live: Mapping[str, RowState],
         *,
         context: Sequence[Change] = (),
+        restoring: bool = False,
     ) -> list[Issue]:
         """``maximumMark`` equals the syllabus paper's total, as this publish leaves it."""
-        del live
+        del live, restoring
         checked: list[tuple[int, MarkSchemePayload]] = []
         for index, _kind, _change, model in parsed:
             if not isinstance(model, MarkSchemePayload):

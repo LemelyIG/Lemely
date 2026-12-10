@@ -143,7 +143,7 @@ marking core directly:
 ```bash
 lemely doctor                                    # config + env + path readiness
 lemely estimate-cost Sources/
-lemely parse-mark-schemes Sources/ --use-gemini
+lemely parse-mark-schemes Sources/ --use-llm
 lemely correct-paper --mark-scheme scheme.json --answers answers.txt
 lemely predict-grade correction.json
 lemely detect-weaknesses correction.json

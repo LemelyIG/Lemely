@@ -10,9 +10,10 @@ from pydantic import AfterValidator
 from lemely.db.exam_zones import ExamZone  # noqa: TC001 -- pydantic needs it at runtime
 from lemely.db.models.academic import ExamDate
 from lemely.db.models.enums import SessionMonth
+from lemely.db.pearson_paper import is_pearson_subject
 from lemely.reference_admin.datasets._table import Finding, Kind, Payload, TableDataset
 from lemely.reference_admin.datasets.boundaries import (
-    Month,  # noqa: TC001 -- pydantic needs it at runtime
+    BoundaryMonth,  # noqa: TC001 -- pydantic needs it at runtime
 )
 from lemely.reference_admin.urls import https_host, on_domain
 
@@ -27,6 +28,7 @@ if TYPE_CHECKING:
     from lemely.reference_admin.types import Change, RowState
 
 SOURCE_DOMAIN = "cambridgeinternational.org"
+PEARSON_DOMAIN = "qualifications.pearson.com"
 NO_UNIQUE_KEY = "no_unique_key"
 
 
@@ -39,7 +41,7 @@ def _iso_date(value: str) -> str:
 
 class ExamDatePayload(Payload):  # type: ignore[explicit-any]  # pydantic plugin
     subject_code: str
-    session_month: Month
+    session_month: BoundaryMonth
     session_year: int
     paper_number: int
     paper_variant: str
@@ -57,6 +59,11 @@ def source_is_cambridge(source: str) -> bool:
     :func:`~lemely.reference_admin.urls.https_host` for what else is refused.
     """
     return on_domain(https_host(source), SOURCE_DOMAIN)
+
+
+def source_is_pearson(source: str) -> bool:
+    """An https URL on qualifications.pearson.com or a subdomain (same rules as Cambridge's)."""
+    return on_domain(https_host(source), PEARSON_DOMAIN)
 
 
 class ExamDateKind(Kind):
@@ -103,10 +110,18 @@ class ExamDateKind(Kind):
             findings.append(Finding("paperVariant", "a paper variant cannot be blank"))
         if date.fromisoformat(model.exam_date).year != model.session_year:
             findings.append(Finding("examDate", "the date falls outside the session's year"))
-        if not source_is_cambridge(model.source):
-            findings.append(
-                Finding("source", f"the source must be an https URL on {SOURCE_DOMAIN}")
-            )
+        if is_pearson_subject(model.subject_code):
+            if not source_is_pearson(model.source):
+                findings.append(
+                    Finding("source", f"the source must be an https URL on {PEARSON_DOMAIN}")
+                )
+        else:
+            if model.session_month == "january":
+                findings.append(Finding("sessionMonth", "only Edexcel sits a January series"))
+            if not source_is_cambridge(model.source):
+                findings.append(
+                    Finding("source", f"the source must be an https URL on {SOURCE_DOMAIN}")
+                )
         if model.duration_minutes is not None and model.duration_minutes < 1:
             findings.append(Finding("durationMinutes", "a duration is at least one minute"))
         return findings

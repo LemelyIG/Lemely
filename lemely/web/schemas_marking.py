@@ -8,11 +8,12 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
+from lemely.core.exam_codes import SessionMonthLabel
 from lemely.web.schemas import ApiModel
 
 TileStateLiteral = Literal["waiting", "done", "missing", "stopped"]
-StageLiteral = Literal["queued", "scheme", "extract", "mark", "done", "no_scheme"]
-SessionMonthLiteral = Literal["May/June", "Oct/Nov", "Feb/Mar", "Specimen"]
+StageLiteral = Literal["queued", "scheme", "extract", "mark", "done", "no_scheme", "refused"]
+SessionMonthLiteral = SessionMonthLabel
 
 #: The most pages one saved set of crops may describe; a crop's ``page`` is 1..this.
 MAX_PAGES = 60
@@ -80,6 +81,9 @@ class MarkingProgressDTO(BaseModel):
 class DetectResultDTO(BaseModel):
     paper: PaperFoundDTO | None
     schemeSource: Literal["own", "official", "none", "unknown"]
+    #: Set when the paper is outside the subject's window (too old, or no public scheme yet):
+    #: the sentence to show instead of "no mark scheme", and the run is refused if started.
+    refusal: str | None = None
 
 
 class PaperChoiceDTO(ApiModel):
@@ -129,7 +133,7 @@ class RecentUploadDTO(BaseModel):
     code: str | None
     uploadedAt: datetime
     papers: int
-    kind: Literal["queued", "marking", "marked", "stopped", "no_scheme"]
+    kind: Literal["queued", "marking", "marked", "stopped", "no_scheme", "refused"]
     done: int | None
     total: int | None
     toReview: int | None

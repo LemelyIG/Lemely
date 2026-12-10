@@ -136,6 +136,15 @@ def test_gate_catches_whole_paper_shifts_where_it_can_see() -> None:
         for _by, _n, scheme, answers in whole_paper_shifts(schemes)
         if valued_leaf_count(scheme) >= minimum
     ]
-    assert len(papers) == 320
+    # Exact pin that tracks the corpus: 2 directions x the schemes with at least
+    # shift_min_matches valued non-MCQ leaves. It was 320 over the first 289 schemes. Adding or
+    # dropping a scheme moves it, so update it with the corpus; a silent shrink still fails.
+    assert len(papers) == 578
+    # 0610 and 5070 are stored for their multiple-choice papers only so far (0610 papers 1 and
+    # 2, 5070 paper 1). A multiple-choice paper has no valued non-MCQ leaf, so none of them is
+    # among these papers. Their theory papers are mostly prose and the check sees little of
+    # them: when those are stored, measure and pin them apart rather than fold them into the
+    # numeric floor below.
+    assert not {"0610", "5070"} & {s.metadata.subject_code for s, _ in papers}
     caught = sum(paper_fails(extracted_from(answers), scheme) for scheme, answers in papers)
     assert caught / len(papers) >= 0.961

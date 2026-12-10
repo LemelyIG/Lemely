@@ -25,6 +25,7 @@ from sqlalchemy import select
 
 from lemely.core.deletion import RETENTION_DAYS, purge_cutoff, restore_deadline
 from lemely.core.metered_actions import MeteredAction
+from lemely.db.catalogue_repo import CatalogueService
 from lemely.db.class_repo import ClassService
 from lemely.db.deletion_repo import (
     DeletedTeacherPaper,
@@ -78,6 +79,7 @@ def _paper(
     status: UploadStatus = UploadStatus.complete,
     report: bool = False,
     deleted_at: datetime | None = None,
+    idempotency_key: str | None = None,
 ) -> uuid.UUID:
     pid = uuid.uuid4()
     prefix = f"teacher/{owner}/{pid.hex}"
@@ -92,6 +94,7 @@ def _paper(
                 status=status,
                 report_json=_report().model_dump(mode="json") if report else None,
                 deleted_at=deleted_at,
+                idempotency_key=idempotency_key,
             )
         )
     return pid
@@ -596,6 +599,49 @@ def test_restoring_twice_is_a_404(
         service.restore(str(teacher), str(console_paper))
 
 
+def test_restoring_a_paper_whose_upload_key_was_reused_clears_its_key(
+    service: TeacherPaperDeletionService,
+    sessionmaker_: sessionmaker[Session],
+    teacher: uuid.UUID,
+) -> None:
+    """Delete frees the key, a retry reuses it; the restore must not trip the unique index.
+
+    The key's dedupe window ended when the paper was deleted, so the restored paper gives it up
+    and the live paper that took it keeps it.
+    """
+    key = "upload-0001-aaaa"
+    first = _paper(sessionmaker_, teacher, idempotency_key=key)
+    service.delete(str(teacher), str(first))
+    second = _paper(sessionmaker_, teacher, idempotency_key=key)
+
+    service.restore(str(teacher), str(first))
+
+    restored, live = _paper_row(sessionmaker_, first), _paper_row(sessionmaker_, second)
+    assert restored is not None
+    assert restored.deleted_at is None
+    assert restored.idempotency_key is None
+    assert live is not None
+    assert live.idempotency_key == key
+    assert live.deleted_at is None
+
+
+def test_restoring_a_paper_with_an_unshared_key_also_drops_it(
+    service: TeacherPaperDeletionService,
+    sessionmaker_: sessionmaker[Session],
+    teacher: uuid.UUID,
+) -> None:
+    """The key is dropped on every restore, not only when a clash would happen."""
+    first = _paper(sessionmaker_, teacher, idempotency_key="upload-0002-bbbb")
+    service.delete(str(teacher), str(first))
+
+    service.restore(str(teacher), str(first))
+
+    row = _paper_row(sessionmaker_, first)
+    assert row is not None
+    assert row.deleted_at is None
+    assert row.idempotency_key is None
+
+
 def test_a_restored_paper_can_be_regraded(
     service: TeacherPaperDeletionService,
     repo: TeacherPaperRepository,
@@ -834,6 +880,7 @@ def test_a_paper_deleted_mid_grading_ends_the_run_quietly(
             None,  # type: ignore[arg-type]
             None,  # type: ignore[arg-type]
             None,  # type: ignore[arg-type]
+            catalogue=CatalogueService(sessionmaker_),
             job=MeteredJob.unmetered(MeteredAction.MARK_PAPER),
             claim_token=row.run_started_at,
         )

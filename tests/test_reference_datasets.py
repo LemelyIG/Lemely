@@ -166,7 +166,7 @@ def subject(**over: Any) -> dict[str, Any]:
         "code": "9709",
         "name": "Mathematics",
         "board": "caie",
-        "active": True,
+        "active": False,  # a new subject is added off: switching on needs its catalogue loaded
         "qualificationLevel": "a_level",
         "syllabusVersion": None,
         "sourceUrl": None,
@@ -732,7 +732,7 @@ def test_deactivation_warns_with_the_enrolment_count(sm: sessionmaker[Session]) 
                 ),
                 {"u": uid},
             )
-    live = subject(code="0606", name="Add Maths", qualificationLevel=None)
+    live = subject(code="0606", name="Add Maths", qualificationLevel=None, active=True)
     with sm.begin() as s:
         assert _warnings(s, ds, [_upsert("catalogue", live)]) == []
         warnings = _warnings(s, ds, [_upsert("catalogue", live | {"active": False})])
@@ -855,7 +855,7 @@ def _ingest_thresholds(sm: sessionmaker[Session], monkeypatch: pytest.MonkeyPatc
     monkeypatch.setattr(
         ingest_thresholds,
         "fetch_rows",
-        lambda _code: [
+        lambda _code, *, qualification=None: [
             ComponentRow(
                 subject_code="0606",
                 session_month=SessionMonth.may_june,

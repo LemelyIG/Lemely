@@ -52,7 +52,12 @@ _BATTERY_SCHEMES = (
     "0580_s21_ms_31.json",  # fourth level
     "0625_s23_ms_42.json",
 )
-_LARGEST_SCHEME = "0580_w23_ms_33.json"
+_LARGEST_SCHEME = "0580_w22_ms_33.json"
+
+
+def _corpus_size() -> int:
+    """How many schemes the corpus manifest lists: the whole-corpus tests walk every one."""
+    return len(json.loads((_CORPUS.parent / "manifest.json").read_text())["file_sha256"])
 
 
 # --------------------------------------------------------------------------------------
@@ -837,7 +842,7 @@ def run_random_faults(papers: list[Paper], trials: int, salt: str = "") -> list[
 # --------------------------------------------------------------------------------------
 def test_clean_stream_binds_every_unique_leaf_of_every_corpus_scheme() -> None:
     paths = sorted(_CORPUS.rglob("*.json"))
-    assert len(paths) == 289
+    assert len(paths) == _corpus_size()
     with_duplicates = 0
     for path in paths:
         paper = Paper.load(path.name)
@@ -877,7 +882,7 @@ def test_no_clean_stream_sets_writing_aside() -> None:
                 if {DOUBT_SET_ASIDE, DOUBT_QUESTION_UNSEEN} & set(leaf.doubts)
             ]
             streams += 1
-    assert streams == 578
+    assert streams == 2 * _corpus_size()
 
 
 def _assert_printed_paper_binds(paper: Paper, blank: set[str]) -> None:
@@ -911,7 +916,7 @@ def test_a_printed_paper_with_parts_left_blank_binds_every_answered_leaf() -> No
     # leaves, every answered leaf holds its writing and no writing is unbound. A blank
     # part can put two equal labels side by side ("(b)" of 7(a)(ii) and "(b)" of 7).
     paths = sorted(_CORPUS.rglob("*.json"))
-    assert len(paths) == 289
+    assert len(paths) == _corpus_size()
     trials = 0
     for path in paths:
         paper = Paper.load(path.name)
@@ -920,7 +925,7 @@ def test_a_printed_paper_with_parts_left_blank_binds_every_answered_leaf() -> No
         for share in (0.1, 0.3, 0.6):
             _assert_printed_paper_binds(paper, {i for i in leaves if rng.random() < share})
             trials += 1
-    assert trials == 867
+    assert trials == 3 * len(paths)
 
 
 @pytest.mark.parametrize("name", _BATTERY_SCHEMES)
@@ -1330,7 +1335,7 @@ def test_bind_stream_is_fast_enough() -> None:
     assert max(sizes, key=lambda name: sizes[name]) == _LARGEST_SCHEME
     paper = _paper(_LARGEST_SCHEME)
     clean = paper.perfect()[0]
-    assert len(clean) == 155
+    assert len(clean) == 160
     noise = ["(a)", "(b)", "(i)", "(ii)", "(iii)", "1.", "2.", "3", "(c)", "(v)"]
 
     def timed(stream: list[Entry]) -> tuple[float, BoundStream]:

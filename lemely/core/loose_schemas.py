@@ -8,9 +8,15 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    SerializerFunctionWrapHandler,
     field_validator,
+    model_serializer,
     model_validator,
 )
+from pydantic.json_schema import SkipJsonSchema
+
+from lemely.core.paper_selection import PaperSelection
+from lemely.core.scoring_rules import ScoringRule, validate_scoring_rule
 
 # F1 (Gemini 3.x migration): 3.x models reject the JSON-Schema `pattern`
 # keyword outright, so the subject_code shape check moves to a plain Pydantic
@@ -31,6 +37,12 @@ from pydantic import (
 # Pydantic's Rust-backed `Field(pattern=...)` (this replaced) rejected it.
 # `.fullmatch()` has no such trailing-newline exception.
 _SUBJECT_CODE_RE = re.compile(r"\d{4}")
+
+#: What a stored mark scheme may carry: Cambridge's four digits, or exactly one of the
+#: Pearson codes (International GCSE Mathematics A, ``4MA1`` linear and ``4WM`` modular).
+#: Kept equal to ``PEARSON_SUBJECT_CODES`` in ``lemely.core.exam_codes`` (the Pearson schema
+#: lane); the stricter models keep ``_SUBJECT_CODE_RE`` until that lands.
+_MARK_SCHEME_SUBJECT_CODE_RE = re.compile(r"4MA1|4WM|\d{4}")
 
 # ---------------------------------------------------------------------------
 # Shared enumerations
@@ -235,6 +247,18 @@ class AnswerPoint(BaseModel):
         description="True if this point is one of a pool ('any N from') — "
         "candidates earn marks for selecting any N of these.",
     )
+    # Kept out of the JSON Schema and out of the dump while false, like
+    # ``Question.discounted``: stored schemes and the golden-corpus digest are built
+    # from the dump, so a scheme that does not use it dumps byte-identical. It can
+    # only lower a mark (a group's best member never exceeds its capped sum), so a
+    # parser that sets it cannot over-credit.
+    exclusive: SkipJsonSchema[bool] = Field(
+        default=False,
+        description="True when this alternative is never added to another member of "
+        "its either/or group: the printed scheme's 'B2 for X or B1 for Y' / 'M2 or M1' "
+        "levels. A group with one exclusive member scores its single best awarded "
+        "member. Lower rows that DO add up (C1 + C1, M1 + M1 route) need a scoring_rule.",
+    )
     owtte: bool = Field(
         default=False,
         description="True if the mark scheme says 'owtte' (or words to that effect) "
@@ -278,6 +302,14 @@ class AnswerPoint(BaseModel):
         default=None,
         description="Present when this mark point carries a specific numerical result.",
     )
+
+    @model_serializer(mode="wrap")
+    def _omit_absent_exclusive(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        """A point that is not exclusive dumps as it did before the field existed."""
+        data: dict[str, Any] = handler(self)
+        if not self.exclusive:
+            data.pop("exclusive", None)
+        return data
 
     @model_validator(mode="after")
     def validate_tickbox_correctness(self) -> AnswerPoint:
@@ -617,8 +649,11 @@ class MarkSchemeMetadata(BaseModel):
         # F1: moved off `Field(pattern=...)` — see lemely.core.schemas._SUBJECT_CODE_RE.
         # 3.x models reject the JSON-Schema `pattern` keyword outright, so the
         # shape check now lives here instead of in `model_json_schema()`.
-        if not _SUBJECT_CODE_RE.fullmatch(v):
-            raise ValueError(f"subject_code must be a four-digit CAIE syllabus code, got {v!r}.")
+        if not _MARK_SCHEME_SUBJECT_CODE_RE.fullmatch(v):
+            raise ValueError(
+                "subject_code must be a four-digit CAIE syllabus code or a Pearson code "
+                f"(4MA1, 4WM), got {v!r}."
+            )
         return v
 
     @model_validator(mode="after")
@@ -708,6 +743,14 @@ class Question(BaseModel):
         description="Ordered list of mark points. Empty for levels_based and "
         "pure indicative_content questions.",
     )
+    # Kept out of the JSON Schema: that schema is the AI scheme parsers' reply
+    # format and they are not taught this field. A rule a model writes anyway is
+    # removed by the shared parse post-step (lemely/io/scheme_parse_post.py).
+    scoring_rule: SkipJsonSchema[ScoringRule | None] = Field(
+        default=None,
+        description="Explicit scoring tree for capped groups and exclusive routes in a "
+        "point-based leaf. When set it replaces the is_alternative / is_optional arithmetic.",
+    )
     select_count: int | None = Field(
         default=None,
         ge=1,
@@ -726,6 +769,17 @@ class Question(BaseModel):
     mcq_answer: MCQAnswer | None = Field(
         default=None,
         description="Correct answer letter for MCQ questions. Null for all others.",
+    )
+    # Kept out of the JSON Schema and out of the dump while false, like ``scoring_rule``:
+    # that schema is the AI scheme parsers' reply format (they are not taught this field),
+    # and stored schemes and the golden-corpus digest are built from the dump. A model
+    # that writes it anyway is not trusted with it (lemely/io/scheme_parse_post.py).
+    discounted: SkipJsonSchema[bool] = Field(
+        default=False,
+        description="True when the mark scheme prints 'Question Discounted': the "
+        "question was removed after the paper was sat, and every candidate is credited "
+        "its mark. Only a one-mark-or-more MCQ leaf with no answer letter may be "
+        "discounted.",
     )
 
     # ------------------------------------------------------------------
@@ -864,6 +918,22 @@ class Question(BaseModel):
             or self.parts
         )
 
+        if self.discounted:
+            # A discounted question is credited to everyone, so it carries its mark and
+            # nothing that could be marked: no letter, no points, no sub-parts.
+            if (
+                t != QuestionType.MCQ
+                or self.marks < 1
+                or self.mcq_answer is not None
+                or self.answer_points
+                or self.parts
+            ):
+                raise ValueError(
+                    f"Question '{self.id}': a discounted question must be an MCQ leaf "
+                    "with marks, no mcq_answer, no answer_points and no parts."
+                )
+            return self
+
         # MCQ must have an answer letter
         if t == QuestionType.MCQ and self.mcq_answer is None:
             raise ValueError(f"Question '{self.id}': MCQ questions must set mcq_answer.")
@@ -937,12 +1007,55 @@ class Question(BaseModel):
 
         return self
 
+    @model_serializer(mode="wrap")
+    def _omit_absent_scoring_rule(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        """A question with no scoring rule dumps as it did before the field existed.
+
+        Stored schemes and the golden-corpus digest are built from this dump, so a
+        flat question must not gain a ``scoring_rule: null`` key, nor a
+        ``discounted: false`` one.
+        """
+        data: dict[str, Any] = handler(self)
+        if self.scoring_rule is None:
+            data.pop("scoring_rule", None)
+        if not self.discounted:
+            data.pop("discounted", None)
+        return data
+
     @model_validator(mode="after")
     def validate_mark_point_sum(self) -> Question:
         """For point-based questions: the sum of non-alternative, non-optional
         points must not exceed the question's total marks. Optional (list)
         and alternative points are excluded because only N are credited.
         """
+        if self.scoring_rule is not None:
+            if (
+                self.parts
+                or self.marks <= 0
+                or self.drawing_criteria
+                or self.plot_requirements
+                or self.penalty_rules
+                or self.type
+                in (
+                    QuestionType.LEVELS_BASED,
+                    QuestionType.INDICATIVE_CONTENT,
+                    QuestionType.MCQ,
+                    QuestionType.TICKBOX,
+                )
+            ):
+                raise ValueError(f"Question '{self.id}': scoring rule requires a point-based leaf.")
+            point_ids = {point.id for point in self.answer_points}
+            if len(point_ids) != len(self.answer_points):
+                raise ValueError(f"Question '{self.id}': scoring rule requires unique point IDs.")
+            if self.select_count is not None:
+                raise ValueError(
+                    f"Question '{self.id}': select_count cannot be set beside a scoring rule; "
+                    "the rule's caps carry it."
+                )
+            point_marks = {point.id: point.marks for point in self.answer_points}
+            validate_scoring_rule(self.scoring_rule, point_marks, maximum_marks=self.marks)
+            return self
+
         if self.type in (
             QuestionType.LEVELS_BASED,
             QuestionType.INDICATIVE_CONTENT,
@@ -1005,6 +1118,13 @@ class MarkScheme(BaseModel):
         description="All questions in source order. Top-level questions only — "
         "sub-parts are nested inside each question's `parts` list.",
     )
+    # The questions a candidate may leave out (5070 Paper 2 until 2022: best three of
+    # four in Section B). The rubric is read off the question paper, so no mark-scheme
+    # parser writes it: it is kept out of the JSON Schema, left out of the dump when
+    # absent, and removed from any AI parse by lemely/io/scheme_parse_post.py.
+    paper_selection: SkipJsonSchema[PaperSelection | None] = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
     @model_validator(mode="after")
     def validate_maximum_mark(self) -> MarkScheme:
@@ -1035,6 +1155,21 @@ class MarkScheme(BaseModel):
             return None
 
         return _search(self.questions)
+
+    def blank_answer_point_ids(self) -> list[str]:
+        """Ids of the answer points that carry no answer text, as ``question/point``.
+
+        A point with nothing to look for cannot be marked, so a *parse* must not
+        produce one. This is a query, not a validator: a scheme already stored
+        keeps loading whatever it holds, and the parsers refuse a new parse that
+        has any (``lemely.io.det.parser``, ``lemely.io.scheme_parse_post``).
+        """
+        return [
+            f"{question.id}/{point.id}"
+            for question in self.all_questions_flat()
+            for point in question.answer_points
+            if not point.point.strip()
+        ]
 
     def all_questions_flat(self) -> list[Question]:
         """Returns every question in the document as a flat list (depth-first),

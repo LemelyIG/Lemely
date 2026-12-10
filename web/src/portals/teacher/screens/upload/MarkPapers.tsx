@@ -16,6 +16,7 @@ import { PageHeading } from "@/components/ui/page-heading"
 import { MAIN_CONTENT_ID } from "@/components/ui/skip-link"
 import { useToast } from "@/components/ui/toast"
 import { setHasUnsubmittedScan } from "@/lib/activeScanGuard"
+import { getSession } from "@/lib/auth/storage"
 import { useRegradePaper, useTeacherClasses } from "@/lib/hooks/useTeacherApi"
 import { markingKeys, useBatch, useChooseStudent, useRecentUploads, useReleaseBatch, useRetryCoverRead, useShowPaper } from "@/lib/hooks/useMarkingApi"
 import { createBatch, uploadTeacherScan } from "@/lib/markingApi"
@@ -25,6 +26,7 @@ import { sendBatchFiles, type FailedRow, type SendItem, type SentFile } from "@/
 import { holdRelease, linkLine, movedToast, recentRowFromUpload, releaseErrorCopy, resultsPath, type LinkActionKind, type LinkProblem } from "@/lib/marking/viewModel"
 import type { Batch, ClassResult, RecentUpload, StudentOption } from "@/lib/markingTypes"
 import { captureReducer, initialCapture, pageCrops } from "@/lib/scan/captureModel"
+import { useNormalisedPages } from "@/lib/scan/useNormalisedPages"
 import { skipReason, splitPicked } from "@/lib/scan/acceptFiles"
 import { firstPageThumb } from "@/lib/scan/pdfThumbs"
 import { useCameraAllowed } from "@/lib/scan/entryMode"
@@ -58,6 +60,8 @@ export function MarkPapers() {
   const cropIdRef = useRef(cropId)
   cropIdRef.current = cropId
   const [capture, dispatch] = useReducer(captureReducer, initialCapture)
+  // Each page is made ready in the background as it is shot, so Send has little left to wait for.
+  const assembleScan = useNormalisedPages(capture.pages)
   const schemeInput = useRef<HTMLInputElement>(null)
   // Pickers the screens open from a tap: files for the camera screen's "Choose a file or photos", photos for "Add page" without a camera.
   const filesInput = useRef<HTMLInputElement>(null)
@@ -78,8 +82,10 @@ export function MarkPapers() {
    * up into it, a few at a time, each with its own progress.
    */
   async function sendFiles(items: SendItem[], joinBatch: string | null = null) {
+    // Read before anything leaves: a sign-out mid-upload must not hand the file to the next account. A retry keeps the original.
+    const ownerId = getSession()?.userId
     await sendBatchFiles({
-      items,
+      items: items.map((i) => ({ ...i, ownerId: i.ownerId ?? ownerId })),
       joinBatch,
       markScheme: scheme,
       group: randomUuid(),
@@ -97,7 +103,7 @@ export function MarkPapers() {
     const plan = retryPlan(failedRows, key)
     if (!plan) return
     const going = new Set(plan.keys)
-    const items = failedRows.filter((f) => going.has(f.key)).map((f): SendItem => ({ key: f.key, file: f.file, crops: f.crops }))
+    const items = failedRows.filter((f) => going.has(f.key)).map((f): SendItem => ({ key: f.key, file: f.file, crops: f.crops, ownerId: f.ownerId }))
     setFailedRows((rows) => rows.filter((f) => !going.has(f.key)))
     void sendFiles(items, plan.batchId)
   }
@@ -225,7 +231,7 @@ export function MarkPapers() {
     switch (row.action?.kind) {
       case "open":
         if (row.openTo === "pick-class") return setClassPick(row.classResults ?? [])
-        return navigate(row.openTo ?? "/teacher/review")
+        return row.openTo ? navigate(row.openTo) : undefined
       case "regrade": return row.paperId && regrade.mutate(row.paperId, { onError: (e) => toast({ title: "Couldn’t start marking again", description: teacherMutationFailureMessage(e), variant: "error" }) })
       case "add_scheme": return navigate("/teacher/schemes")
       case "retry": return retryFile(failedRows.find((f) => f.row.key === row.key)?.key ?? "")
@@ -255,9 +261,7 @@ export function MarkPapers() {
       const sent = capture.pages
       let file: File
       try {
-        const { assemblePagesToPdf } = await import("@/lib/pdf/assemblePages")
-        const blobs = await Promise.all(sent.map((p) => fetch(p.url).then((r) => r.blob())))
-        file = await assemblePagesToPdf(blobs, { filename: "scan.pdf" })
+        file = await assembleScan("scan.pdf")
       } catch {
         toast({ title: "Couldn’t put the pages into one PDF", description: "Your pages are still here. Try again, or remove the last page.", variant: "error" })
         return

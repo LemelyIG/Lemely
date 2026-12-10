@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING
 import sqlalchemy as sa
 from sqlalchemy import func, select
 
+from lemely.core.coverage_window import is_hidden
 from lemely.db.models.academic import MarkScheme, Paper
 from lemely.db.models.attempts import Attempt
 from lemely.db.models.catalogue import SyllabusPaper
@@ -75,9 +76,10 @@ class PracticeRun:
 
 
 _MONTH_RANK: dict[SessionMonth, int] = {
-    SessionMonth.oct_nov: 3,
-    SessionMonth.may_june: 2,
-    SessionMonth.feb_mar: 1,
+    SessionMonth.oct_nov: 4,
+    SessionMonth.may_june: 3,
+    SessionMonth.feb_mar: 2,
+    SessionMonth.january: 1,
     SessionMonth.specimen: 0,
 }
 _QUESTION_NUMBER = re.compile(r"#(\d+)\s*$")
@@ -238,18 +240,31 @@ class PracticeHubService:
             latest = _latest_paper_attempts(
                 session, student_uuid, [paper.id for paper, _, _ in found]
             )
-            timings = {
-                number: (minutes, total)
-                for number, minutes, total in session.execute(
-                    select(
-                        SyllabusPaper.paper_number,
-                        SyllabusPaper.duration_minutes,
-                        SyllabusPaper.total_marks,
-                    ).where(SyllabusPaper.subject_code == subject_code)
-                ).all()
-            }
+            syllabus = session.execute(
+                select(
+                    SyllabusPaper.paper_number,
+                    SyllabusPaper.duration_minutes,
+                    SyllabusPaper.total_marks,
+                    SyllabusPaper.practical,
+                ).where(SyllabusPaper.subject_code == subject_code)
+            ).all()
+            timings = {number: (minutes, total) for number, minutes, total, _ in syllabus}
+            # Practical tests are not offered, so the list never shows one (decision 71), even
+            # one a student once scanned: it stays in their history, not in this picker.
+            practical = {number for number, _, _, is_practical in syllabus if is_practical}
             keyed: list[tuple[tuple[int, int, int, int], PastPaperRow]] = []
             for paper, scheme_max, count in found:
+                if paper.paper_number in practical:
+                    continue
+                # A paper that will never be published is not offered, whatever rows it has.
+                if is_hidden(
+                    subject_code,
+                    paper.session_month.value,
+                    paper.session_year,
+                    paper.paper_number,
+                    paper.paper_variant,
+                ):
+                    continue
                 attempt = latest.get(paper.id)
                 if int(count) == 0 and attempt is None:
                     continue
