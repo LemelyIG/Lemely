@@ -62,9 +62,10 @@ import structlog
 from sqlalchemy import and_, or_, select
 from sqlalchemy.exc import IntegrityError
 
+from lemely.core.analytics import summarize_weaknesses
 from lemely.core.cover_match import MatchOutcome, RosterCandidate, demoted_to_weak
 from lemely.core.loose_schemas import MarkScheme
-from lemely.core.schemas import AccuracyReport, ExamMetadata
+from lemely.core.schemas import AccuracyReport, CorrectionResult, ExamMetadata
 from lemely.db.models.attempts import Attempt
 from lemely.db.models.enums import (
     ReviewStatus,
@@ -92,7 +93,7 @@ from lemely.db.upload_batch_repo import BatchNotFoundError, BatchReleasedError
 from lemely.db.uploader_scope import uploader_visible
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Iterator
+    from collections.abc import Collection, Iterator, Sequence
 
     from sqlalchemy.orm import Session, sessionmaker
     from sqlalchemy.sql import ColumnElement
@@ -459,7 +460,7 @@ class TeacherPaperRepository:
         )
         with self._sm() as session:
             row = session.scalars(stmt).one_or_none()
-            return None if row is None else self._snapshot_with_overrides(session, row)
+            return None if row is None else self._snapshots_with_overrides(session, [row])[0]
 
     def list_visible(
         self, *, viewer_id: uuid.UUID, viewer_role: Role, limit: int | None = None
@@ -477,7 +478,7 @@ class TeacherPaperRepository:
         if limit is not None:
             stmt = stmt.limit(limit)
         with self._sm() as session:
-            return [self._snapshot_with_overrides(session, r) for r in session.scalars(stmt)]
+            return self._snapshots_with_overrides(session, list(session.scalars(stmt)))
 
     def open_review_counts(self, paper_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, int]:
         """Open review-queue items per paper, in one query.
@@ -588,7 +589,7 @@ class TeacherPaperRepository:
             .order_by(TeacherPaper.created_at, TeacherPaper.id)
         )
         with self._sm() as session:
-            return [self._snapshot_with_overrides(session, r) for r in session.scalars(stmt)]
+            return self._snapshots_with_overrides(session, list(session.scalars(stmt)))
 
     def recent_groups(
         self, *, viewer_id: uuid.UUID, viewer_role: Role, limit: int
@@ -1418,24 +1419,30 @@ class TeacherPaperRepository:
                 .values(**values)
             )
 
-    def _snapshot_with_overrides(self, session: Session, row: TeacherPaper) -> TeacherPaperRow:
-        """Snapshot for an authorized read: teacher mark corrections applied over the AI report.
+    def _snapshots_with_overrides(
+        self, session: Session, rows: Sequence[TeacherPaper]
+    ) -> list[TeacherPaperRow]:
+        """Snapshots for authorized reads: teacher mark corrections applied over the AI report.
 
         ``report_json`` is never changed; the overlay exists only on the returned
-        copy, so the worker's ``get`` and a regrade still see the AI marks.
+        copies, so the worker's ``get`` and a regrade still see the AI marks. One
+        query loads the overrides of every paper.
         """
-        snap = self._snapshot(row)
-        if snap.report is None:
-            return snap
-        marks = {
-            o.question_id: o.awarded_marks
-            for o in session.scalars(
-                select(ConsoleQuestionOverride).where(
-                    ConsoleQuestionOverride.teacher_paper_id == row.id
-                )
-            )
-        }
-        if not marks:
+        marks: dict[uuid.UUID, dict[str, int]] = {}
+        if rows:
+            for paper_id, question_id, awarded in session.execute(
+                select(
+                    ConsoleQuestionOverride.teacher_paper_id,
+                    ConsoleQuestionOverride.question_id,
+                    ConsoleQuestionOverride.awarded_marks,
+                ).where(ConsoleQuestionOverride.teacher_paper_id.in_([r.id for r in rows]))
+            ):
+                marks.setdefault(paper_id, {})[question_id] = awarded
+        return [self._overlay(self._snapshot(r), marks.get(r.id)) for r in rows]
+
+    @staticmethod
+    def _overlay(snap: TeacherPaperRow, marks: dict[str, int] | None) -> TeacherPaperRow:
+        if snap.report is None or not marks:
             return snap
         correction = snap.report.correction
         questions = [
@@ -1446,13 +1453,16 @@ class TeacherPaperRepository:
         ]
         if questions == correction.questions:
             return snap
-        correction = correction.model_copy(
-            update={
-                "questions": questions,
-                "awarded_marks": sum(q.awarded_marks for q in questions),
-            }
+        # Re-validate so totals, optional-question selection and review flags follow the rubric.
+        corrected = CorrectionResult.model_validate(
+            {**correction.model_dump(), "questions": [q.model_dump() for q in questions]}
         )
-        return replace(snap, report=snap.report.model_copy(update={"correction": correction}))
+        return replace(
+            snap,
+            report=snap.report.model_copy(
+                update={"correction": corrected, "weaknesses": summarize_weaknesses(corrected)}
+            ),
+        )
 
     def _snapshot(self, row: TeacherPaper) -> TeacherPaperRow:
         progress = (

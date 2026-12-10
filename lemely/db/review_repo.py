@@ -1757,6 +1757,7 @@ def _console_item_detail(
     """
     report = _console_report(paper)
     question = _console_question(report, item.question_id)
+    box = question.source_box if question is not None and paper.storage_path else None
     return ReviewItemDetail(
         row=_to_console_row(item, paper, now=now, report=report),
         student_answer=question.student_answer if question is not None else None,
@@ -1776,9 +1777,8 @@ def _console_item_detail(
         resolved_by=item.resolved_by,
         resolved_at=item.resolved_at,
         points=[],  # no question_result_points row exists for a console item
-        has_source_box=(
-            question is not None and question.source_box is not None and bool(paper.storage_path)
-        ),
+        has_source_box=box is not None,
+        source_page=box.page if box is not None else None,
     )
 
 

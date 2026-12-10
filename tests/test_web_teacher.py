@@ -5347,6 +5347,7 @@ def test_teacher_mark_override_shows_in_console_reads_and_survives_regrade(
     body = client.get(f"/api/papers/{pid}").json()
     assert {q["questionId"]: q["awardedMarks"] for q in body["questions"]} == {"5b": 3, "6a": 1}
     assert body["awardedMarks"] == 4
+    assert sum(a["marksLost"] for a in body["weakAreas"]) == 4
     rows = client.get("/api/grading/queue").json()["rows"]
     queue = {r["questionId"]: r["awardedMarks"] for r in rows}
     assert queue["5b"] == 3

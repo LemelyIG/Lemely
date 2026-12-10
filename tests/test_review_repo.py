@@ -1342,6 +1342,7 @@ def test_get_item_reports_source_box_for_a_console_item_with_stored_scan(
     detail = review_service.get_item(teacher, Role.teacher, console_item.id)
 
     assert detail.has_source_box is True
+    assert detail.source_page == 1
 
 
 # ── resolve (accept / override) ─────────────────────────────────────────────
