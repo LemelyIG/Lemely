@@ -1086,37 +1086,6 @@
               "parts": []
             },
             {
-              "id": "3a_ii_cont",
-              "parent_id": "3a",
-              "marks": 0,
-              "type": "recall",
-              "question_command": null,
-              "assessment_objectives": [],
-              "topic_hint": null,
-              "scheme_format": null,
-              "answer_points": [],
-              "select_count": null,
-              "penalty_rules": null,
-              "mcq_answer": null,
-              "level_descriptors": null,
-              "reserved_marks": null,
-              "marking_guidance": null,
-              "indicative_content": null,
-              "reading_criteria": null,
-              "writing_criteria": null,
-              "content_marks": null,
-              "writing_marks": null,
-              "word_limit": null,
-              "own_words_required": null,
-              "verbatim_lift_policy": null,
-              "drawing_criteria": null,
-              "plot_requirements": null,
-              "rejected_answers": [],
-              "ignored_answers": [],
-              "notes": "Continuation of the 3(a)(ii) row on the next page (the 2-mark cell is repeated; guidance only, no marking point). Carries no marks of its own; the 2 marks and the M1/M2 points live in 3a_ii.",
-              "parts": []
-            },
-            {
               "id": "3a_ii",
               "parent_id": "3a",
               "marks": 2,
@@ -1162,7 +1131,10 @@
                     "cations and anions",
                     "positive and negative ions",
                     "+ve and –ve ions",
-                    "Na+ and O2–"
+                    "Na+ and O2–",
+                    "particles for ions (scores M2 only, not M1)",
+                    "wrong-way charge statements",
+                    "metals form positive ions and non-metals negative ions"
                   ],
                   "required_with": null,
                   "underlined_required": [],
@@ -1205,9 +1177,27 @@
               "verbatim_lift_policy": null,
               "drawing_criteria": null,
               "plot_requirements": null,
-              "rejected_answers": [],
-              "ignored_answers": [],
-              "notes": "M1-M2, 1 mark each. M1 needs attraction/force of attraction between ions (force alone does not score); M2 opposite charges (particles accepted for M2 only; wrong-way charges allowed).",
+              "rejected_answers": [
+                "M1: weak attraction",
+                "M1: intermolecular forces",
+                "M1: covalent bonding",
+                "M1: metallic bonding",
+                "M1: attraction between molecules / atoms / electrons",
+                "M2: molecules",
+                "M2: oppositely charged electrons"
+              ],
+              "ignored_answers": [
+                "M1: force alone",
+                "M1: electromagnetic",
+                "M1: bonds held together by forces",
+                "M1: attraction between charged particles",
+                "charged atoms for ions",
+                "transfer of electrons",
+                "metal ions / non-metal ions alone",
+                "oppositely charged atoms",
+                "named ions other than Na⁺ / O²⁻"
+              ],
+              "notes": "M1-M2, 1 mark each. M1 needs attraction/force of attraction between ions (force alone does not score); M2 opposite charges (particles accepted for M2 only; wrong-way charges allowed). Salvage: 1 mark (M2) for 'intermolecular attraction between oppositely charged ions'.",
               "parts": []
             },
             {
@@ -1760,7 +1750,7 @@
         },
         {
           "id": "4c",
-          "parent_id": null,
+          "parent_id": "4",
           "marks": 3,
           "type": "recall",
           "question_command": null,
@@ -2310,7 +2300,7 @@
             },
             {
               "id": "5a_iv",
-              "parent_id": null,
+              "parent_id": "5a",
               "marks": 2,
               "type": "recall",
               "question_command": null,
@@ -3187,7 +3177,7 @@
             },
             {
               "id": "6c_ii",
-              "parent_id": null,
+              "parent_id": "6c",
               "marks": 3,
               "type": "recall",
               "question_command": null,
@@ -3932,7 +3922,7 @@
         },
         {
           "id": "7c",
-          "parent_id": null,
+          "parent_id": "7",
           "marks": 3,
           "type": "recall",
           "question_command": null,
@@ -3962,8 +3952,8 @@
             },
             {
               "id": "p2",
-              "point": "C 7.41 / 7.41 and H 11.1 / 7.41",
-              "marks": 1,
+              "point": "C 7.41 / 7.41 and H 11.1 / 7.41 (M2 subsumes M1: scores 2 alone)",
+              "marks": 2,
               "marks_defaulted": false,
               "math_mark_type": null,
               "is_alternative": false,
@@ -3984,7 +3974,7 @@
             {
               "id": "p3",
               "point": "C2H3",
-              "marks": 1,
+              "marks": 3,
               "marks_defaulted": false,
               "math_mark_type": null,
               "is_alternative": false,
@@ -4003,11 +3993,11 @@
           "scoring_rule": {
             "version": 1,
             "root": {
-              "kind": "sum",
+              "kind": "best",
               "children": [
                 {
                   "kind": "point",
-                  "point_id": "p1"
+                  "point_id": "p3"
                 },
                 {
                   "kind": "point",
@@ -4015,10 +4005,9 @@
                 },
                 {
                   "kind": "point",
-                  "point_id": "p3"
+                  "point_id": "p1"
                 }
-              ],
-              "cap": null
+              ]
             }
           },
           "select_count": null,
@@ -4039,7 +4028,7 @@
           "plot_requirements": null,
           "rejected_answers": [],
           "ignored_answers": [],
-          "notes": "M1-M3, 1 mark each. Printed: M2 subsumes M1 (1:1.5 or 2:3 or CH1.5 seen scores both); M3 C2H3 / H3C2 only, no ECF.",
+          "notes": "M1 1 mark; M2 subsumes M1 (1:1.5 or 2:3 or CH1.5 seen scores 2); C2H3 / H3C2 scores all 3. ECF: if M1 values are wrong, dividing them by the lowest scores M2 (1 mark) ECF, but no M3.",
           "parts": []
         }
       ]

@@ -847,7 +847,7 @@
         },
         {
           "id": "2g",
-          "parent_id": null,
+          "parent_id": "2",
           "marks": 4,
           "type": "recall",
           "question_command": null,
@@ -1035,32 +1035,13 @@
     {
       "id": "3",
       "parent_id": null,
-      "marks": 1,
+      "marks": 0,
       "type": "recall",
       "question_command": null,
       "assessment_objectives": [],
       "topic_hint": null,
       "scheme_format": null,
-      "answer_points": [
-        {
-          "id": "p1",
-          "point": "Tests on solid G",
-          "marks": 1,
-          "marks_defaulted": true,
-          "math_mark_type": null,
-          "is_alternative": false,
-          "is_optional": false,
-          "owtte": false,
-          "avp": false,
-          "accept": [],
-          "required_with": null,
-          "underlined_required": [],
-          "tolerance": null,
-          "condition": null,
-          "is_correct": null,
-          "calculated_answer": null
-        }
-      ],
+      "answer_points": [],
       "select_count": null,
       "penalty_rules": null,
       "mcq_answer": null,

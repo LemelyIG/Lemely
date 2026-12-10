@@ -906,7 +906,7 @@
               "owtte": false,
               "avp": false,
               "accept": [],
-              "required_with": null,
+              "required_with": "e1",
               "underlined_required": [],
               "tolerance": null,
               "condition": null,
@@ -942,7 +942,7 @@
               "owtte": false,
               "avp": false,
               "accept": [],
-              "required_with": null,
+              "required_with": "e2",
               "underlined_required": [],
               "tolerance": null,
               "condition": null,
@@ -978,7 +978,7 @@
               "owtte": false,
               "avp": false,
               "accept": [],
-              "required_with": null,
+              "required_with": "e3",
               "underlined_required": [],
               "tolerance": null,
               "condition": null,
@@ -1000,41 +1000,35 @@
                     },
                     {
                       "kind": "point",
-                      "point_id": "i1"
-                    }
-                  ],
-                  "cap": null
-                },
-                {
-                  "kind": "sum",
-                  "children": [
-                    {
-                      "kind": "point",
                       "point_id": "e2"
                     },
                     {
                       "kind": "point",
-                      "point_id": "i2"
+                      "point_id": "e3"
                     }
                   ],
-                  "cap": null
+                  "cap": 2
                 },
                 {
                   "kind": "sum",
                   "children": [
                     {
                       "kind": "point",
-                      "point_id": "e3"
+                      "point_id": "i1"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "i2"
                     },
                     {
                       "kind": "point",
                       "point_id": "i3"
                     }
                   ],
-                  "cap": null
+                  "cap": 2
                 }
               ],
-              "cap": 4
+              "cap": null
             }
           },
           "select_count": null,
@@ -1055,7 +1049,7 @@
           "plot_requirements": null,
           "rejected_answers": [],
           "ignored_answers": [],
-          "notes": "Any 2 pairs of error (1) and improvement (1) from three printed pairs, max 4.",
+          "notes": "Any 2 errors (1 each) from the three printed, each with its improvement (1 each); an improvement scores only with its matching error. Max 4.",
           "parts": []
         }
       ]

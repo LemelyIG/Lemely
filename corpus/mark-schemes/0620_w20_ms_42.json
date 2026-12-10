@@ -2714,7 +2714,7 @@
         },
         {
           "id": "4c",
-          "parent_id": null,
+          "parent_id": "4",
           "marks": 2,
           "type": "recall",
           "question_command": null,

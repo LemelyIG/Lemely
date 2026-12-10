@@ -887,7 +887,7 @@
             },
             {
               "id": "2b_ii",
-              "parent_id": null,
+              "parent_id": "2b",
               "marks": 2,
               "type": "recall",
               "question_command": null,
@@ -1124,7 +1124,7 @@
             },
             {
               "id": "3a_ii",
-              "parent_id": null,
+              "parent_id": "3a",
               "marks": 2,
               "type": "recall",
               "question_command": null,
@@ -1654,7 +1654,7 @@
           "parts": [
             {
               "id": "4c_i",
-              "parent_id": null,
+              "parent_id": "4c",
               "marks": 1,
               "type": "recall",
               "question_command": null,
@@ -1818,7 +1818,7 @@
         },
         {
           "id": "4d",
-          "parent_id": null,
+          "parent_id": "4",
           "marks": 3,
           "type": "recall",
           "question_command": null,
@@ -3210,7 +3210,7 @@
         },
         {
           "id": "6c",
-          "parent_id": null,
+          "parent_id": "6",
           "marks": 3,
           "type": "recall",
           "question_command": null,

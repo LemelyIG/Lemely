@@ -411,7 +411,7 @@
       "parts": [
         {
           "id": "2a",
-          "parent_id": null,
+          "parent_id": "2",
           "marks": 2,
           "type": "recall",
           "question_command": null,

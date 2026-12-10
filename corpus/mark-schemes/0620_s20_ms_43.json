@@ -841,7 +841,7 @@
         },
         {
           "id": "2c",
-          "parent_id": null,
+          "parent_id": "2",
           "marks": 3,
           "type": "recall",
           "question_command": null,
@@ -2430,7 +2430,7 @@
       "parts": [
         {
           "id": "5a",
-          "parent_id": null,
+          "parent_id": "5",
           "marks": 3,
           "type": "recall",
           "question_command": null,

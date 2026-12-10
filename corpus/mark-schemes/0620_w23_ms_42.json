@@ -2339,7 +2339,7 @@
             {
               "id": "4b_iii",
               "parent_id": "4b",
-              "marks": 3,
+              "marks": 2,
               "type": "recall",
               "question_command": null,
               "assessment_objectives": [],
@@ -2381,9 +2381,41 @@
                   "condition": null,
                   "is_correct": null,
                   "calculated_answer": null
-                },
+                }
+              ],
+              "select_count": null,
+              "penalty_rules": null,
+              "mcq_answer": null,
+              "level_descriptors": null,
+              "reserved_marks": null,
+              "marking_guidance": null,
+              "indicative_content": null,
+              "reading_criteria": null,
+              "writing_criteria": null,
+              "content_marks": null,
+              "writing_marks": null,
+              "word_limit": null,
+              "own_words_required": null,
+              "verbatim_lift_policy": null,
+              "drawing_criteria": null,
+              "plot_requirements": null,
+              "rejected_answers": [],
+              "ignored_answers": [],
+              "notes": null,
+              "parts": []
+            },
+            {
+              "id": "4b_iv",
+              "parent_id": "4b",
+              "marks": 1,
+              "type": "recall",
+              "question_command": null,
+              "assessment_objectives": [],
+              "topic_hint": null,
+              "scheme_format": null,
+              "answer_points": [
                 {
-                  "id": "p3",
+                  "id": "p1",
                   "point": "(shiny) grey AND solid",
                   "marks": 1,
                   "marks_defaulted": false,
@@ -2420,7 +2452,8 @@
               "rejected_answers": [],
               "ignored_answers": [],
               "notes": null,
-              "parts": []
+              "parts": [],
+              "scoring_rule": null
             }
           ]
         }

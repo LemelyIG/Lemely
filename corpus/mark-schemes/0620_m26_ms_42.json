@@ -1961,7 +1961,7 @@
         },
         {
           "id": "4b",
-          "parent_id": null,
+          "parent_id": "4",
           "marks": 4,
           "type": "recall",
           "question_command": null,
@@ -2276,7 +2276,7 @@
         },
         {
           "id": "4d",
-          "parent_id": null,
+          "parent_id": "4",
           "marks": 4,
           "type": "recall",
           "question_command": null,

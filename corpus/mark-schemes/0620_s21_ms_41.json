@@ -1738,7 +1738,7 @@
       "parts": [
         {
           "id": "5a",
-          "parent_id": null,
+          "parent_id": "5",
           "marks": 5,
           "type": "recall",
           "question_command": null,
@@ -3001,7 +3001,7 @@
       "parts": [
         {
           "id": "7a",
-          "parent_id": null,
+          "parent_id": "7",
           "marks": 3,
           "type": "recall",
           "question_command": null,

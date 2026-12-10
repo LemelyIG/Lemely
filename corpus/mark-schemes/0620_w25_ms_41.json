@@ -2546,6 +2546,179 @@
           "notes": null,
           "parts": [
             {
+              "id": "5b_i",
+              "parent_id": "5b",
+              "marks": 6,
+              "type": "recall",
+              "question_command": null,
+              "assessment_objectives": [],
+              "topic_hint": null,
+              "scheme_format": null,
+              "answer_points": [
+                {
+                  "id": "p1",
+                  "point": "25–35",
+                  "marks": 1,
+                  "marks_defaulted": false,
+                  "math_mark_type": null,
+                  "is_alternative": false,
+                  "is_optional": false,
+                  "owtte": false,
+                  "avp": false,
+                  "accept": [],
+                  "required_with": null,
+                  "underlined_required": [],
+                  "tolerance": null,
+                  "condition": null,
+                  "is_correct": null,
+                  "calculated_answer": null
+                },
+                {
+                  "id": "p2",
+                  "point": "300",
+                  "marks": 1,
+                  "marks_defaulted": false,
+                  "math_mark_type": null,
+                  "is_alternative": false,
+                  "is_optional": false,
+                  "owtte": false,
+                  "avp": false,
+                  "accept": [],
+                  "required_with": null,
+                  "underlined_required": [],
+                  "tolerance": null,
+                  "condition": null,
+                  "is_correct": null,
+                  "calculated_answer": null
+                },
+                {
+                  "id": "p3",
+                  "point": "yeast",
+                  "marks": 1,
+                  "marks_defaulted": false,
+                  "math_mark_type": null,
+                  "is_alternative": false,
+                  "is_optional": false,
+                  "owtte": false,
+                  "avp": false,
+                  "accept": [],
+                  "required_with": null,
+                  "underlined_required": [],
+                  "tolerance": null,
+                  "condition": null,
+                  "is_correct": null,
+                  "calculated_answer": null
+                },
+                {
+                  "id": "p4",
+                  "point": "acid",
+                  "marks": 1,
+                  "marks_defaulted": false,
+                  "math_mark_type": null,
+                  "is_alternative": false,
+                  "is_optional": false,
+                  "owtte": false,
+                  "avp": false,
+                  "accept": [],
+                  "required_with": null,
+                  "underlined_required": [],
+                  "tolerance": null,
+                  "condition": null,
+                  "is_correct": null,
+                  "calculated_answer": null
+                },
+                {
+                  "id": "p5",
+                  "point": "absence of oxygen",
+                  "marks": 1,
+                  "marks_defaulted": false,
+                  "math_mark_type": null,
+                  "is_alternative": false,
+                  "is_optional": false,
+                  "owtte": false,
+                  "avp": false,
+                  "accept": [],
+                  "required_with": null,
+                  "underlined_required": [],
+                  "tolerance": null,
+                  "condition": null,
+                  "is_correct": null,
+                  "calculated_answer": null
+                },
+                {
+                  "id": "p6",
+                  "point": "60 atm",
+                  "marks": 1,
+                  "marks_defaulted": false,
+                  "math_mark_type": null,
+                  "is_alternative": false,
+                  "is_optional": false,
+                  "owtte": false,
+                  "avp": false,
+                  "accept": [],
+                  "required_with": null,
+                  "underlined_required": [],
+                  "tolerance": null,
+                  "condition": null,
+                  "is_correct": null,
+                  "calculated_answer": null
+                }
+              ],
+              "scoring_rule": {
+                "version": 1,
+                "root": {
+                  "kind": "sum",
+                  "children": [
+                    {
+                      "kind": "point",
+                      "point_id": "p1"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p2"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p3"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p4"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p5"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p6"
+                    }
+                  ],
+                  "cap": null
+                }
+              },
+              "select_count": null,
+              "penalty_rules": null,
+              "mcq_answer": null,
+              "level_descriptors": null,
+              "reserved_marks": null,
+              "marking_guidance": null,
+              "indicative_content": null,
+              "reading_criteria": null,
+              "writing_criteria": null,
+              "content_marks": null,
+              "writing_marks": null,
+              "word_limit": null,
+              "own_words_required": null,
+              "verbatim_lift_policy": null,
+              "drawing_criteria": null,
+              "plot_requirements": null,
+              "rejected_answers": [],
+              "ignored_answers": [],
+              "notes": "M1-M6, 1 mark each, printed as six boxed items.",
+              "parts": []
+            },
+            {
               "id": "5b_ii",
               "parent_id": "5b",
               "marks": 2,
@@ -2682,179 +2855,6 @@
               "parts": []
             }
           ]
-        },
-        {
-          "id": "5b_i",
-          "parent_id": "5",
-          "marks": 6,
-          "type": "recall",
-          "question_command": null,
-          "assessment_objectives": [],
-          "topic_hint": null,
-          "scheme_format": null,
-          "answer_points": [
-            {
-              "id": "p1",
-              "point": "25–35",
-              "marks": 1,
-              "marks_defaulted": false,
-              "math_mark_type": null,
-              "is_alternative": false,
-              "is_optional": false,
-              "owtte": false,
-              "avp": false,
-              "accept": [],
-              "required_with": null,
-              "underlined_required": [],
-              "tolerance": null,
-              "condition": null,
-              "is_correct": null,
-              "calculated_answer": null
-            },
-            {
-              "id": "p2",
-              "point": "300",
-              "marks": 1,
-              "marks_defaulted": false,
-              "math_mark_type": null,
-              "is_alternative": false,
-              "is_optional": false,
-              "owtte": false,
-              "avp": false,
-              "accept": [],
-              "required_with": null,
-              "underlined_required": [],
-              "tolerance": null,
-              "condition": null,
-              "is_correct": null,
-              "calculated_answer": null
-            },
-            {
-              "id": "p3",
-              "point": "yeast",
-              "marks": 1,
-              "marks_defaulted": false,
-              "math_mark_type": null,
-              "is_alternative": false,
-              "is_optional": false,
-              "owtte": false,
-              "avp": false,
-              "accept": [],
-              "required_with": null,
-              "underlined_required": [],
-              "tolerance": null,
-              "condition": null,
-              "is_correct": null,
-              "calculated_answer": null
-            },
-            {
-              "id": "p4",
-              "point": "acid",
-              "marks": 1,
-              "marks_defaulted": false,
-              "math_mark_type": null,
-              "is_alternative": false,
-              "is_optional": false,
-              "owtte": false,
-              "avp": false,
-              "accept": [],
-              "required_with": null,
-              "underlined_required": [],
-              "tolerance": null,
-              "condition": null,
-              "is_correct": null,
-              "calculated_answer": null
-            },
-            {
-              "id": "p5",
-              "point": "absence of oxygen",
-              "marks": 1,
-              "marks_defaulted": false,
-              "math_mark_type": null,
-              "is_alternative": false,
-              "is_optional": false,
-              "owtte": false,
-              "avp": false,
-              "accept": [],
-              "required_with": null,
-              "underlined_required": [],
-              "tolerance": null,
-              "condition": null,
-              "is_correct": null,
-              "calculated_answer": null
-            },
-            {
-              "id": "p6",
-              "point": "60 atm",
-              "marks": 1,
-              "marks_defaulted": false,
-              "math_mark_type": null,
-              "is_alternative": false,
-              "is_optional": false,
-              "owtte": false,
-              "avp": false,
-              "accept": [],
-              "required_with": null,
-              "underlined_required": [],
-              "tolerance": null,
-              "condition": null,
-              "is_correct": null,
-              "calculated_answer": null
-            }
-          ],
-          "scoring_rule": {
-            "version": 1,
-            "root": {
-              "kind": "sum",
-              "children": [
-                {
-                  "kind": "point",
-                  "point_id": "p1"
-                },
-                {
-                  "kind": "point",
-                  "point_id": "p2"
-                },
-                {
-                  "kind": "point",
-                  "point_id": "p3"
-                },
-                {
-                  "kind": "point",
-                  "point_id": "p4"
-                },
-                {
-                  "kind": "point",
-                  "point_id": "p5"
-                },
-                {
-                  "kind": "point",
-                  "point_id": "p6"
-                }
-              ],
-              "cap": null
-            }
-          },
-          "select_count": null,
-          "penalty_rules": null,
-          "mcq_answer": null,
-          "level_descriptors": null,
-          "reserved_marks": null,
-          "marking_guidance": null,
-          "indicative_content": null,
-          "reading_criteria": null,
-          "writing_criteria": null,
-          "content_marks": null,
-          "writing_marks": null,
-          "word_limit": null,
-          "own_words_required": null,
-          "verbatim_lift_policy": null,
-          "drawing_criteria": null,
-          "plot_requirements": null,
-          "rejected_answers": [],
-          "ignored_answers": [],
-          "notes": "M1-M6, 1 mark each, printed as six boxed items.",
-          "parts": []
         },
         {
           "id": "5c",
@@ -3151,6 +3151,113 @@
           "notes": null,
           "parts": [
             {
+              "id": "5e_i",
+              "parent_id": "5e",
+              "marks": 3,
+              "type": "recall",
+              "question_command": null,
+              "assessment_objectives": [],
+              "topic_hint": null,
+              "scheme_format": null,
+              "answer_points": [
+                {
+                  "id": "p1",
+                  "point": "a correct fully displayed ester link between any two blocks",
+                  "marks": 1,
+                  "marks_defaulted": false,
+                  "math_mark_type": null,
+                  "is_alternative": false,
+                  "is_optional": false,
+                  "owtte": false,
+                  "avp": false,
+                  "accept": [],
+                  "required_with": null,
+                  "underlined_required": [],
+                  "tolerance": null,
+                  "condition": null,
+                  "is_correct": null,
+                  "calculated_answer": null
+                },
+                {
+                  "id": "p2",
+                  "point": "three fully displayed inter-block ester links with correct orientation",
+                  "marks": 1,
+                  "marks_defaulted": false,
+                  "math_mark_type": null,
+                  "is_alternative": false,
+                  "is_optional": false,
+                  "owtte": false,
+                  "avp": false,
+                  "accept": [],
+                  "required_with": null,
+                  "underlined_required": [],
+                  "tolerance": null,
+                  "condition": null,
+                  "is_correct": null,
+                  "calculated_answer": null
+                },
+                {
+                  "id": "p3",
+                  "point": "fully correct diagram showing two complete repeat units of polyester including continuation bonds",
+                  "marks": 1,
+                  "marks_defaulted": false,
+                  "math_mark_type": null,
+                  "is_alternative": false,
+                  "is_optional": false,
+                  "owtte": false,
+                  "avp": false,
+                  "accept": [],
+                  "required_with": null,
+                  "underlined_required": [],
+                  "tolerance": null,
+                  "condition": null,
+                  "is_correct": null,
+                  "calculated_answer": null
+                }
+              ],
+              "scoring_rule": {
+                "version": 1,
+                "root": {
+                  "kind": "sum",
+                  "children": [
+                    {
+                      "kind": "point",
+                      "point_id": "p1"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p2"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p3"
+                    }
+                  ],
+                  "cap": null
+                }
+              },
+              "select_count": null,
+              "penalty_rules": null,
+              "mcq_answer": null,
+              "level_descriptors": null,
+              "reserved_marks": null,
+              "marking_guidance": null,
+              "indicative_content": null,
+              "reading_criteria": null,
+              "writing_criteria": null,
+              "content_marks": null,
+              "writing_marks": null,
+              "word_limit": null,
+              "own_words_required": null,
+              "verbatim_lift_policy": null,
+              "drawing_criteria": null,
+              "plot_requirements": null,
+              "rejected_answers": [],
+              "ignored_answers": [],
+              "notes": "M1-M3, 1 mark each.",
+              "parts": []
+            },
+            {
               "id": "5e_ii",
               "parent_id": "5e",
               "marks": 1,
@@ -3201,113 +3308,6 @@
               "parts": []
             }
           ]
-        },
-        {
-          "id": "5e_i",
-          "parent_id": "5",
-          "marks": 3,
-          "type": "recall",
-          "question_command": null,
-          "assessment_objectives": [],
-          "topic_hint": null,
-          "scheme_format": null,
-          "answer_points": [
-            {
-              "id": "p1",
-              "point": "a correct fully displayed ester link between any two blocks",
-              "marks": 1,
-              "marks_defaulted": false,
-              "math_mark_type": null,
-              "is_alternative": false,
-              "is_optional": false,
-              "owtte": false,
-              "avp": false,
-              "accept": [],
-              "required_with": null,
-              "underlined_required": [],
-              "tolerance": null,
-              "condition": null,
-              "is_correct": null,
-              "calculated_answer": null
-            },
-            {
-              "id": "p2",
-              "point": "three fully displayed inter-block ester links with correct orientation",
-              "marks": 1,
-              "marks_defaulted": false,
-              "math_mark_type": null,
-              "is_alternative": false,
-              "is_optional": false,
-              "owtte": false,
-              "avp": false,
-              "accept": [],
-              "required_with": null,
-              "underlined_required": [],
-              "tolerance": null,
-              "condition": null,
-              "is_correct": null,
-              "calculated_answer": null
-            },
-            {
-              "id": "p3",
-              "point": "fully correct diagram showing two complete repeat units of polyester including continuation bonds",
-              "marks": 1,
-              "marks_defaulted": false,
-              "math_mark_type": null,
-              "is_alternative": false,
-              "is_optional": false,
-              "owtte": false,
-              "avp": false,
-              "accept": [],
-              "required_with": null,
-              "underlined_required": [],
-              "tolerance": null,
-              "condition": null,
-              "is_correct": null,
-              "calculated_answer": null
-            }
-          ],
-          "scoring_rule": {
-            "version": 1,
-            "root": {
-              "kind": "sum",
-              "children": [
-                {
-                  "kind": "point",
-                  "point_id": "p1"
-                },
-                {
-                  "kind": "point",
-                  "point_id": "p2"
-                },
-                {
-                  "kind": "point",
-                  "point_id": "p3"
-                }
-              ],
-              "cap": null
-            }
-          },
-          "select_count": null,
-          "penalty_rules": null,
-          "mcq_answer": null,
-          "level_descriptors": null,
-          "reserved_marks": null,
-          "marking_guidance": null,
-          "indicative_content": null,
-          "reading_criteria": null,
-          "writing_criteria": null,
-          "content_marks": null,
-          "writing_marks": null,
-          "word_limit": null,
-          "own_words_required": null,
-          "verbatim_lift_policy": null,
-          "drawing_criteria": null,
-          "plot_requirements": null,
-          "rejected_answers": [],
-          "ignored_answers": [],
-          "notes": "M1-M3, 1 mark each.",
-          "parts": []
         }
       ]
     }

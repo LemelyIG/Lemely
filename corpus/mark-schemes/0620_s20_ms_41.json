@@ -607,7 +607,7 @@
         },
         {
           "id": "1c",
-          "parent_id": null,
+          "parent_id": "1",
           "marks": 3,
           "type": "recall",
           "question_command": null,
