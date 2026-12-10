@@ -853,9 +853,7 @@
           "avp": false,
           "accept": [],
           "required_with": null,
-          "underlined_required": [
-            "volume"
-          ],
+          "underlined_required": [],
           "tolerance": null,
           "condition": null,
           "is_correct": null,
@@ -873,9 +871,7 @@
           "avp": false,
           "accept": [],
           "required_with": null,
-          "underlined_required": [
-            "gas"
-          ],
+          "underlined_required": [],
           "tolerance": null,
           "condition": null,
           "is_correct": null,
