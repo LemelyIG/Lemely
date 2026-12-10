@@ -701,10 +701,11 @@ export interface AcknowledgeAtRiskRequest {
  * `random_audit`) and `status` a `ReviewStatus` value
  * (`open` / `resolved` / `dismissed`) — both plain strings on the wire, not
  * union-typed here, matching every other enum-backed string field elsewhere
- * in this file (e.g. `AtRiskFlag.reason`). `questionResultId`/`questionId`
- * are `null` for a review item with no underlying `QuestionResult` (see
- * `ReviewItemDetail`'s doc) — `aiAwardedMarks`/`maximumMarks`/
- * `confidenceScore` are `null` in the same case. `subjectCode`/`paperNumber`/
+ * in this file (e.g. `AtRiskFlag.reason`). `questionResultId` is `null` for
+ * items without an underlying `QuestionResult`; `questionId` and current
+ * `aiAwardedMarks`/`maximumMarks`/`confidenceScore` may still come from a
+ * console paper's report. Those marking fields are `null` when the source has
+ * no current question data. `subjectCode`/`paperNumber`/
  * `paperVariant`/`sessionMonth`/`sessionYear` are all `null` together for a
  * quiz-originated item (a quiz `Attempt` carries no paper identity) — render
  * as "Quiz question", never a blank paper-identity line.
@@ -719,9 +720,9 @@ export interface AcknowledgeAtRiskRequest {
  *   upload is never attributed to a student (D1.12), so the student and class
  *   fields are `null` rather than filled with a guess, and
  *   `studentDisplayName` carries the paper's own label — the same one its
- *   card shows in the grading console. Such an item can be accepted as-is or
- *   dismissed, but **not re-marked**: there is no `QuestionResult` to record
- *   an override on, and `resolve` with `overrideMarks` is a 422.
+ *   card shows in the grading console. Such an item can be accepted as-is,
+ *   dismissed when it is an integrity flag, or re-marked through the separately
+ *   audited paper-question override record.
  */
 export interface ReviewQueueItem {
   itemId: string
@@ -910,15 +911,15 @@ export interface ReviewItemDetail extends ReviewQueueItem {
   resolvedAt: string | null
   points: ReviewItemPoint[]
   /**
-   * True when all five `source_box_*` columns are set server-side AND the
-   * attempt has an upload, so a crop MAY exist. Fetch it from the crop route;
+   * True when a source box and corresponding stored scan are available on
+   * the server. Attempt-backed items use their upload; console items use their
+   * paper storage path. Fetch the crop on demand;
    * this DTO never carries coordinates (see `ReviewItemDetailDTO.hasSourceBox`).
    * `true` does NOT guarantee a crop: `GET /teacher/review/{itemId}/crop` can
    * still fail (404 when the stored object has expired, 422 when the scan
    * cannot be rendered), and a client must render any failure as absence,
-   * never as an error. Always `false` for
-   * a `"console_paper"` row, even when its question has a box, because the
-   * crop route serves only attempt-backed items.
+   * never as an error. The same contract applies to `"console_paper"` rows, whose crop route uses
+   * the paper's authorized storage path.
    */
   hasSourceBox: boolean
   /** 1-based page of the scan the answer sits on, or null when unknown. */
@@ -930,9 +931,9 @@ export interface ReviewItemDetail extends ReviewQueueItem {
  * `ResolveReviewRequestDTO`). Omitting `overrideMarks` accepts the AI mark
  * unchanged and closes the item — `note` in that path is recorded as an
  * **internal** resolution note only. Supplying `overrideMarks` records a
- * teacher correction on the underlying `QuestionResult`; `note` in that path
- * becomes `teacherNote` on the corrected result — the "note to the student"
- * the UI spec asks T-08 for. There is no notification/delivery path for
+ * teacher correction on the attempt's `QuestionResult` or the separate
+ * console paper-question override record; `note` is stored with that
+ * correction. There is no notification/delivery path for
  * either case yet (no consumer renders `teacherNote` on the student side and
  * no push exists — see `ReviewItem.tsx`'s module doc); the copy must not
  * claim the student is notified.

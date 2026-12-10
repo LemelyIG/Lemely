@@ -46,7 +46,7 @@ export function answerViewFromReviewItem(d: ReviewItemDetail): AnswerView {
   const who = console ? "Grading console" : (d.className ?? "")
   const points = markPointsFrom(d.points)
   const codeOf = new Map(points.map((p) => [p.markPointId, p.code]))
-  const canAdjust = d.questionResultId != null
+  const canAdjust = d.questionResultId != null || console
   return {
     key: d.itemId,
     title: `${d.studentDisplayName} · ${questionLabel(d)}`,
@@ -76,9 +76,7 @@ export function answerViewFromReviewItem(d: ReviewItemDetail): AnswerView {
     canAdjust,
     cannotAdjustReason: canAdjust
       ? null
-      : console
-        ? "Papers marked in the grading console store no per-question result to record a new mark on. Accept as-is, or re-run the paper from the console."
-        : "No mark data on this item to adjust",
+      : "No mark data on this item to adjust",
     correction: d.isOverridden ? { marks: d.teacherAwardedMarks, note: d.teacherNote, at: d.overriddenAt } : null,
     resolutionNote: d.resolutionNote,
   }
