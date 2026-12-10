@@ -6742,6 +6742,21 @@
    "blank_pages": 0
   },
   {
+   "kind": "ms",
+   "subject_code": "0610",
+   "paper_number": 6,
+   "variant": 2,
+   "session": "Feb/Mar",
+   "year": 2025,
+   "filename": "0610_m25_ms_62.pdf",
+   "url": "https://bestexamhelp.com/exam/cambridge-igcse/biology-0610/2025/0610_m25_ms_62.pdf",
+   "sha256": "bb026728e36d76561eddb3f936c2f65008510de81733dbae00a8309ca2ea116b",
+   "bytes": 223106,
+   "fetched_at": "2026-12-08T01:37:30+00:00",
+   "pages": 9,
+   "blank_pages": 0
+  },
+  {
    "kind": "qp",
    "subject_code": "0610",
    "paper_number": 1,
@@ -6843,6 +6858,21 @@
    "sha256": "aec56a27cbf5b4fa3147b4b993221c9d58a4fd2ba1d3b30fecdc8dadec23f66f",
    "bytes": 254909,
    "fetched_at": "2026-12-06T21:12:09+00:00",
+   "pages": 12,
+   "blank_pages": 0
+  },
+  {
+   "kind": "ms",
+   "subject_code": "0610",
+   "paper_number": 6,
+   "variant": 2,
+   "session": "Feb/Mar",
+   "year": 2026,
+   "filename": "0610_m26_ms_62.pdf",
+   "url": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_m26_ms_62.pdf",
+   "sha256": "4291f92e3ed118002856b3b2147686eb4efb4fd70d8d7dbaee64086640f3af62",
+   "bytes": 296115,
+   "fetched_at": "2026-12-06T19:46:07+00:00",
    "pages": 12,
    "blank_pages": 0
   },
@@ -8182,6 +8212,21 @@
    "blank_pages": 1
   },
   {
+   "kind": "ms",
+   "subject_code": "0610",
+   "paper_number": 4,
+   "variant": 1,
+   "session": "May/June",
+   "year": 2024,
+   "filename": "0610_s24_ms_41.pdf",
+   "url": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s24_ms_41.pdf",
+   "sha256": "80aac382bfeab54d62fbdb2a822c121434843f4a57e5642a0f0ff79123492d91",
+   "bytes": 227867,
+   "fetched_at": "2026-12-06T19:47:23+00:00",
+   "pages": 15,
+   "blank_pages": 0
+  },
+  {
    "kind": "qp",
    "subject_code": "0610",
    "paper_number": 4,
@@ -8524,6 +8569,21 @@
    "bytes": 303706,
    "fetched_at": "2026-12-06T21:12:13+00:00",
    "pages": 20,
+   "blank_pages": 0
+  },
+  {
+   "kind": "ms",
+   "subject_code": "0610",
+   "paper_number": 4,
+   "variant": 1,
+   "session": "May/June",
+   "year": 2025,
+   "filename": "0610_s25_ms_41.pdf",
+   "url": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s25_ms_41.pdf",
+   "sha256": "ea5911354be9def945fb44e483719e3b182b4b0014b1ae5aaf343e2377e5cceb",
+   "bytes": 272932,
+   "fetched_at": "2026-12-06T19:47:46+00:00",
+   "pages": 13,
    "blank_pages": 0
   },
   {
@@ -18397,6 +18457,21 @@
    "blank_pages": 3
   },
   {
+   "kind": "ms",
+   "subject_code": "5070",
+   "paper_number": 4,
+   "variant": 2,
+   "session": "May/June",
+   "year": 2023,
+   "filename": "5070_s23_ms_42.pdf",
+   "url": "https://papers.xtremepape.rs/CAIE/O%20Level/Chemistry%20%285070%29/5070_s23_ms_42.pdf",
+   "sha256": "8433e52a0e929f99b49870e757dc5117a52e4db967764ee2605fea7b59d72f0a",
+   "bytes": 195701,
+   "fetched_at": "2026-12-06T19:50:58+00:00",
+   "pages": 9,
+   "blank_pages": 0
+  },
+  {
    "kind": "qp",
    "subject_code": "5070",
    "paper_number": 1,
@@ -18470,6 +18545,21 @@
    "fetched_at": "2026-12-06T21:13:01+00:00",
    "pages": 16,
    "blank_pages": 1
+  },
+  {
+   "kind": "ms",
+   "subject_code": "5070",
+   "paper_number": 2,
+   "variant": 1,
+   "session": "May/June",
+   "year": 2024,
+   "filename": "5070_s24_ms_21.pdf",
+   "url": "https://papers.xtremepape.rs/CAIE/O%20Level/Chemistry%20%285070%29/5070_s24_ms_21.pdf",
+   "sha256": "84feab1c5a69387a0be0f29f5d778307492ace9c768fc251e9627a87a1f6d3d6",
+   "bytes": 222817,
+   "fetched_at": "2026-12-06T19:51:07+00:00",
+   "pages": 15,
+   "blank_pages": 0
   },
   {
    "kind": "qp",
@@ -18829,6 +18919,21 @@
    "bytes": 147752,
    "fetched_at": "2026-12-06T21:13:02+00:00",
    "pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "kind": "ms",
+   "subject_code": "5070",
+   "paper_number": 4,
+   "variant": 1,
+   "session": "May/June",
+   "year": 2026,
+   "filename": "5070_s26_ms_41.pdf",
+   "url": "https://papers.xtremepape.rs/CAIE/O%20Level/Chemistry%20%285070%29/5070_s26_ms_41.pdf",
+   "sha256": "3797b41fc7fd461c23cb6d3df873fb753e7035523df412499f3280ff176bc035",
+   "bytes": 289495,
+   "fetched_at": "2026-12-06T19:51:17+00:00",
+   "pages": 10,
    "blank_pages": 0
   },
   {
