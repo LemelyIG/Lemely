@@ -485,29 +485,34 @@ _REJECT_MARKER = re.compile(
 #: How far before a reject or ignore string its R / I / "not" marker may stand.
 _MARKER_REACH = 40
 #: What a cell prints in front of text it DOES credit: "A", "allow", "accept", "credit", "award",
-#: "condone", "CON", "ecf". Only an upper-case "A" or "CON" is one (a lower-case "a" is the
-#: article), checked before the text is case-folded, and not the "A" of "vitamin A" or "blood group
-#: A". A word that follows a negation ("do not credit heat") lists what is NOT credited and ends
-#: nothing.
+#: "condone", "CON", "ecf", "give marks". Only an upper-case "A" or "CON" is one (a lower-case "a"
+#: is the article), checked before the text is case-folded, and not the "A" of "vitamin A" or "blood
+#: group A". A word that follows a negation ("do not credit heat") lists what is NOT credited and
+#: ends nothing.
 _ALLOW_TOKEN = re.compile(
     r"(?<!\w)(?<![Vv]itamin )(?<![Gg]roup )(?<![Pp]oint )(?<![Tt]ype )(?<![Hh]epatitis )A(?!\w)"
     r"|(?<!\w)(?:CON|Con|FT|ft)(?!\w)"
     r"|(?i:(?<!not )(?<!n't )(?<!\bno )(?<!never )\b"
     r"(?:allow(?:s|ed|able)?|accept(?:s|ed|able)?|credit(?:s|ed)?|award(?:s|ed)?|condone[ds]?"
     r"|ecf|e\.c\.f\.?|ora)(?!\w))"
+    r"|(?i:(?<!not )(?<!n't )(?<!\bno )(?<!never )\bgive[sn]?\s+"
+    r"(?:(?:the|a|one|1|full)\s+)?marks?(?!\w))"
 )
 #: What a cell prints AFTER an answer it does credit: "warmth acceptable", "warmth is allowed",
 #: "warmth can be credited", "warmth gains credit", "warmth scores", "warmth is fine", "warmth ora",
-#: "warmth (A)", "warmth = A", "warmth \u2713". The credited stretch is cut from the clause back to
-#: the last "," or "." or bracket before it and the clause is split there (the stretch is dropped,
-#: the text after it is a part of its own), so a marker earlier on the line never reaches either. A
-#: negated word ("heat not acceptable") says the answer is NOT credited and cuts nothing.
+#: "warmth (A)", "warmth = A", "warmth \u2713", "warmth gets the mark", "warmth earns credit"
+#: ("give marks for warmth" puts the credit word before the answer: :data:`_ALLOW_TOKEN`). The
+#: credited stretch is cut from the clause back to the last "," or "." or bracket before it and the
+#: clause is split there (the stretch is dropped, the text after it is a part of its own), so a
+#: marker earlier on the line never reaches either. A negated word ("heat not acceptable") says the
+#: answer is NOT credited and cuts nothing.
 _POSTFIX_CREDIT = re.compile(
     r"[^,.;(\[{]*?(?:"
     r"\(\s*(?:A|CON)\s*\)|=\s*(?:A|CON)(?!\w)|[\u2713\u2714]"
     r"|(?i:(?<!not )(?<!n't )(?<!\bno )(?<!never )\b(?:(?:is|are|also|can\s+be|may\s+be|be)\s+)*"
     r"(?<!not )(?<!n't )(?:acceptable|allowable|allowed|accepted|credited|creditable|fine|ok|okay"
-    r"|gains?\s+credit|scores?|ora)(?!\w))"
+    r"|(?:gains?|gets?|earns?|receives?)\s+(?:(?:the|a|one|1|full)\s+)?(?:credit|marks?)"
+    r"|scores?|ora)(?!\w))"
     r")"
 )
 _EDGE = re.compile(r"^\W+|\W+$")
@@ -1015,6 +1020,7 @@ _RULE_NOUN = (
     r"(?:ticks?|crosse?s?|answers?|responses?|box(?:es)?|lines?|labels?|words?|circles?|names?"
     r"|items?|choices?)"
 )
+_COUNT_WORD = r"(?:one|two|three|four|five|six|seven|eight|nine|ten)"
 _MARK_RULE = re.compile(
     r"\b(?:each|any|every|per)\s+(?:additional|extra)\b|\bin\s+combination\b|\bonly\s+once\b"
     rf"|\b(?:additional|extra|excess|incorrect|wrong|further|surplus)\s+{_RULE_NOUN}\b"
@@ -1024,6 +1030,13 @@ _MARK_RULE = re.compile(
     r"|\bonce\s+only\b|\bnot\s+both\b|\bonly\s+the\s+first\b"
     r"|\bfirst\s+(?:\w+\s+)?(?:answers?|responses?)\s+only\b"
     r"|\b(?:contradictory|conflicting)\s+(?:answers?|responses?)\b|\blist\s+of\s+answers\b"
+    # review 483g S3'': a count of ticks or answers ("a second tick", "five ticks", "5 or more
+    # ticks", "two ticks in one row"), "at most", "at least", "no more than", "any more", and the
+    # plural of a heading ("contradictions", "lists", "a list of more than two")
+    rf"|\b(?:second|third|fourth|fifth|sixth)\s+{_RULE_NOUN}\b"
+    rf"|\b(?:\d+|{_COUNT_WORD})\s+(?:or\s+(?:more|fewer|less)\s+)?{_RULE_NOUN}\b"
+    r"|\bat\s+(?:most|least)\b|\bno\s+(?:more|fewer)\s+than\b|\bany\s+more\b"
+    r"|\bcontradictions\b|\blists\b|\blist\s+of\s+(?:more|over|at\s+least|up\s+to)\b"
 )
 
 

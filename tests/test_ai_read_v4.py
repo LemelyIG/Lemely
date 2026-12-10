@@ -2439,3 +2439,100 @@ def test_a_number_below_the_tariff_in_a_multi_point_read_is_left_alone() -> None
     cell = band_cell("river\nsea", 2, guidance="one mark for each; 1 mark per row", reason="other")
     question = check_reply(cell, json.dumps(per_row(["river", "sea"], 2)))
     assert [p.marks for p in question.answer_points] == [1, 1]
+
+
+# --- fix round 6 (S2''): a credit statement printed after an answer ends the reach of a marker ---
+
+
+@pytest.mark.parametrize(
+    "guidance",
+    [
+        "R heat, warmth gets the mark",
+        "R heat, warmth gets a mark",
+        "R heat, warmth gets credit",
+        "R heat, warmth earns the mark",
+        "R heat, warmth receives credit",
+        "R heat, warmth gets 1 mark",
+        "R heat, give marks for warmth",
+        "R heat, give the mark for warmth",
+        "R heat, gives a mark for warmth",
+    ],
+)
+def test_a_credit_statement_after_the_answer_ends_the_reach_of_a_marker(guidance: str) -> None:
+    # Review 483g S2'': each of these listed "warmth", a credited alternative, as a reject string.
+    caught = rejects_with(rows_cell(PLAIN_TEXT, guidance), rows_reply(reject=["warmth"]))
+    assert caught.code == "text_not_in_source", guidance
+    assert "does not follow" in caught.detail, guidance
+
+
+@pytest.mark.parametrize(
+    ("guidance", "listed"),
+    [
+        ("R heat, warmth gets the mark", "heat"),
+        ("R heat, give marks for warmth", "heat"),
+        ("R heat, warmth does not get the mark", "warmth"),
+        ("R heat, warmth never gets credit", "warmth"),
+        ("R heat given off", "heat given off"),
+        ("R gives off heat", "gives off heat"),
+        ("R gets hot", "gets hot"),
+    ],
+)
+def test_a_credit_statement_still_lists_the_reject_before_it_and_a_negated_one_cuts_nothing(
+    guidance: str, listed: str
+) -> None:
+    question = check_reply(rows_cell(PLAIN_TEXT, guidance), json.dumps(rows_reply(reject=[listed])))
+    assert question.rejected_answers == [listed]
+
+
+# --- fix round 6 (S3''): more mark rules are no reject or ignore string ---------------------------
+
+
+@pytest.mark.parametrize(
+    "rule",
+    [
+        "a second tick",
+        "second tick",
+        "over four ticks",
+        "5 or more ticks",
+        "five ticks",
+        "any more ticks",
+        "at most two ticks",
+        "at least two ticks",
+        "no more than two",
+        "no more than two answers",
+        "two ticks in one row",
+        "contradictions",
+        "lists",
+        "a list of more than two",
+        "list of more than three answers",
+    ],
+)
+def test_still_more_printed_mark_rules_are_no_reject_or_ignore_string(rule: str) -> None:
+    # Review 483g S3'': each of these was accepted as a string the cell does not credit.
+    for label, marker in (("reject", "R"), ("ignore", "IGNORE")):
+        cell = rows_cell(PLAIN_TEXT, f"{marker} {rule}")
+        caught = rejects_with(cell, rows_reply(**{label: [rule]}))
+        assert caught.code == "text_not_in_source", (label, rule)
+        assert "mark rule" in caught.detail, (label, rule)
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "second law",
+        "two atoms",
+        "five carbon atoms",
+        "most of the heat",
+        "at the top",
+        "no more heat",
+        "contradiction",
+        "list",
+        "more than one",
+        "a second",
+    ],
+)
+def test_a_reject_string_that_only_sounds_like_a_fourth_mark_rule_is_listed(answer: str) -> None:
+    question = check_reply(
+        rows_cell(PLAIN_TEXT, f"R {answer}"), json.dumps(rows_reply(reject=[answer]))
+    )
+    assert question.rejected_answers == [answer]
