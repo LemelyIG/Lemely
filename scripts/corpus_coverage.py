@@ -3,9 +3,11 @@ r"""Coverage check for the bundled corpus: every expected component has a QP and
 
 A *component* is one paper variant of one series, for example ``0580_s23_*_22``. The
 expected set for a subject follows the series rules of decision 120: Feb/Mar has variant 2
-only, May/June and Oct/Nov have variants 1 to 3, from 2019 through the newest published
-series. Practical papers are left out by choosing the paper numbers (``-s 0625`` means
-papers 1 to 4; ``-s 5070:1,2`` names its own).
+only, May/June and Oct/Nov have variants 1 to 3, from the subject's first year (2019 unless
+``lemely.core.coverage_window.FIRST_YEAR_BY_SUBJECT`` says otherwise: 2023 for 0610 and 5070;
+``--from-year`` overrides it for every subject) through the newest published series.
+Practical papers are left out by choosing the paper numbers (``-s 0625`` means papers 1 to 4;
+``-s 5070:1,2`` names its own).
 
 A component is covered when all of these hold:
 
@@ -43,6 +45,7 @@ from typing import TYPE_CHECKING, Final
 
 from pydantic import ValidationError
 
+from lemely.core.coverage_window import first_year
 from lemely.reference_admin.sources.scheme_corpus import load_manifest, read_scheme
 
 if TYPE_CHECKING:
@@ -126,14 +129,16 @@ def expected_components(
     code: str,
     papers: Sequence[int],
     *,
-    from_year: int,
+    from_year: int | None = None,
     through: str,
     march_variants: Sequence[int] = MARCH_VARIANTS,
     main_variants: Sequence[int] = MAIN_VARIANTS,
 ) -> list[Component]:
+    """The components a subject is expected to have; ``from_year`` defaults to its first year."""
+    start = first_year(code) if from_year is None else from_year
     return [
         Component(code, series, paper, variant)
-        for series in series_between(from_year, through)
+        for series in series_between(start, through)
         for paper in papers
         for variant in (march_variants if series[0] == "m" else main_variants)
     ]
@@ -286,7 +291,12 @@ def render_grid(cells: Sequence[Cell]) -> str:
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("-s", "--subject", action="append", required=True, metavar="CODE[:P,P]")
-    ap.add_argument("--from-year", type=int, default=2019)
+    ap.add_argument(
+        "--from-year",
+        type=int,
+        default=None,
+        help="first year for every subject (default: each subject's own first year)",
+    )
     ap.add_argument("--through", required=True, metavar="SERIES", help="newest series, e.g. s26")
     ap.add_argument("--corpus-dir", type=Path, default=REPO_ROOT / "corpus")
     ap.add_argument("--pages", type=Path, default=None, help="question_paper_pages.json")

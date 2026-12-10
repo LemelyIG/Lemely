@@ -50,6 +50,7 @@ if TYPE_CHECKING:
     from fastapi.testclient import TestClient
 
     from lemely.db.upload_repo import StudentUploadRepository
+    from lemely.runtime.config import Settings
 
 
 def _seed_subject(sm: sessionmaker[Session], code: str, *, active: bool = True) -> None:
@@ -299,13 +300,14 @@ def scheme_work(
     client: tuple[TestClient, str, StudentUploadRepository],
     monkeypatch: pytest.MonkeyPatch,
     in_process_sandbox: None,
+    settings: Settings,
 ) -> SchemeWork:
     """The real resolver and cover reader, with both parsers spies (``tests.scheme_work_spies``).
 
     Depends on ``client`` so its swap of the resolver is undone here, not after.
     """
     monkeypatch.setattr(student, "resolve_mark_scheme", _REAL_RESOLVE_MARK_SCHEME)
-    return spy_on_scheme_work(monkeypatch, _mcq_scheme)
+    return spy_on_scheme_work(monkeypatch, _mcq_scheme, settings)
 
 
 def _forbid_marking_calls(monkeypatch: pytest.MonkeyPatch) -> list[str]:
