@@ -8,7 +8,6 @@ import { ExamScreen } from "@/portals/teacher/papers/ExamScreen"
 import { ClassExams } from "@/portals/teacher/papers/ClassExams"
 import { MarkPapersConsole } from "@/portals/teacher/papers/MarkPapersConsole"
 import { PapersHome } from "@/portals/teacher/papers/PapersHome"
-import { ClassPapers } from "@/portals/teacher/screens/ClassPapers"
 import {
   navItems,
   resolveTrail,
@@ -691,7 +690,6 @@ describe("teacher route table: class papers", () => {
   it("mounts the class's exam tiles, inside the class layout", async () => {
     const { chain, screen } = await mounted("/teacher/classes/c1/papers")
     expect(screen).toBe(ClassExams)
-    expect(screen).not.toBe(ClassPapers)
     expect(chain).toEqual(["teacher", "classes/:classId", "papers"])
   })
 

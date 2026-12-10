@@ -1305,23 +1305,3 @@ export interface DeletedTeacherPapers {
 }
 
 // ── Class-scoped paper visibility (controller addition, Task 13's review) ─
-
-/** One rostered student's paper as seen from a class (mirrors `ClassPaperRowDTO`). */
-export interface ClassPaperRow {
-  attemptId: string
-  studentId: string
-  studentName: string
-  subjectCode: string
-  paperNumber: number
-  paperVariant: number
-  /** e.g. "May/June" — already human-readable, no lookup table needed. */
-  sessionMonth: string
-  sessionYear: number | null
-  recordedAt: string
-  unshared: boolean
-}
-
-/** Payload for `GET /classes/{classId}/papers`. */
-export interface ClassPapers {
-  papers: ClassPaperRow[]
-}

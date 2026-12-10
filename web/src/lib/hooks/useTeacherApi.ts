@@ -20,7 +20,6 @@ import type {
   ClassAnalytics,
   ClassDetail,
   ClassInviteCode,
-  ClassPapers,
   ClassSummary,
   CreateClassRequest,
   CreateQuizAssignmentRequest,
@@ -1175,15 +1174,6 @@ export function useRestoreTeacherPaper(): UseMutationResult<void, Error, { paper
 }
 
 // ── Class-scoped paper visibility (controller addition, Task 13's review) ─
-
-/** `GET /classes/{classId}/papers` — every rostered paper, with unshared state visible. */
-export function useClassPapers(classId: string | undefined): UseQueryResult<ClassPapers, Error> {
-  return useQuery({
-    queryKey: ["teacher", "class", classId, "papers"],
-    queryFn: () => request<ClassPapers>(`/classes/${classId}/papers`),
-    enabled: !!classId,
-  })
-}
 
 /**
  * `POST /classes/{classId}/papers/{attemptId}/unshare` → 204. Hides one
