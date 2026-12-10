@@ -2784,16 +2784,16 @@ def _seed_mark_papers(
         review,
         accuracy_report_for_score(
             (60.0, "C"),
-            paper_number=11,
+            paper_number=1,
             confidence=ConfidenceBand.LOW,
             confidence_score=0.5,
             needs_teacher_review=True,
         ),
     )
     waiting = upload("e2e-waiting.pdf")
-    finish(waiting, accuracy_report_for_score((85.0, "A"), paper_number=12))
+    finish(waiting, accuracy_report_for_score((85.0, "A"), paper_number=2))
     released = upload("e2e-released.pdf")
-    finish(released, accuracy_report_for_score((78.0, "B"), paper_number=13))
+    finish(released, accuracy_report_for_score((78.0, "B"), paper_number=3))
 
     released_batch = batch_of(released)
     with get_sessionmaker().begin() as session:
