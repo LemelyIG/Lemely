@@ -24,7 +24,7 @@ from lemely.io.ai_read import (
     parse_reply,
     read_cell,
 )
-from tests.test_ai_read import FakeClient, cell_of, pt, refusal, reply, sm
+from tests.test_ai_read import FakeClient, best, cell_of, pt, refusal, reply, sm
 from tests.test_ai_read_v4 import AI_READ_3_SHA256, AI_READ_4_SHA256, prompts
 
 #: The extracted text of 5070_w22_ms_42 5e as the parser handed it over: one "(3)" under a 3 x 3
@@ -549,3 +549,164 @@ def test_a_decimal_answer_in_guidance_is_not_masked() -> None:
     cell = cell_of(refusal("0.5 ;", qid="2", marks=2, reason="other", guidance="0.5 each"))
     payload = reply("2", 2, ["0.5"], pt(1), point_marks={1: 2})
     assert rejects_with(cell, payload).code == "reason_shape"
+
+
+# --- H: Opus recheck of the ai-read-5 holdout: a pool beside routes over-credits (3c_ii) ---------
+# 0610_w25_ms_43 3c_ii prints "any one from 1-3", then "any two from 4 5 OR 6 7 OR 8 9 OR 10 11"
+# for 2 marks. The read sum[cap 2](pool[cap 1](p1..p3), best(four routes)) gives 2 to "hairs" (p2)
+# plus "thick waxy cuticle" (p11); the key gives 1. 245 of 4096 answer subsets over-credit.
+
+_ROUTES_CELL = (
+    "any one from:\n1 inner surface of leaf is folded / AW ;\n2 hairs / AW ;\n"
+    "3 sunken stomata or stomata in, pits / AW ;\nany two from:\n"
+    "4 trap moist air / water vapour / reduce air, flow / movement ;\n"
+    "5 reduce water (vapour) diffusion gradient (out of stomata) ;\nOR\n"
+    "6 curled / rolled / AW, leaf ;\n"
+    "7 (rolling) traps air / reduce air movement / shields leaf from heat / reduces\n"
+    "exposed surface ;\n8 reduce water (vapour) diffusion gradient (out of stomata) ;\nOR\n"
+    "9 few stomata ;\n10 few sites where water exits the leaf / AW ;\nOR\n"
+    "11 thick (waxy) cuticle ;\n"
+    "12 reduces evaporation (from the leaf surface) / creates a waterproof layer ;"
+)
+_ROUTES_TEXTS = [
+    "inner surface of leaf is folded / AW",
+    "hairs / AW",
+    "sunken stomata or stomata in, pits / AW",
+    "trap moist air / water vapour / reduce air, flow / movement",
+    "reduce water (vapour) diffusion gradient (out of stomata)",
+    "curled / rolled / AW, leaf",
+    "(rolling) traps air / reduce air movement / shields leaf from heat / reduces exposed surface",
+    "reduce water (vapour) diffusion gradient (out of stomata)",
+    "few stomata",
+    "few sites where water exits the leaf / AW",
+    "thick (waxy) cuticle",
+    "reduces evaporation (from the leaf surface) / creates a waterproof layer",
+]
+
+
+def _routes_cell() -> Any:
+    return cell_of(refusal(_ROUTES_CELL, qid="3c_ii", marks=2, reason="bare_or", parent="3c"))
+
+
+def _routes(*groups: tuple[int, ...]) -> list[dict[str, Any]]:
+    return [sm(*(pt(n) for n in group), cap=2) for group in groups]
+
+
+_FOUR_ROUTES = ((4, 5), (6, 7, 8), (9, 10), (11, 12))
+
+
+def _routes_reply(root: dict[str, Any]) -> dict[str, Any]:
+    return reply("3c_ii", 2, _ROUTES_TEXTS, root)
+
+
+def test_the_saved_ai_read_5_read_of_3c_ii_a_pool_beside_routes_is_refused() -> None:
+    root = sm(sm(pt(1), pt(2), pt(3), cap=1), best(*_routes(*_FOUR_ROUTES)), cap=2)
+    caught = rejects_with(_routes_cell(), _routes_reply(root))
+    assert caught.code == "pool_beside_routes"
+    assert "pool" in caught.detail and "routes" in caught.detail
+
+
+def test_the_same_pool_beside_routes_in_either_order_or_without_the_outer_cap_is_refused() -> None:
+    routes = best(*_routes(*_FOUR_ROUTES))
+    for root in (
+        sm(routes, sm(pt(1), pt(2), pt(3), cap=1), cap=2),
+        sm(sm(pt(1), pt(2), pt(3), cap=1), routes),
+    ):
+        assert rejects_with(_routes_cell(), _routes_reply(root)).code == "pool_beside_routes"
+
+
+def test_the_ai_read_4_read_of_3c_ii_routes_with_the_pool_in_the_first_one_is_accepted() -> None:
+    # best of four routes, each capped at the tariff, the lead-in pool inside route one only:
+    # the shape the Opus check judged right (it scores 1 for "hairs ; thick waxy cuticle")
+    first = sm(sm(pt(1), pt(2), pt(3), cap=1), pt(4), pt(5), cap=2)
+    root = best(first, *_routes(*_FOUR_ROUTES[1:]))
+    assert check_reply(_routes_cell(), json.dumps(_routes_reply(root))).marks == 2
+
+
+def _rule(root: dict[str, Any]) -> Any:
+    from lemely.core.scoring_rules import ScoringRule
+
+    return ScoringRule.model_validate({"version": 1, "root": root})
+
+
+_ONE_MARK_EACH = {f"p{n}": 1 for n in range(1, 21)}
+
+
+def _pool_beside_routes(root: dict[str, Any], tariff: int) -> str | None:
+    from lemely.io.ai_read import pool_beside_routes
+
+    return pool_beside_routes(_rule(root), _ONE_MARK_EACH, tariff)
+
+
+@pytest.mark.parametrize(
+    ("root", "tariff"),
+    [
+        (best(*_routes((1, 2), (3, 4))), 2),  # a lone best of routes
+        (sm(pt(1), pt(2), pt(3), cap=1), 1),  # a lone pool
+        (sm(pt(1), pt(2), pt(3), pt(4)), 4),  # a sum of independent rows (a per-row table)
+        (sm(pt(1), pt(2), pt(3), pt(4), cap=2), 2),  # any two from four (1b_iii, 2b, 4b_ii)
+        (sm(pt(1), sm(pt(2), pt(3), pt(4), cap=2)), 3),  # a point and a pool (5c)
+        (sm(sm(pt(1), pt(2), cap=2), sm(pt(3), pt(4), pt(5), pt(6), cap=2), cap=4), 4),
+        (sm(pt(1), sm(pt(2), pt(3), pt(4), pt(5), pt(6), cap=3), pt(7), pt(8)), 6),  # s26_ms_41
+        (sm(pt(1), best(pt(2), pt(3)), pt(4), cap=3), 3),  # "not in combination": a best of points
+        (sm(pt(1), best(sm(pt(2), pt(3)), sm(pt(4), pt(5)))), 3),  # a point, then OR routes
+        (sm(sm(pt(1), pt(2), pt(3)), best(*_routes((4, 5), (6, 7)))), 2),  # an uncapped group
+        (sm(sm(pt(1), pt(2), cap=2), best(*_routes((3, 4), (5, 6)))), 2),  # a cap that is no cap
+        (best(sm(sm(pt(1), pt(2), pt(3), cap=1), pt(4), cap=2), sm(pt(5), pt(6), cap=2)), 2),
+        # the pool and the routes are marks of their own: the routes cannot fill the sum alone
+        (sm(sm(pt(1), pt(2), pt(3), cap=1), best(*_routes((4, 5), (6, 7))), cap=4), 4),
+        # the 0610 paper 5 / 6 plan questions (b03 and b06 of the L8 batches), 6 marks: routes
+        # worth 2 or 3, "max two from the variables", rows of their own
+        (
+            sm(
+                best(sm(pt(1), pt(2)), sm(pt(3), pt(4))),
+                pt(5),
+                sm(pt(6), pt(7), pt(8), pt(9), pt(10), cap=2),
+                pt(11),
+                pt(12),
+                pt(13),
+                cap=6,
+            ),
+            6,
+        ),
+        (
+            sm(
+                pt(1),
+                best(sm(pt(2), pt(3)), sm(pt(4), pt(5), pt(6))),
+                pt(7),
+                sm(pt(8), pt(9), pt(10), pt(11), pt(12), cap=2),
+                pt(13),
+                pt(14),
+                pt(15),
+                cap=6,
+            ),
+            6,
+        ),
+    ],
+)
+def test_the_shapes_the_other_accepted_cells_use_and_independent_marks_are_not_refused(
+    root: dict[str, Any], tariff: int
+) -> None:
+    assert _pool_beside_routes(root, tariff) is None
+
+
+@pytest.mark.parametrize(
+    "root",
+    [
+        sm(sm(pt(1), pt(2), pt(3), cap=1), best(*_routes((4, 5), (6, 7)))),
+        sm(best(*_routes((4, 5), (6, 7))), sm(pt(1), pt(2), pt(3), cap=2), pt(8)),
+        # deeper in the rule: a sum under a best, a pool and routes as its children
+        best(
+            sm(sm(pt(1), pt(2), pt(3), cap=1), best(*_routes((4, 5), (6, 7)))),
+            sm(pt(8), pt(9), cap=2),
+        ),
+        # a route that is itself a sum with a point in it is still a route
+        sm(sm(pt(1), pt(2), pt(3), cap=1), best(sm(pt(4), pt(5)), pt(6))),
+        # a cap at the tariff
+        sm(sm(pt(1), pt(2), pt(3), cap=1), best(*_routes((4, 5), (6, 7))), cap=2),
+    ],
+)
+def test_a_capped_pool_beside_routes_that_fill_the_sum_is_found_anywhere_in_the_rule(
+    root: dict[str, Any],
+) -> None:
+    assert _pool_beside_routes(root, 2) is not None

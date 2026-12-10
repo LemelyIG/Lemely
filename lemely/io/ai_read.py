@@ -130,6 +130,10 @@ REASON_SHAPE: Final = "reason_shape"
 BLOCK_MARK: Final = "block_mark"
 #: The page prints a band that gives fewer marks for fewer right rows (``ai-read-5``).
 GRADED_BAND: Final = "graded_band"
+#: A sum holds a capped pool of points ("any one from 1-3") beside a best of routes ("any two from
+#: 4 5 OR 6 7 ..."): the pool is also what each route is made of, so the sum counts its marks twice
+#: (Opus check of the ``ai-read-5`` holdout, ``0610_w25_ms_43`` 3c_ii).
+POOL_BESIDE_ROUTES: Final = "pool_beside_routes"
 #: The two codes a reply of ``ai-read-5`` may refuse a cell with: ``{"question_id", "refuse"}``.
 _REFUSE_CODES: Final = frozenset({BLOCK_MARK, GRADED_BAND})
 #: The refusal reason for marks printed once against several rows that carry no marker of their own.
@@ -1204,6 +1208,63 @@ def _unmarked_block(lines: Sequence[str], total_at: int) -> list[str]:
     return block
 
 
+def _is_pool(node: ScoringNode) -> bool:
+    """A sum of points with a cap below their number: "any N from" a list."""
+    return (
+        isinstance(node, ScoringSum)
+        and node.cap is not None
+        and len(node.children) >= 2
+        and node.cap < len(node.children)
+        and all(isinstance(child, ScoringPoint) for child in node.children)
+    )
+
+
+def _is_route_best(node: ScoringNode) -> bool:
+    """A best that picks between routes: at least one of its children is more than a point.
+
+    A best over bare points is a "not in combination" rule, not a choice of routes.
+    """
+    return isinstance(node, ScoringBest) and any(
+        not isinstance(child, ScoringPoint) for child in node.children
+    )
+
+
+def pool_beside_routes(
+    rule: ScoringRule, point_marks: Mapping[str, int], tariff: int
+) -> str | None:
+    """Why a sum holds a capped pool beside routes that can fill it alone, or ``None``.
+
+    "any one from 1-3" then "any two from 4 5 OR 6 7 OR ..." for 2 marks is a best of routes whose
+    first route holds the pool. A sum of the pool and the best of routes adds the pool's mark to
+    the route's marks, so one idea from the pool and one from a route score the whole tariff
+    where the scheme gives 1 (``ai-read-5`` on ``0610_w25_ms_43`` 3c_ii: 245 of 4096 answers
+    over-credit, none under-credit). That holds when one route alone reaches what the sum can
+    give (its cap, or the tariff when it has none): the pool is then no extra mark, it is a way
+    into a route. When the routes fall short of it ("method: route A OR route B ; max two from
+    the variables" under a cap of 6) the pool is a mark of its own and the sum is right, so it is
+    read as before, as are a lone best of routes, a lone pool, a sum of rows, a point beside
+    routes and a best of bare points.
+    """
+    for node in _walk(rule.root):
+        if not isinstance(node, ScoringSum):
+            continue
+        pools = [child for child in node.children if _is_pool(child)]
+        routes = [child for child in node.children if _is_route_best(child)]
+        if not (pools and routes and isinstance(pools[0], ScoringSum)):
+            continue
+        limit = min(node.cap, tariff) if node.cap is not None else tariff
+        for route in routes:
+            reach = _attainable(_shape(route, point_marks))
+            if reach >= limit:
+                return (
+                    f"a sum holds a pool of {len(pools[0].children)} points (cap {pools[0].cap}) "
+                    f"beside a best of routes that reaches {reach} of the {limit} mark(s) the "
+                    "sum can give: the pool is a way into a route, so two ideas of one route "
+                    "would score where the scheme gives less"
+                )
+    return None
+
+
 def _check_block_mark(refusal: StructureRefusal, reply: AiReadReply) -> None:
     """``ai-read-5``: one printed total for a block is never split or made all-or-nothing.
 
@@ -1395,6 +1456,8 @@ def validate(cell: AiReadCell, reply: AiReadReply) -> Question:
     if not _reason_shape_ok(refusal.reason, rule, refusal.text, refusal.marks):
         raise AiReadRejected(REASON_SHAPE, f"the rule has no node for {refusal.reason}")
     _check_block_mark(refusal, reply)
+    if (beside := pool_beside_routes(rule, point_marks, refusal.marks)) is not None:
+        raise AiReadRejected(POOL_BESIDE_ROUTES, beside)
     _check_unmarked_table(refusal, source, reply, rule)
     return question
 
