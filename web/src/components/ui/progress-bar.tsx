@@ -22,12 +22,13 @@ import { cn } from "@/lib/utils"
  * to know about it.
  */
 
-export type ProgressTone = "accent" | "ok" | "err"
+export type ProgressTone = "accent" | "ok" | "err" | "warn"
 
 const toneClasses: Record<ProgressTone, string> = {
   accent: "bg-primary",
   ok: "bg-success",
   err: "bg-error",
+  warn: "bg-tertiary",
 }
 
 export interface ProgressBarProps extends Omit<HTMLAttributes<HTMLDivElement>, "children"> {
