@@ -6472,6 +6472,21 @@
    "blank_pages": 1
   },
   {
+   "kind": "ms",
+   "subject_code": "0610",
+   "paper_number": 4,
+   "variant": 2,
+   "session": "Feb/Mar",
+   "year": 2023,
+   "filename": "0610_m23_ms_42.pdf",
+   "url": "https://bestexamhelp.com/exam/cambridge-igcse/biology-0610/2023/0610_m23_ms_42.pdf",
+   "sha256": "3ff52ba0e416c5509fc45ab3563db6cd33ca965d80a0e3661f75912d47e9efe6",
+   "bytes": 213993,
+   "fetched_at": "2026-12-08T01:35:07+00:00",
+   "pages": 10,
+   "blank_pages": 0
+  },
+  {
    "kind": "qp",
    "subject_code": "0610",
    "paper_number": 6,
@@ -6589,6 +6604,21 @@
    "bytes": 1253817,
    "fetched_at": "2026-12-08T01:36:46+00:00",
    "pages": 20,
+   "blank_pages": 0
+  },
+  {
+   "kind": "ms",
+   "subject_code": "0610",
+   "paper_number": 4,
+   "variant": 2,
+   "session": "Feb/Mar",
+   "year": 2024,
+   "filename": "0610_m24_ms_42.pdf",
+   "url": "https://bestexamhelp.com/exam/cambridge-igcse/biology-0610/2024/0610_m24_ms_42.pdf",
+   "sha256": "26cd7c12667717c816f6b055dac92cc9ee46c797ca73f2c546ba199a75de6c41",
+   "bytes": 249662,
+   "fetched_at": "2026-12-08T01:36:11+00:00",
+   "pages": 11,
    "blank_pages": 0
   },
   {
@@ -7867,6 +7897,21 @@
    "blank_pages": 3
   },
   {
+   "kind": "ms",
+   "subject_code": "0610",
+   "paper_number": 4,
+   "variant": 2,
+   "session": "May/June",
+   "year": 2023,
+   "filename": "0610_s23_ms_42.pdf",
+   "url": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s23_ms_42.pdf",
+   "sha256": "a7b3cb084d2650e7ad686ab6b730e8d90baa49156fb46ebfd31769758d2aaffb",
+   "bytes": 250117,
+   "fetched_at": "2026-12-06T19:47:14+00:00",
+   "pages": 12,
+   "blank_pages": 0
+  },
+  {
    "kind": "qp",
    "subject_code": "0610",
    "paper_number": 4,
@@ -8242,6 +8287,21 @@
    "blank_pages": 2
   },
   {
+   "kind": "ms",
+   "subject_code": "0610",
+   "paper_number": 4,
+   "variant": 2,
+   "session": "May/June",
+   "year": 2024,
+   "filename": "0610_s24_ms_42.pdf",
+   "url": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s24_ms_42.pdf",
+   "sha256": "59db534b1d603f2d1f472959368271d0a49ee7db7501aa09309cc32832c70e83",
+   "bytes": 203032,
+   "fetched_at": "2026-12-06T19:47:23+00:00",
+   "pages": 13,
+   "blank_pages": 0
+  },
+  {
    "kind": "qp",
    "subject_code": "0610",
    "paper_number": 4,
@@ -8299,6 +8359,21 @@
    "bytes": 361796,
    "fetched_at": "2026-12-06T21:12:12+00:00",
    "pages": 12,
+   "blank_pages": 0
+  },
+  {
+   "kind": "ms",
+   "subject_code": "0610",
+   "paper_number": 6,
+   "variant": 2,
+   "session": "May/June",
+   "year": 2024,
+   "filename": "0610_s24_ms_62.pdf",
+   "url": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s24_ms_62.pdf",
+   "sha256": "1986660a212615d9b5e2ba6edf0e14f2ea5c7e16f46a404dca803b836184511b",
+   "bytes": 169380,
+   "fetched_at": "2026-12-06T19:47:24+00:00",
+   "pages": 10,
    "blank_pages": 0
   },
   {
@@ -8703,6 +8778,21 @@
    "sha256": "3206e01fc88533067d7a7a1fed0f0d9768ab7404c801d10e76d772f33b7903ae",
    "bytes": 511404,
    "fetched_at": "2026-12-06T21:12:13+00:00",
+   "pages": 12,
+   "blank_pages": 0
+  },
+  {
+   "kind": "ms",
+   "subject_code": "0610",
+   "paper_number": 6,
+   "variant": 3,
+   "session": "May/June",
+   "year": 2025,
+   "filename": "0610_s25_ms_63.pdf",
+   "url": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_s25_ms_63.pdf",
+   "sha256": "d2c9609091032c3817467a50e8dd8d93d639effe73aeb28e019e7a4e95d3b52f",
+   "bytes": 262798,
+   "fetched_at": "2026-12-06T19:47:50+00:00",
    "pages": 12,
    "blank_pages": 0
   },
@@ -10387,6 +10477,21 @@
    "blank_pages": 0
   },
   {
+   "kind": "ms",
+   "subject_code": "0610",
+   "paper_number": 3,
+   "variant": 2,
+   "session": "Oct/Nov",
+   "year": 2024,
+   "filename": "0610_w24_ms_32.pdf",
+   "url": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w24_ms_32.pdf",
+   "sha256": "d9e8369a65264321e04c1067c2befee0ce368a507ef87b93acc6bea60ead8a78",
+   "bytes": 173666,
+   "fetched_at": "2026-12-06T19:49:29+00:00",
+   "pages": 12,
+   "blank_pages": 0
+  },
+  {
    "kind": "qp",
    "subject_code": "0610",
    "paper_number": 3,
@@ -10489,6 +10594,21 @@
    "bytes": 1140908,
    "fetched_at": "2026-12-06T21:12:19+00:00",
    "pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "kind": "ms",
+   "subject_code": "0610",
+   "paper_number": 6,
+   "variant": 1,
+   "session": "Oct/Nov",
+   "year": 2024,
+   "filename": "0610_w24_ms_61.pdf",
+   "url": "https://papers.xtremepape.rs/CAIE/IGCSE/Biology%20%280610%29/0610_w24_ms_61.pdf",
+   "sha256": "172aaa2ddc46aa82c728d8e1dd5931dae3916fe29ecdf3b5bccba96d9a9c9699",
+   "bytes": 158693,
+   "fetched_at": "2026-12-06T19:49:30+00:00",
+   "pages": 8,
    "blank_pages": 0
   },
   {
@@ -18574,6 +18694,21 @@
    "bytes": 340862,
    "fetched_at": "2026-12-06T21:13:01+00:00",
    "pages": 16,
+   "blank_pages": 0
+  },
+  {
+   "kind": "ms",
+   "subject_code": "5070",
+   "paper_number": 2,
+   "variant": 2,
+   "session": "May/June",
+   "year": 2024,
+   "filename": "5070_s24_ms_22.pdf",
+   "url": "https://papers.xtremepape.rs/CAIE/O%20Level/Chemistry%20%285070%29/5070_s24_ms_22.pdf",
+   "sha256": "878557012892e4a56625c2da685694c17dea031d637cd0548172472e2b63e531",
+   "bytes": 212512,
+   "fetched_at": "2026-12-06T19:51:06+00:00",
+   "pages": 13,
    "blank_pages": 0
   },
   {
