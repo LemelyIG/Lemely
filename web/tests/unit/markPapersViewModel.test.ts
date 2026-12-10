@@ -6,7 +6,10 @@ import {
   openPath,
   personLine,
   primaryAction,
-  progressText,
+  stageIndex,
+  trackText,
+  stepStates,
+  paperCode,
   sortLedger,
   waitingBatches,
   type LedgerPaper,
@@ -89,8 +92,15 @@ describe("student line", () => {
     expect(personLine(paper({ id: "a", link: null })).kind).toBe("link")
   })
   it("says how far marking has got", () => {
-    expect(progressText(paper({ id: "a", lifecycle: "processing", progress: { done: 4, total: 31 } }))).toBe("Marking answer 4 of 31")
-    expect(progressText(paper({ id: "a", lifecycle: "processing", stage: "Reading the pages…" }))).toBe("Reading the pages…")
-    expect(progressText(paper({ id: "a", lifecycle: "released" }))).toBeNull()
+    const p = (over: Partial<LedgerPaper>) => paper({ id: "a", lifecycle: "processing", ...over })
+    expect(trackText(p({ progress: { done: 4, total: 31 } }))).toBe("Marking answer 4 of 31")
+    expect(trackText(p({ stage: "Reading the pages…" }))).toBe("Reading the pages…")
+    expect(stepStates(p({ progress: { done: 4, total: 31 } }))).toEqual(["done", "done", "active", "idle"])
+    expect(stageIndex(paper({ id: "a", lifecycle: "waiting" }))).toBe(4)
+    expect(trackText(p({ lifecycle: "failed", stage: "reading" }))).toBe("Stopped at read")
+  })
+  it("never shows an internal id as the title", () => {
+    expect(cardTitle(paper({ id: "p-proc", name: "Physics 0625/41 · p-proc" }))).toBe("Physics 0625/41")
+    expect(paperCode(paper({ id: "x", name: "Physics 0625/41 · p-proc" }))).toBe("0625/41")
   })
 })

@@ -10,7 +10,7 @@ import { injectSession, readSeed } from "./seed"
  * The list is fulfilled in the browser; nothing else is faked.
  */
 
-const SHOTS = "/tmp/opencode/fidelity/grading"
+const SHOTS = "/tmp/opencode/fidelity/grading2"
 const NOW = "2026-12-10T08:00:00Z"
 
 type Over = Record<string, unknown>
@@ -112,11 +112,12 @@ test.describe("grading ledger", () => {
 
   test("a paper's sheet opens, shows the detail and closes", async ({ page }) => {
     await openLedger(page, FULL)
-    await card(page, "waiting").getByRole("button", { name: /Omar Said/ }).click()
+    await card(page, "waiting").getByRole("button", { name: /Omar Said/ }).first().click()
     const sheet = page.getByTestId("ledger-sheet")
     await expect(sheet).toBeVisible()
     await expect(sheet.getByText("May/June 2024")).toBeVisible()
-    await expect(sheet.getByText("31 of 31")).toBeVisible()
+    await expect(sheet.getByRole("heading", { name: "Steps" })).toBeVisible()
+    await expect(sheet.getByText("Graded")).toBeVisible()
     await expect(sheet.getByText("3 to review")).toHaveCount(0)
     await expect(sheet.getByText("10 confirmed")).toBeVisible()
     await expect(sheet.getByRole("button", { name: "Release its batch" })).toBeVisible()
@@ -148,7 +149,7 @@ test.describe("grading ledger", () => {
 
   test("a released paper opens the student's result", async ({ page }) => {
     await openLedger(page, FULL)
-    await card(page, "released").getByRole("button", { name: /Amira Hassan/ }).click()
+    await card(page, "released").getByRole("button", { name: /Amira Hassan/ }).first().click()
     await expect(page).toHaveURL(/\/teacher\/students\/s1\/papers\/att1$/)
   })
 
@@ -209,19 +210,20 @@ test.describe("grading ledger screenshots", () => {
     ["loading", "slow"],
   ]
   for (const [name, papers] of states) {
-    for (const width of [390, 834, 1280]) test(`shot ${name} ${width}`, async ({ page }, info) => {
+    for (const theme of ["dark", "light"]) for (const width of [390, 834, 1280]) test(`shot ${name} ${theme} ${width}`, async ({ page }, info) => {
       mkdirSync(SHOTS, { recursive: true })
+      await page.addInitScript((t) => localStorage.setItem("lemely.theme", t), theme)
       await page.setViewportSize({ width, height: width < 500 ? 844 : 900 })
       await openLedger(page, papers)
       if (Array.isArray(papers) && papers.length > 0) await expect(page.getByTestId("ledger-card").first()).toBeVisible()
       else if (papers === "error") await expect(page.getByText("Couldn't load papers")).toBeVisible()
       else if (papers !== "slow") await expect(page.getByRole("heading", { name: "No papers to grade yet" })).toBeVisible()
-      await page.waitForTimeout(300)
-      await page.screenshot({ path: `${SHOTS}/${info.project.name}-${width}-${name}.png`, fullPage: true })
+      await page.waitForTimeout(papers === "slow" ? 1800 : 300)
+      await page.screenshot({ path: `${SHOTS}/${info.project.name}-${theme}-${width}-${name}.png`, fullPage: true })
       if (name === "full") {
-        await card(page, "waiting").getByRole("button", { name: /Omar Said/ }).click()
+        await card(page, "waiting").getByRole("button", { name: /Omar Said/ }).first().click()
         await page.waitForTimeout(500)
-        await page.screenshot({ path: `${SHOTS}/${info.project.name}-${width}-sheet.png` })
+        await page.screenshot({ path: `${SHOTS}/${info.project.name}-${theme}-${width}-sheet.png` })
       }
     })
   }

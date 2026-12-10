@@ -6,7 +6,6 @@ import { ReleaseConfirmSheet } from "@/components/scan/BatchSheet"
 import { useCan } from "@/components/acting/acting-state"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { ConfirmModal } from "@/components/ui/confirm-modal"
-import { CardGridSkeleton } from "@/components/ui/loading-shapes"
 import { PageHeading } from "@/components/ui/page-heading"
 import { QueryState } from "@/components/ui/query-state"
 import { useToast } from "@/components/ui/toast"
@@ -20,6 +19,7 @@ import { teacherLoadFailureMessage, teacherMutationFailureMessage } from "@/lib/
 import { cn } from "@/lib/utils"
 import { LedgerCard } from "./LedgerCard"
 import { LedgerEmpty } from "./LedgerEmpty"
+import { TONE_BAR } from "./LedgerParts"
 import { LedgerSheet } from "./LedgerSheet"
 import {
   filterLedger,
@@ -40,35 +40,112 @@ import {
  * the detail; Release works on a paper's batch, as it does on the upload screen.
  */
 
-const FUNNEL: { id: Exclude<LedgerTab, "all">; tone: string }[] = [
-  { id: "processing", tone: "text-on-surface" },
-  { id: "review", tone: "text-on-tertiary-container" },
-  { id: "waiting", tone: "text-primary" },
-  { id: "released", tone: "text-success-text" },
+const FUNNEL: { id: Exclude<LedgerTab, "all">; bar: string }[] = [
+  { id: "processing", bar: TONE_BAR.neutral },
+  { id: "review", bar: TONE_BAR.review },
+  { id: "waiting", bar: TONE_BAR.waiting },
+  { id: "released", bar: TONE_BAR.released },
 ]
 
-function FunnelBar({ counts, tab, onTab }: { counts: Funnel; tab: LedgerTab; onTab: (tab: LedgerTab) => void }) {
+/** Four counts that are also the filter: a tile's coloured underline is its step's colour everywhere on the page. */
+function FunnelBar({
+  counts,
+  tab,
+  onTab,
+  waitingCount,
+  onRelease,
+  releasePending,
+}: {
+  counts: Funnel
+  tab: LedgerTab
+  onTab: (tab: LedgerTab) => void
+  waitingCount: number
+  onRelease: () => void
+  releasePending: boolean
+}) {
   return (
-    <div role="group" aria-label="Filter papers" className="grid grid-cols-2 gap-2 tablet:grid-cols-4">
-      {FUNNEL.map(({ id, tone }) => {
+    <div role="group" aria-label="Filter papers" className="grid grid-cols-2 gap-1.5 tablet:grid-cols-4">
+      {FUNNEL.map(({ id, bar }) => {
         const active = tab === id
+        return (
+          <div key={id} className="relative">
+            <button
+              type="button"
+              aria-pressed={active}
+              onClick={() => onTab(active ? "all" : id)}
+              className={cn(
+                "relative grid min-h-[76px] w-full content-between gap-1.5 overflow-hidden rounded-row px-3.5 pt-3 pb-3.5 text-start transition-colors duration-[var(--dur-fast)]",
+                "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+                active
+                  ? "bg-surface-container shadow-[inset_0_0_0_1px_var(--color-primary)]"
+                  : "bg-surface-container-low shadow-[inset_0_0_0_1px_var(--color-outline-variant)] hover:bg-surface-container",
+              )}
+            >
+              <span className="font-display text-3xl leading-none font-extrabold tracking-[-0.02em] tabular-nums">{counts[id]}</span>
+              <span className="text-label font-semibold text-on-surface-variant">{LEDGER_COPY.funnel[id]}</span>
+              <span aria-hidden className={cn("absolute inset-x-0 bottom-0 h-[3px]", bar)} />
+            </button>
+            {id === "waiting" && waitingCount > 0 ? (
+              <Button variant="primary" size="sm" className="absolute end-2 top-2" disabled={releasePending} onClick={onRelease}>
+                {LEDGER_COPY.releaseN(waitingCount)}
+              </Button>
+            ) : null}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+function TabRow({ counts, total, tab, onTab }: { counts: Funnel; total: number; tab: LedgerTab; onTab: (tab: LedgerTab) => void }) {
+  const tabs: { id: LedgerTab; n: number }[] = [
+    { id: "all", n: total },
+    { id: "processing", n: counts.processing },
+    { id: "review", n: counts.review },
+    { id: "waiting", n: counts.waiting },
+    { id: "released", n: counts.released },
+  ]
+  return (
+    <div role="tablist" aria-label="Papers by step" className="-mb-1 flex gap-0.5 overflow-x-auto border-b border-outline-variant">
+      {tabs.map(({ id, n }) => {
+        const on = tab === id
         return (
           <button
             key={id}
             type="button"
-            aria-pressed={active}
-            onClick={() => onTab(active ? "all" : id)}
+            role="tab"
+            aria-selected={on}
+            onClick={() => onTab(id)}
             className={cn(
-              "grid min-h-11 content-center gap-0.5 rounded-row px-4 py-3 text-start transition-colors duration-[var(--dur-fast)]",
-              "shadow-[inset_0_0_0_1px_var(--color-outline-variant)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
-              active ? "bg-primary-container shadow-[inset_0_0_0_2px_var(--color-primary)]" : "bg-surface-container-lowest hover:bg-surface-container-low",
+              "relative inline-flex min-h-11 flex-none items-center gap-2 px-3.5 text-label font-bold whitespace-nowrap transition-colors duration-[var(--dur-fast)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary",
+              on ? "text-on-surface" : "text-on-surface-variant hover:text-on-surface",
             )}
           >
-            <span className={cn("text-display-sm tabular-nums", counts[id] === 0 ? "text-on-surface-variant" : tone)}>{counts[id]}</span>
-            <span className="text-data-md text-on-surface-variant">{LEDGER_COPY.funnel[id]}</span>
+            {LEDGER_COPY.tab[id]}
+            <span className={cn("rounded-pill px-2 py-px font-mono text-data-sm font-semibold tabular-nums", on ? "bg-primary-container text-on-primary-container" : "bg-surface-container text-on-surface-variant")}>{n}</span>
+            {on ? <span aria-hidden className="absolute inset-x-2.5 -bottom-px h-[3px] rounded-t-[3px] bg-primary" /> : null}
           </button>
         )
       })}
+    </div>
+  )
+}
+
+/** The first load: the funnel and a few cards, in their final shapes. */
+function LedgerSkeleton() {
+  const pulse = "rounded-row bg-surface-container-high shadow-[inset_0_0_0_1px_var(--color-outline-variant)] animate-lm-pulse"
+  return (
+    <div role="status" aria-label={LEDGER_COPY.loadingLabel} className="grid gap-4">
+      <div className="grid grid-cols-2 gap-1.5 tablet:grid-cols-4">
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className={cn(pulse, "h-[76px]")} />
+        ))}
+      </div>
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,310px),1fr))] gap-3">
+        {[0, 1, 2].map((i) => (
+          <div key={i} className={cn(pulse, "h-[168px] rounded-inner")} />
+        ))}
+      </div>
     </div>
   )
 }
@@ -191,28 +268,23 @@ export function MarkPapersConsole() {
     <div className="flex flex-col gap-5">
       <header className="flex flex-wrap items-end gap-x-4 gap-y-3">
         <div className="me-auto min-w-0">
-          <PageHeading repeatsTitle={false} className="font-display text-4xl leading-[1.1] font-extrabold tracking-[-0.03em] text-primary">
+          <PageHeading repeatsTitle={false} className="font-display text-4xl leading-[1.1] font-extrabold tracking-[-0.03em]">
             {LEDGER_COPY.title}
           </PageHeading>
-          {loaded && ledger.length > 0 ? <p className="mt-1 text-body-md text-on-surface-variant tabular-nums">{summaryLine(ledger.length, counts.processing)}</p> : null}
+          {loaded && ledger.length > 0 ? <p className="mt-1 text-body-md font-medium text-on-surface-variant tabular-nums">{summaryLine(ledger.length, counts.processing)}</p> : null}
         </div>
-        <div className="flex flex-wrap items-center gap-2.5">
-          <Button variant="text" size="sm" onClick={() => navigate("/teacher/review")}>
+        <div className="flex w-full gap-2.5 tablet:w-auto">
+          <Link to="/teacher/review" className={buttonVariants({ variant: "secondary", size: "sm", className: "flex-1 tablet:flex-none" })}>
             {LEDGER_COPY.openQueue}
-          </Button>
-          {waitingCount > 0 ? (
-            <Button variant="secondary" size="sm" onClick={() => askRelease(ledger, waiting.map((b) => b.batchId))}>
-              {LEDGER_COPY.releaseN(waitingCount)}
-            </Button>
-          ) : null}
-          <Link to="/teacher/upload" className={buttonVariants({ variant: "primary", size: "sm" })}>
+          </Link>
+          <Link to="/teacher/upload" className={buttonVariants({ variant: "primary", size: "sm", className: "flex-1 tablet:flex-none" })}>
             {LEDGER_COPY.upload}
           </Link>
         </div>
       </header>
       <QueryState
         query={papersQuery}
-        skeleton={<CardGridSkeleton count={4} />}
+        skeleton={<LedgerSkeleton />}
         error={{ heading: "Couldn't load papers", body: teacherLoadFailureMessage }}
       >
         {() => {
@@ -228,13 +300,25 @@ export function MarkPapersConsole() {
                 <LedgerEmpty />
               ) : (
                 <>
-                  {ledger.length > 2 ? <FunnelBar counts={counts} tab={tab} onTab={setTab} /> : null}
+                  {ledger.length > 2 ? (
+                    <>
+                      <FunnelBar
+                        counts={counts}
+                        tab={tab}
+                        onTab={setTab}
+                        waitingCount={waitingCount}
+                        onRelease={() => askRelease(ledger, waiting.map((b) => b.batchId))}
+                        releasePending={releasePending}
+                      />
+                      <TabRow counts={counts} total={ledger.length} tab={tab} onTab={setTab} />
+                    </>
+                  ) : null}
                   {shown.length === 0 ? (
-                    <p className="rounded-board bg-surface-container-low p-6 text-body-md text-on-surface-variant">{LEDGER_COPY.nothingInTab}</p>
+                    <p className="rounded-inner border border-dashed border-outline px-4 py-8 text-center text-body-md text-on-surface-variant">{LEDGER_COPY.nothingInTab}</p>
                   ) : (
-                    <ul className="grid gap-3" aria-label="Papers">
+                    <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,310px),1fr))] gap-3" aria-label="Papers">
                       {shown.map((paper) => (
-                        <li key={paper.id}>
+                        <li key={paper.id} className="grid">
                           <LedgerCard
                             paper={paper}
                             chooser={chooserFor(paper)}
@@ -248,9 +332,9 @@ export function MarkPapersConsole() {
                     </ul>
                   )}
                   {ledger.length <= 2 ? (
-                    <p className="max-w-[52ch] text-body-md text-on-surface-variant text-pretty">
-                      {LEDGER_COPY.sparse}{" "}
-                      <Link to="/teacher/upload" className="font-semibold text-primary underline underline-offset-2">
+                    <p className="flex max-w-[640px] flex-wrap items-center gap-x-3 gap-y-1 rounded-inner border border-dashed border-outline px-4 py-3 text-body-md text-on-surface-variant">
+                      <span className="text-pretty">{LEDGER_COPY.sparse}</span>
+                      <Link to="/teacher/upload" className="font-bold text-primary underline underline-offset-3">
                         {LEDGER_COPY.upload}
                       </Link>
                     </p>

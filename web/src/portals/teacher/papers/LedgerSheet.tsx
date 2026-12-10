@@ -4,21 +4,18 @@ import { EstimateRange } from "@/components/billing/estimate-range"
 import { LinkLineView, type LinkChooser } from "@/components/scan/LinkLine"
 import { Button } from "@/components/ui/button"
 import { ProgressRing } from "@/components/ui/progress-ring"
-import { StageGlyph, type ProcessingStageStatus } from "@/components/ui/processing-state"
+import { StageGlyph } from "@/components/ui/processing-state"
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet"
 import { billingPaths } from "@/lib/billingPaths"
 import { invalidateUsage } from "@/lib/hooks/useUsageApi"
 import { usePaperDetail, useRegradePaper } from "@/lib/hooks/useTeacherApi"
 import { LEDGER_COPY } from "@/lib/marking/linkCopy"
-import { linkLine, type LinkActionKind } from "@/lib/marking/viewModel"
+import type { LinkActionKind } from "@/lib/marking/viewModel"
 import { useMeteredGate } from "@/lib/meteredGate"
 import { teacherMutationFailureMessage } from "@/lib/teacherOutcome"
 import { parseUsageBlock } from "@/lib/usageBlock"
-import { StatusChip } from "./LedgerCard"
-import { toPaperLink } from "./ledgerLink"
-import { cardTitle, confidencePct, marksText, nextStep, primaryAction, type CardAction, type LedgerPaper } from "./markPapersViewModel"
-
-const PIPE: Record<"done" | "active" | "idle", ProcessingStageStatus> = { done: "done", active: "active", idle: "pending" }
+import { LinkNote, StatusChip } from "./LedgerParts"
+import { cardTitle, cleanName, confidencePct, marksText, nextStep, primaryAction, stepStates, type CardAction, type LedgerPaper } from "./markPapersViewModel"
 
 /**
  * A paper's detail: who it is for, how marking went, what was read off the scan and what can be done with it.
@@ -77,7 +74,6 @@ function SheetBody({
   const regrade = useRegradePaper()
   const regradeGate = useMeteredGate(detail?.error ? { action: "regrade", paperId: detail.id } : null)
   const teacherPaths = billingPaths({ role: "teacher" })
-  const link = linkLine(toPaperLink(paper.link) ?? { state: "weak" }, null)
   const action = primaryAction(paper)
   const marks = marksText(paper)
   const conf = confidencePct(paper)
@@ -87,18 +83,28 @@ function SheetBody({
   const confirmed = total - needReview
   const ringValue = total > 0 ? (confirmed / total) * 100 : conf ?? 0
   const fields = detail?.metadata ?? []
+  const title = cardTitle(paper)
+  const states = stepStates(paper)
+  const notes = [
+    paper.pageCount ? LEDGER_COPY.stepNote.pages(paper.pageCount) : "",
+    "",
+    paper.progress && paper.progress.total > 0 ? `${paper.progress.done} of ${paper.progress.total}` : "",
+    conf != null ? LEDGER_COPY.confidence(conf) : "",
+  ]
 
   return (
     <>
       <header className="grid gap-2 pe-10">
-        <SheetTitle className="font-display text-2xl leading-tight font-extrabold tracking-[-0.02em] text-primary">{cardTitle(paper)}</SheetTitle>
-        <SheetDescription className="truncate text-body-md text-on-surface-variant">{paper.name}</SheetDescription>
+        <SheetTitle className="font-display text-2xl leading-tight font-extrabold tracking-[-0.02em]">{title}</SheetTitle>
+        <SheetDescription className="truncate text-body-md text-on-surface-variant">{cleanName(paper) || LEDGER_COPY.untitled}</SheetDescription>
         <div>
           <StatusChip paper={paper} />
         </div>
       </header>
 
-      {link ? <LinkLineView line={link} onAction={onLinkAction} chooser={chooser} /> : null}
+      <div className="rounded-inner bg-surface-container px-3.5 py-3">
+        <LinkNote paper={paper} chooser={chooser} onAction={onLinkAction} />
+      </div>
       {hint ? <p className="text-body-md text-on-surface-variant text-pretty">{hint}</p> : null}
 
       {detail?.error ? (
@@ -149,29 +155,32 @@ function SheetBody({
         </section>
       ) : null}
 
-      {detail && detail.pipeline.length > 0 ? (
-        <section aria-label={LEDGER_COPY.sections.steps} className="grid gap-2">
-          <h2 className="text-body-lg font-semibold text-on-surface">{LEDGER_COPY.sections.steps}</h2>
-          <ol className="grid gap-2.5">
-            {detail.pipeline.map((step) => (
-              <li key={step.label} className="flex items-center gap-3">
-                <StageGlyph status={PIPE[step.state]} />
-                <span className="text-body-md text-on-surface">{step.label}</span>
-                <span className="ms-auto text-data-sm tabular-nums text-on-surface-variant">{step.count}</span>
+      <section aria-label={LEDGER_COPY.sections.steps} className="grid gap-2.5">
+        <h2 className="text-label text-on-surface-variant">{LEDGER_COPY.sections.steps}</h2>
+        <ol className="grid gap-2.5">
+          {LEDGER_COPY.steps.map((label, i) => {
+            const st = states[i]
+            return (
+              <li key={label} className="flex items-center gap-3">
+                <StageGlyph status={st === "done" ? "done" : st === "active" ? "active" : "pending"} />
+                <span className={st === "idle" ? "text-body-md text-on-surface-variant" : "text-body-md font-semibold text-on-surface"}>{label}</span>
+                <span className="ms-auto font-mono text-data-sm tabular-nums text-on-surface-variant">
+                  {st === "failed" ? "Stopped here" : st === "idle" ? LEDGER_COPY.stepNote.waiting : notes[i]}
+                </span>
               </li>
-            ))}
-          </ol>
-        </section>
-      ) : null}
+            )
+          })}
+        </ol>
+      </section>
 
-      <section aria-label={LEDGER_COPY.sections.detected} className="grid gap-2">
-        <h2 className="text-body-lg font-semibold text-on-surface">{LEDGER_COPY.sections.detected}</h2>
+      <section aria-label={LEDGER_COPY.sections.detected} className="grid gap-2.5">
+        <h2 className="text-label text-on-surface-variant">{LEDGER_COPY.sections.detected}</h2>
         {fields.length > 0 ? (
-          <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-1.5 text-body-md">
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
             {fields.map((f) => (
-              <div key={f.key} className="contents">
-                <dt className="text-on-surface-variant">{f.key}</dt>
-                <dd className="text-on-surface">{f.value}</dd>
+              <div key={f.key} className="min-w-0">
+                <dt className="font-mono text-[10.5px] leading-none font-semibold tracking-wider text-on-surface-variant uppercase">{f.key}</dt>
+                <dd className="mt-1 truncate text-body-md font-semibold text-on-surface">{f.value}</dd>
               </div>
             ))}
           </dl>
@@ -182,7 +191,7 @@ function SheetBody({
         )}
       </section>
 
-      <footer className="mt-auto flex flex-wrap items-center gap-2.5 border-t border-outline-variant pt-4">
+      <footer className="flex flex-wrap items-center gap-2.5 border-t border-outline-variant pt-4">
         {action && action.kind !== "retry" ? (
           <Button variant="primary" size="sm" disabled={releasePending} onClick={() => onAction(action)}>
             {action.kind === "release" ? LEDGER_COPY.releaseBatch : action.kind === "open" ? LEDGER_COPY.openPaper : action.label}

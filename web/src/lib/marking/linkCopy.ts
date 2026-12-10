@@ -89,7 +89,7 @@ export const DROP_ZONE_COPY = {
 
 /** The grading ledger (/teacher/grading): lifecycle chips, actions and the empty path. */
 export const LEDGER_COPY = {
-  title: "Grading",
+  title: "Mark papers",
   openQueue: "Open review queue",
   upload: "Upload papers",
   inLine: "In line to be marked",
@@ -107,7 +107,7 @@ export const LEDGER_COPY = {
     waiting: "Waiting to be released",
     released: "Released",
   },
-  tab: { all: "All", processing: "Marking", review: "Needs review", waiting: "Waiting", released: "Released" },
+  tab: { all: "All", processing: "Marking", review: "Needs review", waiting: "Waiting to be released", released: "Released" },
   action: {
     review: (n: number): string => (n > 1 ? `Review ${n}` : "Review"),
     release: "Release",
@@ -141,6 +141,19 @@ export const LEDGER_COPY = {
       { title: "Released", body: "Students and parents see the marks." },
     ],
   },
+  steps: ["Read", "Aligned", "Marked", "Graded"],
+  track: {
+    working: ["Reading the pages…", "Matching the mark scheme…", "Marking the answers…", "Working out the grade…"],
+    stoppedAt: (step: string): string => `Stopped at ${step.toLowerCase()}`,
+    allMarked: "All answers marked",
+    belowBar: (n: number): string => `${n === 1 ? "1 answer needs" : `${n} answers need`} a look`,
+  },
+  stepNote: { pages: (n: number): string => `${n} ${n === 1 ? "page" : "pages"}`, waiting: "Waiting" },
+  nameFrom: { auto: "Name read from the cover", confirmed: "Linked by you" },
+  untitled: "Untitled paper",
+  findingName: "Finding the student’s name…",
+  confidence: (n: number): string => `${n}% sure`,
+  detectedLabel: "Detected",
   sparse: "Have the rest of the class? Upload them and they’ll join this list.",
   nothingInTab: "Nothing here right now.",
 } as const

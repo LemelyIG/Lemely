@@ -106,10 +106,71 @@ export function personLine(p: LedgerPaper): PersonLine {
   return { kind: "link" }
 }
 
-/** Card title: the student when known, otherwise the paper's own label. */
+const ID_LIKE = /^(p-[\w-]+|[0-9a-f]{8}-[0-9a-f-]{20,}|[0-9a-f]{16,})$/i
+const CODE = /\b\d{4}\/\d{1,2}\b/
+
+/** The paper code ("0625/41") read off its name, for the muted mono tag and the thumbnail tile. */
+export function paperCode(p: LedgerPaper): string | null {
+  return p.name.match(CODE)?.[0] ?? null
+}
+
+/** The paper's own name without internal ids ("Physics 0625/41 · p-proc" reads "Physics 0625/41"). */
+export function cleanName(p: LedgerPaper): string {
+  return p.name
+    .split(" · ")
+    .map((s) => s.trim())
+    .filter((s) => s !== "" && !ID_LIKE.test(s))
+    .join(" · ")
+}
+
+/** Card title: the student when known, otherwise the paper's own cleaned name. */
 export function cardTitle(p: LedgerPaper): string {
   const who = personLine(p)
-  return who.kind === "named" ? who.name : p.name
+  return who.kind === "named" ? who.name : cleanName(p) || LEDGER_COPY.untitled
+}
+
+/** A file name (scan_0409.pdf) is drawn in mono, like the preview. */
+export function titleIsFile(p: LedgerPaper): boolean {
+  return personLine(p).kind !== "named" && /\.\w{2,4}$/.test(cleanName(p))
+}
+
+/** The muted tag beside the title: the paper code, else when it was uploaded. */
+export function metaTag(p: LedgerPaper, title: string): string | null {
+  const code = paperCode(p)
+  if (code) return title.includes(code) ? null : code
+  const d = new Date(p.uploadedAt)
+  return Number.isNaN(d.getTime()) ? null : d.toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
+}
+
+export type StepState = "done" | "active" | "failed" | "idle"
+
+/** Where a paper is in Read, Aligned, Marked, Graded: the index of the step in hand (4 when all are done). */
+export function stageIndex(p: LedgerPaper): number {
+  if (p.lifecycle === "review" || p.lifecycle === "waiting" || p.lifecycle === "released") return 4
+  const s = p.stage?.toLowerCase() ?? ""
+  if (/grad/.test(s)) return 3
+  if (/mark/.test(s)) return 2
+  if (/align|scheme|match/.test(s)) return 1
+  if (/read|scan|page/.test(s)) return 0
+  if (p.progress && p.progress.total > 0) return 2
+  return 0
+}
+
+export function stepStates(p: LedgerPaper): StepState[] {
+  const at = stageIndex(p)
+  return LEDGER_COPY.steps.map((_, i) =>
+    i < at ? "done" : i === at ? (p.lifecycle === "failed" ? "failed" : "active") : "idle",
+  )
+}
+
+/** The live line under the tracker. */
+export function trackText(p: LedgerPaper): string {
+  const at = stageIndex(p)
+  if (p.lifecycle === "failed") return LEDGER_COPY.track.stoppedAt(LEDGER_COPY.steps[Math.min(at, 3)])
+  if (p.lifecycle === "review") return LEDGER_COPY.track.belowBar(p.openReviewCount)
+  if (at >= 4) return LEDGER_COPY.track.allMarked
+  if (at === 2 && p.progress && p.progress.total > 0) return LEDGER_COPY.markingAnswer(p.progress.done, p.progress.total)
+  return LEDGER_COPY.track.working[at]
 }
 
 export function marksText(p: LedgerPaper): string | null {
@@ -120,16 +181,9 @@ export function confidencePct(p: LedgerPaper): number | null {
   return p.confidence == null ? null : Math.round(p.confidence * 100)
 }
 
-/** The sentence under the title while a paper is in the pipeline. */
-export function progressText(p: LedgerPaper): string | null {
-  if (p.lifecycle !== "processing") return null
-  if (p.progress && p.progress.total > 0) return LEDGER_COPY.markingAnswer(p.progress.done, p.progress.total)
-  return p.stage ?? LEDGER_COPY.inLine
-}
-
 export function summaryLine(total: number, inProgress: number): string {
   const papers = `${total} ${total === 1 ? "paper" : "papers"}`
-  return inProgress > 0 ? `${papers} · ${inProgress} being marked` : papers
+  return inProgress > 0 ? `${papers} · ${inProgress} in progress` : papers
 }
 
 /** Next-step hint in the sheet. */
