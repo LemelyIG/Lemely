@@ -394,15 +394,10 @@
     "0620_s23_ms_21.json": "85ce24d9080d233c9ef159d95a5f5bf1e44256b45363319d8e69bfe1d64a32ee",
     "0620_s23_ms_22.json": "4dadc7c30a141675e56fd007e312cac062998ce34a3869326c66067c9695094d",
     "0620_s23_ms_23.json": "9aa35cf9b8ada828ae74abfbbef7af901fc9921b460f9a16701db05fa0879f22",
-    "0620_s23_ms_31.json": "0ea8dde83b98679ea61458bf19c9633f7e74f3d7b6a0a56b433483fdf872ddad",
-    "0620_s23_ms_32.json": "dfdbf1e18ffbfebe80c3fe30353eff2ed036e293244c6bf0172b1ae84e5405ea",
-    "0620_s23_ms_33.json": "41deae9b9aaa8243e4f7637b9f8634610de212320503262a568c5fc53cb707f8",
     "0620_s23_ms_41.json": "f585fc43ddc8523a0fe149fcaf1e386342d9f99b7060de8d6838f90fcd4cb886",
     "0620_s23_ms_42.json": "f0008978d0f1b8431ceb912d3fe3a4242ca146704991c7dbff9ea7559aa91e8d",
     "0620_s23_ms_43.json": "e611382122defed6c91c273803dc7ed01cd1e8cbf5b9ea6ff5a4a10d70bbc82b",
-    "0620_s23_ms_51.json": "e22d61eb04269de1474c2f338dd2e25fadb84c3471bb4155eea1acbcb20e3859",
     "0620_s23_ms_52.json": "dea05303afa8750d88a691ce406f6d8513ada20b884340265bc1f89a9d3a5705",
-    "0620_s23_ms_53.json": "755b88f2a9435e00a97922148967ce2380f317b316eb106369759d055d51a2e4",
     "0620_s23_ms_61.json": "d3c267014422565ab7a39a5abc1406d5f5fdc49b57e4ef1ccbfa39a2c2e355d7",
     "0620_s23_ms_62.json": "227d289d06b8d5cb1208027f9bbcd325adec59430ed70a201f9f0e087a7a96fe",
     "0620_s23_ms_63.json": "a7519d035ffb0afe7b3c389f732de4d2e1486c5ce8bbf608ed095aa727d56b1d",
@@ -1217,11 +1212,9 @@
       "added_on": "2026-12-10",
       "parser_sha": "718a39b473b1e16863bbbc7d7c0202dea77ac42b",
       "method": "ai_read",
-      "count": 10,
+      "count": 5,
       "paper_type_counts": {
         "alternative_practical": 2,
-        "practical": 2,
-        "theory_core": 3,
         "theory_extended": 3
       },
       "postprocess": [
@@ -1229,14 +1222,9 @@
         "l8r_overlay:l8r-overlay-1"
       ],
       "files": [
-        "0620_s23_ms_31.json",
-        "0620_s23_ms_32.json",
-        "0620_s23_ms_33.json",
         "0620_s23_ms_41.json",
         "0620_s23_ms_42.json",
         "0620_s23_ms_43.json",
-        "0620_s23_ms_51.json",
-        "0620_s23_ms_53.json",
         "0620_s23_ms_62.json",
         "0620_s23_ms_63.json"
       ]
