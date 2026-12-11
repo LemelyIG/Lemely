@@ -28,9 +28,21 @@ jobs:
         python-version: ["3.12", "3.13", "3.14"]
         # The suite (16k+ tests) took 80-135 minutes serially. Each Python now
         # runs it as 4 shard jobs (tests/conftest.py assigns every test file to
-        # exactly one shard) with xdist inside each job. Keep this list and the
-        # `/4` in LEMELY_TEST_SHARD below in step.
+        # exactly one shard) with xdist inside each job. 3.14 is the coverage
+        # interpreter and runs twice as many, smaller shards (5 to 8 below):
+        # even with 2 xdist workers its shards 2 and 4 still lost their runner
+        # after 66 and 78 minutes. Keep these lists and the shard count in
+        # LEMELY_TEST_SHARD below (4, or 8 on 3.14) in step.
         shard: [1, 2, 3, 4]
+        include:
+          - python-version: "3.14"
+            shard: 5
+          - python-version: "3.14"
+            shard: 6
+          - python-version: "3.14"
+            shard: 7
+          - python-version: "3.14"
+            shard: 8
     env:
       # Coverage is measured on one interpreter only: 3.14, where it is
       # cheapest (sys.monitoring). The `coverage` job below combines the four
@@ -141,7 +153,7 @@ jobs:
       # data file only. Keep the replacement in step with that addopts.
       - name: Pytest
         env:
-          LEMELY_TEST_SHARD: ${{ matrix.shard }}/4
+          LEMELY_TEST_SHARD: ${{ matrix.shard }}/${{ matrix.python-version == '3.14' && '8' || '4' }}
           COVERAGE_FILE: .coverage.shard-${{ matrix.shard }}
         run: |
           if [ "$MEASURE_COVERAGE" = "true" ]; then

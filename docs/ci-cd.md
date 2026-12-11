@@ -1364,16 +1364,19 @@ The `indexnow` job tells IndexNow (Bing, Yandex and others) which public URLs to
 pushes to `main`. The suite (about 27k tests) took 80 to 135 minutes as one
 serial `pytest` run, so the `test` job splits it:
 
-- **4 shards x 3 Pythons = 12 jobs** (`matrix.python-version` 3.12, 3.13,
-  3.14; `matrix.shard` 1 to 4). Each job has its own `postgres:17` service and
-  runs `pytest` under xdist (`-n`) for its slice only.
-- **How a test lands in a shard.** The job sets `LEMELY_TEST_SHARD=<i>/4`.
-  `tests/conftest.py` (`pytest_collection_modifyitems`) keeps a test when
-  `crc32(<repo-relative file path>) % 4 == i - 1`, so every test **file** is in
+- **4 shards on 3.12 and 3.13, 8 on 3.14 = 16 jobs** (`matrix.python-version`
+  3.12, 3.13, 3.14; `matrix.shard` 1 to 4, plus an `include` list adding shards
+  5 to 8 for 3.14 only). Each job has its own `postgres:17` service and runs
+  `pytest` under xdist (`-n`) for its slice only.
+- **How a test lands in a shard.** The job sets `LEMELY_TEST_SHARD=<i>/<n>`,
+  with `n` 4, or 8 on 3.14. `tests/conftest.py`
+  (`pytest_collection_modifyitems`) keeps a test when
+  `crc32(<repo-relative file path>) % n == i - 1`, so every test **file** is in
   exactly one shard, a file's module and class fixtures are never split
-  across jobs, and the four slices together run every test once. The shard
-  count is written twice, the `shard: [1, 2, 3, 4]` list and the `/4`; change
-  both together. A malformed value (`0/4`, `5/4`, `abc`, `1/4/2`) makes pytest
+  across jobs, and the slices together run every test once. The shard
+  count is written in `ci.yml` twice: the `shard` list (with its `include`
+  entries) and the `n` in `LEMELY_TEST_SHARD`; change both together. A
+  malformed value (`0/4`, `9/8`, `abc`, `1/4/2`) makes pytest
   exit 4 with a usage error rather than run everything or nothing. Unset (every
   local run) keeps the whole suite. xdist workers each create their own
   throwaway database (`lemely_test_<random>`), so workers and shards never
@@ -1384,8 +1387,11 @@ serial `pytest` run, so the `test` job splits it:
   (`XDIST_WORKERS` in the job env): they also run coverage, and with four
   workers plus coverage on a 4 vCPU runner, three of the four 3.14 shards lost
   their runner mid-run ("runner has received a shutdown signal", "lost
-  communication"). If 3.12/3.13 start losing runners the same way, lower
-  `XDIST_WORKERS` for them too before adding shards.
+  communication"). Two workers alone did not stop it (3.14 shards 2 and 4 still
+  lost their runner after 66 and 78 minutes), so 3.14 also runs 8 smaller
+  shards, which halves each job's tests, run time and coverage data. If
+  3.12/3.13 start losing runners the same way, lower `XDIST_WORKERS` for them
+  too, or give them the same 8 shards.
 - **Poppler** (`pdftotext`, used by the fin4 mark-scheme input tests) installs
   with up to 3 attempts, each running `apt-get update` first, because a fresh
   runner image once failed with "Unable to locate package poppler-utils".
@@ -1395,7 +1401,7 @@ serial `pytest` run, so the `test` job splits it:
 Coverage is measured on **3.14 only**. A single shard covers only its slice,
 so no shard enforces the floor:
 
-1. Each 3.14 shard runs
+1. Each of the 8 3.14 shards runs
    `pytest -o addopts="-ra -q --strict-markers" --cov=lemely --cov-report=`
    with `COVERAGE_FILE=.coverage.shard-<i>`. It writes that data file and
    uploads it as artifact `coverage-shard-<i>` (kept 1 day). `-o addopts=...`
@@ -1405,8 +1411,8 @@ so no shard enforces the floor:
    misleading partial table and fail on the floor. The replacement is the
    `addopts` from `pyproject.toml` minus its three `--cov` options; keep them
    in step. The other Pythons run `--no-cov`.
-2. The `coverage` job (`needs: test`, so it starts only when all 12 shards
-   have finished) downloads the four data files, runs
+2. The `coverage` job (`needs: test`, so it starts only when all 16 shard
+   jobs have finished) downloads the eight data files, runs
    `coverage combine .coverage.shard-*` and then
    `coverage report --skip-covered --show-missing --fail-under=70`. This is the
    only place the 70% floor is enforced in CI. A shard that fails or never
@@ -1422,11 +1428,11 @@ so no shard enforces the floor:
 coverage and the floor, and `--fast` runs it under xdist with coverage off.
 Neither sets `LEMELY_TEST_SHARD`.
 
-**Wall clock.** The 12 shard jobs run in parallel; a shard takes 15 to 30
-minutes and a whole run about 40 minutes, against the serial 82/116/134
-minutes (3.12/3.13/3.14) it replaced. The 3.14 shards with `-n 2` may run
-longer than that; check the first runs. The `coverage` job adds about a
-minute after the last shard.
+**Wall clock.** The 16 shard jobs run in parallel; a 3.12 or 3.13 shard takes
+15 to 30 minutes and a whole run about 40 minutes, against the serial
+82/116/134 minutes (3.12/3.13/3.14) it replaced. The 3.14 shards run `-n 2` on
+half the tests each; check how long they take in the first runs. The
+`coverage` job adds about a minute after the last shard.
 
 ## Known gaps this setup doesn't close
 
