@@ -281,6 +281,26 @@ export interface SeedContract {
      * console-deletion scenario. */
     consolePaperId: string
   }
+  /**
+   * The seeded teacher's papers in every Mark papers state (`_seed_mark_papers`). All sit in
+   * the teacher's own batches. `student` is in a class of its own, not the roster class.
+   */
+  markPapers: {
+    student: SeedAccount
+    /** Marking: in a batch, cover not read yet (link `reading`). */
+    processingPaperId: string
+    /** Graded with one open review item (link `weak`). */
+    reviewPaperId: string
+    /** `review_queue.id` of the review paper's open item: open `/teacher/review/:id`. */
+    reviewItemId: string
+    /** Graded, nothing open, batch not released (link `declined`). */
+    waitingPaperId: string
+    /** Batch released, linked to `student`, attempt written. */
+    releasedPaperId: string
+    releasedBatchId: string
+    /** The released paper's attempt: `/teacher/students/:student.userId/papers/:id`. */
+    releasedAttemptId: string
+  }
   /** Phase-5 engagement preconditions (P5.11). */
   engagement: {
     /**

@@ -1,6 +1,7 @@
 """The exam series Lemely marks: a per-subject window, and what a paper outside it is told.
 
-A subject's window starts at its first session (2019 unless a subject says otherwise) and
+A subject's window starts at its first session (2019 unless a subject says otherwise: Biology
+and Chemistry start in 2023 at launch, see :data:`FIRST_YEAR_BY_SUBJECT`) and
 ends at the latest series whose mark scheme has been published. Inside it, every paper must
 have its scheme, grade boundaries and paper data loaded: a gap there is a data fault, never
 something to tell the student. Outside it, a paper is refused at the point it is picked, with
@@ -21,8 +22,10 @@ Verdict = Literal["in_window", "too_old", "too_new"]
 
 #: The first year every subject's window covers.
 FIRST_YEAR: Final = 2019
-#: Subjects whose window starts in another year (subject code to first year).
-FIRST_YEAR_BY_SUBJECT: Final[dict[str, int]] = {}
+#: Subjects whose window starts in another year (subject code to first year). Biology (0610) and
+#: Chemistry (5070) start in 2023 at launch; older years widen in a later release (owner
+#: decision 149). IGCSE Chemistry (0620) is named at 2019, the year its schemes now start.
+FIRST_YEAR_BY_SUBJECT: Final[dict[str, int]] = {"0610": 2023, "0620": 2019, "5070": 2023}
 
 #: ``(years after the session's year, month)``: the first day a series' mark scheme is public,
 #: always the first of the month. The one source for the coverage grid's "expected" dates.

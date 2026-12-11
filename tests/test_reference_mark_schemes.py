@@ -464,6 +464,129 @@ def test_unknown_syllabus_paper_warns(sm: sessionmaker[Session]) -> None:
     assert "total" in warnings[0]
 
 
+# The catalogue holds the 2025-2027 syllabus totals; the 2019-2024 0580 schemes
+# carry the earlier syllabus's totals (paper 1 to 4: 56, 70, 104, 130).
+_SYLLABUS_2025 = {1: 80, 2: 100, 3: 80, 4: 100}
+_SYLLABUS_EARLIER = {1: 56, 2: 70, 3: 104, 4: 130}
+
+
+@pytest.fixture
+def maths(sm: sessionmaker[Session]) -> sessionmaker[Session]:
+    """``sm`` plus 0580 (2025-2027 totals) and 0610 (paper 1 totals 40)."""
+    with sm.begin() as s:
+        s.execute(
+            sa.text(
+                "INSERT INTO subjects (code, name, board) VALUES "
+                "('0580', 'Mathematics', 'caie'), ('0610', 'Biology', 'caie')"
+            )
+        )
+        rows = [("0580", n, total) for n, total in _SYLLABUS_2025.items()] + [("0610", 1, 40)]
+        for code, number, total in rows:
+            s.execute(
+                sa.text(
+                    "INSERT INTO syllabus_papers (board, subject_code, paper_number, name, "
+                    "duration_minutes, total_marks, practical, source_document, source_url, "
+                    "syllabus_version) VALUES ('caie', :c, :n, 'Paper', 45, :t, false, "
+                    "'syllabus.pdf', 'https://www.cambridgeinternational.org/s.pdf', '2025-2027')"
+                ),
+                {"c": code, "n": number, "t": total},
+            )
+    return sm
+
+
+def _subject_row(code: str, paper: int, year: int | None, maximum: int) -> dict[str, Any]:
+    """A consistent scheme of ``code`` (its own and its metadata's maximum is ``maximum``)."""
+    assert maximum % 2 == 0  # ``row`` builds two questions of ``maximum / 2`` marks
+    value = row(paper=paper, year=year, marks=maximum // 2, subjectCode=code)
+    value["scheme"]["metadata"]["subject_code"] = code
+    return value
+
+
+def _total_errors(sm: sessionmaker[Session], *args: Any, **kwargs: Any) -> list[str | None]:
+    with sm() as s:
+        return _errors(s, [_upsert(_subject_row(*args, **kwargs))])
+
+
+@pytest.mark.parametrize(
+    ("paper", "year", "maximum", "ok"),
+    [
+        (1, 2024, 56, True),  # the earlier syllabus's total, before the catalogue's syllabus
+        (1, 2025, 56, False),  # the earlier total, from the first session of the new syllabus
+        (1, 2024, 80, False),  # the new total before the new syllabus
+        (1, 2025, 80, True),
+        (1, 2019, 56, True),
+        (3, 2024, 104, True),
+        (3, 2024, 130, False),  # paper 4's earlier total on paper 3
+        (3, 2025, 104, False),
+        (3, 2025, 80, True),
+        (2, 2023, 70, True),
+        (2, 2026, 70, False),
+        (2, 2026, 100, True),
+        (4, 2024, 130, True),
+        (4, 2025, 130, False),
+        (4, 2025, 100, True),
+    ],
+)
+def test_0580_totals_follow_the_syllabus_of_the_session(
+    maths: sessionmaker[Session], paper: int, year: int, maximum: int, ok: bool
+) -> None:
+    assert _total_errors(maths, "0580", paper, year, maximum) == ([] if ok else ["maximumMark"])
+
+
+def test_0580_without_a_session_year_keeps_the_strict_total(maths: sessionmaker[Session]) -> None:
+    with maths() as s:
+        value = _subject_row("0580", 1, None, 56)
+        issues = DS.validate(s, [_upsert(value)])
+    assert [i.field for i in issues if i.level == "error" and i.field == "maximumMark"] == [
+        "maximumMark"
+    ]
+
+
+@pytest.mark.parametrize("year", [2019, 2024, 2025, 2026])
+def test_other_subjects_keep_the_catalogue_total(maths: sessionmaker[Session], year: int) -> None:
+    assert _total_errors(maths, "0610", 1, year, 56) == ["maximumMark"]  # 0610 paper 1 totals 40
+    assert _total_errors(maths, "0610", 1, year, 40) == []
+
+
+def test_the_0580_era_rule_holds_when_a_publish_changes_the_paper_total(
+    maths: sessionmaker[Session],
+) -> None:
+    """The publish re-checks with the paper's changed total as context: same rule."""
+    from tests.test_reference_datasets import paper
+
+    def errors(year: int, maximum: int) -> list[str | None]:
+        value = paper(subjectCode="0580", paperNumber=1, totalMarks=90)
+        change = Change(
+            dataset="catalogue",
+            key=REGISTRY["catalogue"].key(value),
+            op="upsert",
+            payload=value,
+        )
+        scheme = _upsert(_subject_row("0580", 1, year, maximum))
+        with maths() as s:
+            issues = DS.validate(s, [scheme], context=[change])
+        return [i.field for i in issues if i.level == "error"]
+
+    assert errors(2024, 56) == []  # the paper's new total does not reach back to 2024
+    assert errors(2024, 90) == ["maximumMark"]
+    assert errors(2025, 90) == []
+    assert errors(2025, 56) == ["maximumMark"]
+    assert errors(2025, 80) == ["maximumMark"]  # the paper's old total, replaced in this publish
+
+
+def test_the_0580_era_rule_still_warns_when_no_syllabus_paper_exists(
+    maths: sessionmaker[Session],
+) -> None:
+    """With no catalogue paper there is nothing to check against, in any session."""
+    with maths.begin() as s:
+        s.execute(sa.text("DELETE FROM syllabus_papers WHERE subject_code = '0580'"))
+    with maths() as s:
+        old = DS.validate(s, [_upsert(_subject_row("0580", 1, 2024, 56))])
+        new = DS.validate(s, [_upsert(_subject_row("0580", 1, 2025, 80))])
+    assert [i.level for i in old] == ["warning"]
+    assert [i.level for i in new] == ["warning"]
+
+
 def test_subject_must_exist(sm: sessionmaker[Session]) -> None:
     other = row(subjectCode="0580")
     other["scheme"]["metadata"]["subject_code"] = "0580"

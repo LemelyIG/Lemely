@@ -9,18 +9,22 @@ rules, and splices the accepted leaves back into the scheme. It is **offline onl
 
 The model writes points and a :class:`~lemely.core.scoring_rules.ScoringRule`; it is never trusted
 for either. A reply is rejected, with a reason code that is logged and never shown to a user, at
-the first of these checks (the design's V1 to V7):
+the first of these checks (the design's V1 to V7, and V8 added by the AI read v4 review):
 
 - V1 the reply is JSON with no extra keys and the reply shape: ``invalid_reply``
 - V2 the question id (punctuation and case aside: ``1(b)(iii)`` is ``1b_iii``) and tariff equal
   the refusal's: ``identity``
 - V3 the rule and points build a valid ``Question`` of a point-based type: ``rule_invalid``
   or ``type``
-- V4 every point's text is in the printed cell: ``text_not_in_source``
+- V4 every point's text, and every accept, reject and ignore string, is in the printed cell:
+  ``text_not_in_source``; a reject or ignore string is printed in the guidance (after an R / I /
+  "not" in the rows when there is no guidance) and is never the words of a credited point
 - V5 no fewer points than printed mark markers: ``points_missing``
 - V6 the printed phrases (each section, max N, either/OR, "3, 4 and 5" slots) appear as the
   nodes they mean: ``trigger_1`` to ``trigger_4``
 - V7 the refusal's reason is met by the shape the rule has: ``reason_shape``
+- V8 a table with no marker per row, or with a printed band ("all three correct = 1 mark"), has no
+  more points than its tariff and no sum capped below its points: ``reason_shape``
 
 Only V1 failures are retried, once, with the error named; a retry after V2 to V7 would tune the
 answer to the checker. A cell is ``accepted`` only when every repeat validates and the repeats'
@@ -60,7 +64,7 @@ from lemely.io.det import reconcile as _reconcile
 from lemely.io.llm.request import SCHEME_TASK_TAG, MarkSchemeRequest
 from lemely.io.prompts.ai_read import (
     AI_READ_PROMPT_VERSION,
-    AI_READ_SYSTEM,
+    AI_READ_SYSTEMS,
     ai_read_user_text,
     correction_line,
     prompt_sha256,
@@ -95,6 +99,7 @@ __all__ = [
     "call_tag",
     "check_reply",
     "merge_prechecks",
+    "outcome_from_reply",
     "parse_reply",
     "read_cell",
     "require_claude_scheme_model",
@@ -120,6 +125,8 @@ TYPE: Final = "type"
 TEXT_NOT_IN_SOURCE: Final = "text_not_in_source"
 POINTS_MISSING: Final = "points_missing"
 REASON_SHAPE: Final = "reason_shape"
+#: The refusal reason for marks printed once against several rows that carry no marker of their own.
+_UNMARKED_ROWS: Final = "unmarked_rows"
 #: Outcomes that are not a validation verdict: nothing usable came back from the call.
 REFUSED: Final = "refused"
 CALL_FAILED: Final = "call_failed"
@@ -216,6 +223,10 @@ class AiReadReply(BaseModel):  # type: ignore[explicit-any]  # pydantic plugin
     marks: int = Field(ge=0, strict=True)
     points: list[_ReplyPoint] = Field(min_length=1)
     rule: dict[str, Any]  # type: ignore[explicit-any]
+    #: Text the guidance prints after R / "reject" (``rejected_answers``) and after I / "ignore"
+    #: (``ignored_answers``). Both are optional: a reply of the frozen ``ai-read-3`` has neither.
+    reject: list[str] = Field(default_factory=list)
+    ignore: list[str] = Field(default_factory=list)
 
 
 def require_claude_scheme_model(settings: Settings) -> str:
@@ -243,14 +254,26 @@ def require_loopback_gateway(settings: Settings) -> str:
 
 
 def build_request(
-    cell: AiReadCell, *, correction: str | None = None, phase: str = "full"
+    cell: AiReadCell,
+    *,
+    correction: str | None = None,
+    phase: str = "full",
+    prompt_version: str = AI_READ_PROMPT_VERSION,
 ) -> MarkSchemeRequest:
-    """The request for one cell; ``correction`` is the V1 retry's added line."""
-    user = ai_read_user_text(cell.refusal)
+    """The request for one cell; ``correction`` is the V1 retry's added line.
+
+    ``prompt_version`` names the system text (``ai-read-4`` by default; the frozen ``ai-read-3``
+    stays available to reproduce a measured request).
+    """
+    user = ai_read_user_text(cell.refusal, prompt_version)
     if correction:
         user = f"{user}\n{correction}"
     return MarkSchemeRequest(
-        system=AI_READ_SYSTEM, user=user, pages=cell.pages, with_images=True, phase=phase
+        system=AI_READ_SYSTEMS[prompt_version],
+        user=user,
+        pages=cell.pages,
+        with_images=True,
+        phase=phase,
     )
 
 
@@ -360,16 +383,17 @@ def _fold_point(text: str) -> str:
     return _LEADING_MARK.sub("", _fold(text)).strip()
 
 
-def _printed(text: str, source: str) -> bool:
+def _printed(text: str, source: str, *, after_negation: bool = False) -> bool:
     """V4: the folded text is in the cell, number and all.
 
     A number at the start of the text is part of the text ("35 °C" is not "25 °C"), so it is
     never dropped before the check. It is only read as a mark label ("1. idea A" for a cell that
     prints "1 idea A", "M2: idea" for "M2 idea") when the cell prints that same label directly
-    before the rest of the text.
+    before the rest of the text. ``after_negation`` is for a reject or ignore string, see
+    :func:`_occurs`.
     """
     folded = _fold(text)
-    if _in_source(folded, source):
+    if _in_source(folded, source, after_negation=after_negation):
         return True
     lead = _LEADING_MARK.match(folded)
     if lead is None or not (rest := folded[lead.end() :]):
@@ -425,8 +449,12 @@ def _right_ok(last: str, hay: str, end: int) -> bool:
     return not (last.isdigit() and following in ".," and hay[end + 1 : end + 2].isdigit())
 
 
-def _occurs(point: str, hay: str) -> bool:
-    """``point`` is in ``hay`` as whole words or numbers and not straight after a negation."""
+def _occurs(point: str, hay: str, *, after_negation: bool = False) -> bool:
+    """``point`` is in ``hay`` as whole words or numbers and not straight after a negation.
+
+    ``after_negation`` lifts the last condition, for text that is printed as what is NOT credited
+    (the strings of a reject or ignore list follow "R", "reject", "ignore" or "not" by design).
+    """
     if not point:
         return False
     at = hay.find(point)
@@ -435,15 +463,161 @@ def _occurs(point: str, hay: str) -> bool:
         if (
             _left_ok(point[0], hay, at)
             and _right_ok(point[-1], hay, end)
-            and _NEGATED.search(hay[max(0, at - 40) : at]) is None
+            and (after_negation or _NEGATED.search(hay[max(0, at - 40) : at]) is None)
         ):
             return True
         at = hay.find(point, at + 1)
     return False
 
 
-def _in_source(point: str, source: str) -> bool:
-    return _occurs(point, source) or _occurs(_squash(point), _squash(source))
+def _in_source(point: str, source: str, *, after_negation: bool = False) -> bool:
+    return _occurs(point, source, after_negation=after_negation) or _occurs(
+        _squash(point), _squash(source), after_negation=after_negation
+    )
+
+
+#: What a cell prints in front of text it does not credit (folded text; "R", "I", "reject",
+#: "ignore", "not"): the inverse of :data:`_NEGATED`, for the strings of a reject or ignore list.
+#: A roman numeral "(i)" is a label, not an I.
+_REJECT_MARKER = re.compile(
+    r"(?:\b(?:r|reject|rejected|ignore|ignored|not)\b|(?<!\()\bi\b(?!\))|n't\b)"
+)
+#: How far before a reject or ignore string its R / I / "not" marker may stand.
+_MARKER_REACH = 40
+#: What a cell prints in front of text it DOES credit: "A", "allow", "accept", "credit", "award",
+#: "condone", "CON", "ecf", "give marks". Only an upper-case "A" or "CON" is one (a lower-case "a"
+#: is the article), checked before the text is case-folded, and not the "A" of "vitamin A" or "blood
+#: group A". A word that follows a negation ("do not credit heat") lists what is NOT credited and
+#: ends nothing.
+_ALLOW_TOKEN = re.compile(
+    r"(?<!\w)(?<![Vv]itamin )(?<![Gg]roup )(?<![Pp]oint )(?<![Tt]ype )(?<![Hh]epatitis )A(?!\w)"
+    r"|(?<!\w)(?:CON|Con|FT|ft)(?!\w)"
+    r"|(?i:(?<!not )(?<!n't )(?<!\bno )(?<!never )\b"
+    r"(?:allow(?:s|ed|able)?|accept(?:s|ed|able)?|credit(?:s|ed)?|award(?:s|ed)?|condone[ds]?"
+    r"|ecf|e\.c\.f\.?|ora)(?!\w))"
+    r"|(?i:(?<!not )(?<!n't )(?<!\bno )(?<!never )\bgive[sn]?\s+"
+    r"(?:(?:the|a|one|1|full)\s+)?marks?(?!\w))"
+)
+#: What a cell prints AFTER an answer it does credit: "warmth acceptable", "warmth is allowed",
+#: "warmth can be credited", "warmth gains credit", "warmth scores", "warmth is fine", "warmth ora",
+#: "warmth (A)", "warmth = A", "warmth \u2713", "warmth gets the mark", "warmth earns credit"
+#: ("give marks for warmth" puts the credit word before the answer: :data:`_ALLOW_TOKEN`). The
+#: credited stretch is cut from the clause back to the last "," or "." or bracket before it and the
+#: clause is split there (the stretch is dropped, the text after it is a part of its own), so a
+#: marker earlier on the line never reaches either. A negated word ("heat not acceptable") says the
+#: answer is NOT credited and cuts nothing.
+_POSTFIX_CREDIT = re.compile(
+    r"[^,.;(\[{]*?(?:"
+    r"\(\s*(?:A|CON)\s*\)|=\s*(?:A|CON)(?!\w)|[\u2713\u2714]"
+    r"|(?i:(?<!not )(?<!n't )(?<!\bno )(?<!never )\b(?:(?:is|are|also|can\s+be|may\s+be|be)\s+)*"
+    r"(?<!not )(?<!n't )(?:acceptable|allowable|allowed|accepted|credited|creditable|fine|ok|okay"
+    r"|(?:gains?|gets?|earns?|receives?)\s+(?:(?:the|a|one|1|full)\s+)?(?:credit|marks?)"
+    r"|scores?|ora)(?!\w))"
+    r")"
+)
+_EDGE = re.compile(r"^\W+|\W+$")
+
+
+def _edge_stripped(folded: str) -> str:
+    """Folded text without the non-word characters at its ends ("gas produced." -> "gas produced").
+
+    A string that is all punctuation ("\u2713") is kept as it is.
+    """
+    return _EDGE.sub("", folded) or folded
+
+
+def _clauses(line: str) -> list[str]:
+    """A printed line cut at every ";" and after every bracket close opened in the clause.
+
+    "R heat ; thermal energy" and "temperature (not heat) / thermal energy" are two clauses each:
+    an R / I / not marker never reaches over a ";" or out of the bracket that holds it. A "(", "["
+    or "{" opens a bracket and a ")", "]" or "}" closes one; a closer with no opener before it in
+    the clause ("1) heat") cuts nothing.
+    """
+    clauses: list[str] = []
+    current: list[str] = []
+    depth = 0
+    for char in line:
+        if char == ";":
+            clauses.append("".join(current))
+            current, depth = [], 0
+            continue
+        current.append(char)
+        if char in "([{":
+            depth += 1
+        elif char in ")]}" and depth:
+            depth -= 1
+            clauses.append("".join(current))
+            current, depth = [], 0
+    clauses.append("".join(current))
+    return clauses
+
+
+def _segments(text: str) -> list[str]:
+    """The folded stretches of a cell's text in which an R / I / not marker may reach a string.
+
+    The text is split into its printed lines first, each line again at every ";" and at the bracket
+    close that ends a bracket (:func:`_clauses`), and each clause again at every A / allow / accept
+    / credit / award / condone / CON / ecf token, so a marker never reaches over a line end, a ";",
+    out of its bracket or past the word that starts a credited wording. Hyphenated line breaks are
+    joined, as :func:`_fold` joins them.
+    """
+    raw = unicodedata.normalize("NFKC", text).translate(_QUOTES).translate(_DASHES)
+    raw = re.sub(r"(?<=\w)-[ \t]*\n[ \t]*(?=\w)", "", raw)
+    return [
+        folded
+        for line in raw.splitlines()
+        for clause in _clauses(line)
+        for piece in _POSTFIX_CREDIT.split(clause)
+        for part in _ALLOW_TOKEN.split(piece)
+        if (folded := _fold(part))
+    ]
+
+
+def _occurs_after_marker(point: str, hay: str) -> bool:
+    """``point`` is in ``hay`` as whole words with a reject marker in the 40 characters before.
+
+    A string that starts with the marker itself ("not oxygen") carries it.
+    """
+    if not point:
+        return False
+    carries = _REJECT_MARKER.match(point) is not None
+    at = hay.find(point)
+    while at != -1:
+        if (
+            _left_ok(point[0], hay, at)
+            and _right_ok(point[-1], hay, at + len(point))
+            and (carries or _REJECT_MARKER.search(hay[max(0, at - _MARKER_REACH) : at]) is not None)
+        ):
+            return True
+        at = hay.find(point, at + 1)
+    return False
+
+
+#: What may stand beside a marker without being an answer: "do not", "is not", "not the".
+_MARKER_FILLER = frozenset(
+    {"do", "does", "did", "is", "are", "be", "the", "a", "an", "accept", "allow", "credit", "award"}
+)
+
+
+def _only_a_marker(folded: str) -> bool:
+    """The text is a marker word and nothing else ("not", "R", "do not"): no answer is named."""
+    return all(word in _MARKER_FILLER for word in _REJECT_MARKER.sub(" ", folded).split())
+
+
+def _listed(item: str, segments: Sequence[str]) -> bool:
+    """``item`` is printed on a line, after an R / I / not on that same line, and no A before it.
+
+    A string that is only a marker word ("not", "R") names no answer and is never listed.
+    """
+    folded = _edge_stripped(_fold(item))
+    if _only_a_marker(folded):
+        return False
+    return any(
+        _occurs_after_marker(folded, segment)
+        or _occurs_after_marker(_squash(folded), _squash(segment))
+        for segment in segments
+    )
 
 
 #: A hyphen that starts a token before a number is a minus sign, not a joining hyphen.
@@ -465,6 +639,192 @@ _SLOTS = re.compile(r"\b(\d+(?:\s*,\s*\d+)+)\s*(?:,\s*)?(?:and|&)\s*(\d+)\b(?=\s
 
 def _number(token: str) -> int:
     return int(token) if token.isdigit() else _NUMBER_WORDS[token.lower()]
+
+
+# A band is a mark printed against a number of right answers in a table whose rows carry no marker
+# ("all three correct = 1 mark", "4 correct = 2 marks; 2 or 3 correct = 1 mark"). The rule grammar
+# has no band node, so the only safe reads are one point worth the tariff (an all-or-nothing band)
+# or no read at all (a graded band: see :func:`_graded_band`). A count of one is a single answer,
+# not a band; "any two correct ..." is a pick-N list. Each alternative names the group that holds
+# the marks it prints (``m1``, ``m2``, ...), so :func:`_band_marks` can say how many.
+_BAND_COUNT = r"(?:all|both|[2-9]|\d\d+|two|three|four|five|six|seven|eight|nine|ten)"
+_BAND_NUMBER = r"(?:two|three|four|five|six|seven|eight|nine|ten|\d+)"
+#: What the count may count: one word ("all 3 rows correct", "all four ticks correct", "both
+#: labels needed"). Any word, so a noun nobody listed ("words", "crosses", "names") is not a gap.
+_BAND_NOUN = r"(?:\s+[a-z]+)?"
+#: "every row correct" is "all rows correct"; a bare "each" is left out, it is a per-item rule.
+_BAND_EVERY = r"every(?=\s+[a-z]+\s+(?:is\s+|are\s+)?(?:correct|right)\b)"
+_BAND_PHRASE = (
+    rf"(?<!\bany )\b(?:{_BAND_COUNT}|{_BAND_EVERY})(?:\s+(?:or|to)\s+\w+|\s*-\s*\d+)?"
+    rf"(?:\s+{_BAND_COUNT})?{_BAND_NOUN}(?:\s+(?:are|is))?\s+"
+    r"(?:correct|right(?!\s+(?:and|or)\s+left\b))\b"
+)
+_BAND_MARK = r"(?:\d+|one|two|three|four|five|six)"
+#: A mark printed as a number or as "the mark".
+_BAND_MARKED = rf"(?:{_BAND_MARK}|the|a)"
+_BAND_AWARD = r"(?:scores?|earns?|gets?|gains?|receives?|gives?|awards?|is worth|worth)"
+_BAND_ALL = rf"\b(?:all|both)(?:\s+{_BAND_NUMBER})?{_BAND_NOUN}"
+#: An arrow or an equals sign, and the same with ":" and a hyphen.
+_BAND_ARROW = r"(?:->|→|=>|⇒|=)"
+_BAND_SEP = rf"(?:{_BAND_ARROW}|:|-)"
+#: "fully correct (table)", "complete table": the whole answer, said without a count.
+_BAND_FULL = (
+    r"\b(?:(?:fully|completely|entirely)\s+(?:correct|right)(?:\s+(?:table|set|answers?|rows?))?"
+    r"|(?:complete|full)(?:\s+and\s+correct)?\s+(?:table|set|answer|response))"
+)
+_BAND = re.compile(
+    # "<count> correct [word] = 1 mark" / "<count> correct 2 marks" / "<count> correct (1)" /
+    # "<count> correct scores 2" / "<count> correct -> 1 mark" / "<count> correct for the mark" /
+    # "<count> correct, 2 marks" ("each" after the mark is a per-item rule, not a band)
+    rf"{_BAND_PHRASE}(?:(?:\s+\w+){{0,2}}?\s*{_BAND_SEP}\s*(?P<m1>\d+)"
+    rf"|(?:\s+\w+){{0,2}}?\s*\(?\s*\b(?P<m2>{_BAND_MARKED})\s*marks?\b"
+    rf"|(?:\s+\w+){{0,2}}?\s*,\s*(?P<m14>{_BAND_MARKED})\s+marks?\b(?!\s+(?:each|per)\b)"
+    rf"|\s*\(\s*(?P<m3>\d+)\s*\)|\s+{_BAND_AWARD}\s+(?P<m4>{_BAND_MARK})\b)"
+    # "1 mark for <count> correct" / "award 1 mark if all are correct"
+    rf"|(?:(?P<m5>{_BAND_MARK})\s+)?\bmarks?\s+(?:for|if)\s+{_BAND_PHRASE}"
+    # "all three needed for the mark" / "both needed (2)" / "all three needed to gain the mark"
+    rf"|{_BAND_ALL}\s+(?:are\s+)?(?:needed|required)"
+    r"\s+(?:(?:for|to\s+(?:gain|get|score|earn|achieve))\s+(?P<m6>the|a|an|\d+|one)\s+marks?\b"
+    r"|\(\s*(?P<m7>\d+)\s*\))"
+    # "the mark requires all three" / "2 marks need both"
+    rf"|\b(?P<m15>{_BAND_MARKED})\s+marks?\s+(?:requires?|needs?)\s+(?:all|both)\b"
+    # "all three for 2 marks", "two for 1 mark", "all four for the mark"
+    rf"|(?<!\bany )\b{_BAND_COUNT}(?:\s+{_BAND_NUMBER})?{_BAND_NOUN}\s+for\s+"
+    rf"(?P<m8>{_BAND_MARKED})\s+marks?\b(?!\s+each\b)"
+    # "both = 2 marks", "all three -> 1"
+    rf"|{_BAND_ALL}\s*{_BAND_ARROW}\s*(?P<m9>\d+)\b"
+    # "2 marks only if both correct"
+    rf"|\b(?P<m10>{_BAND_MARK})\s+marks?\s+only\s+if\s+(?:all|both)(?:\s+{_BAND_NUMBER})?"
+    rf"{_BAND_NOUN}(?:\s+(?:are|is))?\s+(?:correct|right)\b"
+    # "all must be correct for 1 mark" (a mark must follow: "both must be correct" alone is a note)
+    rf"|(?:{_BAND_ALL}|\b(?:each|every)\s+[a-z]+)"
+    r"\s+(?:must|need to|needs to|have to|has to)\s+be\s+"
+    rf"(?:correct|right)\b(?:\s+for\s+(?P<m11>{_BAND_MARKED})\s+marks?\b"
+    rf"|\s*{_BAND_ARROW}\s*(?P<m12>\d+)\b|\s*\(\s*(?P<m13>\d+)\s*\))"
+    # "fully correct table (2)" / "complete table = 2" / "complete table, 2 marks"
+    rf"|{_BAND_FULL}(?:\s*{_BAND_SEP}\s*(?P<m16>\d+)\b"
+    rf"|\s*,?\s*\(?\s*\b(?P<m17>{_BAND_MARKED})\s*marks?\b|\s*\(\s*(?P<m18>\d+)\s*\))"
+    # "4/4 = 2 marks", "2/4 or 3/4 = 1 mark": a fraction of the rows against a mark
+    rf"|(?<![\d/.])\d/\d(?:\s+(?:or|and|to)\s+\d/\d)?\s*{_BAND_ARROW}\s*(?P<m19>\d+)\s+marks?\b"
+)
+
+
+def _mark_value(token: str) -> int | None:
+    word = token.casefold()
+    if word.isdigit():
+        return int(word)
+    if word in ("the", "a", "an"):
+        return 1
+    return _NUMBER_WORDS.get(word)
+
+
+def _band_marks(found: re.Match[str]) -> int | None:
+    """The marks a printed band awards, or ``None`` when the match prints no number."""
+    for token in found.groupdict().values():
+        if token is not None:
+            return _mark_value(token)
+    return None
+
+
+_MARK_WORDS: Final = {
+    **_NUMBER_WORDS,
+    "a": 1,
+    "the": 1,
+    "half": 0.5,
+    "seven": 7,
+    "eight": 8,
+    "nine": 9,
+    "ten": 10,
+}
+_MARK_NUM = r"\d+(?:[.,]\d+)?"
+_MARK_WORD = r"half|one|two|three|four|five|six|seven|eight|nine|ten"
+#: A mark count a cell prints (folded text), in any of the forms a scheme prints one: after "=", an
+#: arrow, ":", "(" or "[" ("= 1", "(1)", "[1]", "= -1", not a fraction such as "3/4" but "= 1/more
+#: errors" is a mark); "= 0 or 1", "= 0/1"; "= one", "= half"; before "mark(s)", "mk" or "m" ("one
+#: mark", "the mark", "0.5 marks", "1mk", "(1m)"); "max 1"; "deduct 1", "loses one", "-1 per
+#: error"; "scores 1", "worth 1"; "one error 1"; a mark code ("B1"); "1 if two correct", "1 for
+#: two correct"; "all four correct 2; two correct 1".
+_MARK_COUNT = re.compile(
+    rf"(?:=>|\u21d2|->|\u2192|=|:|\(|\[)\s*(?:0\s*(?:/|or|to)\s*(?P<zero>{_MARK_NUM})\b"
+    rf"|-?\s*(?P<after>{_MARK_NUM})(?!\s*/\s*\d)\b)"
+    rf"|(?:=>|\u21d2|->|\u2192|=)\s*(?P<word>{_MARK_WORD})\b"
+    rf"|\b(?P<before>{_MARK_NUM}|{_MARK_WORD}|a|the)(?:\s+marks?\b|\s*mks?\b|(?<=\d)m\b)"
+    rf"|\b0\s*(?:/|or|to)\s*(?P<zero_or>{_MARK_NUM})\b"
+    rf"|\bmax(?:imum)?\.?\s*(?:of\s+)?(?P<max>{_MARK_NUM}|{_MARK_WORD})\b"
+    rf"|\b(?:deduct(?:s|ed|ion)?|lose[sd]?|minus|penalty)\s*(?:of\s+)?"
+    rf"(?P<deduct>{_MARK_NUM}|{_MARK_WORD})\b"
+    rf"|-\s*(?P<minus>{_MARK_NUM})\s+(?:per|for\s+each|each)\b"
+    rf"|\b(?:scores?|earns?|gets?|gains?|receives?|gives?|awards?|worth)\s+(?P<award>{_MARK_NUM})\b"
+    rf"|\b(?:errors?|mistakes?|omissions?)\s+(?P<error>{_MARK_NUM})\b"
+    rf"|\b[bma](?P<code>1)\b"
+    rf"|\b(?P<lead>{_MARK_NUM})\s+(?:if|for)\s+(?:all|both|any|each|every|one|two|three|four|five"
+    r"|six|\d)\b"
+    rf"|\b(?:correct|right|correctly)\s+(?P<correct>{_MARK_NUM})\b(?!\s*/\s*\d)"
+)
+
+
+def _lower_mark(source: str, tariff: int) -> str | None:
+    """The first mark count the folded source prints that is more than 0 and below the tariff.
+
+    A band is read as one point worth the tariff, which scores 0 for a partial answer. A cell that
+    prints a lower mark anywhere ("any two = 1 mark", "3/4 = 1", "one error = 1 mark", "(1)")
+    gives that mark to a partial answer, whatever words name it. This is deliberately broad: an
+    unrelated "(1)" refuses the leaf too, which is the safe side (see ``band_refusals``). A mark of
+    0 ("otherwise = 0") is what one point already says, so it refuses nothing.
+    """
+    for found in _MARK_COUNT.finditer(source):
+        token = next(value for value in found.groupdict().values() if value is not None)
+        token = token.replace(",", ".")
+        value = _MARK_WORDS[token] if token in _MARK_WORDS else float(token)
+        if 0 < value < tariff:
+            return found.group()
+    return None
+
+
+#: Any number a cell prints, in digits or words, or a mark code ("B1", "C1"), in folded text: not
+#: part of a word or a number ("CO2", "H2O", "1.5.2" are no token; "1.5" is one).
+_NUMBER_TOKEN = re.compile(
+    rf"(?<![\w.])(?:[bmac](?P<code>\d+)|(?P<digit>{_MARK_NUM})|(?P<word>{_MARK_WORD}))(?![\w])"
+)
+
+
+def _lower_number(source: str, tariff: int) -> str | None:
+    """The first number the folded source prints that is more than 0 and below the tariff.
+
+    Broader than :func:`_lower_mark` on purpose: that one reads the forms a scheme prints a mark in,
+    and a form it cannot read ("- 1", "one for two or three", "otherwise one", "C1", "0, 1 or 2")
+    ships a graded band as one all-or-nothing point. A one point read worth the tariff has no use
+    for a smaller number anywhere in its cell, so any of them refuses it, a mark or not. A 0 is what
+    one point already says, and the tariff itself or a larger number refuses nothing.
+    """
+    for found in _NUMBER_TOKEN.finditer(source):
+        token = next(value for value in found.groupdict().values() if value is not None)
+        token = token.replace(",", ".")
+        value = _MARK_WORDS[token] if token in _MARK_WORDS else float(token)
+        if 0 < value < tariff:
+            return found.group()
+    return None
+
+
+def _graded_band(source: str, tariff: int) -> str | None:
+    """Why the printed bands are graded (a lower mark for fewer right answers), or ``None``.
+
+    A band that gives the whole tariff for all the rows is one all-or-nothing point. Two bands
+    ("4 correct = 2 marks; 2 or 3 correct = 1 mark"), or a band that prints fewer marks than the
+    tariff, give a smaller mark for a partial answer; one point worth the tariff scores nothing
+    for it, and the rule grammar has no band node. The same wording printed twice is one band.
+    """
+    bands: dict[str, int | None] = {}
+    for found in _BAND.finditer(source):
+        bands.setdefault(" ".join(found.group().split()), _band_marks(found))
+    if len(bands) >= 2:
+        return f"{len(bands)} bands are printed ({'; '.join(bands)})"
+    for text, marks in bands.items():
+        if marks is not None and marks < tariff:
+            return f"the band '{text}' prints {marks} mark(s) for a tariff of {tariff}"
+    if bands and (lower := _lower_mark(source, tariff)) is not None:
+        return f"a band is printed beside a lower mark ('{lower}') for a tariff of {tariff}"
+    return None
 
 
 def printed_marker_count(text: str) -> int:
@@ -558,6 +918,7 @@ _CAP_LEAD = re.compile(r"\bmax(?:imum)?\.?(?:\s+of)?\s*$", re.IGNORECASE)
 _ANY_OTHER = re.compile(rf"any\s+other\s+{_N}\b", re.IGNORECASE)
 _MAX_N = re.compile(rf"\bmax(?:imum)?\.?(?:\s+of)?\s+{_N}\b", re.IGNORECASE)
 _ANY_N = re.compile(rf"\bany\s+{_N}\b", re.IGNORECASE)
+_PICK_N_EACH = re.compile(rf"\b1\s+mark\s+each\s+for\s+any\s+{_N}\s+(?:of|from)\b", re.IGNORECASE)
 _EITHER_LINE = re.compile(r"^\s*either\b", re.IGNORECASE | re.MULTILINE)
 _OR_LINE = re.compile(r"^\s*OR\b", re.MULTILINE)
 
@@ -650,12 +1011,85 @@ def _reason_shape_ok(reason: str, rule: ScoringRule, text: str, marks: int) -> b
 # ---------------------------------------------------------------------------
 
 
+#: A string that states a rule about marks, not an answer the cell does not credit: "each
+#: additional tick", "additional ticks", "more than two ticks", "per extra answer", "not in
+#: combination with MP3", "only once", "max 2", "max2", "1 mark only".
+#: The marker is told not to credit a reject form, so such a string in "reject" would stop an extra
+#: tick from ever being awarded and the penalty or combination node that holds the rule from ever
+#: applying. The rule is a node of the rule tree; the printed guidance stays on the question.
+_RULE_NOUN = (
+    r"(?:ticks?|crosse?s?|answers?|responses?|box(?:es)?|lines?|labels?|words?|circles?|names?"
+    r"|items?|choices?)"
+)
+_COUNT_WORD = r"(?:one|two|three|four|five|six|seven|eight|nine|ten)"
+_MARK_RULE = re.compile(
+    r"\b(?:each|any|every|per)\s+(?:additional|extra)\b|\bin\s+combination\b|\bonly\s+once\b"
+    rf"|\b(?:additional|extra|excess|incorrect|wrong|further|surplus)\s+{_RULE_NOUN}\b"
+    rf"|\bmore\s+than\s+\w+\s+{_RULE_NOUN}\b|\b{_RULE_NOUN}\s+(?:beyond|over)\s+\w+\b"
+    r"|\bin\s+excess\s+of\b|\bmax\.?\s*\d|\bmarks?\s+(?:only|max(?:imum)?)\b"
+    r"|\b(?:each|per|every)\s+(?:error|mistake|omission)s?\b|\bup\s+to\s+\w+\s+marks?\b"
+    r"|\bonce\s+only\b|\bnot\s+both\b|\bonly\s+the\s+first\b"
+    r"|\bfirst\s+(?:\w+\s+)?(?:answers?|responses?)\s+only\b"
+    r"|\b(?:contradictory|conflicting)\s+(?:answers?|responses?)\b|\blist\s+of\s+answers\b"
+    # review 483g S3'': a count of ticks or answers ("a second tick", "five ticks", "5 or more
+    # ticks", "two ticks in one row"), "at most", "at least", "no more than", "any more", and the
+    # plural of a heading ("contradictions", "lists", "a list of more than two")
+    rf"|\b(?:second|third|fourth|fifth|sixth)\s+{_RULE_NOUN}\b"
+    rf"|\b(?:\d+|{_COUNT_WORD})\s+(?:or\s+(?:more|fewer|less)\s+)?{_RULE_NOUN}\b"
+    r"|\bat\s+(?:most|least)\b|\bno\s+(?:more|fewer)\s+than\b|\bany\s+more\b"
+    r"|\bcontradictions\b|\blists\b|\blist\s+of\s+(?:more|over|at\s+least|up\s+to)\b"
+)
+
+
+def _states_mark_rule(folded: str) -> bool:
+    return _MARK_RULE.search(folded) is not None or _MAX_N.search(folded) is not None
+
+
+def _check_lists(reply: AiReadReply, rows: str, guidance: str) -> None:
+    """V4 for the reject and ignore lists: each string is printed text the cell does NOT credit.
+
+    A string is not a creditable answer, which is what the marker would otherwise be told to
+    refuse. So (a) it is printed, in the guidance column or in the rows, on a line that carries an
+    R, I, "reject", "ignore" or "not" before it (within 40 characters, with no A / allow / accept /
+    credit / award, ";" or bracket end between: see :func:`_segments`); a row of the answer cell
+    with no such marker is a credited answer, not an R line. And (b) no string equals, or lies
+    inside, the text or an ``accept`` string of a point that is worth marks, compared without the
+    punctuation at either end. And (c) no string states a rule about marks ("each additional
+    tick", "only once", "max 2"): that is a node of the rule, see :data:`_MARK_RULE`.
+    """
+    credited: list[str] = []
+    for point in reply.points:
+        if point.marks > 0:
+            credited += [_edge_stripped(_fold(point.text)), _edge_stripped(_fold_point(point.text))]
+            credited += [_edge_stripped(_fold(item)) for item in point.accept]
+    segments = [*_segments(guidance), *_segments(rows)]
+    for label, listed in (("reject", reply.reject), ("ignore", reply.ignore)):
+        for item in listed:
+            if _states_mark_rule(_fold(item)):
+                raise AiReadRejected(
+                    TEXT_NOT_IN_SOURCE,
+                    f"{label}: {_short(item)} states a mark rule, not an answer the cell does "
+                    "not credit",
+                )
+            if not _listed(item, segments):
+                raise AiReadRejected(
+                    TEXT_NOT_IN_SOURCE,
+                    f"{label}: {_short(item)} does not follow an R / I / not on its line",
+                )
+            folded = _edge_stripped(_fold(item))
+            if any(_in_source(folded, text, after_negation=True) for text in credited):
+                raise AiReadRejected(
+                    TEXT_NOT_IN_SOURCE, f"{label}: {_short(item)} is a credited answer"
+                )
+
+
 def _check_extras(reply: AiReadReply, source: str) -> None:
-    """V4 for what a point carries beside its text: every ``accept`` and ``underlined`` string.
+    """V4 for what a reply carries beside its point texts.
 
     An ``accept`` string is printed in the cell (or its guidance). An ``underlined`` string is
     printed there too and is part of its own point (a word stem such as "decomposi" counts, so it
     is matched as plain text). ``owtte`` is set only when the cell prints "owtte", "AW" or "ora".
+    The reject and ignore lists are checked apart (:func:`_check_lists`).
     """
     for point in reply.points:
         for item in point.accept:
@@ -672,6 +1106,85 @@ def _check_extras(reply: AiReadReply, source: str) -> None:
             raise AiReadRejected(
                 TEXT_NOT_IN_SOURCE, f"point {point.id} owtte: the cell prints no owtte, AW or ora"
             )
+
+
+def _check_unmarked_table(
+    refusal: StructureRefusal, source: str, reply: AiReadReply, rule: ScoringRule
+) -> None:
+    """V8: a table with no marker per row, or with a printed band, is not credited per row.
+
+    A printed band ("all three correct = 1 mark") gives its marks for the whole table, so a reply
+    holds ONE point worth the tariff (a student with two of three rows right scores nothing).
+    The rule grammar cannot say a band, and a per-row read of one over-credits. Marks printed once
+    for several rows, with no band (``unmarked_rows``), are read as either one point worth the
+    tariff or as one 1-mark point per row, and the second only when the printed row lines are as
+    many as the tariff. No sum may be capped below the number of points it holds (a cap that makes
+    some rows count once).
+    """
+    banded = _BAND.search(source) is not None
+    tariff = refusal.marks
+    if not banded and any(_number(m[1]) == tariff for m in _PICK_N_EACH.finditer(source)):
+        return  # "1 mark each for any two of:" is a pick-N list, not a table with no marker per row
+    worth = {point.id: point.marks for point in reply.points if point.marks > 0}
+    one_point = len(worth) == 1 and next(iter(worth.values())) == tariff
+    if banded and (graded := _graded_band(source, tariff)) is not None:
+        raise AiReadRejected(
+            REASON_SHAPE,
+            f"a graded band cannot be read: {graded}. One point worth the tariff scores nothing "
+            "for a partial answer that the scheme gives a mark, and the rule has no band node",
+        )
+    # A band `_BAND` does not recognise ("two marks for all four; one mark for two or three") is
+    # read as one all-or-nothing point too (the prompt says so), so a lower mark printed anywhere
+    # beside one point worth the tariff refuses the leaf, band found or not. A form of a lower mark
+    # `_MARK_COUNT` cannot read ("- 1", "one for", "otherwise one", "C1", "0, 1 or 2") is no way
+    # out: any number below the tariff refuses (review 483g, B1'').
+    if (
+        one_point
+        and tariff >= 2
+        and (lower := _lower_mark(source, tariff) or _lower_number(source, tariff)) is not None
+    ):
+        raise AiReadRejected(
+            REASON_SHAPE,
+            f"a graded band cannot be read: a lower mark ('{lower}') is printed beside one point "
+            f"worth the tariff {tariff}. One point scores nothing for a partial answer that the "
+            "scheme gives a mark, and the rule has no band node",
+        )
+    if refusal.reason != _UNMARKED_ROWS and not banded:
+        return
+    rows = sum(1 for line in refusal.text.splitlines() if _fold(line))
+    per_row = (
+        len(worth) == tariff and all(marks == 1 for marks in worth.values()) and rows == tariff
+    )
+    if len(worth) > tariff:
+        raise AiReadRejected(
+            REASON_SHAPE,
+            f"{len(worth)} points worth marks outnumber the tariff {tariff} of a table "
+            f"of {rows} rows with no marker per row or a printed band: keep it one point worth "
+            "the tariff",
+        )
+    if banded and not one_point:
+        raise AiReadRejected(
+            REASON_SHAPE,
+            f"a printed band is one point worth the tariff {tariff}, not {len(worth)} point(s) "
+            "worth marks: two right rows would score where the band gives nothing",
+        )
+    if not banded and not one_point and not per_row:
+        raise AiReadRejected(
+            REASON_SHAPE,
+            f"{len(worth)} point(s) worth marks for {rows} printed rows and a tariff of "
+            f"{tariff} with no marker per row: keep it one point worth the tariff, or one 1-mark "
+            "point per row when the rows are as many as the tariff",
+        )
+    positive = set(worth)
+    for node in _walk(rule.root):
+        if isinstance(node, ScoringSum) and node.cap is not None:
+            held = {n.point_id for n in _walk(node) if isinstance(n, ScoringPoint)} & positive
+            if node.cap < len(held):
+                raise AiReadRejected(
+                    REASON_SHAPE,
+                    f"a sum capped at {node.cap} holds {len(held)} points of a table with no "
+                    "marker per row or a printed band",
+                )
 
 
 def validate(cell: AiReadCell, reply: AiReadReply) -> Question:
@@ -704,6 +1217,9 @@ def validate(cell: AiReadCell, reply: AiReadReply) -> Question:
                 for point in reply.points
             ],
             scoring_rule=rule,
+            rejected_answers=list(reply.reject),
+            ignored_answers=list(reply.ignore),
+            notes=refusal.guidance if refusal.guidance and refusal.guidance.strip() else None,
         )
     except ValidationError as exc:
         first = exc.errors()[0]
@@ -717,6 +1233,7 @@ def validate(cell: AiReadCell, reply: AiReadReply) -> Question:
             raise AiReadRejected(TEXT_NOT_IN_SOURCE, f"point {point.id}: {_short(point.text)}")
 
     _check_extras(reply, source)
+    _check_lists(reply, refusal.text, refusal.guidance or "")
 
     paths = _route_paths(rule)
     capacity: dict[tuple[tuple[int, ...], str], int] = {}
@@ -740,11 +1257,12 @@ def validate(cell: AiReadCell, reply: AiReadReply) -> Question:
         raise AiReadRejected(code, "a printed phrase has no matching node in the rule")
     if not _reason_shape_ok(refusal.reason, rule, refusal.text, refusal.marks):
         raise AiReadRejected(REASON_SHAPE, f"the rule has no node for {refusal.reason}")
+    _check_unmarked_table(refusal, source, reply, rule)
     return question
 
 
 def check_reply(cell: AiReadCell, text: str) -> Question:
-    """V1 to V7 on a reply's text."""
+    """V1 to V8 on a reply's text."""
     return validate(cell, parse_reply(text))
 
 
@@ -971,6 +1489,57 @@ def read_cell(
     )
 
 
+def outcome_from_reply(
+    cell: AiReadCell,
+    text: str,
+    *,
+    repeat: int = 1,
+    calls: int = 0,
+    usd: float = 0.0,
+    seconds: float = 0.0,
+) -> CellOutcome:
+    """The outcome of a reply that was already received: V1 to V7 on its text, no call.
+
+    A run that resumes and a replay of a finished run read their saved replies through this, so a
+    reply is always judged by the checks of the code that reads it now. ``calls``, ``usd`` and
+    ``seconds`` are what the original read cost (zero for a reply that was never paid for here).
+    """
+    refusal = cell.refusal
+    try:
+        question = check_reply(cell, text)
+    except AiReadRejected as exc:
+        return CellOutcome(
+            stem=cell.stem,
+            question_id=refusal.question_id,
+            repeat=repeat,
+            status=REJECTED,
+            reason=exc.code,
+            detail=exc.detail,
+            signature=None,
+            question=None,
+            reply_sha256=_sha(text),
+            calls=calls,
+            usd=usd,
+            seconds=seconds,
+            reply_text=text,
+        )
+    return CellOutcome(
+        stem=cell.stem,
+        question_id=refusal.question_id,
+        repeat=repeat,
+        status=ACCEPTED,
+        reason=None,
+        detail="",
+        signature=structure_signature(question),
+        question=question,
+        reply_sha256=_sha(text),
+        calls=calls,
+        usd=usd,
+        seconds=seconds,
+        reply_text=text,
+    )
+
+
 # ---------------------------------------------------------------------------
 # Repeat agreement
 # ---------------------------------------------------------------------------
@@ -999,11 +1568,29 @@ class CellVerdict:
         return sum(o.calls for o in self.outcomes)
 
 
+def _in_every_repeat(lists: Sequence[Sequence[str]]) -> list[str]:
+    """The strings of the first list that every other list has too (folded, edge punctuation off).
+
+    The first list's wording and order are kept; a string one repeat left out is dropped.
+    """
+    keys = [{_edge_stripped(_fold(item)) for item in other} for other in lists[1:]]
+    common: list[str] = []
+    seen: set[str] = set()
+    for item in lists[0]:
+        key = _edge_stripped(_fold(item))
+        if key not in seen and all(key in other for other in keys):
+            common.append(item)
+            seen.add(key)
+    return common
+
+
 def agree(cell: AiReadCell, outcomes: Sequence[CellOutcome]) -> CellVerdict:
     """``accepted`` only if every repeat validated with the same structure signature.
 
     All repeats rejected is ``rejected`` (the first reason); a mix of accepted and rejected, or
-    accepted with different signatures, is ``disagree``.
+    accepted with different signatures, is ``disagree``. The reject and ignore lists are not part
+    of the signature, so repeats may differ on them: an accepted leaf ships the strings that every
+    repeat listed (a string one read added and the other did not is a single read's guess).
     """
     first = outcomes[0]
     accepted = [o for o in outcomes if o.status == ACCEPTED]
@@ -1015,13 +1602,22 @@ def agree(cell: AiReadCell, outcomes: Sequence[CellOutcome]) -> CellVerdict:
         status, reason = DISAGREE, "signatures_differ"
     else:
         status, reason = ACCEPTED, None
+    question = None
+    if status == ACCEPTED and first.question is not None:
+        questions = [o.question for o in outcomes if o.question is not None]
+        question = first.question.model_copy(
+            update={
+                "rejected_answers": _in_every_repeat([q.rejected_answers for q in questions]),
+                "ignored_answers": _in_every_repeat([q.ignored_answers for q in questions]),
+            }
+        )
     return CellVerdict(
         stem=cell.stem,
         question_id=cell.refusal.question_id,
         refusal_reason=cell.refusal.reason,
         status=status,
         reason=reason,
-        question=first.question if status == ACCEPTED else None,
+        question=question,
         signature=first.signature if status == ACCEPTED else None,
         reply_sha256=first.reply_sha256,
         outcomes=tuple(outcomes),
@@ -1166,7 +1762,7 @@ def admin_flags(
         "version": 1,
         "stem": stem,
         "prompt_version": prompt_version,
-        "prompt_sha256": prompt_sha256(),
+        "prompt_sha256": prompt_sha256(prompt_version),
         "cells": [
             {
                 "question_id": v.question_id,
