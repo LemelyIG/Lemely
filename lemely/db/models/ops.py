@@ -126,6 +126,36 @@ class ReviewQueueItem(TimestampMixin, Base):
     )
 
 
+class ConsoleQuestionOverride(Base):
+    """Audited teacher mark override for a grading-console question."""
+
+    __tablename__ = "console_question_overrides"
+    __table_args__ = (
+        sa.UniqueConstraint(
+            "teacher_paper_id", "question_id", name="uq_console_question_overrides_paper_question"
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=sa.text("gen_random_uuid()")
+    )
+    teacher_paper_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        sa.ForeignKey("teacher_papers.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    question_id: Mapped[str] = mapped_column(sa.Text, nullable=False)
+    awarded_marks: Mapped[int] = mapped_column(sa.Integer, nullable=False)
+    breakdown: Mapped[dict | None] = mapped_column(JSONB, nullable=True)  # type: ignore[type-arg]
+    note: Mapped[str | None] = mapped_column(sa.Text, nullable=True)
+    actor_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), sa.ForeignKey("users.id"), nullable=False
+    )
+    overridden_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True), nullable=False, server_default=sa.text("now()")
+    )
+
+
 class Announcement(TimestampMixin, Base):
     """An announcement published by a teacher or school admin.
 

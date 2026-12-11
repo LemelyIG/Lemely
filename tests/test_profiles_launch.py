@@ -24,6 +24,20 @@ def test_biology_paper_types() -> None:
     ]
 
 
+def test_chemistry_igcse_paper_types() -> None:
+    p = get_profile("0620")
+    assert p.name == "Chemistry" and p.level == "igcse" and p.strict_science_shapes
+    assert [p.paper_type(n, "") for n in (1, 2, 3, 4, 5, 6)] == [
+        MCQ,
+        MCQ,
+        THEORY_CORE,
+        THEORY_EXTENDED,
+        PRACTICAL,
+        ALTERNATIVE_PRACTICAL,
+    ]
+    assert exam_label("0620") == "Cambridge IGCSE"
+
+
 def test_chemistry_o_level() -> None:
     p = get_profile("5070")
     assert p.name == "Chemistry" and p.level == "o_level"

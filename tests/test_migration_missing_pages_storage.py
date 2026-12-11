@@ -50,7 +50,7 @@ if TYPE_CHECKING:
 import_all_models()
 
 REVISION = "0077_missing_pages_storage"
-DOWN_REVISION = "0081_pearson_january_session"
+DOWN_REVISION = "0082_console_question_overrides"
 TABLES = (
     "feature_switches",
     "upload_scheme_versions",

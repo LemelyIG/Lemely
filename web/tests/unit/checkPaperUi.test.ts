@@ -58,11 +58,14 @@ describe("CheckPaper while a mark scheme uploads", () => {
 
 describe("CheckPaper outside the subject's window", () => {
   const TOO_OLD = "We mark papers from 2019 onwards. Try a more recent paper."
+  // Biology and Chemistry start in 2023 (owner decision 149): the server names the year, the
+  // screen shows the sentence as it is.
+  const TOO_OLD_2023 = "We mark papers from 2023 onwards. Try a more recent paper."
   const TOO_NEW = "The mark scheme for this paper isn't out yet. Try again after it's published."
   const refused = (refusal: string, schemeSource: DetectResult["schemeSource"] = "none"): string =>
     check({ detect: { schemeSource, paper: PAPER.paper, refusal } })
 
-  it.each([TOO_OLD, TOO_NEW])("says %s instead of 'no mark scheme', and offers only a change of paper", (sentence) => {
+  it.each([TOO_OLD, TOO_OLD_2023, TOO_NEW])("says %s instead of 'no mark scheme', and offers only a change of paper", (sentence) => {
     const html = refused(sentence)
     expect(html).toContain("0580/42")
     expect(html).toContain(sentence.replaceAll("'", "&#x27;"))

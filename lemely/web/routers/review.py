@@ -571,7 +571,7 @@ def get_review_item_crop(
     the two routes must never disagree about the same caller and item, and
     ``test_crop_route_refuses_a_caller_who_cannot_see_the_student`` pins that
     by comparison. For an item the caller MAY see, every "there is no image
-    here" — no such item, a console item, no upload, no box, or a stored
+    here" — no such item, no upload or scan, no box, or a stored
     object that has expired — answers with the same 404 and the same body, so
     the response cannot be used to learn which of the caller's students have
     scans on file or why a crop is missing. The distinguishable reason is

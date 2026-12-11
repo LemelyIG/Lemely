@@ -30,15 +30,13 @@ describe("answerViewFromReviewItem", () => {
     expect(v.cannotAdjustReason).toBeNull()
   })
   it("treats console papers honestly (K7, I16)", () => {
-    const v = answerViewFromReviewItem(detail({ source: "console_paper", studentId: null, className: null, questionResultId: null, hasSourceBox: false, sourcePage: null }))
+    const v = answerViewFromReviewItem(detail({ source: "console_paper", studentId: null, className: null, questionResultId: null, hasSourceBox: true, sourcePage: 2 }))
     expect(v.studentHref).toBeNull()
     expect(v.subtitle.startsWith("Grading console · ")).toBe(true)
-    expect(v.hasScan).toBe(false)
-    expect(v.pageLabel).toBeNull()
-    expect(v.canAdjust).toBe(false)
-    expect(v.cannotAdjustReason).toBe(
-      "Papers marked in the grading console store no per-question result to record a new mark on. Accept as-is, or re-run the paper from the console.",
-    )
+    expect(v.hasScan).toBe(true)
+    expect(v.pageLabel).toBe("Page 2 · 0580/42")
+    expect(v.canAdjust).toBe(true)
+    expect(v.cannotAdjustReason).toBeNull()
   })
   it("lists only self-marked points as Student said lines (I12)", () => {
     const v = answerViewFromReviewItem(

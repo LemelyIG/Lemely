@@ -24,11 +24,10 @@ import { SCAN_ACCEPT, SCHEME_ACCEPT } from "@/lib/scanAccept"
 const screens = [
   ["src", "portals", "student", "screens", "CorrectPaper.tsx"],
   ["src", "components", "scan", "DropZone.tsx"],
-  ["src", "portals", "teacher", "papers", "MarkPapersConsole.tsx"],
   ["src", "portals", "teacher", "screens", "MarkSchemes.tsx"],
 ] as const
 
-const schemeInputs = new Set(["scheme-file", "grading-scheme-file", "library-scheme-file"])
+const schemeInputs = new Set(["scheme-file", "library-scheme-file"])
 
 const readScreen = (parts: readonly string[]) =>
   readFileSync(join(import.meta.dirname, "..", "..", ...parts), "utf8")

@@ -51,4 +51,17 @@ def test_data_file_is_plausible_and_unique() -> None:
 def test_committed_json_files_are_valid_json() -> None:
     root = _DATA.parent.parent.parent
     manifest = json.loads((root / "corpus" / "question-papers" / "manifest.json").read_text())
-    assert len(manifest["papers"]) >= 2 * len(json.loads(_DATA.read_text())["papers"]) - 1
+    # Every page-count row is one question paper in the manifest, with the same page counts. A
+    # question paper may be added before its mark scheme, so the manifest need not hold an "ms"
+    # entry for every row.
+    letters = {"Feb/Mar": "m", "May/June": "s", "Oct/Nov": "w"}
+    qp = {e["filename"]: e for e in manifest["papers"] if e["kind"] == "qp"}
+    rows = json.loads(_DATA.read_text())["papers"]
+    assert len(qp) == len(rows)
+    for r in rows:
+        name = (
+            f"{r['subject_code']}_{letters[r['session']]}{r['year'] % 100:02d}"
+            f"_qp_{r['paper_number']}{r['variant']}.pdf"
+        )
+        entry = qp[name]
+        assert (entry["pages"], entry["blank_pages"]) == (r["total_pages"], r["blank_pages"])

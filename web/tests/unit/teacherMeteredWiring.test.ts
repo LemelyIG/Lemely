@@ -6,24 +6,18 @@ import { stripComments } from "./support/jsxSource"
 const ROOT = join(import.meta.dirname, "..", "..")
 const read = (p: string) => stripComments(readFileSync(join(ROOT, p), "utf8"))
 
-describe("MarkPapersConsole.tsx", () => {
-  const source = read("src/portals/teacher/papers/MarkPapersConsole.tsx")
+describe("LedgerSheet.tsx", () => {
+  const source = read("src/portals/teacher/papers/LedgerSheet.tsx")
 
-  it("gates the upload on a mark_paper estimate", () => {
-    expect(source).toContain('action: "mark_paper"')
-    expect(source).toMatch(/<EstimateRange[\s\S]*?gate=\{uploadGate\}[\s\S]*?audience="teacher"[\s\S]*?subjectUnknown/)
-    expect(source).toContain("if (uploadGate.captureError(err))")
-  })
-
-  it("gates the regrade on a regrade estimate for the selected paper", () => {
+  it("gates the regrade on a regrade estimate for the paper", () => {
     expect(source).toContain('action: "regrade"')
     expect(source).toMatch(/<EstimateRange[\s\S]*?gate=\{regradeGate\}/)
     expect(source).toContain("disabled={regrade.isPending || regradeGate.block !== null}")
     expect(source).toContain("!parseUsageBlock(regrade.error)")
   })
 
-  it("refreshes the meter after both", () => {
-    expect(source.match(/invalidateUsage\(/g)?.length ?? 0).toBeGreaterThanOrEqual(2)
+  it("refreshes the meter after it", () => {
+    expect(source).toContain("invalidateUsage(")
   })
 })
 
@@ -39,11 +33,11 @@ describe("QuizBuilder.tsx", () => {
   })
 })
 
-describe("MarkPapersConsole.tsx accessibility and copy", () => {
-  const source = read("src/portals/teacher/papers/MarkPapersConsole.tsx")
+describe("LedgerSheet.tsx accessibility and copy", () => {
+  const source = read("src/portals/teacher/papers/LedgerSheet.tsx")
 
-  it("fits both estimate notices under the h1 with level-2 headings", () => {
-    expect(source.match(/headingLevel=\{2\}/g)?.length ?? 0).toBe(2)
+  it("fits the estimate notice under the h1 with a level-2 heading", () => {
+    expect(source.match(/headingLevel=\{2\}/g)?.length ?? 0).toBe(1)
   })
 
   it("does not call a blocked regrade a pause", () => {
