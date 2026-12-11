@@ -44,20 +44,22 @@ def test_console_question_override_schema_and_migration_head() -> None:
     revision = script.get_revision("0082_console_question_overrides")
     assert revision is not None
     assert revision.down_revision == "0081_pearson_january_session"
-    assert script.get_current_head() == revision.revision
+    # Ancestry, not an exact head: the missing-pages chain (0077-0079) sits on top of 0082.
+    (head,) = script.get_heads()
+    assert revision.revision in {r.revision for r in script.iterate_revisions(head, "base")}
 
 
 def test_console_question_override_migration_downgrades_additively(
     migrated_sessionmaker_with_downgrade,
 ) -> None:
     from lemely.db.models import import_all_models
-    from tests.test_migration_tutoring_enums import current_revision
+    from tests.test_migration_tutoring_enums import current_revision, head_revision
 
     sessionmaker, downgrade_to = migrated_sessionmaker_with_downgrade
     import_all_models()
     with sessionmaker() as session:
         assert object_names(session, ["console_question_overrides"]) == _orm_names()
-        assert current_revision(session) == "0082_console_question_overrides"
+        assert current_revision(session) == head_revision()
 
     downgrade_to("0081_pearson_january_session")
     with sessionmaker() as session:
