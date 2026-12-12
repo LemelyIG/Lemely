@@ -58,7 +58,7 @@ def test_missing_questions_are_named_as_zero() -> None:
     assert [q.question_id for q in report.missing] == MISSING
     assert all(q.awarded_marks == 0 and q.maximum_marks == 1 for q in report.missing)
     assert report.missing_note == MISSING_AS_ZERO_TEXT
-    assert MISSING_AS_ZERO_TEXT == "These questions are missing and count as zero."
+    assert MISSING_AS_ZERO_TEXT == "Missing page: scored 0."
 
 
 def test_total_is_the_sum_of_every_scored_leaf_not_the_supplied_scope() -> None:

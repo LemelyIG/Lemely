@@ -17,8 +17,10 @@ if TYPE_CHECKING:
 
     from lemely.core.loose_schemas import MarkScheme, Question
 
-# The Q2 C / N5 words, the same for a list known before marking and one found during it.
-MISSING_AS_ZERO_TEXT = "These questions are missing and count as zero."
+# The result line (owner decision 118, 2026-12-08), the same for a list known before marking and
+# one found during it. The web copy file ``web/src/lib/missingPagesCopy.ts`` carries it too, and
+# ``tests/test_missing_pages_copy.py`` keeps the two equal.
+MISSING_AS_ZERO_TEXT = "Missing page: scored 0."
 
 
 class CompletenessBasis(StrEnum):
