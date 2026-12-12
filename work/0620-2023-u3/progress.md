@@ -19,3 +19,4 @@ Unverified: a separate verifier thread checks these.
 - 04:41Z 0620_s25_ms_32: complete; unblocked: 4b_i drawn ethanol written as a faithful description, printed marks kept (whole molecule correct = 2 / no covalent bond between O-H = 1)
 - 04:41Z 0620_s25_ms_33: complete; re-done: 3e_i formula inline with subscripts
 - 04:41Z 0620_w25_ms_31: complete; re-done: 3a_ii, 4a, 4f_i formulas inline with subscripts
+- 04:42Z 0620_w25_ms_32: complete; unblocked: 4h_i drawn ethanol described with the printed marks kept; 4a and 7c formulas inline with subscripts
