@@ -42,12 +42,14 @@ def test_the_default_from_year_is_each_subjects_first_year() -> None:
     bio = cov.expected_components("0610", (1, 2, 3, 4, 6), through="m26")
     chem = cov.expected_components("5070", (1, 2, 4), through="m26")
     maths = cov.expected_components("0580", (1, 2, 3, 4), through="m26")
-    # Biology and Chemistry: m23 to m26 is 4 Feb/Mar + 3 May/June + 3 Oct/Nov series
-    # (1 + 3 + 3 variants each) per paper: 22 components a paper (owner decision 149).
+    # Biology: m23 to m26 is 4 Feb/Mar + 3 May/June + 3 Oct/Nov series (1 + 3 + 3 variants
+    # each) per paper: 22 components a paper (owner decision 149).
     assert bio[0].series == "m23"
     assert {c.series[1:] for c in bio} == {"23", "24", "25", "26"}
     assert len(bio) == 5 * 22
-    assert len(chem) == 3 * 22
+    # O Level Chemistry sits no Feb/Mar and prints no variant 3: 3 + 3 series of 2 variants.
+    assert chem[0].series == "s23"
+    assert len(chem) == 3 * 12
     assert maths[0].series == "m19"
     # Every other subject keeps 2019: 8 Feb/Mar + 7 May/June + 7 Oct/Nov series.
     assert len(maths) == 4 * (8 + 3 * 7 + 3 * 7)
@@ -59,12 +61,13 @@ def test_an_explicit_from_year_wins_over_the_subjects_first_year() -> None:
     assert len(comps) == 8 + 3 * 7 + 3 * 7
 
 
-def test_the_launch_grid_reports_176_components_by_default(
+def test_the_launch_grid_reports_146_components_by_default(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     corpus = build_corpus(tmp_path, march_2019())  # another subject's files: none of ours exist
     assert cov.main([*LAUNCH_SPECS, "--through", "m26", "--corpus-dir", str(corpus)]) == 1
-    assert "176 components, 0 covered, 0 excepted, 176 red" in capsys.readouterr().out
+    # 0610: 5 papers x 22; 5070: 3 papers x 12 (no Feb/Mar, no variant 3).
+    assert "146 components, 0 covered, 0 excepted, 146 red" in capsys.readouterr().out
 
 
 def test_the_launch_grid_from_2019_is_the_wider_grid(
@@ -73,14 +76,107 @@ def test_the_launch_grid_from_2019_is_the_wider_grid(
     corpus = build_corpus(tmp_path, march_2019())
     args = [*LAUNCH_SPECS, "--through", "m26", "--from-year", "2019", "--corpus-dir", str(corpus)]
     assert cov.main(args) == 1
-    assert "400 components, 0 covered, 0 excepted, 400 red" in capsys.readouterr().out
+    # 0610: 5 papers x (8 + 3 x 7 + 3 x 7); 5070: 3 papers x 2 x (7 + 7).
+    assert "334 components, 0 covered, 0 excepted, 334 red" in capsys.readouterr().out
 
 
 def test_subject_spec_names_its_own_papers() -> None:
     assert cov.parse_subject("0580") == ("0580", (1, 2, 3, 4))
     assert cov.parse_subject("5070:1,2") == ("5070", (1, 2))
-    with pytest.raises(ValueError, match="four-digit"):
-        cov.parse_subject("580")
+    assert cov.parse_subject("4MA1") == ("4MA1", (1, 2))
+    assert cov.parse_subject("4WM:1") == ("4WM", (1,))
+    for bad in ("580", "4XMA1", "WMA11"):
+        with pytest.raises(ValueError, match="four-digit"):
+            cov.parse_subject(bad)
+
+
+def variants_by_series(
+    code: str, paper: int, *, from_year: int, through: str
+) -> dict[str, set[int]]:
+    out: dict[str, set[int]] = {}
+    for c in cov.expected_components(code, (paper,), from_year=from_year, through=through):
+        out.setdefault(c.series, set()).add(c.variant)
+    return out
+
+
+def test_5070_sits_no_feb_mar_and_no_variant_3() -> None:
+    got = variants_by_series("5070", 1, from_year=2019, through="w20")
+    assert got == {"s19": {1, 2}, "w19": {1, 2}, "s20": {1, 2}, "w20": {1, 2}}
+
+
+def test_0620_oct_nov_practical_has_no_variant_1_from_2023() -> None:
+    p5 = variants_by_series("0620", 5, from_year=2022, through="w23")
+    assert p5 == {
+        "m22": {2},
+        "s22": {1, 2, 3},
+        "w22": {1, 2, 3},
+        "m23": {2},
+        "s23": {1, 2, 3},
+        "w23": {2, 3},
+    }
+    # Only paper 5 is narrowed; the other papers keep variants 1 to 3.
+    assert variants_by_series("0620", 6, from_year=2023, through="w23")["w23"] == {1, 2, 3}
+
+
+@pytest.mark.parametrize("code", ["0610", "0625"])
+def test_biology_and_physics_keep_an_oct_nov_paper_51(code: str) -> None:
+    assert variants_by_series(code, 5, from_year=2023, through="w25")["w25"] == {1, 2, 3}
+
+
+def test_cambridge_subjects_without_an_entry_keep_decision_120() -> None:
+    for code in ("0580", "0606", "0610", "0625"):
+        assert code not in cov.SERIES_BY_SUBJECT
+        assert cov.series_rule(code) is cov.CAIE_SERIES
+
+
+def test_4ma1_series_follow_pearsons_documents() -> None:
+    got = variants_by_series("4MA1", 1, from_year=2019, through="w24")
+    every, plain = {1, 2, 3, 4}, {1, 2}
+    assert got["j19"] == every
+    assert got["s19"] == every
+    assert got["w19"] == plain
+    assert got["w20"] == every  # November 2020 printed R papers
+    assert got["w21"] == plain
+    assert got["j23"] == every
+    assert "j24" not in got  # no January series after January 2023
+    assert not any(series.startswith("m") for series in got)  # Pearson sits no Feb/Mar
+
+
+def test_4wm_has_june_and_november_only() -> None:
+    got = variants_by_series("4WM", 2, from_year=2025, through="w25")
+    assert got == {"s25": {1, 2, 3, 4}, "w25": {1, 2}}
+
+
+def test_pearson_stems_carry_the_printed_paper_label() -> None:
+    comps = cov.expected_components("4MA1", (1, 2), from_year=2019, through="j19")
+    assert [c.stem("ms") for c in comps] == [
+        "4MA1_j19_ms_1F",
+        "4MA1_j19_ms_1H",
+        "4MA1_j19_ms_1FR",
+        "4MA1_j19_ms_1HR",
+        "4MA1_j19_ms_2F",
+        "4MA1_j19_ms_2H",
+        "4MA1_j19_ms_2FR",
+        "4MA1_j19_ms_2HR",
+    ]
+    assert comps[0].session == "January"
+
+
+def test_a_pearson_grid_runs_from_the_command_line(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    corpus = build_corpus(tmp_path, march_2019())
+    args = ["-s", "4MA1", "--from-year", "2023", "--through", "w23", "--corpus-dir", str(corpus)]
+    assert cov.main(args) == 1
+    out = capsys.readouterr().out
+    # j23 and s23: 2 papers x 4; w23: 2 papers x 2.
+    assert "20 components, 0 covered, 0 excepted, 20 red" in out
+    assert "RED 4MA1_j23_*_1HR:" in out
+
+
+def test_a_malformed_through_series_is_a_usage_error(tmp_path: Path) -> None:
+    corpus = build_corpus(tmp_path, march_2019())
+    assert cov.main(["-s", "0580", "--through", "2026", "--corpus-dir", str(corpus)]) == 2
 
 
 def test_full_corpus_is_green(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
