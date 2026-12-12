@@ -285,6 +285,172 @@
      "expect": 3
     }
    ]
+  },
+  {
+   "question_id": "4a",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u1/pipe/cache/partial/0620_w25_ms_32.json",
+   "base_leaf_sha256": "25cf4a23fbb2f7114db0f04dcc105c2a46170d3b1dca68a1bd00ad5c57c81980",
+   "base_state": "det refusal: unmarked_rows (a multi-mark point over printed rows with no mark beside any row)",
+   "parent_id": "4",
+   "leaf_marks": 1,
+   "pdf_page": 8,
+   "printed_text": "C10H18O",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "C₁₀H₁₈O",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    },
+    "marks": 1,
+    "notes": "Printed C10H18O with the numbers as subscripts (and the charge as a superscript where shown); det had split them onto a second line."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "7c",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u1/pipe/cache/partial/0620_w25_ms_32.json",
+   "base_leaf_sha256": "889be834e21b8241e6bc83921508906dc1dee64fd1bc9fe41ca9382c50332c7d",
+   "base_state": "det refusal: unmarked_rows (a multi-mark point over printed rows with no mark beside any row)",
+   "parent_id": "7",
+   "leaf_marks": 1,
+   "pdf_page": 12,
+   "printed_text": "chlorine / Cl2",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "chlorine / Cl₂",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    },
+    "marks": 1,
+    "notes": "Printed 'chlorine / Cl2' with 2 as a subscript; det had split it onto a second line."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "4h_i",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u1/pipe/cache/partial/0620_w25_ms_32.json",
+   "base_leaf_sha256": "aac5f3defabbd5c59f70db2c3d542e121f754ac5d192904008d89def7f981381",
+   "base_state": "det refusal: unmarked_rows (a multi-mark point over printed rows with no mark beside any row)",
+   "parent_id": "4h",
+   "leaf_marks": 2,
+   "pdf_page": 9,
+   "printed_text": "[drawn displayed formula of ethanol: H3C–CH2–O–H with every bond shown]\n2 carbons AND 1 OH group (1)\nall structure is correct (1)",
+   "replace": {
+    "type": "diagram",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "2 carbons AND 1 OH group: the displayed formula of ethanol shows two carbon atoms and one O–H group",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "all structure is correct: displayed formula of ethanol with a C–C single bond, three H on the first carbon, two H and the O on the second carbon, and the O–H bond, all atoms and all bonds shown",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "marks": 2,
+    "notes": "The scheme prints a drawing of the displayed formula of ethanol with the two printed marks '2 carbons AND 1 OH group (1)' and 'all structure is correct (1)'; the points keep those words and describe what the drawing shows."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
   }
  ]
 }

@@ -10,4 +10,13 @@ cell(st, "2a", "2", 2, 6,
 cell(st, "8d", "8", 2, 11, "60 (2)\nIf 2 marks are not scored 1 mark for H = (4 × 1) = 4 or O = (2 × 16) = 32",
      [P("60", 2), P("H = (4 × 1) = 4 or O = (2 × 16) = 32", 1)], qtype="calculation", rule=B(1, 2),
      notes="60 (2); if 2 marks are not scored, 1 mark for H = (4 × 1) = 4 or O = (2 × 16) = 32.", tests=[(["p2"], 1)])
+cell(st, "4a_ii", "4a", 1, 8, "C6H10O4", [P("C₆H₁₀O₄")],
+     notes="Printed C6H10O4 with the numbers as subscripts (and the charge as a superscript where shown); det had split them onto a second line.", tests=[(["p1"], 1)], base_leaf=True)
+cell(st, "6e", "6", 1, 10, "CO32–", [P("CO₃²⁻")],
+     notes="Printed CO32– with the numbers as subscripts (and the charge as a superscript where shown); det had split them onto a second line.", tests=[(["p1"], 1)], base_leaf=True)
+cell(st, "4b_ii", "4b", 1, 8,
+     "[drawn displayed formula: H3C–CH2Cl with every bond shown: left carbon with three H, right carbon with two H and Cl, C–C single bond]",
+     [P("displayed formula of chloroethane: two carbon atoms joined by a C–C single bond, one carbon bonded to three H atoms, the other to two H atoms and one Cl atom, all bonds shown")],
+     qtype="diagram", base_leaf=True, cls="C11", base_state="det leaf with no answer points: the printed answer is a drawn structure",
+     notes="The scheme prints only a drawing of the displayed formula of chloroethane (the substitution product of ethane and chlorine), every bond drawn; the point describes that drawing.")
 write(st)

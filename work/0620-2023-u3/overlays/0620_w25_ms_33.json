@@ -1,0 +1,1215 @@
+{
+ "format": "l8r-overlay-1",
+ "stem": "0620_w25_ms_33",
+ "ms_pdf": "0620_w25_ms_33.pdf",
+ "ms_pdf_sha256": "dd527a61fba707beeac0ef992c94e42a023507bca6ff466a6c7bff1bb8c8dd27",
+ "entries": [
+  {
+   "question_id": "2a",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: table_cells (the answer is a grid)",
+   "parent_id": "2",
+   "leaf_marks": 2,
+   "pdf_page": 7,
+   "printed_text": "table rows, each with its own mark:\nnumber of neutrons | 77 (1)\nnumber of nucleons | 131 (1)",
+   "replace": {
+    "type": "table",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "number of neutrons: 77",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "number of nucleons: 131",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "marks": 2,
+    "notes": "Two separately marked table rows (1 each): neutrons 77; nucleons 131."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "2b",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: table_cells (the answer is a grid)",
+   "parent_id": "2",
+   "leaf_marks": 2,
+   "pdf_page": 7,
+   "printed_text": "two tables, each with its own mark (change | effect on the volume of xenon):\ntemperature is decreased | decreases (1)\npressure is decreased | Increases (1)",
+   "replace": {
+    "type": "table",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "temperature is decreased: volume of xenon decreases",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "pressure is decreased: volume of xenon increases",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "marks": 2,
+    "notes": "Two separately marked rows (1 each); the change is repeated on each row so a swapped answer does not score."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "4e_i",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: table_cells (the answer is a grid)",
+   "parent_id": "4e",
+   "leaf_marks": 1,
+   "pdf_page": 8,
+   "printed_text": "(family of similar) compounds with similar chemical properties / same functional group",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "(family of similar) compounds with similar chemical properties / same functional group",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    },
+    "marks": 1,
+    "notes": "Recovered from the det table refusal that spanned pages 8-9."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "4e_ii",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "no det leaf: the det refusal of the cell before it swallowed this part",
+   "parent_id": "4e",
+   "leaf_marks": 1,
+   "pdf_page": 9,
+   "printed_text": "C₈H₁₇OH",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "C₈H₁₇OH",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    },
+    "marks": 1,
+    "notes": "Printed C8H17OH with the numbers as subscripts."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "4e_iii",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "no det leaf: the det refusal of the cell before it swallowed this part",
+   "parent_id": "4e",
+   "leaf_marks": 1,
+   "pdf_page": 9,
+   "printed_text": "any value –15 to 6 inclusive",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "any value –15 to 6 inclusive",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    },
+    "marks": 1
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "4f_i",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "no det leaf: the det refusal of the cell before it swallowed this part",
+   "parent_id": "4",
+   "leaf_marks": 1,
+   "pdf_page": 9,
+   "printed_text": "carbon dioxide",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "carbon dioxide",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    },
+    "marks": 1
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "4f_ii",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "no det leaf: the det refusal of the cell before it swallowed this part",
+   "parent_id": "4",
+   "leaf_marks": 1,
+   "pdf_page": 9,
+   "printed_text": "(from white to) blue",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "(from white to) blue",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    },
+    "marks": 1
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "4g",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "no det leaf: the det refusal of the cell before it swallowed this part",
+   "parent_id": "4",
+   "leaf_marks": 3,
+   "pdf_page": 9,
+   "printed_text": "aqueous glucose (1)\nAND\nup to two from:\n25–35 °C (1)\nyeast (1)\nabsence of oxygen (1)",
+   "replace": {
+    "type": "explanation",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "aqueous glucose",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "25–35 °C",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "yeast",
+      "marks": 1
+     },
+     {
+      "id": "p4",
+      "point": "absence of oxygen",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p2"
+         },
+         {
+          "kind": "point",
+          "point_id": "p3"
+         },
+         {
+          "kind": "point",
+          "point_id": "p4"
+         }
+        ],
+        "cap": 2
+       }
+      ]
+     }
+    },
+    "marks": 3,
+    "notes": "aqueous glucose (1) AND up to two from 25–35 °C, yeast, absence of oxygen (1 each), max 3."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1",
+      "p3"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "4h",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "no det leaf: the det refusal of the cell before it swallowed this part",
+   "parent_id": "4",
+   "leaf_marks": 2,
+   "pdf_page": 9,
+   "printed_text": "[drawn displayed formula of ethanoic acid: CH3 carbon with three H, single bond to the second carbon, which has =O and –O–H]\nCOOH group (1)\nrest of structure (1)",
+   "replace": {
+    "type": "diagram",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "COOH group: in the displayed formula of ethanoic acid, the COOH group drawn as a carbon with a C=O double bond and a C–O single bond to an O–H, all bonds shown",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "rest of structure: the CH₃ group drawn as a carbon bonded to three H atoms and by a C–C single bond to the COOH carbon, all bonds shown",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "marks": 2,
+    "notes": "The scheme prints a drawing of the displayed formula of ethanoic acid (CH₃–COOH with every bond shown) with the two printed marks 'COOH group (1)' and 'rest of structure (1)'; the points describe what each mark needs in that drawing."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "5c",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: table_cells (the answer is a grid)",
+   "parent_id": "5",
+   "leaf_marks": 2,
+   "pdf_page": 9,
+   "printed_text": "grey-black (1)\nsolid (1)",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "grey-black",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "solid",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "marks": 2,
+    "notes": "Recovered from the det table refusal that spanned pages 9-10."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "5d_i",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "no det leaf: the det refusal of the cell before it swallowed this part",
+   "parent_id": "5",
+   "leaf_marks": 2,
+   "pdf_page": 10,
+   "printed_text": "any two from:\n• sinks\n• effervescence/bubbles/fizzing\n• solid gets smaller / disappears\n• temperature increases / heat produced\n• white solid forms",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "sinks",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "effervescence/bubbles/fizzing",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "solid gets smaller / disappears",
+      "marks": 1
+     },
+     {
+      "id": "p4",
+      "point": "temperature increases / heat produced",
+      "marks": 1
+     },
+     {
+      "id": "p5",
+      "point": "white solid forms",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       }
+      ],
+      "cap": 2
+     }
+    },
+    "marks": 2,
+    "notes": "any two from the five, 1 mark each."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "5d_ii",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "no det leaf: the det refusal of the cell before it swallowed this part",
+   "parent_id": "5",
+   "leaf_marks": 2,
+   "pdf_page": 10,
+   "printed_text": "calcium hydroxide (1)\nhydrogen (1)",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "calcium hydroxide",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "hydrogen",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "marks": 2
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "5e_i",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "no det leaf: the det refusal of the cell before it swallowed this part",
+   "parent_id": "5",
+   "leaf_marks": 1,
+   "pdf_page": 10,
+   "printed_text": "pH 1 circled",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "pH 1 circled",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    },
+    "marks": 1
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "5e_ii",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "no det leaf: the det refusal of the cell before it swallowed this part",
+   "parent_id": "5",
+   "leaf_marks": 1,
+   "pdf_page": 10,
+   "printed_text": "OH⁻",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "OH⁻",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    },
+    "marks": 1
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "5e_iii",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "no det leaf: the det refusal of the cell before it swallowed this part",
+   "parent_id": "5",
+   "leaf_marks": 2,
+   "pdf_page": 10,
+   "printed_text": "(from) red (1)\n(to) yellow (1)",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "(from) red",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "(to) yellow",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "marks": 2
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "5f",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "no det leaf: the det refusal of the cell before it swallowed this part",
+   "parent_id": "5",
+   "leaf_marks": 2,
+   "pdf_page": 10,
+   "printed_text": "flame test (1)\nred (flame) colour (1)",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "flame test",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "red (flame) colour",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "marks": 2
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "5g",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "no det leaf: the det refusal of the cell before it swallowed this part",
+   "parent_id": "5",
+   "leaf_marks": 3,
+   "pdf_page": 10,
+   "printed_text": "[drawn dot-and-cross diagram: [Li]+ with one shell of 2 crosses; [Cl]– with shells of 2, 8 and 8, the outer shell 7 dots and 1 cross]\nLi⁺ ion correct (1)\nCl⁻ ion correct (1)\nboth charges correct (1)",
+   "replace": {
+    "type": "diagram",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "Li⁺ ion correct: lithium ion drawn with one shell holding 2 electrons (no outer electron left)",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "Cl⁻ ion correct: chloride ion drawn with shells of 2, 8 and 8 electrons, the outer shell of 8 including the one electron gained from lithium (7 dots and 1 cross)",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "both charges correct: + on the lithium ion and – on the chloride ion",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "marks": 3,
+    "notes": "The scheme prints a dot-and-cross diagram of lithium chloride with the three printed marks 'Li⁺ ion correct', 'Cl⁻ ion correct' and 'both charges correct'; the points describe what the drawing shows for each."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "6b_iii",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u1/pipe/cache/partial/0620_w25_ms_33.json",
+   "base_leaf_sha256": "f572fad23030a62182a8022a5d70bcf12f9796af4a6d523f05cae26f5ba537fa",
+   "base_state": "det refusal: unmarked_rows (a multi-mark point over printed rows with no mark beside any row)",
+   "parent_id": "6b",
+   "leaf_marks": 2,
+   "pdf_page": 11,
+   "printed_text": "any 2 from:\n• hard(er)\n• strong(er)\n• more resistant to corrosion",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "hard(er)",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "strong(er)",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "more resistant to corrosion",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ],
+      "cap": 2
+     }
+    },
+    "marks": 2,
+    "notes": "any 2 from the three, 1 mark each (det gave the points with no cap)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "6c_i",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u1/pipe/cache/partial/0620_w25_ms_33.json",
+   "base_leaf_sha256": "f1344b07737f06fec55acde5f906e21bea5c7b6423d4133fdf697b76516d8991",
+   "base_state": "det refusal: unmarked_rows (a multi-mark point over printed rows with no mark beside any row)",
+   "parent_id": "6c",
+   "leaf_marks": 1,
+   "pdf_page": 11,
+   "printed_text": "acid rain [Marks column prints 2]",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "acid rain",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    },
+    "marks": 1,
+    "notes": "The scheme's Marks column prints 2, but the question paper gives 6(c)(i) [1] (Q6 totals 11) and there is one answer; encoded as 1 mark, which brings the paper to 80."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "7f",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "no det leaf: the det refusal of the cell before it swallowed this part",
+   "parent_id": "7",
+   "leaf_marks": 2,
+   "pdf_page": 12,
+   "printed_text": "lines drawn:\nhydrated CoCl₂ – solid CoCl₂ chemically combined with water\naqueous CoCl₂ – CoCl₂ dissolved in water\nanhydrous CoCl₂ – solid CoCl₂ containing no water",
+   "replace": {
+    "type": "table",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "hydrated CoCl₂ – solid CoCl₂ chemically combined with water; aqueous CoCl₂ – CoCl₂ dissolved in water; anhydrous CoCl₂ – solid CoCl₂ containing no water",
+      "marks": 2
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    },
+    "marks": 2,
+    "notes": "Matching lines with one 2-mark tariff and no per-line marker or partial credit printed: one all-or-nothing point worth 2."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "4a",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u1/pipe/cache/partial/0620_w25_ms_33.json",
+   "base_leaf_sha256": "89a5523c3b738425eabc8810deabc937da60785628c9ba9b309aa51f08ffaa09",
+   "base_state": "det refusal: unmarked_rows (a multi-mark point over printed rows with no mark beside any row)",
+   "parent_id": "4",
+   "leaf_marks": 1,
+   "pdf_page": 8,
+   "printed_text": "C10H12O",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "C₁₀H₁₂O",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    },
+    "marks": 1,
+    "notes": "Printed C10H12O with the numbers as subscripts; det had split them onto a second line."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
+  }
+ ]
+}

@@ -143,6 +143,156 @@
      "expect": 1
     }
    ]
+  },
+  {
+   "question_id": "4a_ii",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u1/pipe/cache/partial/0620_m25_ms_32.json",
+   "base_leaf_sha256": "35b871de13297f760eec9e5872391d83b5725a4a4d15dec201f848d3d809dbd3",
+   "base_state": "det refusal: unmarked_rows (a multi-mark point over printed rows with no mark beside any row)",
+   "parent_id": "4a",
+   "leaf_marks": 1,
+   "pdf_page": 8,
+   "printed_text": "C6H10O4",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "C₆H₁₀O₄",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    },
+    "marks": 1,
+    "notes": "Printed C6H10O4 with the numbers as subscripts (and the charge as a superscript where shown); det had split them onto a second line."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "6e",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u1/pipe/cache/partial/0620_m25_ms_32.json",
+   "base_leaf_sha256": "149387f16863cca5c4ee5dd1db84f29befc8f41853fdd200fb9927960a0bb2fd",
+   "base_state": "det refusal: unmarked_rows (a multi-mark point over printed rows with no mark beside any row)",
+   "parent_id": "6",
+   "leaf_marks": 1,
+   "pdf_page": 10,
+   "printed_text": "CO32–",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "CO₃²⁻",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    },
+    "marks": 1,
+    "notes": "Printed CO32– with the numbers as subscripts (and the charge as a superscript where shown); det had split them onto a second line."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "4b_ii",
+   "class": "C11",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u1/pipe/cache/partial/0620_m25_ms_32.json",
+   "base_leaf_sha256": "53339d04c83fc6a9ad41adf3c8d1786d6129edac7e7de143bc359dec559d2a57",
+   "base_state": "det leaf with no answer points: the printed answer is a drawn structure",
+   "parent_id": "4b",
+   "leaf_marks": 1,
+   "pdf_page": 8,
+   "printed_text": "[drawn displayed formula: H3C–CH2Cl with every bond shown: left carbon with three H, right carbon with two H and Cl, C–C single bond]",
+   "replace": {
+    "type": "diagram",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "displayed formula of chloroethane: two carbon atoms joined by a C–C single bond, one carbon bonded to three H atoms, the other to two H atoms and one Cl atom, all bonds shown",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    },
+    "marks": 1,
+    "notes": "The scheme prints only a drawing of the displayed formula of chloroethane (the substitution product of ethane and chlorine), every bond drawn; the point describes that drawing."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
   }
  ]
 }

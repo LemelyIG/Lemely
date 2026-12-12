@@ -37,4 +37,10 @@ cell(st, "5e_i", "5e", 3, 10,
      "any three from:\n• " + "\n• ".join(A3), [P(a) for a in A3],
      qtype="recall", notes="any three from the eight, 1 mark each (det gave the points with no cap).",
      tests=[(["p1", "p2", "p3", "p4"], 3)], base_leaf=True)
+cell(st, "3a_ii", "3a", 1, 8, "SO42–", [P("SO₄²⁻")],
+     notes="Printed SO42– with the numbers as subscripts (and the charge as a superscript where shown); det had split them onto a second line.", tests=[(["p1"], 1)], base_leaf=True)
+cell(st, "4a", "4", 1, 8, "C10H16O2", [P("C₁₀H₁₆O₂")],
+     notes="Printed C10H16O2 with the numbers as subscripts (and the charge as a superscript where shown); det had split them onto a second line.", tests=[(["p1"], 1)], base_leaf=True)
+cell(st, "4f_i", "4f", 1, 9, "C7H16", [P("C₇H₁₆")],
+     notes="Printed C7H16 with the numbers as subscripts (and the charge as a superscript where shown); det had split them onto a second line.", tests=[(["p1"], 1)], base_leaf=True)
 write(st)

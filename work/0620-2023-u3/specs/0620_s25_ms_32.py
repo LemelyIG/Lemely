@@ -50,4 +50,11 @@ cell(st, "8a", "8", 2, 12,
       P("one or two of: addition of carbon – to remove tastes / odours; sedimentation – to remove solids; chlorination – to kill microbes", 1)],
      rule=B(1, 2), notes="All 3 pairings correct = 2 marks; 1 correct = 1 mark (credit the 2-mark or the 1-mark point, not both).",
      tests=[(["p2"], 1)])
+cell(st, "4b_i", "4b", 2, 9,
+     "[drawn displayed formula of ethanol: H3C–CH2–O–H with every bond shown]\nwhole molecule correct = 2 marks\nno covalent bond between O-H = 1 mark",
+     [P("whole molecule correct: displayed formula of ethanol with a C–C single bond, three H on the first carbon, two H and the O on the second carbon, and the O–H bond, all atoms and all bonds shown", 2),
+      P("no covalent bond between O-H: the displayed formula of ethanol is otherwise correct but the O–H bond is not drawn", 1)],
+     rule=B(1, 2), qtype="diagram", base_state="det refusal: unmarked_rows (the answer is a drawn structure)",
+     notes="The scheme prints a drawing of the displayed formula of ethanol with 'whole molecule correct = 2 marks' and 'no covalent bond between O-H = 1 mark'; the points keep those words and describe the drawing. Credit one of the two, not both.",
+     tests=[(["p2"], 1), (["p1", "p2"], 2)])
 write(st)

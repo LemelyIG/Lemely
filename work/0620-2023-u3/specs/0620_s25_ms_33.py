@@ -34,4 +34,6 @@ cell(st, "8d", "8", 2, 13,
      "1 mark each for any 2 of:\n• malleable\n• ductile\n• good electrical conductor\n• high melting point / high boiling point",
      [P("malleable"), P("ductile"), P("good electrical conductor"), P("high melting point / high boiling point")],
      notes="1 mark each for any 2 of the four.", tests=[(["p4"], 1)])
+cell(st, "3e_i", "3e", 1, 9, "C7H12O4", [P("C₇H₁₂O₄")],
+     notes="Printed C7H12O4 with the numbers as subscripts (and the charge as a superscript where shown); det had split them onto a second line.", tests=[(["p1"], 1)], base_leaf=True)
 write(st)

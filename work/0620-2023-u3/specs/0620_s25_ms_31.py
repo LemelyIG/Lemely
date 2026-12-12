@@ -10,4 +10,11 @@ cell(st, "5a_ii", "5a", 2, 10,
      "1 mark each for any two of:\nincrease temperature (1)\nadd a catalyst (1)\nincrease (surface) area of metal / smaller pieces of metal (1)",
      [P("increase temperature"), P("add a catalyst"), P("increase (surface) area of metal / smaller pieces of metal")],
      notes="1 mark each for any two of the three.", tests=[(["p3"], 1)])
+cell(st, "4e_i", "4e", 1, 9, "C6H10O3", [P("C₆H₁₀O₃")],
+     notes="Printed C6H10O3 with the numbers as subscripts (and the charge as a superscript where shown); det had split them onto a second line.", tests=[(["p1"], 1)], base_leaf=True)
+cell(st, "4c", "4", 1, 9,
+     "[drawn displayed formula of ethane: two carbons joined by a C–C single bond, each with three H, every bond shown]",
+     [P("displayed formula of ethane: two carbon atoms joined by a C–C single bond, each carbon bonded to three H atoms, all bonds shown")],
+     qtype="diagram", base_leaf=True, cls="C11", base_state="det leaf with no answer points: the printed answer is a drawn structure",
+     notes="The scheme prints only a drawing of the displayed formula of ethane, every bond drawn; the point describes that drawing.")
 write(st)

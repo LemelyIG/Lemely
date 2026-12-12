@@ -25,4 +25,15 @@ A3 = ["moves", "floats", "melts / turns into a sphere/ball", "effervescence/bubb
 cell(st, "5d_i", "5d", 3, 10, "any 3 from:\n• " + "\n• ".join(A3), [P(a) for a in A3],
      notes="any 3 from the eight, 1 mark each (det gave the points with no cap).",
      tests=[(["p1", "p2", "p3", "p4"], 3)], base_leaf=True)
+cell(st, "4a", "4", 1, 8, "C10H18O", [P("C₁₀H₁₈O")],
+     notes="Printed C10H18O with the numbers as subscripts (and the charge as a superscript where shown); det had split them onto a second line.", tests=[(["p1"], 1)], base_leaf=True)
+cell(st, "7c", "7", 1, 12, "chlorine / Cl2", [P("chlorine / Cl₂")],
+     notes="Printed 'chlorine / Cl2' with 2 as a subscript; det had split it onto a second line.", tests=[(["p1"], 1)], base_leaf=True)
+cell(st, "4h_i", "4h", 2, 9,
+     "[drawn displayed formula of ethanol: H3C–CH2–O–H with every bond shown]\n2 carbons AND 1 OH group (1)\nall structure is correct (1)",
+     [P("2 carbons AND 1 OH group: the displayed formula of ethanol shows two carbon atoms and one O–H group"),
+      P("all structure is correct: displayed formula of ethanol with a C–C single bond, three H on the first carbon, two H and the O on the second carbon, and the O–H bond, all atoms and all bonds shown")],
+     qtype="diagram", base_leaf=True,
+     notes="The scheme prints a drawing of the displayed formula of ethanol with the two printed marks '2 carbons AND 1 OH group (1)' and 'all structure is correct (1)'; the points keep those words and describe what the drawing shows.",
+     tests=[(["p1"], 1)])
 write(st)

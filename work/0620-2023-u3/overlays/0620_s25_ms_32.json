@@ -578,6 +578,75 @@
      "expect": 1
     }
    ]
+  },
+  {
+   "question_id": "4b_i",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: unmarked_rows (the answer is a drawn structure)",
+   "parent_id": "4b",
+   "leaf_marks": 2,
+   "pdf_page": 9,
+   "printed_text": "[drawn displayed formula of ethanol: H3C–CH2–O–H with every bond shown]\nwhole molecule correct = 2 marks\nno covalent bond between O-H = 1 mark",
+   "replace": {
+    "type": "diagram",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "whole molecule correct: displayed formula of ethanol with a C–C single bond, three H on the first carbon, two H and the O on the second carbon, and the O–H bond, all atoms and all bonds shown",
+      "marks": 2
+     },
+     {
+      "id": "p2",
+      "point": "no covalent bond between O-H: the displayed formula of ethanol is otherwise correct but the O–H bond is not drawn",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "marks": 2,
+    "notes": "The scheme prints a drawing of the displayed formula of ethanol with 'whole molecule correct = 2 marks' and 'no covalent bond between O-H = 1 mark'; the points keep those words and describe the drawing. Credit one of the two, not both."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    }
+   ]
   }
  ]
 }
