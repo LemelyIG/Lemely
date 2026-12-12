@@ -1,5 +1,20 @@
 # 0620 2023+ u3 verification (independent verifier thread, 2026-12-12)
 
+## Re-verification at 3f028fc2 (all 10 stems pass)
+
+All 12 blocking leaves are fixed, checked against the printed MS and QP pages:
+- s25_32 3c: best(310 = 2, working = 1), so a bare correct answer scores 2.
+- s25_33 2a: split into 2a_i, 2a_ii and 2a_iii, 1 mark each, as printed.
+- s25_52 1e: the printed 'lithium carbonate' is kept, the chloride wording is accepted, and a note flags the misprint.
+- s25_52 2e and 2h, w25_52 2d, w25_53 2g: best(ions, formula = 2).
+- w25_31 5h and w25_32 5g: each ion's shells, the gained electron (7 dots and 1 cross) and both charges are now
+  described in words, faithful to the drawing.
+- w25_33 6b_i [1] and 6d [2], as the QP prints, with notes on the scheme's Marks column; Q6 = 11. The post script
+  changes nothing when re-run on the committed file.
+Nothing else changed: only these leaves (and group 2a) differ from 8680c06e. The scan shows the same 16 hits as
+before, all judged. Leaf totals equal the paper maxima on all 10 stems. The should-fix list below still stands.
+
+
 Every leaf of all 10 schemes checked at ce79e781 (make_packets.py --check-all, tools @ 9ba003a24) against the
 printed MS page images (papacambridge PDFs, sha256 identical to the author's overlays) and the QPs.
 scheme_defect_scan.py --pdf-dir --require-pdf --all-subjects: 16 hits, judged (C11 "(1)" on s25_31 2b/2c/2d/4a_ii/
