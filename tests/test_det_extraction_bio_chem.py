@@ -789,13 +789,24 @@ def test_real_pdf_rendered_grids_are_not_fallback_cells() -> None:
 
 
 def test_real_pdf_an_unrenderable_grid_is_a_fallback_cell() -> None:
-    # 0610_s19_ms_31 p10 holds a grid whose layout cannot be read (it stays flattened text); the
-    # grid on p11 is rendered.
+    # 0610_s19_ms_31 p10 holds the 6(c) method/example grid; the grid on p11 is rendered. The
+    # copy on papers.xtremepape.rs draws the p10 grid so its layout cannot be read (it stays
+    # flattened text). The papacambridge copy is ruled differently (more columns, blank rows) and
+    # its p10 grid renders, one method per line; either way nothing is lost silently.
     with _pdf("0610_s19_ms_31") as pdf:
         tables = select_tables_with_emphasis(pdf, 2)
     fallback = {(t.page, rc) for t in tables for rc in t.grid_fallback_cells}
     grids = {(t.page, rc) for t in tables for rc in t.grid_cells}
-    assert (10, (7, 3)) in fallback
+    rendered = [
+        t.rows[row][col]
+        for t in tables
+        if t.page == 10
+        for row, col in t.grid_cells - t.grid_fallback_cells
+    ]
+    assert (10, (7, 3)) in fallback or any(
+        (cell or "").startswith("natural: example abstinence / monitoring body temperature")
+        for cell in rendered
+    )
     assert fallback < grids
     assert any(page == 11 for page, _ in grids - fallback)
 
@@ -913,3 +924,157 @@ def test_a_font_name_with_a_dash_or_comma_picks_the_same_cid_map_as_the_glyph_ta
     assert desymbolize_char("(cid:51)", "ABCDEF+Wingdings,2") == TICK
     assert desymbolize_char("(cid:57)", "ABCDEF+Wingdings") == TICK
     assert desymbolize_char("(cid:171)", "ABCDEF+Arial,Bold") == "\u2026"
+
+
+# --- T0.2: text grids with no heading row, or with headings over every column ----------------
+
+
+def _text_grid(cells: list[list[str]], xs: list[float] | None = None) -> str | None:
+    """Render a synthetic ruled text grid: one band per entry of ``cells``, 30 pt apart."""
+    xs = xs or [40.0, 200.0, 280.0, 360.0][: len(cells[0]) + 1]
+    page = _GridPage(xs, 90.0, 100.0 + 30.0 * len(cells))
+    bbox = (xs[0], 90.0, xs[-1], 100.0 + 30.0 * len(cells))
+    chars: list[dict] = []
+    for band, row in enumerate(cells):
+        for col, text in enumerate(row):
+            if text:
+                chars += _word_chars(text, xs[col] + 5.0, 100.0 + 30.0 * band)
+    glyphs = [c for c in chars if not c["text"].isspace()]
+    return det_tables._render_text_grid(page, bbox, chars, glyphs)
+
+
+def test_a_text_grid_with_headings_still_reads_its_first_column_as_row_labels() -> None:
+    out = _text_grid([["function", "name"], ["stores urine", "bladder ;"], ["filters", "kidney"]])
+    assert out == "stores urine: name bladder ;\nfilters: name kidney"
+
+
+def test_a_text_grid_without_a_heading_row_keeps_its_first_row() -> None:
+    # 0610_w20_ms_43 p8: the given row "producers | 2" was read as the header, so it vanished
+    # and its "2" was put in front of every answer below it.
+    out = _text_grid([["producers", "2"], ["consumers", "5 ;"], ["trophic levels", "4 ;"]])
+    assert out == "producers: 2\nconsumers: 5 ;\ntrophic levels: 4 ;"
+
+
+def test_a_text_grid_with_one_answer_row_keeps_its_first_heading() -> None:
+    # 0610_w22_ms_31 p16: "glucose | protein" over the elements in each; the first cell was
+    # read as a row label and "glucose" was lost.
+    out = _text_grid([["glucose", "protein"], ["C H O ;", "C H O N ;"]])
+    assert out == "glucose C H O ;, protein C H O N ;"
+
+
+def test_a_text_grid_with_numbers_under_every_heading_keeps_its_first_heading() -> None:
+    # 0620_s25_ms_41 p8: "electron | neutron | proton" over the numbers of each particle.
+    out = _text_grid([["electron", "neutron", "proton"], ["19", "20", "19"], ["18", "22", "19"]])
+    assert out == "electron 19, neutron 20, proton 19\nelectron 18, neutron 22, proton 19"
+
+
+def test_a_heading_row_with_numbers_over_an_empty_corner_stays_a_heading_row() -> None:
+    out = _text_grid([["", "2019", "2020"], ["sales", "5", "6"], ["costs", "3", "4"]])
+    assert out == "sales: 2019 5, 2020 6\ncosts: 2019 3, 2020 4"
+
+
+def test_a_first_band_with_mark_labels_like_the_rows_below_is_an_answer_row() -> None:
+    header = ["M1 increases", "M3 no change"]
+    rows = [["M2 increases", "M4 increases"]]
+    assert det_tables._first_band_is_data(header, rows)
+    assert det_tables._first_band_is_data(["M1 increase (1)", ""], [["M2 decrease (1)", ""]])
+    # A heading opened by a mark label over a value is still a heading.
+    assert not det_tables._first_band_is_data(["M1 relative charge", "M2 mass"], [["0", "1"]])
+    reading = [["cool", "36 (35 \u2013 37)"]]
+    assert not det_tables._first_band_is_data(["cup", "start / mm"], reading)
+
+
+def test_a_first_column_of_words_under_headings_stays_the_row_labels() -> None:
+    header = ["type of food", "protein test"]
+    rows = [["X", "purple"], ["Y", "blue-black"]]
+    assert not det_tables._first_column_is_data(header, rows)
+    assert not det_tables._first_column_is_data(["", "6Li"], [["protons", "3"], ["e", "3"]])
+
+
+def test_real_pdf_text_grids_keep_every_row_and_heading() -> None:
+    cases = {
+        "0610_w20_ms_43": [
+            "the number of different producers: 2",
+            "the number of different secondary consumers: 5 ;",
+        ],
+        "0610_w22_ms_41": ["Orcinus orca: E", "Myrmecophaga tridactyla: F"],
+        "0610_w22_ms_31": [
+            "glucose carbon hydrogen oxygen ;, protein carbon hydrogen oxygen nitrogen ;"
+        ],
+    }
+    for stem, wanted in cases.items():
+        joined = "\n".join(text for _, text in _cells(stem))
+        for line in wanted:
+            assert line in joined, (stem, line)
+
+
+def test_a_one_row_grid_with_a_worded_first_cell_keeps_it_as_the_row_label() -> None:
+    # 0625_w21_ms_33 p9: "situation | form of energy stored" over one worded row.
+    out = _text_grid([["situation", "form of energy"], ["a piece of coal", "chemical"]])
+    assert out == "a piece of coal: form of energy chemical"
+
+
+def test_a_bare_name_like_c60_is_not_a_mark_label() -> None:
+    assert det_tables._grid_kind("M1 increases") == "label"
+    assert det_tables._grid_kind("C60") is None
+    assert det_tables._grid_kind("B12") is None
+
+
+# --- T0.2 follow-ups ---------------------------------------------------------------------------
+
+
+def test_a_worded_grid_whose_first_row_recurs_below_has_no_heading_row() -> None:
+    # 0610_m23_ms_42 p6: enzyme | substrate | product, printed without headings.
+    out = _text_grid(
+        [
+            ["pepsin", "protein", "amino acids"],
+            ["lipase", "fats", "fatty acid"],
+            ["trypsin", "protein", "amino acids"],
+        ]
+    )
+    assert out == (
+        "pepsin: protein, amino acids\nlipase: fats, fatty acid\ntrypsin: protein, amino acids"
+    )
+
+
+def test_a_heading_that_never_recurs_below_stays_a_heading() -> None:
+    header = ["enzyme", "substrate", "product"]
+    rows = [["pepsin", "protein", "amino acids"], ["lipase", "fats", "fatty acid"]]
+    assert not det_tables._first_band_is_data(header, rows)
+
+
+def test_a_grid_with_no_printed_text_is_left_unread() -> None:
+    # 0580 draws answer diagrams as ruled grids (0580_s23_ms_13 p4): only spaces inside.
+    page = _GridPage([40.0, 120.0, 200.0], 90.0, 160.0)
+    chars = [_char(" ", 50.0, top=100.0), _char(" ", 130.0, top=100.0)]
+    assert det_tables._render_text_grid(page, (40.0, 90.0, 200.0, 160.0), chars, []) is None
+
+
+def test_word_spaces_inside_a_subscript_run_stay_in_the_formula() -> None:
+    # 5070_s21_ms_22: "C11H(11 x 2) + 2", the spaces printed at the subscripts' height.
+    spec = [(ch, "n") for ch in "fits the formula / it is C"] + [("1", "sub"), ("1", "sub")]
+    spec += [("H", "n")]
+    spec += [(ch, "sub") for ch in "(11 \u00d7 2) + 2"]
+    chars: list[dict] = []
+    x = 50.0
+    for text, kind in spec:
+        c = _char(text, x) if kind == "n" else _char(text, x, top=104.2, size=7.0)
+        if text == " " and kind == "sub":
+            c["x1"] = x + 1.9  # as printed: a 7 pt space is under 2 pt wide
+        chars.append(c)
+        x = c["x1"]
+    assert _cell_text(chars)[0] == "fits the formula / it is C11H(11 \u00d7 2) + 2"
+
+
+def test_a_thin_space_inside_a_subscript_run_is_still_dropped() -> None:
+    # 5070_s26_ms_21 kerns the subscripted "/" of "H2SO4/H3PO4" with thin spaces.
+    chars = _line([("H", "n"), ("2", "sub"), ("S", "n"), ("O", "n"), ("4", "sub")])
+    x = chars[-1]["x1"]
+    for text in ("\u2009", "/", "\u2009"):
+        chars.append({**_char(text, x, top=104.2, size=7.0), "x1": x + 1.5})
+        x += 1.5
+    for text, kind in (("H", "n"), ("3", "sub"), ("P", "n"), ("O", "n"), ("4", "sub")):
+        c = _char(text, x) if kind == "n" else _char(text, x, top=104.2, size=7.0)
+        chars.append(c)
+        x = c["x1"]
+    assert _cell_text(chars)[0] == "H2SO4/H3PO4"

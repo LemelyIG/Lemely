@@ -23,6 +23,7 @@ import sqlalchemy as sa
 from sqlalchemy import func, select
 
 from lemely.core.coverage_window import is_hidden
+from lemely.core.practical_papers import marks_practical_paper
 from lemely.db.models.academic import MarkScheme, Paper
 from lemely.db.models.attempts import Attempt
 from lemely.db.models.catalogue import SyllabusPaper
@@ -250,8 +251,13 @@ class PracticeHubService:
             ).all()
             timings = {number: (minutes, total) for number, minutes, total, _ in syllabus}
             # Practical tests are not offered, so the list never shows one (decision 71), even
-            # one a student once scanned: it stays in their history, not in this picker.
-            practical = {number for number, _, _, is_practical in syllabus if is_practical}
+            # one a student once scanned: it stays in their history, not in this picker. A
+            # practical test marked like theory is listed like any paper (T0.3b).
+            practical = {
+                number
+                for number, _, _, is_practical in syllabus
+                if is_practical and not marks_practical_paper(subject_code, number)
+            }
             keyed: list[tuple[tuple[int, int, int, int], PastPaperRow]] = []
             for paper, scheme_max, count in found:
                 if paper.paper_number in practical:

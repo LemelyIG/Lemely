@@ -1,0 +1,427 @@
+[
+  {
+    "kind": "subject",
+    "code": "WMA14",
+    "name": "IAL Pure Mathematics 4 (P4)",
+    "board": "edexcel",
+    "active": false,
+    "qualificationLevel": "a_level",
+    "syllabusVersion": "2018 Issue 3",
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/International%20Advanced%20Level/Mathematics/2018/Specification-and-Sample-Assessment/international-a-level-maths-spec.pdf"
+  },
+  {
+    "kind": "paper",
+    "board": "edexcel",
+    "subjectCode": "WMA14",
+    "paperNumber": 1,
+    "name": "P4: Pure Mathematics 4 (WMA14/01)",
+    "tier": null,
+    "durationMinutes": 90,
+    "totalMarks": 75,
+    "practical": false,
+    "sourceDocument": "International Advanced Level Mathematics, Further Mathematics and Pure Mathematics specification, Issue 3 (April 2019)",
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/International%20Advanced%20Level/Mathematics/2018/Specification-and-Sample-Assessment/international-a-level-maths-spec.pdf",
+    "syllabusVersion": "2018 Issue 3"
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA14",
+    "code": "1",
+    "name": "Proof",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA14",
+    "code": "1.1",
+    "name": "Proof by contradiction",
+    "parentCode": "1",
+    "strong": [
+      "proof by contradiction",
+      "contradiction"
+    ],
+    "keywords": [
+      "assume",
+      "irrational",
+      "prove",
+      "infinitely many"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA14",
+    "code": "2",
+    "name": "Algebra and functions",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA14",
+    "code": "2.1",
+    "name": "Partial fractions",
+    "parentCode": "2",
+    "strong": [
+      "in partial fractions",
+      "constants a, b"
+    ],
+    "keywords": [
+      "partial fractions",
+      "fraction",
+      "constants",
+      "express"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA14",
+    "code": "3",
+    "name": "Coordinate geometry in the (x, y) plane",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA14",
+    "code": "3.1",
+    "name": "Parametric equations of curves",
+    "parentCode": "3",
+    "strong": [
+      "find a cartesian equation",
+      "cartesian equation of the curve"
+    ],
+    "keywords": [
+      "parameter",
+      "in terms of x",
+      "curve",
+      "eliminate",
+      "parametric equations"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA14",
+    "code": "4",
+    "name": "Binomial expansion",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA14",
+    "code": "4.1",
+    "name": "Binomial series for any rational n",
+    "parentCode": "4",
+    "strong": [
+      "binomial series",
+      "valid for",
+      "ascending powers of x"
+    ],
+    "keywords": [
+      "binomial",
+      "expansion",
+      "|x|",
+      "coefficient"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA14",
+    "code": "5",
+    "name": "Differentiation",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA14",
+    "code": "5.1",
+    "name": "Implicit and parametric differentiation",
+    "parentCode": "5",
+    "strong": [
+      "implicitly",
+      "implicit differentiation",
+      "parametric differentiation"
+    ],
+    "keywords": [
+      "implicit",
+      "tangent",
+      "gradient",
+      "dy/dx",
+      "normal"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA14",
+    "code": "5.2",
+    "name": "Forming differential equations",
+    "parentCode": "5",
+    "strong": [
+      "form a differential equation",
+      "proportional to"
+    ],
+    "keywords": [
+      "differential equation",
+      "rate",
+      "dv/dt",
+      "model"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA14",
+    "code": "6",
+    "name": "Integration",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA14",
+    "code": "6.1",
+    "name": "Volumes of revolution",
+    "parentCode": "6",
+    "strong": [
+      "volume of revolution",
+      "rotated through 2"
+    ],
+    "keywords": [
+      "volume",
+      "rotated",
+      "solid",
+      "x axis"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA14",
+    "code": "6.2",
+    "name": "Integration by substitution and by parts",
+    "parentCode": "6",
+    "strong": [
+      "integration by parts",
+      "by substitution",
+      "substitution u ="
+    ],
+    "keywords": [
+      "substitution",
+      "parts",
+      "integrate",
+      "let u"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA14",
+    "code": "6.3",
+    "name": "Integration using partial fractions",
+    "parentCode": "6",
+    "strong": [
+      "using partial fractions"
+    ],
+    "keywords": [
+      "partial fractions",
+      "ln x",
+      "integrate",
+      "exact",
+      "hence"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA14",
+    "code": "6.4",
+    "name": "Separable differential equations",
+    "parentCode": "6",
+    "strong": [
+      "separating the variables",
+      "separable"
+    ],
+    "keywords": [
+      "differential equation",
+      "general solution",
+      "particular solution",
+      "separate"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA14",
+    "code": "6.5",
+    "name": "Area under a parametric curve",
+    "parentCode": "6",
+    "strong": [
+      "area under the parametric"
+    ],
+    "keywords": [
+      "parametric",
+      "area",
+      "region",
+      "integral"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA14",
+    "code": "7",
+    "name": "Vectors",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA14",
+    "code": "7.1",
+    "name": "Vectors in two and three dimensions",
+    "parentCode": "7",
+    "strong": [
+      "three dimensions",
+      "unit vectors"
+    ],
+    "keywords": [
+      "vector",
+      "magnitude",
+      "unit vector",
+      "column vector"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA14",
+    "code": "7.2",
+    "name": "Magnitude of a vector",
+    "parentCode": "7",
+    "strong": [
+      "magnitude of",
+      "unit vector in the direction"
+    ],
+    "keywords": [
+      "magnitude",
+      "modulus",
+      "vector",
+      "length"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA14",
+    "code": "7.3",
+    "name": "Vector addition and scalar multiplication",
+    "parentCode": "7",
+    "strong": [
+      "parallel vectors",
+      "scalar multiple"
+    ],
+    "keywords": [
+      "vector",
+      "add",
+      "parallel",
+      "geometric"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA14",
+    "code": "7.4",
+    "name": "Position vectors",
+    "parentCode": "7",
+    "strong": [
+      "position vectors"
+    ],
+    "keywords": [
+      "relative to",
+      "origin",
+      "point",
+      "vector",
+      "position vector"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA14",
+    "code": "7.5",
+    "name": "Distance between two points",
+    "parentCode": "7",
+    "strong": [
+      "distance between the points",
+      "the distance ab"
+    ],
+    "keywords": [
+      "distance",
+      "points",
+      "exact",
+      "vector"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA14",
+    "code": "7.6",
+    "name": "Vector equations of lines",
+    "parentCode": "7",
+    "strong": [
+      "vector equation",
+      "lines intersect",
+      "skew"
+    ],
+    "keywords": [
+      "line",
+      "parameter",
+      "intersect",
+      "direction",
+      "do not meet",
+      "l1 and l2"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA14",
+    "code": "7.7",
+    "name": "Scalar product and angles between lines",
+    "parentCode": "7",
+    "strong": [
+      "scalar product",
+      "acute angle between"
+    ],
+    "keywords": [
+      "angle",
+      "dot",
+      "perpendicular",
+      "acute angle"
+    ]
+  }
+]

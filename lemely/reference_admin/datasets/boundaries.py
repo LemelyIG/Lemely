@@ -21,10 +21,10 @@ if TYPE_CHECKING:
     from lemely.reference_admin.types import RowState
 
 Board = Literal["caie", "edexcel", "oxford_aqa"]
-Month = Literal["may_june", "oct_nov", "feb_mar", "specimen"]
-#: Pearson's January series (migration 0081). Only boundaries and exam dates take it, and only
-#: for Edexcel (:func:`january_findings`); mark schemes and corpus files keep :data:`Month`.
-BoundaryMonth = Literal["may_june", "oct_nov", "feb_mar", "specimen", "january"]
+#: Every stored session month. ``january`` is Pearson's January series (migration 0081): every
+#: dataset that names a paper takes it, and only for a Pearson Edexcel row
+#: (:func:`january_findings`).
+Month = Literal["may_june", "oct_nov", "feb_mar", "specimen", "january"]
 
 #: Best first. "U" is the absence of a grade, never a threshold.
 GRADES = ("A*", "A", "B", "C", "D", "E", "F", "G")
@@ -36,7 +36,7 @@ class ComponentPayload(Payload):  # type: ignore[explicit-any]  # pydantic plugi
     kind: Literal["component"]
     board: Board
     subject_code: str
-    session_month: BoundaryMonth
+    session_month: Month
     session_year: int
     paper_number: int
     paper_variant: int
@@ -50,7 +50,7 @@ class OptionPayload(Payload):  # type: ignore[explicit-any]  # pydantic plugin
     kind: Literal["option"]
     board: Board
     subject_code: str
-    session_month: BoundaryMonth
+    session_month: Month
     session_year: int
     option_code: str
     component_numbers: list[int]
@@ -92,7 +92,7 @@ def is_pearson_row(board: Board, subject_code: str) -> bool:
     return board == "edexcel" and is_pearson_subject(subject_code)
 
 
-def january_findings(board: Board, subject_code: str, month: BoundaryMonth) -> list[Finding]:
+def january_findings(board: Board, subject_code: str, month: Month) -> list[Finding]:
     """Only Pearson's Edexcel subjects sit a January series; no other row may name one."""
     if month == "january" and not is_pearson_row(board, subject_code):
         return [Finding("sessionMonth", "only Edexcel sits a January series")]

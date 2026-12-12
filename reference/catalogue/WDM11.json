@@ -1,0 +1,359 @@
+[
+  {
+    "kind": "subject",
+    "code": "WDM11",
+    "name": "IAL Decision Mathematics 1 (D1)",
+    "board": "edexcel",
+    "active": false,
+    "qualificationLevel": "as_level",
+    "syllabusVersion": "2018 Issue 3",
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/International%20Advanced%20Level/Mathematics/2018/Specification-and-Sample-Assessment/international-a-level-maths-spec.pdf"
+  },
+  {
+    "kind": "paper",
+    "board": "edexcel",
+    "subjectCode": "WDM11",
+    "paperNumber": 1,
+    "name": "D1: Decision Mathematics 1 (WDM11/01)",
+    "tier": null,
+    "durationMinutes": 90,
+    "totalMarks": 75,
+    "practical": false,
+    "sourceDocument": "International Advanced Level Mathematics, Further Mathematics and Pure Mathematics specification, Issue 3 (April 2019)",
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/International%20Advanced%20Level/Mathematics/2018/Specification-and-Sample-Assessment/international-a-level-maths-spec.pdf",
+    "syllabusVersion": "2018 Issue 3"
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WDM11",
+    "code": "1",
+    "name": "Algorithms",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WDM11",
+    "code": "1.1",
+    "name": "Algorithms and flow charts",
+    "parentCode": "1",
+    "strong": [
+      "flow chart",
+      "flowchart"
+    ],
+    "keywords": [
+      "trace",
+      "output",
+      "box",
+      "iterations",
+      "algorithm"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WDM11",
+    "code": "1.2",
+    "name": "Bin packing, sorting and searching",
+    "parentCode": "1",
+    "strong": [
+      "bin packing",
+      "first fit",
+      "bubble sort",
+      "quick sort"
+    ],
+    "keywords": [
+      "sort",
+      "bins",
+      "pivot",
+      "decreasing",
+      "binary search",
+      "number of bins"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WDM11",
+    "code": "2",
+    "name": "Algorithms on graphs",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WDM11",
+    "code": "2.1",
+    "name": "Minimum spanning trees: Prim's and Kruskal's algorithms",
+    "parentCode": "2",
+    "strong": [
+      "minimum spanning tree",
+      "kruskal"
+    ],
+    "keywords": [
+      "prim",
+      "spanning",
+      "arcs",
+      "network",
+      "weight"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WDM11",
+    "code": "2.2",
+    "name": "Dijkstra's algorithm",
+    "parentCode": "2",
+    "strong": [
+      "dijkstra",
+      "shortest path"
+    ],
+    "keywords": [
+      "shortest",
+      "route",
+      "working values",
+      "vertex"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WDM11",
+    "code": "3",
+    "name": "Algorithms on graphs II",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WDM11",
+    "code": "3.1",
+    "name": "Route inspection",
+    "parentCode": "3",
+    "strong": [
+      "route inspection",
+      "chinese postman"
+    ],
+    "keywords": [
+      "odd nodes",
+      "traverse",
+      "every arc",
+      "repeat"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WDM11",
+    "code": "3.2",
+    "name": "Travelling salesman problems",
+    "parentCode": "3",
+    "strong": [
+      "travelling salesman",
+      "hamiltonian cycle"
+    ],
+    "keywords": [
+      "classical",
+      "practical",
+      "triangle inequality",
+      "complete",
+      "tour"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WDM11",
+    "code": "3.3",
+    "name": "Upper and lower bounds",
+    "parentCode": "3",
+    "strong": [
+      "upper bound",
+      "by deleting",
+      "lower bound for the solution",
+      "lower bound for the length"
+    ],
+    "keywords": [
+      "bound",
+      "residual",
+      "minimum spanning",
+      "deleted",
+      "lower bound"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WDM11",
+    "code": "3.4",
+    "name": "Nearest neighbour algorithm",
+    "parentCode": "3",
+    "strong": [
+      "nearest neighbour"
+    ],
+    "keywords": [
+      "tour",
+      "starting at",
+      "upper",
+      "vertex"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WDM11",
+    "code": "4",
+    "name": "Critical path analysis",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WDM11",
+    "code": "4.1",
+    "name": "Activity networks from a precedence table",
+    "parentCode": "4",
+    "strong": [
+      "activity network",
+      "activity on arc"
+    ],
+    "keywords": [
+      "activities",
+      "dummy",
+      "dependence",
+      "network",
+      "precedence table"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WDM11",
+    "code": "4.2",
+    "name": "Completing a precedence table",
+    "parentCode": "4",
+    "strong": [
+      "complete the precedence table",
+      "immediately preceding"
+    ],
+    "keywords": [
+      "precedence",
+      "activities",
+      "table",
+      "depends"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WDM11",
+    "code": "4.3",
+    "name": "Critical paths and event times",
+    "parentCode": "4",
+    "strong": [
+      "critical path",
+      "early event times",
+      "late event times"
+    ],
+    "keywords": [
+      "critical",
+      "earliest",
+      "latest",
+      "duration"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WDM11",
+    "code": "4.4",
+    "name": "Float, Gantt charts and scheduling",
+    "parentCode": "4",
+    "strong": [
+      "total float",
+      "gantt chart",
+      "cascade chart",
+      "number of workers"
+    ],
+    "keywords": [
+      "float",
+      "workers",
+      "schedule",
+      "minimum number of workers"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WDM11",
+    "code": "5",
+    "name": "Linear programming",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WDM11",
+    "code": "5.1",
+    "name": "Formulating linear programs",
+    "parentCode": "5",
+    "strong": [
+      "linear programming problem",
+      "objective function"
+    ],
+    "keywords": [
+      "constraints",
+      "maximise",
+      "minimise",
+      "formulate"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WDM11",
+    "code": "5.2",
+    "name": "Graphical solution of linear programs",
+    "parentCode": "5",
+    "strong": [
+      "feasible region",
+      "objective line"
+    ],
+    "keywords": [
+      "vertex",
+      "optimal",
+      "graph",
+      "point testing"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WDM11",
+    "code": "5.3",
+    "name": "Integer solutions",
+    "parentCode": "5",
+    "strong": [
+      "integer solution",
+      "integer values"
+    ],
+    "keywords": [
+      "integer",
+      "optimal",
+      "whole number",
+      "nearest"
+    ]
+  }
+]

@@ -334,8 +334,9 @@ class CatalogueDataset(TableDataset):
         """A subject cannot be switched on while its window has red cells.
 
         Switching on is an upsert that makes ``active`` true for a subject that was not on. Red
-        is a session of its window (2019 to the latest published series) whose rows are missing
-        and that no draft (``drafts``), or change in the same publish (``pending``), would fill.
+        is a session of its window (its first year to the latest published series) whose rows are
+        missing and that no draft (``drafts``), or change in the same publish (``pending``), would
+        fill.
         A draft save counts drafts, as a hint; a publish does not, because a draft it does not
         carry stays unpublished.
         """
