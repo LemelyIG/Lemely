@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 import sqlalchemy as sa
 
 from lemely.core.coverage_window import window_refusal_messages
+from lemely.core.practical_papers import marked_practical_papers, marks_practical_paper
 from lemely.core.topics import topic_sort_key
 from lemely.db.models.academic import Subject
 from lemely.db.models.catalogue import SubjectTopic, SyllabusPaper
@@ -51,8 +52,9 @@ def is_subject_active(session: Session, code: str) -> bool:
     return active is not False
 
 
-#: What a student or teacher is told when a scan turns out to be a practical test. Worded as a
-#: fact about the paper's type, never as missing data (owner decision 80).
+#: What a student or teacher is told when a scan turns out to be a practical test Lemely does not
+#: mark. Worded as a fact about the paper's type, never as missing data (owner decision 80). The
+#: IGCSE sciences' Paper 5 is marked (:mod:`lemely.core.practical_papers`).
 PRACTICAL_PAPER_MESSAGE = (
     "Lemely marks theory and multiple-choice papers; practical tests are assessed in the lab."
 )
@@ -107,15 +109,18 @@ def paper_refusal(
 ) -> str | None:
     """Why a scan of this paper is refused, or ``None`` when it may be marked.
 
-    A switched-off subject, a practical test and (when the session is named) a paper outside
-    the subject's window are refused; ``own_scheme`` (the caller attached their own mark
+    A switched-off subject, a practical test that is not marked like theory
+    (:mod:`lemely.core.practical_papers`) and (when the session is named) a paper outside the
+    subject's window are refused; ``own_scheme`` (the caller attached their own mark
     scheme) lifts the window's "too old" refusal only. The check reads three catalogue rows and
     nothing else, so a caller runs it before any scheme lookup or model call and a refused
     paper costs nothing.
     """
     if not is_subject_active(session, code):
         return INACTIVE_UPLOAD_MESSAGE
-    if is_practical_paper(session, code, paper_number):
+    if is_practical_paper(session, code, paper_number) and not marks_practical_paper(
+        code, paper_number
+    ):
         return PRACTICAL_PAPER_MESSAGE
     if session_month is not None:
         return window_refusal(
@@ -227,10 +232,22 @@ class CatalogueService:
             subjects = session.scalars(
                 sa.select(Subject).where(Subject.active.is_(True)).order_by(Subject.code)
             ).all()
-            # Practical tests are not offered, so no picker or search lists them (decision 71).
+            # Practical tests are not offered, so no picker or search lists them (decision 71),
+            # except those marked like theory (lemely.core.practical_papers, T0.3b).
             papers = session.scalars(
                 sa.select(SyllabusPaper)
-                .where(SyllabusPaper.practical.is_(False))
+                .where(
+                    sa.or_(
+                        SyllabusPaper.practical.is_(False),
+                        *(
+                            sa.and_(
+                                SyllabusPaper.subject_code == code,
+                                SyllabusPaper.paper_number == number,
+                            )
+                            for code, number in sorted(marked_practical_papers())
+                        ),
+                    )
+                )
                 .order_by(SyllabusPaper.paper_number)
             ).all()
             topics = session.scalars(
