@@ -44,4 +44,12 @@ cell(st, "5g", "5", 3, 11,
      qtype="diagram", base_state="det leaf: marking points with the drawing as captions only",
      notes="The scheme prints a dot-and-cross diagram of sodium fluoride with the three printed marks 'Na⁺ ion correct', 'F⁻ ion correct' and 'both charges are correct'; the points describe what the drawing shows for each.",
      tests=[(["p3"], 1)], base_leaf=True)
+cell(st, "4h_ii", "4h", 3, 9, "steam (1)\n300 (°C) (1)\n60 (atm) (1)",
+     [P("reactant: steam"), P("temperature: 300 (°C)"), P("pressure: 60 (atm)")],
+     notes="QP 4(h)(ii): name the other reactant used with ethene and state the temperature and pressure; answer lines 'reactant', 'temperature ... °C' and 'pressure ... atm'. Each answer scores only on its own line.",
+     base_state='det leaf: points not tied to the answer line they fill', tests=[(["p2"], 1), (["p3"], 1)], base_leaf=True)
+cell(st, "5f_i", "5f", 2, 10, "colourless (1)\nto blue (1)",
+     [P("from: colourless"), P("to: blue")],
+     notes="QP 5(f)(i): state the colour change when sodium hydroxide is added to water containing thymolphthalein; answer line 'from ... to ...'. colourless scores only as the 'from' colour and blue only as the 'to' colour.",
+     base_state="det leaf: the 'from' colour was not labelled", tests=[(["p1"], 1), (["p2"], 1)], base_leaf=True)
 write(st)

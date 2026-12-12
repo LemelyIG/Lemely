@@ -32,3 +32,4 @@ Unverified: a separate verifier thread checks these.
 - 06:54Z 0620_w25_ms_33: complete; verifier fix: 6b_i = 1, 6d = 2 per QP
 - 06:54Z 0620_s25_ms_33: complete; verifier fix: 2a split into 2a_i/ii/iii
 - 06:54Z 0620_s25_ms_32: complete; verifier fix: 3c 310 alone scores 2
+- 11:57Z 0620_w25_ms_52: complete; integrator fixes (PR 538): answer-line / blank labels

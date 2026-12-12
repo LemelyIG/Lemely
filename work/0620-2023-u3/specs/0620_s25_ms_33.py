@@ -41,4 +41,9 @@ cell(st, "2a_i", "2a", 1, 7, "magnesium sulfate", [P("magnesium sulfate")],
 cell(st, "2a_ii", "2a", 1, 7, "15.2 (g)", [P("15.2 (g)")], base_state="det merged this row into 2a_i")
 cell(st, "2a_iii", "2a", 1, 7, "4th box down ticked (sodium hydroxide)", [P("4th box down ticked (sodium hydroxide)")],
      base_state="det merged this row into 2a_i")
+cell(st, "7a", "7", 2, 12, "sedimentation / filtration (1)\nchlorination / adding chlorine (1)",
+     [P("first stage, between impure water and addition of carbon: sedimentation / filtration"),
+      P("third stage, between addition of carbon and drinking water: chlorination / adding chlorine")],
+     notes="QP 7(a), Fig. 7.1: impure water → [first stage] → addition of carbon (given) → [third stage] → drinking water. Each answer scores only in its own box.",
+     base_state="det leaf: flow-chart boxes not tied to their place", tests=[(["p1"], 1), (["p2"], 1)], base_leaf=True)
 write(st)

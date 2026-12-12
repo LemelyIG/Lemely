@@ -18,4 +18,12 @@ cell(st, "2d", "2", 2, 8, 'M1 ammonium / NH₄⁺ (1)\nM2 sulfate / SO₄²⁻ (
      [P('M1 ammonium / NH₄⁺'), P('M2 sulfate / SO₄²⁻'), P('(NH₄)₂SO₄', 2)], rule=B(S(1, 2), 3),
      notes="The scheme prints the two ion marks (1 each) and then '(NH4)2SO4 = 2': the correct formula alone scores both marks. Encoded as best(cation + anion, formula worth 2).",
      tests=[(["p3"], 2), (["p1"], 1), (["p2"], 1)], base_leaf=True)
+cell(st, "2f_ii", "2f", 2, 8, "M1 white precipitate\nM2 dissolves / colourless solution",
+     [P("dropwise: M1 white precipitate"), P("in excess: M2 dissolves / colourless solution")],
+     notes="QP 2(f)(ii): add aqueous sodium hydroxide dropwise and then in excess; answer lines 'dropwise' and 'in excess'. M1 is for the dropwise line only and M2 for the in excess line only; an observation written on the other line does not score.",
+     base_state='det leaf: points not tied to the answer line they fill', tests=[(["p1"], 1), (["p2"], 1)], base_leaf=True)
+cell(st, "2f_iii", "2f", 2, 8, "M1 white precipitate\nM2 dissolves / colourless solution",
+     [P("dropwise: M1 white precipitate"), P("in excess: M2 dissolves / colourless solution")],
+     notes="QP 2(f)(iii): add aqueous ammonia dropwise and then in excess; answer lines 'dropwise' and 'in excess'. M1 is for the dropwise line only and M2 for the in excess line only; an observation written on the other line does not score.",
+     base_state='det leaf: points not tied to the answer line they fill', tests=[(["p1"], 1), (["p2"], 1)], base_leaf=True)
 write(st)

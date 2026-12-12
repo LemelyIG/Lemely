@@ -368,6 +368,90 @@
      "expect": 2
     }
    ]
+  },
+  {
+   "question_id": "4d",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u1/pipe/cache/partial/0620_m25_ms_32.json",
+   "base_leaf_sha256": "0d4efb7d514a35b0d9bdedac3e2f90a269afa834b175ed1f064eccaefc7847b9",
+   "base_state": "det leaf: table cells not tied to their rows",
+   "parent_id": "4",
+   "leaf_marks": 3,
+   "pdf_page": 8,
+   "printed_text": "fuel for cars (1)\nkerosene / paraffin (1)\n(making) roads (1)",
+   "replace": {
+    "type": "table",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "use of gasoline / petrol: fuel for cars",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "name of the component used as jet fuel: kerosene / paraffin",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "use of bitumen: (making) roads",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "marks": 3,
+    "notes": "QP 4(d), Table 4.1 (name | use): the row 'gasoline / petrol' needs its use, the row with use 'jet fuel' needs its name, and the row 'bitumen' needs its use. Each answer scores only in its own cell."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    }
+   ]
   }
  ]
 }

@@ -23,4 +23,9 @@ A = ["cobalt has a high melting point / boiling point / lithium has a low meltin
      "cobalt has a high density / lithium has a low density", "cobalt is strong/hard / lithium is weak/soft"]
 cell(st, "2b", "2", 2, 6, "any two of:\n• " + "\n• ".join(A), [P(a) for a in A],
      notes="any two of the three, 1 mark each (det gave the points with no cap).", tests=[(["p1", "p2", "p3"], 2)], base_leaf=True)
+cell(st, "4d", "4", 3, 8, "fuel for cars (1)\nkerosene / paraffin (1)\n(making) roads (1)",
+     [P("use of gasoline / petrol: fuel for cars"), P("name of the component used as jet fuel: kerosene / paraffin"), P("use of bitumen: (making) roads")],
+     qtype="table",
+     notes="QP 4(d), Table 4.1 (name | use): the row 'gasoline / petrol' needs its use, the row with use 'jet fuel' needs its name, and the row 'bitumen' needs its use. Each answer scores only in its own cell.",
+     base_state="det leaf: table cells not tied to their rows", tests=[(["p1"], 1), (["p2"], 1), (["p3"], 1)], base_leaf=True)
 write(st)
