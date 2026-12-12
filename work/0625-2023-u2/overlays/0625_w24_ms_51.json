@@ -10,7 +10,10 @@
   "C5": "lost subscript / superscript / spacing restored",
   "C10": "multi-mark single point split per mark",
   "C11": "scoring rule added or corrected (cap / best / OR routes)",
-  "C12": "leaf structure restored (det merged printed parts)"
+  "C12": "leaf structure restored (det merged printed parts)",
+  "C13": "labelled answer spaces: each value or unit tied to its label (column heading, row, blank)",
+  "C14": "mark dependency (M before A, M0/A1, \"show your working\") encoded as routes",
+  "C15": "underlined words the candidate must write moved to underlined_required"
  },
  "entries": [
   {
@@ -235,6 +238,51 @@
    "status": "ok",
    "tests": [],
    "checked": "printed page image + pdftotext -layout"
+  },
+  {
+   "question_id": "2b_ii",
+   "class": "C13",
+   "mode": "replace_leaf",
+   "base_source": "work/0625-2023-u2/det-run/0625_w24_ms_51.json",
+   "base_leaf_sha256": "895bf7a9365b63b12f128610b28ca34813e7b85ff11d11d880bcee045e7ed26c",
+   "base_state": "det parsed (DeterministicMarkSchemeParser, develop 82b808d7; det code unchanged at d3672d2e)",
+   "parent_id": "2b",
+   "leaf_marks": 1,
+   "pdf_page": 6,
+   "printed_text": null,
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "t / min and θ / °C",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": null,
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     }
+    ],
+    "notes": "Printed as ‘°C, min’: the units for the column headings t / and θ / of Table 2.1; each unit must be in its own column heading."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [],
+   "checked": "printed page image + pdftotext -layout; verifier fix",
+   "fixes": [
+    {
+     "class": "C13",
+     "why": "units tied to column headings (defect scan)"
+    }
+   ]
   }
  ]
 }

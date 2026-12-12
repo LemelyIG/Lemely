@@ -9,7 +9,10 @@
   "C4": "lead-in header repeated on every row",
   "C5": "lost subscript / superscript / spacing restored",
   "C10": "multi-mark single point split per mark",
-  "C11": "scoring rule added or corrected (cap / best / OR routes)"
+  "C11": "scoring rule added or corrected (cap / best / OR routes)",
+  "C13": "labelled answer spaces: each value or unit tied to its label (column heading, row, blank)",
+  "C14": "mark dependency (M before A, M0/A1, \"show your working\") encoded as routes",
+  "C15": "underlined words the candidate must write moved to underlined_required"
  },
  "entries": [
   {
@@ -552,7 +555,9 @@
       "avp": false,
       "accept": [],
       "required_with": null,
-      "underlined_required": [],
+      "underlined_required": [
+       "water"
+      ],
       "tolerance": null,
       "condition": null,
       "is_correct": null,
@@ -577,6 +582,7 @@
       "calculated_answer": null
      }
     ],
+    "notes": "Printed as one B3 row ‘any three from:’ with four bullets (p1–p4), one mark per bullet, maximum 3.\nUnderlined in the printed scheme: ‘water’ (p3).",
     "scoring_rule": {
      "version": 1,
      "root": {
@@ -601,8 +607,7 @@
       ],
       "cap": 3
      }
-    },
-    "notes": "Printed as one B3 row ‘any three from:’ with four bullets (p1–p4), one mark per bullet, maximum 3.\nUnderlined in the printed scheme: ‘water’ (p3)."
+    }
    },
    "doubts": [],
    "status": "ok",
@@ -638,7 +643,13 @@
      "expect": 1
     }
    ],
-   "checked": "printed page image + pdftotext -layout"
+   "checked": "printed page image + pdftotext -layout",
+   "fixes": [
+    {
+     "class": "C15",
+     "why": "underlined word required (verifier: should-fix)"
+    }
+   ]
   },
   {
    "question_id": "4b_ii",
@@ -1149,12 +1160,58 @@
    "pdf_page": 12,
    "printed_text": null,
    "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "fault: insulation damaged owtte",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": "B",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [
+       "insulation"
+      ],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     },
+     {
+      "id": "p2",
+      "point": "hazard: electrocution OR electric shock",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": "B",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     }
+    ],
     "notes": "Underlined in the printed scheme: ‘insulation’ (p1)."
    },
    "doubts": [],
    "status": "ok",
    "tests": [],
-   "checked": "printed page image + pdftotext -layout"
+   "checked": "printed page image + pdftotext -layout",
+   "fixes": [
+    {
+     "class": "C15",
+     "why": "underlined word required (verifier: should-fix)"
+    }
+   ]
   },
   {
    "question_id": "11a_iii",
@@ -1305,6 +1362,268 @@
     }
    ],
    "checked": "printed page image + pdftotext -layout"
+  },
+  {
+   "question_id": "3a",
+   "class": "C14",
+   "mode": "replace_leaf",
+   "base_source": "work/0625-2023-u2/det-run/0625_s24_ms_32.json",
+   "base_leaf_sha256": "7c1260f04102f07dbed8d99fe82e342ff29bc01b54feb10c174c0e2379f819a8",
+   "base_state": "det parsed (DeterministicMarkSchemeParser, develop 82b808d7; det code unchanged at d3672d2e)",
+   "parent_id": "3",
+   "leaf_marks": 1,
+   "pdf_page": 7,
+   "printed_text": null,
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "cone AND (because it has) lower centre of mass/gravity",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": "A",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     }
+    ],
+    "notes": "M mark: method mark which must be scored before any subsequent final answer (A) mark can be scored (acronym page). Printed as M0 ‘cone’ then A1 ‘(because it has) lower centre of mass/gravity’: the A1 only with ‘cone’."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ],
+   "checked": "printed page image + pdftotext -layout; verifier fix",
+   "fixes": [
+    {
+     "class": "C14",
+     "why": "M0 then A1: one point carrying both (verifier: blocking)"
+    }
+   ]
+  },
+  {
+   "question_id": "9b_ii",
+   "class": "C14",
+   "mode": "replace_leaf",
+   "base_source": "work/0625-2023-u2/det-run/0625_s24_ms_32.json",
+   "base_leaf_sha256": "af7817a8e58db653d446bc78f9bba69c841e587632855d8c789bf5eaa119ea81",
+   "base_state": "det parsed (DeterministicMarkSchemeParser, develop 82b808d7; det code unchanged at d3672d2e)",
+   "parent_id": "9b",
+   "leaf_marks": 2,
+   "pdf_page": 12,
+   "printed_text": null,
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "(switch is connected in) live (wire)",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": "M",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     },
+     {
+      "id": "p2",
+      "point": "(switch is connected in) live (wire) AND ((so appliance is) disconnected from main / supply OR disconnected from high voltage (when switch is open / off))",
+      "marks": 2,
+      "marks_defaulted": false,
+      "math_mark_type": "A",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     }
+    ],
+    "notes": "M mark: method mark which must be scored before any subsequent final answer (A) mark can be scored (acronym page). Printed as M1 ‘(switch is connected in) live (wire)’ then A1 ‘(so appliance is) disconnected ...’: routes best(M alone [1], M and A [2]).",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ],
+   "checked": "printed page image + pdftotext -layout; verifier fix",
+   "fixes": [
+    {
+     "class": "C14",
+     "why": "M1 A1 as routes (verifier: blocking)"
+    }
+   ]
+  },
+  {
+   "question_id": "11b",
+   "class": "C14",
+   "mode": "replace_leaf",
+   "base_source": "work/0625-2023-u2/det-run/0625_s24_ms_32.json",
+   "base_leaf_sha256": "0544466bcc3c82faf4d48c3767f336df3ded0aaedf49a3b5eb39116be6541e15",
+   "base_state": "det parsed (DeterministicMarkSchemeParser, develop 82b808d7; det code unchanged at d3672d2e)",
+   "parent_id": "11",
+   "leaf_marks": 2,
+   "pdf_page": 13,
+   "printed_text": null,
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "distance",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": "M",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     },
+     {
+      "id": "p2",
+      "point": "distance AND travelled (in space) by light in one year owtte",
+      "marks": 2,
+      "marks_defaulted": false,
+      "math_mark_type": "A",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     }
+    ],
+    "notes": "M mark: method mark which must be scored before any subsequent final answer (A) mark can be scored (acronym page). Printed as M1 ‘distance’ then A1 ‘travelled (in space) by light in one year owtte’: routes best(M alone [1], M and A [2]).",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ],
+   "checked": "printed page image + pdftotext -layout; verifier fix",
+   "fixes": [
+    {
+     "class": "C14",
+     "why": "M1 A1 as routes (verifier: blocking)"
+    }
+   ]
   }
  ]
 }

@@ -10,7 +10,10 @@
   "C5": "lost subscript / superscript / spacing restored",
   "C10": "multi-mark single point split per mark",
   "C11": "scoring rule added or corrected (cap / best / OR routes)",
-  "C12": "leaf structure restored (det merged printed parts)"
+  "C12": "leaf structure restored (det merged printed parts)",
+  "C13": "labelled answer spaces: each value or unit tied to its label (column heading, row, blank)",
+  "C14": "mark dependency (M before A, M0/A1, \"show your working\") encoded as routes",
+  "C15": "underlined words the candidate must write moved to underlined_required"
  },
  "entries": [
   {
@@ -268,12 +271,103 @@
    "pdf_page": 7,
    "printed_text": null,
    "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "Move screen slowly / back and forth",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": null,
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [
+       "screen"
+      ],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     },
+     {
+      "id": "p2",
+      "point": "Darkened room / bright object",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": null,
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     }
+    ],
     "notes": "Underlined in the printed scheme: ‘screen’ (p1)."
    },
    "doubts": [],
    "status": "ok",
    "tests": [],
-   "checked": "printed page image + pdftotext -layout"
+   "checked": "printed page image + pdftotext -layout",
+   "fixes": [
+    {
+     "class": "C15",
+     "why": "underlined word required (verifier: should-fix)"
+    }
+   ]
+  },
+  {
+   "question_id": "2b",
+   "class": "C13",
+   "mode": "replace_leaf",
+   "base_source": "work/0625-2023-u2/det-run/0625_w24_ms_61.json",
+   "base_leaf_sha256": "4b7982bdab7e383c72e79e93d6dc26ed5dbc62bcaea95516812ab7fd0852a37b",
+   "base_state": "det parsed (DeterministicMarkSchemeParser, develop 82b808d7; det code unchanged at d3672d2e)",
+   "parent_id": "2",
+   "leaf_marks": 1,
+   "pdf_page": 6,
+   "printed_text": null,
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "t / minutes and θ / °C",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": null,
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     }
+    ],
+    "notes": "Printed as ‘°C, minutes’: the units for the column headings t / and θ / of Table 2.1; each unit must be in its own column heading."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [],
+   "checked": "printed page image + pdftotext -layout; verifier fix",
+   "fixes": [
+    {
+     "class": "C13",
+     "why": "units tied to column headings (defect scan)"
+    }
+   ]
   }
  ]
 }

@@ -420,7 +420,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "lₓ = 10.0 cm",
+                  "point": "lX = 10.0 cm",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -430,7 +430,9 @@
                   "avp": false,
                   "accept": [],
                   "required_with": null,
-                  "underlined_required": [],
+                  "underlined_required": [
+                    "10.0 cm"
+                  ],
                   "tolerance": null,
                   "condition": null,
                   "is_correct": null,
@@ -455,7 +457,7 @@
               "plot_requirements": null,
               "rejected_answers": [],
               "ignored_answers": [],
-              "notes": "Underlined in the printed scheme: ‘10.0 cm’.",
+              "notes": "Underlined in the printed scheme: ‘10.0 cm’ (value to 1 d.p. with its unit). Written lX, the name the question paper gives the quantity (object X; 1(d)(ii) prints mX); the scheme prints the X as a small subscript.",
               "parts": []
             },
             {

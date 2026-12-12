@@ -10,7 +10,10 @@
   "C5": "lost subscript / superscript / spacing restored",
   "C10": "multi-mark single point split per mark",
   "C11": "scoring rule added or corrected (cap / best / OR routes)",
-  "C12": "leaf structure restored (det merged printed parts)"
+  "C12": "leaf structure restored (det merged printed parts)",
+  "C13": "labelled answer spaces: each value or unit tied to its label (column heading, row, blank)",
+  "C14": "mark dependency (M before A, M0/A1, \"show your working\") encoded as routes",
+  "C15": "underlined words the candidate must write moved to underlined_required"
  },
  "entries": [
   {
@@ -302,7 +305,7 @@
     "answer_points": [
      {
       "id": "p1",
-      "point": "lₓ = 10.0 cm",
+      "point": "lX = 10.0 cm",
       "marks": 1,
       "marks_defaulted": false,
       "math_mark_type": null,
@@ -312,21 +315,29 @@
       "avp": false,
       "accept": [],
       "required_with": null,
-      "underlined_required": [],
+      "underlined_required": [
+       "10.0 cm"
+      ],
       "tolerance": null,
       "condition": null,
       "is_correct": null,
       "calculated_answer": null
      }
     ],
-    "notes": "Underlined in the printed scheme: ‘10.0 cm’."
+    "notes": "Underlined in the printed scheme: ‘10.0 cm’ (value to 1 d.p. with its unit). Written lX, the name the question paper gives the quantity (object X; 1(d)(ii) prints mX); the scheme prints the X as a small subscript."
    },
    "doubts": [
-    "The scheme prints the subscript as a small lower-case x (pdftotext ‘lx’); the question paper names the quantity lX (object X) and 1(d)(ii) prints mX. Kept as printed."
+    "Resolved (verifier): the scheme's small subscript x is written lX, as the question paper names the quantity."
    ],
    "status": "ok",
    "tests": [],
-   "checked": "printed page image + pdftotext -layout"
+   "checked": "printed page image + pdftotext -layout",
+   "fixes": [
+    {
+     "class": "C15",
+     "why": "lX as printed; underlined value required (verifier: should-fix)"
+    }
+   ]
   },
   {
    "question_id": "1d_ii",

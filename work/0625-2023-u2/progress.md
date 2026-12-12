@@ -63,3 +63,28 @@ URL: `https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/uplo
 | 0625_w24_qp_61 | 55f31c1776ab71b8836ccf3bec6016f0463f6159ff3fbc52e438efcea8a0d76e | 12 |
 | 0625_w24_qp_62 | 5544e25f1537b0bcf7e34041b0cb82d1ecf6b5ff0adef61d7fd5767184bd0590 | 12 |
 | 0625_w24_qp_63 | a424fc84f25110aaf2f4c1b768a617ffdfce4afc9b28cd3ca99a5bc35ae4c54c | 16 |
+
+## Verifier fixes (verdicts b746a6e1 + defect scan, 12 Dec 2026)
+
+Applied with `fixes_u2.py` (uses `fixlib.py`) on top of the existing overlays; every changed leaf re-validated with
+tests, assemble: 11/11 complete, 0 failed, 0 held; scheme_defect_scan 0 hits. Only these leaves changed:
+
+- Blocking (4), M/A dependency (C14):
+  - s24_32 3a (M0 + A1): one point "cone AND (because it has) lower centre of mass/gravity" [1].
+  - s24_32 9b_ii, s24_32 11b, s24_42 5b_i: best(M alone [1], M AND A [2]). 5b_i: a bare "1.5" scores 0 (Show your working).
+  - s24_42 5b_ii: sum(best(M [1], M AND A [2]), B [1]).
+  - s24_42 3b (Show your working): A3 "5.9 m / s" now carries a condition that working is shown; with working the C1
+    route is as printed. A bare answer scores 0 here, because the scheme gives no tariff for it (owner may want to confirm).
+- Defect scan (4)-like: w24_52 2f second row tied to the direction of the first ("as the current decreases RLED
+  increases (or reverse ...)"), printed rows in notes.
+- Defect scan (2), units tied to column headings (C13): w24_52 2d_ii "VPQ / V, VQR / V and I / A"; w24_61 2b
+  "t / minutes and θ / °C"; w24_51 2b_ii "t / min and θ / °C".
+- Should-fix underlines (C15): underlined_required on s24_42 3a (gravitational, increases), s24_42 7b_ii (iron,
+  copper), s24_32 4b_i p3 (water), s24_32 9a (insulation), w24_61 3b (screen), m25_62 1d_i (10.0 cm, and the leaf now
+  reads "lX = 10.0 cm"). Where the underline sits in one alternative only, the alternatives are split into routes so the
+  word is required only there: s24_42 3a p2/p4, w24_52 3g p1/p2/p3.
+- w24_52 4 (MP4 ‘initial’, MP6 final ‘s’ of ‘graphs’): kept in notes, because each sits in one of several alternatives
+  inside an MP; requiring the word would fail the other alternatives. MP1/MP7 underlined ‘and’ is already in the text.
+- Report only: s24_61 2a_ii refers to units given in another part (engine context issue, not a scheme defect).
+- Defect scan (1) penalty leaves: 0.
+- w24_62 stays blocked for the owner (unchanged).

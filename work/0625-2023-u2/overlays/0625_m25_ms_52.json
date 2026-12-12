@@ -10,7 +10,10 @@
   "C5": "lost subscript / superscript / spacing restored",
   "C10": "multi-mark single point split per mark",
   "C11": "scoring rule added or corrected (cap / best / OR routes)",
-  "C12": "leaf structure restored (det merged printed parts)"
+  "C12": "leaf structure restored (det merged printed parts)",
+  "C13": "labelled answer spaces: each value or unit tied to its label (column heading, row, blank)",
+  "C14": "mark dependency (M before A, M0/A1, \"show your working\") encoded as routes",
+  "C15": "underlined words the candidate must write moved to underlined_required"
  },
  "entries": [
   {

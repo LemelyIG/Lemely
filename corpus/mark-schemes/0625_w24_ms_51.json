@@ -687,7 +687,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "°C, min",
+                  "point": "t / min and θ / °C",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -722,7 +722,7 @@
               "plot_requirements": null,
               "rejected_answers": [],
               "ignored_answers": [],
-              "notes": null,
+              "notes": "Printed as ‘°C, min’: the units for the column headings t / and θ / of Table 2.1; each unit must be in its own column heading.",
               "parts": []
             }
           ]

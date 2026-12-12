@@ -646,25 +646,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "cone",
-              "marks": 0,
-              "marks_defaulted": false,
-              "math_mark_type": "M",
-              "is_alternative": false,
-              "is_optional": false,
-              "owtte": false,
-              "avp": false,
-              "accept": [],
-              "required_with": null,
-              "underlined_required": [],
-              "tolerance": null,
-              "condition": null,
-              "is_correct": null,
-              "calculated_answer": null
-            },
-            {
-              "id": "p2",
-              "point": "(because it has) lower centre of mass/gravity",
+              "point": "cone AND (because it has) lower centre of mass/gravity",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": "A",
@@ -699,7 +681,7 @@
           "plot_requirements": null,
           "rejected_answers": [],
           "ignored_answers": [],
-          "notes": null,
+          "notes": "M mark: method mark which must be scored before any subsequent final answer (A) mark can be scored (acronym page). Printed as M0 ‘cone’ then A1 ‘(because it has) lower centre of mass/gravity’: the A1 only with ‘cone’.",
           "parts": []
         },
         {
@@ -1244,7 +1226,9 @@
                   "avp": false,
                   "accept": [],
                   "required_with": null,
-                  "underlined_required": [],
+                  "underlined_required": [
+                    "water"
+                  ],
                   "tolerance": null,
                   "condition": null,
                   "is_correct": null,
@@ -2884,7 +2868,9 @@
               "avp": false,
               "accept": [],
               "required_with": null,
-              "underlined_required": [],
+              "underlined_required": [
+                "insulation"
+              ],
               "tolerance": null,
               "condition": null,
               "is_correct": null,
@@ -3040,8 +3026,8 @@
                 },
                 {
                   "id": "p2",
-                  "point": "(so appliance is) disconnected from main / supply OR disconnected from high voltage (when switch is open / off)",
-                  "marks": 1,
+                  "point": "(switch is connected in) live (wire) AND ((so appliance is) disconnected from main / supply OR disconnected from high voltage (when switch is open / off))",
+                  "marks": 2,
                   "marks_defaulted": false,
                   "math_mark_type": "A",
                   "is_alternative": false,
@@ -3057,6 +3043,22 @@
                   "calculated_answer": null
                 }
               ],
+              "scoring_rule": {
+                "version": 1,
+                "root": {
+                  "kind": "best",
+                  "children": [
+                    {
+                      "kind": "point",
+                      "point_id": "p1"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p2"
+                    }
+                  ]
+                }
+              },
               "select_count": null,
               "penalty_rules": null,
               "mcq_answer": null,
@@ -3075,7 +3077,7 @@
               "plot_requirements": null,
               "rejected_answers": [],
               "ignored_answers": [],
-              "notes": null,
+              "notes": "M mark: method mark which must be scored before any subsequent final answer (A) mark can be scored (acronym page). Printed as M1 ‘(switch is connected in) live (wire)’ then A1 ‘(so appliance is) disconnected ...’: routes best(M alone [1], M and A [2]).",
               "parts": []
             }
           ]
@@ -3734,8 +3736,8 @@
             },
             {
               "id": "p2",
-              "point": "travelled (in space) by light in one year owtte",
-              "marks": 1,
+              "point": "distance AND travelled (in space) by light in one year owtte",
+              "marks": 2,
               "marks_defaulted": false,
               "math_mark_type": "A",
               "is_alternative": false,
@@ -3751,6 +3753,22 @@
               "calculated_answer": null
             }
           ],
+          "scoring_rule": {
+            "version": 1,
+            "root": {
+              "kind": "best",
+              "children": [
+                {
+                  "kind": "point",
+                  "point_id": "p1"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p2"
+                }
+              ]
+            }
+          },
           "select_count": null,
           "penalty_rules": null,
           "mcq_answer": null,
@@ -3769,7 +3787,7 @@
           "plot_requirements": null,
           "rejected_answers": [],
           "ignored_answers": [],
-          "notes": null,
+          "notes": "M mark: method mark which must be scored before any subsequent final answer (A) mark can be scored (acronym page). Printed as M1 ‘distance’ then A1 ‘travelled (in space) by light in one year owtte’: routes best(M alone [1], M and A [2]).",
           "parts": []
         }
       ]

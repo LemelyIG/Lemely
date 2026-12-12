@@ -10,7 +10,10 @@
   "C5": "lost subscript / superscript / spacing restored",
   "C10": "multi-mark single point split per mark",
   "C11": "scoring rule added or corrected (cap / best / OR routes)",
-  "C12": "leaf structure restored (det merged printed parts)"
+  "C12": "leaf structure restored (det merged printed parts)",
+  "C13": "labelled answer spaces: each value or unit tied to its label (column heading, row, blank)",
+  "C14": "mark dependency (M before A, M0/A1, \"show your working\") encoded as routes",
+  "C15": "underlined words the candidate must write moved to underlined_required"
  },
  "entries": [
   {
@@ -291,7 +294,7 @@
      },
      {
       "id": "p2",
-      "point": "and RLED increases / decreases",
+      "point": "as the current decreases RLED increases (or reverse: as the current increases RLED decreases)",
       "marks": 1,
       "marks_defaulted": false,
       "math_mark_type": null,
@@ -307,12 +310,19 @@
       "is_correct": null,
       "calculated_answer": null
      }
-    ]
+    ],
+    "notes": "Printed as ‘as the current decreases VLED decreases (or reverse)’ [1] and ‘and RLED increases / decreases’ [1]: the second row continues the first, so RLED increases as the current decreases."
    },
    "doubts": [],
    "status": "ok",
    "tests": [],
-   "checked": "printed page image + pdftotext -layout"
+   "checked": "printed page image + pdftotext -layout",
+   "fixes": [
+    {
+     "class": "C4",
+     "why": "second row tied to the direction of the first (defect scan)"
+    }
+   ]
   },
   {
    "question_id": "3b_i",
@@ -364,12 +374,119 @@
    "pdf_page": 7,
    "printed_text": null,
    "replace": {
-    "notes": "Underlined in the printed scheme: ‘screen’."
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "move screen slowly / to and fro (owtte)",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": null,
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null,
+      "underlined_required": [
+       "screen"
+      ]
+     },
+     {
+      "id": "p2",
+      "point": "carry out experiment in a darkened part of the laboratory",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": null,
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     },
+     {
+      "id": "p3",
+      "point": "use a brighter object",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": null,
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     }
+    ],
+    "notes": "Printed as one row ‘move screen slowly / to and fro (owtte) / carry out experiment in a darkened part of the laboratory / use a brighter object’ [1], with ‘screen’ underlined; split into its three alternatives so that ‘screen’ is required only for the first.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    }
    },
    "doubts": [],
    "status": "ok",
-   "tests": [],
-   "checked": "printed page image + pdftotext -layout"
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ],
+   "checked": "printed page image + pdftotext -layout",
+   "fixes": [
+    {
+     "class": "C15",
+     "why": "underline belongs to the first alternative only (verifier: should-fix)"
+    }
+   ]
   },
   {
    "question_id": "4",
@@ -517,6 +634,51 @@
    "status": "ok",
    "tests": [],
    "checked": "printed page image + pdftotext -layout"
+  },
+  {
+   "question_id": "2d_ii",
+   "class": "C13",
+   "mode": "replace_leaf",
+   "base_source": "work/0625-2023-u2/det-run/0625_w24_ms_52.json",
+   "base_leaf_sha256": "9b9a55f3f82b1af7ad51c6860173c953d4d5b74c694d748303f9cf59c18757d0",
+   "base_state": "det parsed (DeterministicMarkSchemeParser, develop 82b808d7; det code unchanged at d3672d2e)",
+   "parent_id": "2d",
+   "leaf_marks": 1,
+   "pdf_page": 6,
+   "printed_text": null,
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "VPQ / V, VQR / V and I / A",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": null,
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     }
+    ],
+    "notes": "Printed as ‘V, V, A’: the units for the column headings VPQ /, VQR / and I / of Table 2.1; each unit must be in its own column heading."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [],
+   "checked": "printed page image + pdftotext -layout; verifier fix",
+   "fixes": [
+    {
+     "class": "C13",
+     "why": "units tied to column headings (defect scan)"
+    }
+   ]
   }
  ]
 }

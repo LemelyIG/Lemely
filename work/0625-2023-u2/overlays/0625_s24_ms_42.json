@@ -10,7 +10,10 @@
   "C5": "lost subscript / superscript / spacing restored",
   "C10": "multi-mark single point split per mark",
   "C11": "scoring rule added or corrected (cap / best / OR routes)",
-  "C12": "leaf structure restored (det merged printed parts)"
+  "C12": "leaf structure restored (det merged printed parts)",
+  "C13": "labelled answer spaces: each value or unit tied to its label (column heading, row, blank)",
+  "C14": "mark dependency (M before A, M0/A1, \"show your working\") encoded as routes",
+  "C15": "underlined words the candidate must write moved to underlined_required"
  },
  "entries": [
   {
@@ -619,12 +622,152 @@
    "pdf_page": 7,
    "printed_text": null,
    "replace": {
-    "notes": "Underlined in the printed scheme: ‘gravitational’; ‘increases’."
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "gravitational (potential) energy (store before / as the ball falls)",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": "B",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [
+       "gravitational"
+      ],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     },
+     {
+      "id": "p2",
+      "point": "kinetic energy (store) increases (as the ball falls)",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": "B",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [
+       "increases"
+      ],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     },
+     {
+      "id": "p3",
+      "point": "(energy transferred from) kinetic energy (store) to internal / thermal energy (store)",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": "B",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     },
+     {
+      "id": "p4",
+      "point": "energy transferred to kinetic energy (store as the ball falls)",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": "B",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     }
+    ],
+    "notes": "Underlined in the printed scheme: ‘gravitational’; ‘increases’. The second row ‘kinetic energy (store) increases (as the ball falls) OR energy transferred to kinetic energy (store as the ball falls)’ [1] is split into its two alternatives (p2, p4) so that ‘increases’ is required only for the first.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "best",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p2"
+         },
+         {
+          "kind": "point",
+          "point_id": "p4"
+         }
+        ]
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    }
    },
    "doubts": [],
    "status": "ok",
-   "tests": [],
-   "checked": "printed page image + pdftotext -layout"
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p1",
+      "p4",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p2",
+      "p4"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ],
+   "checked": "printed page image + pdftotext -layout",
+   "fixes": [
+    {
+     "class": "C15",
+     "why": "underline belongs to the first alternative of p2 only"
+    }
+   ]
   },
   {
    "question_id": "3b",
@@ -653,7 +796,7 @@
       "required_with": null,
       "underlined_required": [],
       "tolerance": null,
-      "condition": null,
+      "condition": "Only with working shown (the question says ‘Show your working’); a bare answer without working does not get these marks.",
       "is_correct": null,
       "calculated_answer": null
      },
@@ -694,6 +837,7 @@
       "calculated_answer": null
      }
     ],
+    "notes": "The question says ‘Show your working’, and the scheme gives full credit to a correct answer without working only when the question does not say this (marking principle). The printed scheme gives no tariff for a bare answer, so it scores 0 here; with working the C1 marks are available as printed.",
     "scoring_rule": {
      "version": 1,
      "root": {
@@ -751,7 +895,13 @@
      "expect": 3
     }
    ],
-   "checked": "printed page image + pdftotext -layout"
+   "checked": "printed page image + pdftotext -layout",
+   "fixes": [
+    {
+     "class": "C14",
+     "why": "show your working: A3 needs working (verifier: blocking)"
+    }
+   ]
   },
   {
    "question_id": "5c",
@@ -1384,7 +1534,9 @@
       "avp": false,
       "accept": [],
       "required_with": null,
-      "underlined_required": [],
+      "underlined_required": [
+       "iron"
+      ],
       "tolerance": null,
       "condition": null,
       "is_correct": null,
@@ -1402,7 +1554,9 @@
       "avp": false,
       "accept": [],
       "required_with": null,
-      "underlined_required": [],
+      "underlined_required": [
+       "copper"
+      ],
       "tolerance": null,
       "condition": null,
       "is_correct": null,
@@ -1432,7 +1586,13 @@
    "doubts": [],
    "status": "ok",
    "tests": [],
-   "checked": "printed page image + pdftotext -layout"
+   "checked": "printed page image + pdftotext -layout",
+   "fixes": [
+    {
+     "class": "C15",
+     "why": "underlined words required (verifier: should-fix)"
+    }
+   ]
   },
   {
    "question_id": "8b",
@@ -2146,6 +2306,253 @@
    "status": "ok",
    "tests": [],
    "checked": "printed page image + pdftotext -layout"
+  },
+  {
+   "question_id": "5b_i",
+   "class": "C14",
+   "mode": "replace_leaf",
+   "base_source": "work/0625-2023-u2/det-run/0625_s24_ms_42.json",
+   "base_leaf_sha256": "353d4133eb7449be4578bb51bef312768856fd16fca115f9fd8670a80353bf9d",
+   "base_state": "det parsed (DeterministicMarkSchemeParser, develop 82b808d7; det code unchanged at d3672d2e)",
+   "parent_id": "5b",
+   "leaf_marks": 2,
+   "pdf_page": 8,
+   "printed_text": null,
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "n = 1 / sin c OR (n =) 1 / sin c OR (n =) 1 / sin 42(°)",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": "M",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     },
+     {
+      "id": "p2",
+      "point": "(n = 1 / sin c OR (n =) 1 / sin c OR (n =) 1 / sin 42(°)) AND 1.5",
+      "marks": 2,
+      "marks_defaulted": false,
+      "math_mark_type": "A",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     }
+    ],
+    "notes": "M mark: method mark which must be scored before any subsequent final answer (A) mark can be scored (acronym page). Printed as M1 ‘n = 1 / sin c ...’ then A1 ‘1.5’. The question says ‘Show your working’, and the scheme gives full credit to a correct answer without working only when the question does not say this (marking principle). A bare ‘1.5’ scores 0: routes best(M alone [1], M and A [2]).",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ],
+   "checked": "printed page image + pdftotext -layout; verifier fix",
+   "fixes": [
+    {
+     "class": "C14",
+     "why": "M1 A1 as routes; show your working (verifier: blocking)"
+    }
+   ]
+  },
+  {
+   "question_id": "5b_ii",
+   "class": "C14",
+   "mode": "replace_leaf",
+   "base_source": "work/0625-2023-u2/det-run/0625_s24_ms_42.json",
+   "base_leaf_sha256": "33f0e266912553ec5c3bc918e0614b5eec5ad0d147a71b99cba2df1a2818f1f1",
+   "base_state": "det parsed (DeterministicMarkSchemeParser, develop 82b808d7; det code unchanged at d3672d2e)",
+   "parent_id": "5b",
+   "leaf_marks": 3,
+   "pdf_page": 8,
+   "printed_text": null,
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "ray reflected at BC AND no refracted ray",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": "M",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     },
+     {
+      "id": "p2",
+      "point": "ray reflected at BC AND no refracted ray AND ray hits AC with angle of incidence = 0°",
+      "marks": 2,
+      "marks_defaulted": false,
+      "math_mark_type": "A",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     },
+     {
+      "id": "p3",
+      "point": "correct refraction of candidate’s ray into air at AC",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": "B",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     }
+    ],
+    "notes": "M mark: method mark which must be scored before any subsequent final answer (A) mark can be scored (acronym page). Printed as M1 ‘ray reflected at BC AND no refracted ray’, A1 ‘ray hits AC with angle of incidence = 0°’, B1 ‘correct refraction ...’: the A1 only after the M1; the B1 is independent.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "best",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p1"
+         },
+         {
+          "kind": "point",
+          "point_id": "p2"
+         }
+        ]
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ],
+   "checked": "printed page image + pdftotext -layout; verifier fix",
+   "fixes": [
+    {
+     "class": "C14",
+     "why": "M1 A1 as routes, B1 independent (verifier: blocking)"
+    }
+   ]
   }
  ]
 }

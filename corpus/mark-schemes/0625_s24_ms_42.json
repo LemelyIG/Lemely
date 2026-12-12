@@ -828,7 +828,9 @@
               "avp": false,
               "accept": [],
               "required_with": null,
-              "underlined_required": [],
+              "underlined_required": [
+                "gravitational"
+              ],
               "tolerance": null,
               "condition": null,
               "is_correct": null,
@@ -836,7 +838,7 @@
             },
             {
               "id": "p2",
-              "point": "kinetic energy (store) increases (as the ball falls) OR energy transferred to kinetic energy (store as the ball falls)",
+              "point": "kinetic energy (store) increases (as the ball falls)",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": "B",
@@ -846,7 +848,9 @@
               "avp": false,
               "accept": [],
               "required_with": null,
-              "underlined_required": [],
+              "underlined_required": [
+                "increases"
+              ],
               "tolerance": null,
               "condition": null,
               "is_correct": null,
@@ -869,8 +873,56 @@
               "condition": null,
               "is_correct": null,
               "calculated_answer": null
+            },
+            {
+              "id": "p4",
+              "point": "energy transferred to kinetic energy (store as the ball falls)",
+              "marks": 1,
+              "marks_defaulted": false,
+              "math_mark_type": "B",
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
             }
           ],
+          "scoring_rule": {
+            "version": 1,
+            "root": {
+              "kind": "sum",
+              "children": [
+                {
+                  "kind": "point",
+                  "point_id": "p1"
+                },
+                {
+                  "kind": "best",
+                  "children": [
+                    {
+                      "kind": "point",
+                      "point_id": "p2"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p4"
+                    }
+                  ]
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p3"
+                }
+              ],
+              "cap": null
+            }
+          },
           "select_count": null,
           "penalty_rules": null,
           "mcq_answer": null,
@@ -889,7 +941,7 @@
           "plot_requirements": null,
           "rejected_answers": [],
           "ignored_answers": [],
-          "notes": "Underlined in the printed scheme: ‘gravitational’; ‘increases’.",
+          "notes": "Underlined in the printed scheme: ‘gravitational’; ‘increases’. The second row ‘kinetic energy (store) increases (as the ball falls) OR energy transferred to kinetic energy (store as the ball falls)’ [1] is split into its two alternatives (p2, p4) so that ‘increases’ is required only for the first.",
           "parts": []
         },
         {
@@ -916,7 +968,7 @@
               "required_with": null,
               "underlined_required": [],
               "tolerance": null,
-              "condition": null,
+              "condition": "Only with working shown (the question says ‘Show your working’); a bare answer without working does not get these marks.",
               "is_correct": null,
               "calculated_answer": null
             },
@@ -1001,7 +1053,7 @@
           "plot_requirements": null,
           "rejected_answers": [],
           "ignored_answers": [],
-          "notes": null,
+          "notes": "The question says ‘Show your working’, and the scheme gives full credit to a correct answer without working only when the question does not say this (marking principle). The printed scheme gives no tariff for a bare answer, so it scores 0 here; with working the C1 marks are available as printed.",
           "parts": []
         }
       ]
@@ -1482,8 +1534,8 @@
                 },
                 {
                   "id": "p2",
-                  "point": "1.5",
-                  "marks": 1,
+                  "point": "(n = 1 / sin c OR (n =) 1 / sin c OR (n =) 1 / sin 42(°)) AND 1.5",
+                  "marks": 2,
                   "marks_defaulted": false,
                   "math_mark_type": "A",
                   "is_alternative": false,
@@ -1499,6 +1551,22 @@
                   "calculated_answer": null
                 }
               ],
+              "scoring_rule": {
+                "version": 1,
+                "root": {
+                  "kind": "best",
+                  "children": [
+                    {
+                      "kind": "point",
+                      "point_id": "p1"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p2"
+                    }
+                  ]
+                }
+              },
               "select_count": null,
               "penalty_rules": null,
               "mcq_answer": null,
@@ -1517,7 +1585,7 @@
               "plot_requirements": null,
               "rejected_answers": [],
               "ignored_answers": [],
-              "notes": null,
+              "notes": "M mark: method mark which must be scored before any subsequent final answer (A) mark can be scored (acronym page). Printed as M1 ‘n = 1 / sin c ...’ then A1 ‘1.5’. The question says ‘Show your working’, and the scheme gives full credit to a correct answer without working only when the question does not say this (marking principle). A bare ‘1.5’ scores 0: routes best(M alone [1], M and A [2]).",
               "parts": []
             },
             {
@@ -1550,8 +1618,8 @@
                 },
                 {
                   "id": "p2",
-                  "point": "ray hits AC with angle of incidence = 0°",
-                  "marks": 1,
+                  "point": "ray reflected at BC AND no refracted ray AND ray hits AC with angle of incidence = 0°",
+                  "marks": 2,
                   "marks_defaulted": false,
                   "math_mark_type": "A",
                   "is_alternative": false,
@@ -1585,6 +1653,32 @@
                   "calculated_answer": null
                 }
               ],
+              "scoring_rule": {
+                "version": 1,
+                "root": {
+                  "kind": "sum",
+                  "children": [
+                    {
+                      "kind": "best",
+                      "children": [
+                        {
+                          "kind": "point",
+                          "point_id": "p1"
+                        },
+                        {
+                          "kind": "point",
+                          "point_id": "p2"
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p3"
+                    }
+                  ],
+                  "cap": null
+                }
+              },
               "select_count": null,
               "penalty_rules": null,
               "mcq_answer": null,
@@ -1603,7 +1697,7 @@
               "plot_requirements": null,
               "rejected_answers": [],
               "ignored_answers": [],
-              "notes": null,
+              "notes": "M mark: method mark which must be scored before any subsequent final answer (A) mark can be scored (acronym page). Printed as M1 ‘ray reflected at BC AND no refracted ray’, A1 ‘ray hits AC with angle of incidence = 0°’, B1 ‘correct refraction ...’: the A1 only after the M1; the B1 is independent.",
               "parts": []
             }
           ]
@@ -2506,7 +2600,9 @@
                   "avp": false,
                   "accept": [],
                   "required_with": null,
-                  "underlined_required": [],
+                  "underlined_required": [
+                    "iron"
+                  ],
                   "tolerance": null,
                   "condition": null,
                   "is_correct": null,
@@ -2524,7 +2620,9 @@
                   "avp": false,
                   "accept": [],
                   "required_with": null,
-                  "underlined_required": [],
+                  "underlined_required": [
+                    "copper"
+                  ],
                   "tolerance": null,
                   "condition": null,
                   "is_correct": null,

@@ -621,7 +621,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "°C, minutes",
+              "point": "t / minutes and θ / °C",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -656,7 +656,7 @@
           "plot_requirements": null,
           "rejected_answers": [],
           "ignored_answers": [],
-          "notes": null,
+          "notes": "Printed as ‘°C, minutes’: the units for the column headings t / and θ / of Table 2.1; each unit must be in its own column heading.",
           "parts": []
         },
         {
@@ -1053,7 +1053,9 @@
               "avp": false,
               "accept": [],
               "required_with": null,
-              "underlined_required": [],
+              "underlined_required": [
+                "screen"
+              ],
               "tolerance": null,
               "condition": null,
               "is_correct": null,

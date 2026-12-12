@@ -851,7 +851,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "V, V, A",
+                  "point": "VPQ / V, VQR / V and I / A",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -886,7 +886,7 @@
               "plot_requirements": null,
               "rejected_answers": [],
               "ignored_answers": [],
-              "notes": null,
+              "notes": "Printed as ‘V, V, A’: the units for the column headings VPQ /, VQR / and I / of Table 2.1; each unit must be in its own column heading.",
               "parts": []
             }
           ]
@@ -989,7 +989,7 @@
             },
             {
               "id": "p2",
-              "point": "and RLED increases / decreases",
+              "point": "as the current decreases RLED increases (or reverse: as the current increases RLED decreases)",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -1024,7 +1024,7 @@
           "plot_requirements": null,
           "rejected_answers": [],
           "ignored_answers": [],
-          "notes": null,
+          "notes": "Printed as ‘as the current decreases VLED decreases (or reverse)’ [1] and ‘and RLED increases / decreases’ [1]: the second row continues the first, so RLED increases as the current decreases.",
           "parts": []
         },
         {
@@ -1557,7 +1557,45 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "move screen slowly / to and fro (owtte) / carry out experiment in a darkened part of the laboratory / use a brighter object",
+              "point": "move screen slowly / to and fro (owtte)",
+              "marks": 1,
+              "marks_defaulted": false,
+              "math_mark_type": null,
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [
+                "screen"
+              ],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p2",
+              "point": "carry out experiment in a darkened part of the laboratory",
+              "marks": 1,
+              "marks_defaulted": false,
+              "math_mark_type": null,
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p3",
+              "point": "use a brighter object",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -1574,6 +1612,26 @@
               "calculated_answer": null
             }
           ],
+          "scoring_rule": {
+            "version": 1,
+            "root": {
+              "kind": "best",
+              "children": [
+                {
+                  "kind": "point",
+                  "point_id": "p1"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p2"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p3"
+                }
+              ]
+            }
+          },
           "select_count": null,
           "penalty_rules": null,
           "mcq_answer": null,
@@ -1592,7 +1650,7 @@
           "plot_requirements": null,
           "rejected_answers": [],
           "ignored_answers": [],
-          "notes": "Underlined in the printed scheme: ‘screen’.",
+          "notes": "Printed as one row ‘move screen slowly / to and fro (owtte) / carry out experiment in a darkened part of the laboratory / use a brighter object’ [1], with ‘screen’ underlined; split into its three alternatives so that ‘screen’ is required only for the first.",
           "parts": []
         }
       ]
