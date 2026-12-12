@@ -33,10 +33,11 @@ from __future__ import annotations
 import io
 import struct
 
-# Not used here: kept as attributes of this module, which callers (and the
-# tests' patches) have reached the readers through since before the split.
+# Kept as attributes of this module, which callers (and the tests' patches)
+# have reached the readers through since before the split; pdfium is also
+# used here, for the page count.
 import pymupdf  # noqa: F401
-import pypdfium2 as pdfium  # noqa: F401
+import pypdfium2 as pdfium
 from PIL import Image, ImageOps
 
 from lemely.io._scan_common import (
@@ -92,7 +93,9 @@ from lemely.io._scan_common import (
     ScanUnsupportedFormatError,
     _ignore_capped_bomb_warning,  # noqa: F401
     _pillow_claims,  # noqa: F401
+    check_image_scan_pages,
     decode_pixel_cap,
+    image_scan_page_count,
     looks_like_pdf,
     open_scan_image,
     plan_image,
@@ -126,6 +129,7 @@ from lemely.io.pdf_prescan import (
     check_object_stream_bytes,
     prescan_pdf,
 )
+from lemely.runtime import sandbox
 
 __all__ = [
     "EXTRACTION_DPI",
@@ -155,6 +159,7 @@ __all__ = [
     "ScanUnsupportedFormatError",
     "canonical_pdf_bytes",
     "check_avatar_bytes",
+    "check_image_scan_pages",
     "check_object_stream_bytes",
     "check_pdf_content",
     "check_pdf_content_bytes",
@@ -162,6 +167,7 @@ __all__ = [
     "check_scan_bytes",
     "decode_pixel_cap",
     "decoded_stream_size",
+    "image_scan_page_count",
     "looks_like_pdf",
     "open_checked_pdf",
     "open_scan_image",
@@ -203,17 +209,28 @@ def check_scan_bytes(data: bytes) -> None:
         # them while opening, before any check. Once (final review, item 5):
         # the content check below is handed the scanned bytes.
         scanned = prescan_pdf(data)
-        # Task 11b: geometry first, then content -- with pdfium's count, so
-        # a page only pdfium would render is not left unmeasured (Task 9b).
-        # #274: and the optional-content bounds extraction's rewrite would
-        # refuse, so such a file is a 422 now rather than a failed extraction.
-        check_pdf_content_bytes(scanned, pdfium_pages=_pdfium_plan(data), optional_content=True)
+        # Content, with pdfium's count, so a page only pdfium would render is
+        # not left unmeasured (Task 9b). #274: and the optional-content
+        # bounds extraction's rewrite would refuse, so such a file is a 422
+        # now rather than a failed extraction.
+        check_pdf_content_bytes(scanned, pdfium_pages=_pdfium_count(data), optional_content=True)
+        # #286: then geometry, planned on the bytes extraction renders, MuPDF's
+        # rewrite (`canonical_pdf_bytes`), never on the stored file. A page
+        # object defined twice is the first definition to MuPDF and the last
+        # to pdfium reading the raw bytes, so planning the raw bytes sized a
+        # page nothing renders: it accepted a scan extraction then refused
+        # (page_px), and refused one extraction would render.
+        # The rewrite is handed the scanned bytes, so the pre-scan still runs once.
+        _plan_rendered_pages(scanned)
         return
     try:
         # #256 review: allowlisted formats only, so no plugin decodes inside the open.
         with open_scan_image(io.BytesIO(data)) as opened:
             # #256: judged against its own mode's ceiling, from the header.
-            plan_image(opened.width, opened.height, opened.mode, opened.format)
+            # #304: every page, as extraction reads every page of a
+            # multi-page TIFF: the page cap, each page's ceiling and their
+            # pixels together, still from the headers.
+            check_image_scan_pages(opened)
     except Image.DecompressionBombError as exc:
         raise ScanTooLargeError(
             "This scan's image is too large to process safely. Rescan at a lower resolution.",
@@ -223,6 +240,64 @@ def check_scan_bytes(data: bytes) -> None:
         raise
     except Exception:
         return
+
+
+def _pdfium_count(data: bytes) -> int | None:
+    """Pdfium's page count for the raw bytes ``data``; ``None`` when it cannot open or count them.
+
+    A count only: no page is sized (#286, :func:`_plan_rendered_pages` sizes
+    the pages extraction renders). ``None``, not 0, when pdfium cannot open
+    the bytes, as the upload counted before #286: a PDF cut off before its
+    trailer is one pdfium cannot open and MuPDF repairs, and a 0 would
+    refuse it as the readers disagreeing (#286 review). A failed allocation
+    is raised, never read as "cannot open" (#292): it says nothing about
+    the file.
+    """
+    try:
+        pdf = pdfium.PdfDocument(data)
+    except Exception as exc:
+        _raise_memory_failure(exc)
+        return None
+    try:
+        return len(pdf)
+    except Exception as exc:
+        _raise_memory_failure(exc)
+        return None
+    finally:
+        pdf.close()
+
+
+def _raise_memory_failure(exc: Exception) -> None:
+    """Raise ``exc`` when it reports a failed allocation (#292), not a verdict on the file.
+
+    pypdfium2 raises its own errors unwrapped, so ``exc`` itself is read.
+    """
+    if isinstance(exc, MemoryError) or sandbox._is_allocation_failure(exc):
+        raise exc
+
+
+def _plan_rendered_pages(scanned: PrescannedPdf) -> None:
+    """Plan the pages extraction will render from ``scanned``, as extraction plans them.
+
+    #286: the plan runs on MuPDF's rewrite (:func:`canonical_pdf_bytes`), the
+    one input extraction hands pdfium, so the upload refuses exactly the
+    geometry extraction refuses (``page_cap``, ``page_px``, ``scan_px``).
+    The rewrite's own refusals are the content check's, which has run;
+    one it raises here is a refusal all the same. Two outcomes are left to
+    extraction, as before: a PDF neither reader finds a page in
+    (``ValueError``), and one MuPDF cannot rewrite (``uncheckable``: a
+    password-protected file, which the upload does not refuse). The raw
+    bytes are then planned, as the upload planned every PDF before.
+    """
+    try:
+        canonical = canonical_pdf_bytes(scanned)
+    except ValueError:  # "the PDF has no pages"
+        return
+    except ScanRejectedError as exc:
+        if exc.reason != "uncheckable":
+            raise
+        canonical = scanned.data
+    _pdfium_plan(canonical)
 
 
 #: #303: the most pixels an avatar may have, whatever its mode or format: the

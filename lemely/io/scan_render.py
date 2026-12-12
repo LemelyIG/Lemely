@@ -22,13 +22,19 @@ from typing import TYPE_CHECKING, NamedTuple, NoReturn
 
 from lemely.io import _scan_common
 from lemely.io._scan_common import _PAGE_COUNT_UNREADABLE_MESSAGE, ScanRejectedError
-from lemely.io.rasterise import RasterisedPage, looks_like_pdf, single_channel_or_rgb
+from lemely.io.rasterise import (
+    RasterisedPage,
+    looks_like_pdf,
+    single_channel_or_rgb,
+    upright_image_frame,
+)
 from lemely.io.reread import REREAD_UPSCALE, crop_and_upscale, padded_crop_rect
 from lemely.io.scan_limits import (
     MAX_SCAN_PAGES,
     ScanTooLargeError,
     check_pdf_page_content,
     decode_pixel_cap,
+    image_scan_page_count,
     open_checked_pdf,
     open_scan_image,
     plan_image,
@@ -246,41 +252,6 @@ def render_preview_png(data: bytes) -> bytes:
 PDF_PAGE_DPI = 150.0
 
 
-def _upright_frame(data: bytes, index: int, remaining_px: int) -> tuple[PILImage, int]:
-    """Frame ``index`` of an image scan, decoded as extraction decodes an image.
-
-    The steps of ``rasterise._rasterise_single_image``, per frame: the allowlisted
-    opener, the decode cap for the frame's mode and format from its header, a JPEG's
-    reduced decode, the EXIF orientation flag, transparency onto white, then a reduce
-    to :data:`~lemely.io.scan_limits.MAX_PAGE_PX` and RGB. Each frame is opened afresh,
-    so a frame's decode and its in-place transpose never touch another frame.
-
-    Before any pixel is decoded, the frame's pixels after its planned reduce must fit
-    ``remaining_px`` (the scan's budget, ``scan_px``). Returns the page and what it
-    was charged.
-    """
-    from PIL import ImageOps, JpegImagePlugin
-
-    with open_scan_image(data) as opened:
-        opened.seek(index)
-        image_format = opened.format
-        factor = plan_image(opened.width, opened.height, opened.mode, image_format)
-        planned = -(-opened.width // factor) * -(-opened.height // factor)
-        if planned > remaining_px:
-            raise ScanTooLargeError(
-                "This scan's pages together have too many pixels to convert.", reason="scan_px"
-            )
-        if factor > 1 and index == 0 and isinstance(opened, JpegImagePlugin.JpegImageFile):
-            opened.draft(None, (opened.width // factor, opened.height // factor))
-        ImageOps.exif_transpose(opened, in_place=True)
-        page = single_channel_or_rgb(opened, in_place=True)
-        page.load()
-    factor = plan_image(page.width, page.height, page.mode, image_format)
-    if factor > 1:
-        page = page.reduce(factor)
-    return (page.convert("RGB") if page.mode != "RGB" else page), planned
-
-
 def image_scan_as_pdf(data: bytes, max_bytes: int) -> bytes:
     """An image scan, ``data``, as a PDF of one page per frame: the stored scan's download.
 
@@ -309,7 +280,7 @@ def image_scan_as_pdf(data: bytes, max_bytes: int) -> bytes:
         # Read off the defining module, as the decode cap is: a test lowers the cap in one place.
         remaining_px = _scan_common.MAX_SCAN_TOTAL_PX
         for index in range(frame_count):
-            page, charged = _upright_frame(data, index, remaining_px)
+            page, charged = upright_image_frame(data, index, remaining_px)
             remaining_px -= charged
             page.save(out, format="PDF", append=index > 0, resolution=PDF_PAGE_DPI)
             del page
@@ -608,7 +579,7 @@ def crop_image_scan(data: bytes, box: list[int], *, page: int = 0) -> bytes:
     """Crop ``box`` out of a non-PDF scan, in the pixel grid extraction boxed.
 
     Extraction decodes an image upload with PIL and applies its EXIF
-    orientation (``rasterise._rasterise_single_image``, #255), so ``box`` is
+    orientation (``rasterise.upright_image_frame``, #255), so ``box`` is
     in the UPRIGHT frame. The orientation is the one the loaded image still
     carries (#275): Pillow turns a TIFF upright as it loads it and drops the
     tag, so a TIFF needs no turn here, while a JPEG or PNG keeps its stored
@@ -617,9 +588,10 @@ def crop_image_scan(data: bytes, box: list[int], *, page: int = 0) -> bytes:
     cut from the decode there, and only that small crop is turned upright.
     Turning the whole decode first would make Pillow allocate a second
     full-size image (``in_place`` does not avoid it), doubling the peak for
-    a phone photo. A single image has one page, as it does for extraction:
-    ``page`` is the page the stored box names, refused
-    (``page_out_of_range``) unless it is 0.
+    a phone photo. ``page`` is the page the stored box names: an image has
+    the pages extraction reads from it, one, or a multi-page TIFF's every
+    frame (#304, :func:`~lemely.io.scan_limits.image_scan_page_count`), and
+    a page past them is refused (``page_out_of_range``).
 
     Raises :class:`~lemely.io.scan_limits.ScanRejectedError` for a format
     outside the allowlist (named from its first bytes and never opened, #256
@@ -628,7 +600,8 @@ def crop_image_scan(data: bytes, box: list[int], *, page: int = 0) -> bytes:
     """
     opened = open_scan_image(data)
     with opened:
-        require_page_in_range(page, 1)
+        require_page_in_range(page, image_scan_page_count(opened))
+        opened.seek(page)
         decode_within_ceiling(opened)
         # #275: the orientation is read AFTER the load. Pillow turns a TIFF
         # upright as it loads it and drops the tag (its header already

@@ -259,8 +259,10 @@ worker, so an upload check or a scheme parse that arrives during an
 extraction can wait its 20 s out and answer 503, though the file is fine.
 With runs capped at one, an extraction no longer queues behind another
 extraction in the same process, only behind an upload check or a scheme
-parse (at most 20 s each); should it still outlive its 180 s, it fails
-its paper with
+parse. It waits for the worker for up to its 180 s, and its own 180 s
+then run from the moment it has the worker (#294: a busy worker is not a
+bad scan). Only a worker still busy at the end of that wait, or a render
+that outlives its 180 s, fails its paper with
 :data:`~lemely.io.rasterise.RENDER_FAILED_MESSAGE` (a
 :class:`SandboxUnavailable` becomes ``ScanRenderFailedError``).
 """
@@ -649,7 +651,7 @@ class ChildWorker:
     time is refused with :class:`SandboxBusy` (``"busy"``, a
     :class:`SandboxUnavailable`) instead of queueing past its deadline. A
     caller that can afford to wait longer for the lock than for the target
-    passes ``lock_timeout`` to :meth:`call`, which bounds the lock wait on
+    passes ``lock_timeout`` to :meth:`call` or :meth:`stream`, which bounds the lock wait on
     its own and leaves the whole ``timeout`` to the target. The time to
     (re)start a child is not counted, so a cold start on a slow host is never
     mistaken for a runaway target; it has its own bound,
@@ -931,13 +933,20 @@ class ChildWorker:
             self._lock.release()
 
     def stream[T](
-        self, target: str, *args: object, timeout: float, item_type: type[T]
+        self,
+        target: str,
+        *args: object,
+        timeout: float,
+        item_type: type[T],
+        lock_timeout: float | None = None,
     ) -> Iterator[T]:
         """The items of the iterator ``target(*args)`` returns, made in the child.
 
         ``timeout`` is one deadline, from the first ``next()``, for the lock
         wait plus the whole iteration; the worker stays locked until the last
-        item. Closing the generator early (or any exception thrown into it)
+        item. ``lock_timeout`` bounds the lock wait apart, as in
+        :meth:`call`: the deadline then runs from the moment the worker is
+        free (#294). Closing the generator early (or any exception thrown into it)
         kills the child, which may still be producing, and the next call
         respawns it. Failures are raised as by :meth:`call`, after any items
         already yielded.
@@ -948,7 +957,9 @@ class ChildWorker:
                     raise self._wrong_type(target, item, item_type)
                 yield item
             return
-        conn, deadline = self._enter(target, args, mode="stream", timeout=timeout)
+        conn, deadline = self._enter(
+            target, args, mode="stream", timeout=timeout, lock_timeout=lock_timeout
+        )
         try:
             while True:
                 kind, value = self._receive(conn, deadline, timeout)

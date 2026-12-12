@@ -1686,6 +1686,35 @@ def xref_repair_bomb_pdf(inflated_bytes: int, *, entry_eol: bytes = b"\n") -> by
     return bytes(out)
 
 
+def duplicated_page_box_pdf(first_box: bytes, last_box: bytes) -> bytes:
+    """One page, object 3, defined twice under 19-byte xref entries: ``first_box``
+    then ``last_box`` as its ``/MediaBox`` (``b"[0 0 595 842]"``).
+
+    #286: MuPDF reads the xref and takes the first definition; pdfium
+    rebuilds the xref by scanning and takes the last, so the two readers
+    size the page differently (as :func:`xref_repair_bomb_pdf` gives them
+    different content).
+    """
+    out = bytearray(b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n")
+    offsets: dict[int, int] = {}
+
+    def obj(number: int, body: bytes) -> None:
+        offsets.setdefault(number, len(out))
+        out.extend(f"{number} 0 obj\n".encode() + body + b"\nendobj\n")
+
+    obj(1, b"<< /Type /Catalog /Pages 2 0 R >>")
+    obj(2, b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+    for box in (first_box, last_box):
+        obj(3, b"<< /Type /Page /Parent 2 0 R /MediaBox " + box + b" /Contents 4 0 R >>")
+    obj(4, pdf_stream(b"", b"q 1 0 0 rg 60 500 120 250 re f Q"))
+    xref_at = len(out)
+    out.extend(b"xref\n0 5\n0000000000 65535 f\n")
+    for number in (1, 2, 3, 4):
+        out.extend(f"{offsets[number]:010d} 00000 n\n".encode())
+    out.extend(f"trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n{xref_at}\n%%EOF\n".encode())
+    return bytes(out)
+
+
 def empty_page_tree_pdf() -> bytes:
     """A catalog and a ``/Pages`` root with no kids: neither reader finds a page.
 
