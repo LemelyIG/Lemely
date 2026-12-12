@@ -133,7 +133,7 @@ from lemely.db.upload_batch_repo import (
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence
 from lemely.db.review_queue_rules import review_reasons_for
-from lemely.db.review_repo import ReviewService
+from lemely.db.review_repo import ReviewService, visible_rosters
 from lemely.db.student_profile_repo import StudentProfileService
 from lemely.io.det.profiles import get_profile
 from lemely.io.gemini import GeminiClient, script_cost_scope
@@ -3611,9 +3611,13 @@ def teacher_student_detail(
         history = history_store.load(student_id)
         acks = _acknowledgement_index(ack_service, auth, student_ids=[student_id])
         targets = profile_service.target_grades_for(student_id)
-        open_reviews = cells.open_review_counts(
-            [r.attempt_id for r in history.records if r.attempt_id]
-        )
+        attempt_ids = [r.attempt_id for r in history.records if r.attempt_id]
+        # Count only what the caller's review queue lists (#394): it hides the
+        # items of a paper unshared from every one of the caller's classes that
+        # rosters this student, so counting them would promise work it won't show.
+        _, student_classes = visible_rosters(service, auth.user_id, auth.role)
+        hidden = cells.unshared_from_all(attempt_ids, student_classes.get(entry.student_id, set()))
+        open_reviews = cells.open_review_counts([a for a in attempt_ids if a not in hidden])
         return _student_detail_dto(
             entry,
             history,
