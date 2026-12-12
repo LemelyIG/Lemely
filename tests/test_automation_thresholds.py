@@ -316,6 +316,34 @@ def test_o_level_subject_is_listed_on_the_o_level_route(
     assert sources == {pdf_5070}
 
 
+def test_a_prepared_subject_is_listed_while_inactive(
+    db: sessionmaker[Session], worker: Worker
+) -> None:
+    """0620 ships inactive; its boundaries are drafted ahead of its switch-on, not published."""
+    with db.begin() as s:
+        s.execute(
+            sa.text(
+                "INSERT INTO subjects (code, name, active, qualification_level) "
+                "VALUES ('0620', 'Chemistry', false, 'igcse')"
+            )
+        )
+    chem = "https://ciegt.pooruli.com/igcse/0620/__data.json"
+    pdf_0620 = gt_pdf_url("0620", SessionMonth.may_june, 2026)
+    fetch = Fetch({LISTING: listing(), PDF: PDF_BYTES, chem: listing(), pdf_0620: PDF_BYTES})
+    run(db, fetch)
+    assert chem in fetch.calls and pdf_0620 in fetch.calls
+    assert "https://ciegt.pooruli.com/igcse/0500/__data.json" not in fetch.calls
+    with db() as s:
+        assert s.scalar(sa.text("SELECT count(*) FROM component_thresholds")) == 0
+        drafted = s.scalar(
+            sa.text(
+                "SELECT count(*) FROM reference_drafts "
+                "WHERE status = 'pending' AND payload->>'subjectCode' = '0620'"
+            )
+        )
+    assert drafted
+
+
 def test_unverified_row_is_a_draft(db: sessionmaker[Session], worker: Worker) -> None:
     worker.result = parsed(with_42=False)
     _, results = run(db, Fetch({LISTING: listing(), PDF: PDF_BYTES}))

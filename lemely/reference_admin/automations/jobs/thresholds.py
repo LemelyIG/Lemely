@@ -1,7 +1,8 @@
 """The grade-thresholds automation (phase 4 plan, Task 5): ciegt rows checked against Cambridge.
 
 A run lists each active CAIE IGCSE and O Level subject on ciegt (O Level under ciegt's
-``olevel`` route), one subject a step. A listing that is
+``olevel`` route), one subject a step, plus the subjects of :data:`PREPARED_SUBJECTS`, whose
+boundaries are drafted before their switch-on while they stay inactive. A listing that is
 newly empty, or under half the rows the subject's last listing had, stages nothing for that
 subject this run: it is logged ``source_shrank`` for review (a high alert, raised by the runner)
 once, and its count becomes the baseline the next run compares with. Unreadable listings are
@@ -134,11 +135,19 @@ def _live(
     }
 
 
+#: Cambridge subjects listed even while inactive: Mathematics, Biology, Chemistry and Physics,
+#: whose boundaries are being loaded back to 2016 ahead of their switch-on. Only drafts are
+#: staged, so nothing reaches students until an admin publishes them and turns the subject on.
+#: Pearson subjects are not here: ciegt lists Cambridge only, and their boundaries come from
+#: Pearson's PDFs through the console import.
+PREPARED_SUBJECTS: Final = frozenset({"0580", "0610", "0620", "0625"})
+
+
 def _subjects(session: Session) -> list[str]:
     query = (
         sa.select(Subject.code)
         .where(
-            Subject.active.is_(True),
+            sa.or_(Subject.active.is_(True), Subject.code.in_(sorted(PREPARED_SUBJECTS))),
             Subject.board == ExamBoard.caie,
             Subject.qualification_level.in_([QualificationLevel.igcse, QualificationLevel.o_level]),
         )
