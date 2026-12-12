@@ -17,7 +17,9 @@ if TYPE_CHECKING:
 
 
 def run(corpus: Path, *extra: str) -> int:
-    return cov.main(["-s", "0580", "--through", "m19", "--corpus-dir", str(corpus), *extra])
+    # The fixture corpus is March 2019; 0580's own window starts in 2016.
+    args = ["-s", "0580", "--from-year", "2019", "--through", "m19", "--corpus-dir", str(corpus)]
+    return cov.main([*args, *extra])
 
 
 def test_series_rules_follow_decision_120() -> None:
@@ -42,15 +44,21 @@ def test_the_default_from_year_is_each_subjects_first_year() -> None:
     bio = cov.expected_components("0610", (1, 2, 3, 4, 6), through="m26")
     chem = cov.expected_components("5070", (1, 2, 4), through="m26")
     maths = cov.expected_components("0580", (1, 2, 3, 4), through="m26")
-    # Biology and Chemistry: m23 to m26 is 4 Feb/Mar + 3 May/June + 3 Oct/Nov series
+    addmaths = cov.expected_components("0606", (1, 2), through="m26")
+    # O Level Chemistry: m23 to m26 is 4 Feb/Mar + 3 May/June + 3 Oct/Nov series
     # (1 + 3 + 3 variants each) per paper: 22 components a paper (owner decision 149).
-    assert bio[0].series == "m23"
-    assert {c.series[1:] for c in bio} == {"23", "24", "25", "26"}
-    assert len(bio) == 5 * 22
+    assert chem[0].series == "m23"
+    assert {c.series[1:] for c in chem} == {"23", "24", "25", "26"}
     assert len(chem) == 3 * 22
-    assert maths[0].series == "m19"
+    # Biology and Mathematics start in 2016 (T0.3a): 11 Feb/Mar + 10 May/June + 10 Oct/Nov
+    # series, 71 components a paper.
+    assert bio[0].series == "m16"
+    assert maths[0].series == "m16"
+    assert len(bio) == 5 * 71
+    assert len(maths) == 4 * 71
     # Every other subject keeps 2019: 8 Feb/Mar + 7 May/June + 7 Oct/Nov series.
-    assert len(maths) == 4 * (8 + 3 * 7 + 3 * 7)
+    assert addmaths[0].series == "m19"
+    assert len(addmaths) == 2 * (8 + 3 * 7 + 3 * 7)
 
 
 def test_an_explicit_from_year_wins_over_the_subjects_first_year() -> None:
@@ -59,12 +67,13 @@ def test_an_explicit_from_year_wins_over_the_subjects_first_year() -> None:
     assert len(comps) == 8 + 3 * 7 + 3 * 7
 
 
-def test_the_launch_grid_reports_176_components_by_default(
+def test_the_launch_grid_reports_421_components_by_default(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     corpus = build_corpus(tmp_path, march_2019())  # another subject's files: none of ours exist
     assert cov.main([*LAUNCH_SPECS, "--through", "m26", "--corpus-dir", str(corpus)]) == 1
-    assert "176 components, 0 covered, 0 excepted, 176 red" in capsys.readouterr().out
+    # 0610 from 2016 (5 papers x 71) and 5070 from 2023 (3 papers x 22).
+    assert "421 components, 0 covered, 0 excepted, 421 red" in capsys.readouterr().out
 
 
 def test_the_launch_grid_from_2019_is_the_wider_grid(
