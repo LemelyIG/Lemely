@@ -28,7 +28,7 @@ if TYPE_CHECKING:
 from sympy.parsing.sympy_parser import parse_expr
 
 from lemely.core.equivalence_tables import _TRANSFORMATIONS, _UNIT_LOCAL_DICT
-from lemely.runtime.process_start import start_without_parent_main
+from lemely.runtime.process_start import apply_oom_priority, start_without_parent_main
 
 # Spelled out, not `__name__`: the facade's logger name is what log filters and
 # `caplog.at_level(..., logger=eq.__name__)` match, and the worker's "parse
@@ -309,9 +309,13 @@ def _parse_worker_main(  # pragma: no cover
     Runs in a ``spawn``ed child, so this module is imported afresh there.
     The address-space limit is set first; where ``resource`` is unavailable
     or refuses, the parent's timeout is the only bound (documented on
-    :class:`_ParseWorker`). One warm-up parse runs before ``("ready", None)``
-    is sent, so SymPy's first-parse cost (~0.15-0.19 s) is paid inside the
-    parent's start budget, not inside a caller's parse ``timeout``.
+    :class:`_ParseWorker`). Then the OOM priority, as every scan worker child
+    sets it (:func:`~lemely.runtime.process_start.apply_oom_priority`, #300):
+    this child is counted in the same memory budget, so under pressure the
+    kernel kills it before the web process. One warm-up parse runs before
+    ``("ready", None)`` is sent, so SymPy's first-parse cost (~0.15-0.19 s)
+    is paid inside the parent's start budget, not inside a caller's parse
+    ``timeout``.
 
     SIGINT is ignored: a Ctrl-C in the terminal reaches the whole process
     group, and the child's lifetime belongs to the parent (``daemon=True``
@@ -326,6 +330,7 @@ def _parse_worker_main(  # pragma: no cover
         resource.setrlimit(resource.RLIMIT_AS, (memory_limit, hard))
     except (ImportError, ValueError, OSError):
         pass
+    apply_oom_priority()
     _vetted_parse("2*x**2 + 1")
     try:
         conn.send(("ready", None))

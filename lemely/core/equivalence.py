@@ -284,11 +284,14 @@ _SPACED_DIGIT_AFTER_ARGUMENT_RE = re.compile(r"\s+\d")
 #: argument (``log2 8x10^3``, ``log10 2x10^3``) is its own alternative: the
 #: number pattern after the bare name takes the base, so the space and the
 #: argument never match it (re-review of the first version of this guard).
+#: ``Abs`` is in neither number-then-letter set, so the times-x pass took
+#: its ``x`` too and ``Abs2x10^3`` was EQUAL_PROVEN to 2000 (#282); nobody
+#: writes a bracketless ``Abs``, so it is refused with the others.
 _FUNCTION_ARGUMENT_TIMES_X_RE = re.compile(
     "(?:(?:"
     + "|".join(
         sorted(
-            _NUMBER_LETTER_ARGUMENT_FUNCTIONS | _AMBIGUOUS_NUMBER_LETTER_FUNCTIONS,
+            _NUMBER_LETTER_ARGUMENT_FUNCTIONS | _AMBIGUOUS_NUMBER_LETTER_FUNCTIONS | {"Abs"},
             key=lambda name: (-len(name), name),
         )
     )
@@ -463,6 +466,10 @@ class _AmbiguousFunctionArgumentError(Exception):
     """A bracketless argument with no settled reading (``sqrt2x``): refuse the text."""
 
 
+class _MalformedTextError(Exception):
+    """Brackets that do not match (``log10((x)``): the text has no reading (#282)."""
+
+
 class _Ambiguous:
     """Memo marker: reading this start raised :class:`_AmbiguousFunctionArgumentError`."""
 
@@ -620,9 +627,9 @@ def _group_bracketed_lost_base_logs(text: str) -> str | None:
 
     Brackets are matched once, with a stack, so the work is linear in the
     text however deep the nesting. ``None`` when the text's brackets do not
-    match, which the caller refuses. Letters, digits or ``)`` just before
-    ``log`` are a coefficient and get an explicit ``*``: ``A((`` would be a
-    call to ``A``.
+    match, which the caller refuses as malformed. Letters, digits or ``)``
+    just before ``log`` are a coefficient and get an explicit ``*``: ``A((``
+    would be a call to ``A``.
     """
     matches = list(_BRACKETED_LOST_BASE_LOG_RE.finditer(text))
     if not matches:
@@ -672,8 +679,8 @@ def _apply_function_names(text: str) -> str:
        lost (owner decisions): ``log10(x)`` and ``log2 (8)`` become the
        grouped terms ``((1/log(10))*log(x))`` and ``((1/log(2))*log(8))``,
        built from allowed calls only, before the scan below
-       (:func:`_group_bracketed_lost_base_logs`; unmatched brackets refuse
-       the text), and ``log10x``, ``log2 8`` and ``log3x`` become
+       (:func:`_group_bracketed_lost_base_logs`; unmatched brackets raise
+       :class:`_MalformedTextError`), and ``log10x``, ``log2 8`` and ``log3x`` become
        ``log(x, 10)``, ``log(8, 2)`` and ``log(x, 3)``, never ``log(10*x)``
        or ``log(2)*8`` (see :func:`_lost_base_argument_start`). When the
        argument is one the pass will not read (``log2x^2``), the text is
@@ -702,7 +709,7 @@ def _apply_function_names(text: str) -> str:
     """
     grouped = _group_bracketed_lost_base_logs(text)
     if grouped is None:
-        return ""
+        raise _MalformedTextError(text)
     text = grouped
     out: list[str] = []
     memo: _ApplicationMemo = {}
@@ -871,7 +878,8 @@ def _normalize_text(text: str) -> str:
     collapse joins them inside the brackets (``ln(1 000)`` -> ``ln(1000)``).
 
     Returns ``""`` when the text is refused as ambiguous (``sqrt2x``,
-    ``sin2x10^3``, ``sin30 2``).
+    ``sin2x10^3``, ``sin30 2``); raises :class:`_MalformedTextError` when
+    the function-name pass cannot match its brackets (``log10((x)``).
     """
     normalized = text.replace(_MICRO_SIGN, _GREEK_MU)
     normalized = _unfold_superscripts(normalized)
@@ -951,11 +959,13 @@ def _run_bounded[T](func: Callable[[], T], timeout: float) -> T | None:
 #: (``"busy"``), did not answer in time (``"timeout"``), could not be started
 #: (``"unavailable"``) or died mid-reply (``"crash"``) -- nothing about the
 #: text -- or the text has two readings and was refused rather than guessed
-#: (``"refused-ambiguous"``, #270). A caller deciding what the text IS from a
-#: ``None`` expression must treat these as "could not decide", never as "not
-#: an expression" (Task 2 review, Important 1; Task 6 review, Minor 4).
+#: (``"refused-ambiguous"``, #270), or its brackets do not match, so it has
+#: no reading at all (``"refused-malformed"``, #282). A caller deciding what
+#: the text IS from a ``None`` expression must treat these as "could not
+#: decide", never as "not an expression" (Task 2 review, Important 1; Task 6
+#: review, Minor 4).
 PARSE_UNDECIDED_OUTCOMES = frozenset(
-    {"busy", "timeout", "unavailable", "crash", "refused-ambiguous"}
+    {"busy", "timeout", "unavailable", "crash", "refused-ambiguous", "refused-malformed"}
 )
 
 
@@ -1006,7 +1016,9 @@ def parse_expr_outcome(
     prose, an unsafe construct, see :func:`parse_expr_safe`);
     ``"refused-ambiguous"`` when it is refused because it has two readings
     and no convention settles them (a digit after a closing bracket,
-    ``(x+1)2``; a bracketless argument such as ``sqrt2x``, #270); the worker's
+    ``(x+1)2``; a bracketless argument such as ``sqrt2x``, #270);
+    ``"refused-malformed"`` when the function-name pass cannot match its
+    brackets (``log10((x)``, #282); the worker's
     own outcome after that (:attr:`_ParseWorker.last_outcome`'s values,
     ``"interrupted"`` aside, which propagates), and ``"error"`` for an
     ``"ok"`` reply that is not a SymPy object. A ``None`` with an outcome in
@@ -1022,7 +1034,10 @@ def parse_expr_outcome(
         return None, "refused"
     if _DIGIT_AFTER_PAREN_RE.search(stripped):
         return None, "refused-ambiguous"
-    normalized = _normalize_text(stripped)
+    try:
+        normalized = _normalize_text(stripped)
+    except _MalformedTextError:  # unmatched brackets around a lost-base `log`
+        return None, "refused-malformed"
     if not normalized:  # the function-name pass refused it (`sqrt2x`)
         return None, "refused-ambiguous"
     if _has_unsafe_exponent(normalized) or _has_unsafe_factorial(normalized):

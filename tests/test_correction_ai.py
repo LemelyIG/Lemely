@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import shutil
 import tempfile
 import unittest
 from collections.abc import Callable, Iterator
@@ -122,6 +123,7 @@ def _client_with_seq(tmp: str, responses: list[MagicMock]) -> GeminiClient:
 class HybridCorrectPaperTests(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         self.ms = _hybrid_paper_mark_scheme()
 
     def _extracted(self, mcq_answer: str, theory_answer: str) -> ExtractedAnswers:
@@ -388,6 +390,7 @@ class DroppedAnswerReviewFlagTests(unittest.TestCase):
 
     def setUp(self) -> None:
         self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         self.ms = _hybrid_paper_mark_scheme()  # "1" = MCQ, "2" = non-MCQ
 
     def test_dropped_non_mcq_answer_is_flagged_without_a_paid_call(self) -> None:
@@ -628,6 +631,7 @@ class BlankAnswerShortCircuitTests(unittest.TestCase):
 
     def setUp(self) -> None:
         self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         self.ms = _hybrid_paper_mark_scheme()  # "1" = MCQ, "2" = non-MCQ
 
     def test_blank_non_mcq_answer_is_unflagged_zero_without_a_paid_call(self) -> None:
@@ -3721,6 +3725,7 @@ class LegacyPathGroupedCoherenceTests(unittest.TestCase):
 
     def setUp(self) -> None:
         self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
 
     def _mark(
         self,
@@ -4307,6 +4312,7 @@ class MarkingProgressCounterTests(unittest.TestCase):
 
     def setUp(self) -> None:
         self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         self.ms = _five_leaf_mark_scheme()
 
     def _extracted(self) -> ExtractedAnswers:
@@ -4648,6 +4654,7 @@ class CostCeilingAbortTests(unittest.TestCase):
 
     def setUp(self) -> None:
         self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         self.ms = _five_leaf_mark_scheme()
 
     def _extracted(self) -> ExtractedAnswers:
@@ -6196,6 +6203,7 @@ class RereadDisagreementTests(unittest.TestCase):
 
     def setUp(self) -> None:
         self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         self.ms = _hybrid_paper_mark_scheme()  # q1 MCQ answer A (1 mark); q2 explanation p1/p2
 
     def _mcq(self, answer: str, reread: str | None, agreement: float | None) -> ExtractedAnswers:
@@ -6369,6 +6377,7 @@ class RereadFixRound1Tests(unittest.TestCase):
 
     def setUp(self) -> None:
         self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         self.ms = _hybrid_paper_mark_scheme()  # q1 MCQ answer A (1 mark); q2 explanation p1/p2
 
     def _mcq_only_scheme(self, mcq_answer: str) -> MarkScheme:

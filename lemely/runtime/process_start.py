@@ -16,10 +16,15 @@ worker (``lemely.core.equivalence_worker._ParseWorker``). Nothing either
 child is given lives in ``__main__``: the scan workers name their targets by
 dotted path, and the parse worker's entry point is a module-level function of
 ``lemely.core.equivalence_worker`` (``_parse_worker_main``).
+
+:func:`apply_oom_priority` is the OOM priority both children set at start
+(#300): each is counted in the instance's memory budget, so each must be
+the kernel's first choice, never the web process.
 """
 
 from __future__ import annotations
 
+import contextlib
 import importlib.machinery
 import os
 import sys
@@ -43,6 +48,37 @@ _MAIN_SWAP_LOCK = threading.Lock()
 #: ending in ``".__main__"`` alone. ``python -m lemely.web`` (the container)
 #: already has such a name.
 _UNRUN_MAIN_SPEC = importlib.machinery.ModuleSpec("__main__", None)
+
+#: A child's ``/proc/self/oom_score_adj``: 1000, the most, so when the
+#: instance runs out of memory the kernel kills a worker child (that request
+#: fails; the next call respawns it) before the web server. Owner decision,
+#: Task 11 re-review, when the 2 GiB budget's margin was put at ~44 MiB. At
+#: worst it is -945.0 MiB, a worst case the owner accepted on 2026-10-05 (see
+#: :mod:`lemely.runtime.sandbox`'s docstring): when the pressure is in the web
+#: process, a killed idle worker frees little and the web process is next.
+#: Set by every child the budget counts: the scan workers
+#: (:class:`lemely.runtime.sandbox.ChildWorker`) and the parse worker
+#: (``lemely.core.equivalence_worker._ParseWorker``, #300). Raising one's own
+#: score needs no privilege; a kernel or container that forbids the write
+#: leaves the inherited score.
+OOM_SCORE_ADJ = 1000
+
+
+def apply_oom_priority() -> int:  # pragma: no cover - runs in the child
+    """Write :data:`OOM_SCORE_ADJ` to ``/proc/self/oom_score_adj``; return what it reads.
+
+    Called at a child's start. Guarded: some kernels and containers forbid
+    the write, and a system without ``/proc`` has no such file. Either way
+    the score in force is reported (0, the default, where it cannot be read).
+    """
+    path = "/proc/self/oom_score_adj"
+    with contextlib.suppress(OSError), open(path, "w", encoding="ascii") as adj:
+        adj.write(str(OOM_SCORE_ADJ))
+    try:
+        with open(path, encoding="ascii") as adj:
+            return int(adj.read().strip())
+    except (OSError, ValueError):
+        return 0
 
 
 def start_without_parent_main(process: BaseProcess) -> None:
