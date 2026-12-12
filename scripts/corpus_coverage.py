@@ -64,6 +64,9 @@ PEARSON_DEFAULT_PAPERS: Final = (1, 2)
 #: Session letters in the order the series fall in a year. ``j`` (January) is Pearson's only;
 #: ``m`` (Feb/Mar) is Cambridge's only. A subject sits the letters its series rule names.
 MONTH_LETTERS: Final = ("j", "m", "s", "w")
+#: The session a scheme's metadata must name. ``January`` is the label exam_codes and
+#: coverage_window use; a January scheme loads only once the loose ``SessionMonth`` accepts it
+#: (run spec T0.4a), and until then reads as unreadable, so the cell stays red.
 SESSION_LABELS: Final = {"j": "January", "m": "Feb/Mar", "s": "May/June", "w": "Oct/Nov"}
 MARCH_VARIANTS: Final = (2,)
 MAIN_VARIANTS: Final = (1, 2, 3)
