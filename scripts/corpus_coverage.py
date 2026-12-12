@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 r"""Coverage check for the bundled corpus: every expected component has a QP and a scheme.
 
-A *component* is one paper variant of one series, for example ``0580_s23_*_22``. The
-expected set for a subject follows the series rules of decision 120: Feb/Mar has variant 2
-only, May/June and Oct/Nov have variants 1 to 3, from the subject's first year (2019 unless
-``lemely.core.coverage_window.FIRST_YEAR_BY_SUBJECT`` says otherwise: 2023 for 0610 and 5070;
-``--from-year`` overrides it for every subject) through the newest published series.
-Practical papers are left out by choosing the paper numbers (``-s 0625`` means papers 1 to 4;
-``-s 5070:1,2`` names its own).
+A *component* is one paper variant of one series, for example ``0580_s23_*_22`` or, for a
+Pearson subject, ``4MA1_j19_*_1H``. The expected set for a subject follows the series it
+really sits, from :data:`SERIES_BY_SUBJECT`: a Cambridge subject has Feb/Mar variant 2 only and
+May/June and Oct/Nov variants 1 to 3 (decision 120) unless its entry says otherwise, and a
+Pearson subject has its own January, June and November papers. The window runs from the
+subject's first year (``lemely.core.coverage_window.FIRST_YEAR_BY_SUBJECT``; ``--from-year``
+overrides it for every subject) through the newest published series. Practical papers are
+left out by choosing the paper numbers (``-s 0625`` means papers 1 to 4; ``-s 5070:1,2`` names
+its own; a Pearson subject defaults to papers 1 and 2).
 
 A component is covered when all of these hold:
 
@@ -39,26 +41,142 @@ import argparse
 import json
 import re
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
 from pydantic import ValidationError
 
 from lemely.core.coverage_window import first_year
+from lemely.core.exam_codes import EXAM_SUBJECT_CODE_RE
+from lemely.db.pearson_paper import columns_to_paper_code, is_pearson_subject
 from lemely.reference_admin.sources.scheme_corpus import load_manifest, read_scheme
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Mapping, Sequence
 
     from lemely.core.loose_schemas import MarkScheme, Question
 
 REPO_ROOT: Final = Path(__file__).resolve().parent.parent
 DEFAULT_PAPERS: Final = (1, 2, 3, 4)
-MONTH_LETTERS: Final = ("m", "s", "w")
-SESSION_LABELS: Final = {"m": "Feb/Mar", "s": "May/June", "w": "Oct/Nov"}
+#: Pearson International GCSE Mathematics: Paper 1 and Paper 2 (or modular unit 1 and 2).
+PEARSON_DEFAULT_PAPERS: Final = (1, 2)
+#: Session letters in the order the series fall in a year. ``j`` (January) is Pearson's only;
+#: ``m`` (Feb/Mar) is Cambridge's only. A subject sits the letters its series rule names.
+MONTH_LETTERS: Final = ("j", "m", "s", "w")
+SESSION_LABELS: Final = {"j": "January", "m": "Feb/Mar", "s": "May/June", "w": "Oct/Nov"}
 MARCH_VARIANTS: Final = (2,)
 MAIN_VARIANTS: Final = (1, 2, 3)
+
+
+@dataclass(frozen=True)
+class VariantRule:
+    """An exception to a subject's usual variants for one session, paper or run of years.
+
+    ``variants`` replaces the session's variants wherever the rule matches; an empty tuple
+    means the paper (or, with ``paper=None``, the whole series) is not sat. A later rule wins
+    over an earlier one. ``why`` says where the fact came from.
+    """
+
+    session: str
+    variants: tuple[int, ...]
+    why: str
+    paper: int | None = None
+    from_year: int | None = None
+    through_year: int | None = None
+
+    def matches(self, session: str, year: int, paper: int) -> bool:
+        return (
+            session == self.session
+            and (self.paper is None or paper == self.paper)
+            and (self.from_year is None or year >= self.from_year)
+            and (self.through_year is None or year <= self.through_year)
+        )
+
+
+@dataclass(frozen=True)
+class SeriesRule:
+    """The series a subject sits and the paper variants each one prints.
+
+    ``sessions`` maps a session letter to its usual variants; a letter that is absent is a
+    series the subject never sits. ``rules`` are the documented exceptions, applied in order.
+    """
+
+    sessions: Mapping[str, tuple[int, ...]]
+    rules: tuple[VariantRule, ...] = field(default=())
+
+    def variants(self, session: str, year: int, paper: int) -> tuple[int, ...]:
+        out = self.sessions.get(session, ())
+        for rule in self.rules:
+            if rule.matches(session, year, paper):
+                out = rule.variants
+        return out
+
+
+#: A Cambridge subject's usual series (decision 120): Feb/Mar prints variant 2 only, May/June
+#: and Oct/Nov print variants 1 to 3.
+CAIE_SERIES: Final = SeriesRule({"m": MARCH_VARIANTS, "s": MAIN_VARIANTS, "w": MAIN_VARIANTS})
+
+# Pearson's paper_variant: 1 Foundation, 2 Higher, 3 Foundation R, 4 Higher R
+# (lemely.db.pearson_paper). R papers are the regional papers.
+_PEARSON_FH: Final = (1, 2)
+_PEARSON_FH_R: Final = (1, 2, 3, 4)
+
+#: The series each subject really sits, so the grid expects no phantom component. A subject
+#: missing here sits :data:`CAIE_SERIES`. Every exception names its evidence; a gap that is
+#: only "not found yet" belongs in the exceptions file, not here.
+SERIES_BY_SUBJECT: Final[dict[str, SeriesRule]] = {
+    # O Level Chemistry sits no Feb/Mar series and prints no variant 3 (owner, run spec T0.3c;
+    # the 5070 m19, m23, s23 _13 and w22 _13 papers are on no source, checked 2026-12-12).
+    "5070": SeriesRule({"s": (1, 2), "w": (1, 2)}),
+    # IGCSE Chemistry: from 2023 the Oct/Nov practical test prints 52 and 53 only; paper 51 is
+    # May/June's (owner, run spec T0.3c). papacambridge has 0620 w16 to w22 _51 but not w23,
+    # w24 or w25 _51, which it has _52 and _53 for (checked 2026-12-12). 0610 and 0625 still
+    # print an Oct/Nov 51 (w19, w23, w24, w25 on papacambridge), so they keep the usual rule.
+    "0620": SeriesRule(
+        CAIE_SERIES.sessions,
+        (
+            VariantRule(
+                "w",
+                (2, 3),
+                "no Oct/Nov 0620 paper 51 from 2023 (papacambridge, 2026-12-12)",
+                paper=5,
+                from_year=2023,
+            ),
+        ),
+    ),
+    # Pearson International GCSE Mathematics A, from Pearson's grade-boundary documents
+    # (reference-imports/pearson/README.md): January and June print all eight papers, R
+    # included; November prints the four plain papers, except November 2020 which printed all
+    # eight. The January series ran up to January 2023 (lemely.db.models.enums.SessionMonth).
+    "4MA1": SeriesRule(
+        {"j": _PEARSON_FH_R, "s": _PEARSON_FH_R, "w": _PEARSON_FH},
+        (
+            VariantRule(
+                "w",
+                _PEARSON_FH_R,
+                "November 2020 printed R papers",
+                from_year=2020,
+                through_year=2020,
+            ),
+            VariantRule("j", (), "no January series after January 2023", from_year=2024),
+        ),
+    ),
+    # The modular route (units 4WM1/4WM2), same source: June prints eight units, November the
+    # four plain ones; no January document prints a 4WM unit.
+    "4WM": SeriesRule({"s": _PEARSON_FH_R, "w": _PEARSON_FH}),
+}
+
+
+def series_rule(code: str) -> SeriesRule:
+    """The series rule of ``code``; a Cambridge subject without an entry sits the usual ones."""
+    rule = SERIES_BY_SUBJECT.get(code)
+    if rule is not None:
+        return rule
+    if is_pearson_subject(code):
+        msg = f"no series rule for Pearson subject {code}; add it to SERIES_BY_SUBJECT"
+        raise ValueError(msg)
+    return CAIE_SERIES
 
 
 @dataclass(frozen=True)
@@ -72,6 +190,9 @@ class Component:
 
     @property
     def pv(self) -> str:
+        """The stem's paper tail: Cambridge's ``42``, or Pearson's printed label ``1HR``."""
+        if is_pearson_subject(self.code):
+            return columns_to_paper_code(self.paper, self.variant).label
         return f"{self.paper}{self.variant}"
 
     def stem(self, kind: str) -> str:
@@ -104,16 +225,25 @@ class Cell:
 
 
 def parse_subject(spec: str) -> tuple[str, tuple[int, ...]]:
-    """``0580`` or ``5070:1,2`` into a code and its paper numbers."""
+    """``0580``, ``5070:1,2`` or ``4MA1`` into a code and its paper numbers."""
     code, _, papers = spec.partition(":")
-    if len(code) != 4 or not code.isdigit():
-        msg = f"subject must be a four-digit code, got {spec!r}"
+    if not EXAM_SUBJECT_CODE_RE.fullmatch(code):
+        msg = f"subject must be a four-digit code or a Pearson code, got {spec!r}"
         raise ValueError(msg)
-    return code, tuple(int(p) for p in papers.split(",")) if papers else DEFAULT_PAPERS
+    if papers:
+        return code, tuple(int(p) for p in papers.split(","))
+    return code, PEARSON_DEFAULT_PAPERS if is_pearson_subject(code) else DEFAULT_PAPERS
 
 
 def series_between(from_year: int, through: str) -> list[str]:
-    """Series labels from January ``from_year`` up to and including ``through``."""
+    """Every session letter's label from January ``from_year`` up to and including ``through``.
+
+    The labels are not filtered by subject: :func:`expected_components` drops the series a
+    subject does not sit.
+    """
+    if len(through) != 3 or through[0] not in MONTH_LETTERS or not through[1:].isdigit():
+        msg = f"series must be a session letter and two digits, e.g. s26, got {through!r}"
+        raise ValueError(msg)
     last_year = int(through[1:])
     last_month = MONTH_LETTERS.index(through[0])
     out = []
@@ -131,16 +261,18 @@ def expected_components(
     *,
     from_year: int | None = None,
     through: str,
-    march_variants: Sequence[int] = MARCH_VARIANTS,
-    main_variants: Sequence[int] = MAIN_VARIANTS,
 ) -> list[Component]:
-    """The components a subject is expected to have; ``from_year`` defaults to its first year."""
+    """The components a subject is expected to have; ``from_year`` defaults to its first year.
+
+    Only the series and variants the subject really prints count (:data:`SERIES_BY_SUBJECT`).
+    """
     start = first_year(code) if from_year is None else from_year
+    rule = series_rule(code)
     return [
         Component(code, series, paper, variant)
         for series in series_between(start, through)
         for paper in papers
-        for variant in (march_variants if series[0] == "m" else main_variants)
+        for variant in rule.variants(series[0], 2000 + int(series[1:]), paper)
     ]
 
 
@@ -180,7 +312,7 @@ def hierarchy_problems(questions: Sequence[Question]) -> list[str]:
     A deliberate ``_cont`` row is a letter piece and passes.
     """
     found: list[str] = []
-    stack = [(None, question) for question in reversed(questions)]
+    stack: list[tuple[Question | None, Question]] = [(None, q) for q in reversed(questions)]
     while stack:
         parent, question = stack.pop()
         stack.extend((question, part) for part in reversed(question.parts))
