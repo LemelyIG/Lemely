@@ -13,6 +13,7 @@ import json
 import uuid
 from collections import Counter
 from collections.abc import Iterator
+from itertools import pairwise
 from pathlib import Path
 from typing import cast
 
@@ -270,7 +271,7 @@ def test_0610_thresholds_fall_grade_by_grade_and_letter_options_weigh_200() -> N
         present = [g for g in order if g in thresholds]
         assert present == list(order[order.index(present[0]) :]), row
         marks = [thresholds[g] for g in present]
-        assert all(a > b for a, b in zip(marks, marks[1:], strict=False)), row
+        assert all(a > b for a, b in pairwise(marks)), row
         if row["kind"] == "option" and str(row["optionCode"]).isalpha():
             assert row["maxMarkAfterWeighting"] == 200, row
         if row["kind"] == "component" and row["paperNumber"] in (1, 3):
