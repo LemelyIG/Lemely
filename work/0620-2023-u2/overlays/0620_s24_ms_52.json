@@ -253,6 +253,259 @@
    "status": "ok",
    "tests": [],
    "why": "The scheme prints two rows labelled 1(f); the second (titre ÷ 2.5, cm3) answers QP 1(g), the volume needed with 10 cm3 of sodium hydroxide [2]."
+  },
+  {
+   "question_id": "2f",
+   "class": "det_text_fix",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": "1a54a1b60ee36cc89b2b289c72f68955a7c6a86d4af9b631990b8cc2c18e860f",
+   "base_state": "det leaf: 'BaCO3 scores both marks' folded into M2's 1-mark text, so the formula alone scored 1",
+   "parent_id": "2",
+   "leaf_marks": 2,
+   "pdf_page": 6,
+   "printed_text": "M1 barium / Ba2+\nM2 carbonate / CO32–\n\nBaCO3 scores both marks",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "M1 barium / Ba²⁺",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "M2 carbonate / CO₃²⁻",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "BaCO₃",
+      "marks": 2
+     }
+    ],
+    "marks": 2,
+    "notes": "The scheme prints the two ion marks (M1, M2) and then 'BaCO3 scores both marks': the correct formula alone scores both marks. Encoded as best(M1 + M2, formula worth 2).",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p1"
+         },
+         {
+          "kind": "point",
+          "point_id": "p2"
+         }
+        ]
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "2g",
+   "class": "det_text_fix",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": "dcba135bce3e095a99991c910398281ea9b25dbdf7e753c84ae97f81439efd2b",
+   "base_state": "det leaf: rows lost their lead-ins (damp red / damp blue litmus paper)",
+   "parent_id": "2",
+   "leaf_marks": 2,
+   "pdf_page": 6,
+   "printed_text": "(turns) blue (1)\n(stays) blue / no change (1)",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "damp red litmus paper: (turns) blue",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "damp blue litmus paper: (stays) blue / no change",
+      "marks": 1
+     }
+    ],
+    "marks": 2,
+    "notes": "QP answer lines: 'damp red litmus paper' and 'damp blue litmus paper'. The scheme's first row answers the red paper and the second the blue paper; 1 mark each, each observation only for its own paper.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "2j",
+   "class": "det_text_fix",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": "a0433cd4b69e4dbce252544e95b4073e72c10fe40008ee8ac1fb354ebe9531c1",
+   "base_state": "det leaf: 'NH4Cl = 2 marks' folded into M2's 1-mark text, so the formula alone scored 1",
+   "parent_id": "2",
+   "leaf_marks": 2,
+   "pdf_page": 7,
+   "printed_text": "M1 ammonium / NH4+\nM2 chloride / Cl–\nNH4Cl = 2 marks",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "M1 ammonium / NH₄⁺",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "M2 chloride / Cl⁻",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "NH₄Cl",
+      "marks": 2
+     }
+    ],
+    "marks": 2,
+    "notes": "The scheme prints the two ion marks (M1, M2) and then 'NH4Cl = 2 marks': the correct formula alone scores both marks. Encoded as best(M1 + M2, formula worth 2).",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p1"
+         },
+         {
+          "kind": "point",
+          "point_id": "p2"
+         }
+        ]
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
   }
  ]
 }

@@ -28,4 +28,6 @@ E = [entry("3", None, 6, 8,
 E.append(rename("1f", "1g", "M1 correct evaluation", "8f67c2cdc9617cf20952ff67c4dfce0eea543c7585e88f63d6fafefbdd92c04e", 5,
     "1(f)  M1 correct evaluation of experiment 1 titre ÷ 2.5 | 1\nM2 cm3 | 1   [second row printed as 1(f)]",
     "The scheme prints two rows labelled 1(f); the second (titre ÷ 2.5, cm3) answers QP 1(g), the volume needed with 10 cm3 of sodium hydroxide [2]."))
+from fixes_v3 import FIX3
+E += FIX3["0620_s24_ms_52"]
 write("0620_s24_ms_52", E)

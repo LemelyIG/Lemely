@@ -208,12 +208,28 @@
      },
      {
       "id": "m2a",
-      "point": "M2: (only) pure water melts / freezes at 0 °C / sharp melting point / if not 0 °C then it must be impure",
+      "point": "M2: (only) pure water melts / freezes at 0 °C",
+      "marks": 1,
+      "underlined_required": [
+       "pure"
+      ]
+     },
+     {
+      "id": "m2d",
+      "point": "M2: sharp melting point / if not 0 °C then it must be impure",
       "marks": 1
      },
      {
       "id": "m2b",
-      "point": "M2: impure water melts / freezes at a lower melting point than 0 °C / melts over a range of temperatures",
+      "point": "M2: impure water melts / freezes at a lower melting point than 0 °C",
+      "marks": 1,
+      "underlined_required": [
+       "lower"
+      ]
+     },
+     {
+      "id": "m2e",
+      "point": "M2: melts over a range of temperatures",
       "marks": 1
      },
      {
@@ -223,7 +239,7 @@
      }
     ],
     "marks": 2,
-    "notes": "M1 (method) by either OR route; M2 (interpretation) by any one of three OR routes. Printed emphasis: 'heat', 'cool', 'measure' in bold in M1 (first 'cool' of the second route bold and underlined); 'pure' bold and underlined in M2; 'lower' underlined. The underline on 'pure' (and 'lower') sits in one of several '/' alternatives, so it is not made a requirement for the whole point.",
+    "notes": "M1 (method) by either OR route; M2 (interpretation) by any one of the printed OR routes. Printed emphasis: 'heat', 'cool', 'measure' in bold in M1 (the first 'cool' of the second route bold and underlined, so required there). In M2 the first route prints '(only) pure water melts / freezes at 0 °C' with 'pure' bold and underlined, so that alternative needs the word pure ('water freezes at 0 °C' alone does not score); its other '/' alternatives (sharp melting point / if not 0 °C then it must be impure) carry no underline and are separate points. In the second route 'lower' is underlined, so 'impure water melts / freezes at a lower melting point than 0 °C' needs the word lower; 'melts over a range of temperatures' is a separate point.",
     "scoring_rule": {
      "version": 1,
      "root": {
@@ -251,7 +267,15 @@
          },
          {
           "kind": "point",
+          "point_id": "m2d"
+         },
+         {
+          "kind": "point",
           "point_id": "m2b"
+         },
+         {
+          "kind": "point",
+          "point_id": "m2e"
          },
          {
           "kind": "point",
@@ -292,6 +316,19 @@
       "m2a",
       "m2b",
       "m2c"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "m1b",
+      "m2d"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "m2e"
      ],
      "expect": 1
     },

@@ -2948,42 +2948,10 @@
               "ignored_answers": [],
               "notes": null,
               "parts": []
-            }
-          ]
-        },
-        {
-          "id": "6e",
-          "parent_id": "6",
-          "marks": 0,
-          "type": "recall",
-          "question_command": null,
-          "assessment_objectives": [],
-          "topic_hint": null,
-          "scheme_format": null,
-          "answer_points": [],
-          "select_count": null,
-          "penalty_rules": null,
-          "mcq_answer": null,
-          "level_descriptors": null,
-          "reserved_marks": null,
-          "marking_guidance": null,
-          "indicative_content": null,
-          "reading_criteria": null,
-          "writing_criteria": null,
-          "content_marks": null,
-          "writing_marks": null,
-          "word_limit": null,
-          "own_words_required": null,
-          "verbatim_lift_policy": null,
-          "drawing_criteria": null,
-          "plot_requirements": null,
-          "rejected_answers": [],
-          "ignored_answers": [],
-          "notes": null,
-          "parts": [
+            },
             {
-              "id": "6e_ii",
-              "parent_id": "6e",
+              "id": "6d_ii",
+              "parent_id": "6d",
               "marks": 1,
               "type": "recall",
               "question_command": null,
@@ -3028,13 +2996,13 @@
               "plot_requirements": null,
               "rejected_answers": [],
               "ignored_answers": [],
-              "notes": null,
+              "notes": "The scheme prints this row as 6(e)(ii); it answers QP 6(d)(ii) 'State one way of reducing the emissions of nitrogen dioxide in cars' [1].",
               "parts": []
             }
           ]
         },
         {
-          "id": "6f",
+          "id": "6e",
           "parent_id": "6",
           "marks": 3,
           "type": "recall",
@@ -3183,7 +3151,7 @@
           "plot_requirements": null,
           "rejected_answers": [],
           "ignored_answers": [],
-          "notes": "1 mark each for any 3 of the five points. In 'particles spread out', the word out is underlined.",
+          "notes": "1 mark each for any 3 of the five points. In 'particles spread out', the word out is underlined.\nThe scheme prints this row as 6(f); it answers QP 6(e) [3] (evaporation and spreading of nitrogen dioxide, Fig. 6.2). The QP has no 6(f).",
           "parts": []
         }
       ]

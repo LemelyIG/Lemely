@@ -35,4 +35,6 @@ E.append(entry("7a_iii", "7a", 2, 10,
     [(["p1", "p2"], 2), (["p1", "p2", "p3"], 2), (["p3"], 1), ([], 0)]))
 from fixes_v2 import FIX
 E += FIX["0620_w24_ms_33"]
+from fixes_v3 import FIX3
+E += FIX3["0620_w24_ms_33"]
 write("0620_w24_ms_33", E)

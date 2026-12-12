@@ -41,3 +41,13 @@ Checked all 13 schemes for (1) formulas whose subscripts pdftotext put on a seco
 - lead-ins repeated on every row: s24_31 2c (dropwise / excess sodium hydroxide); w24_33 3d (substance / reason for it), 5d (name of compound / colour after water is added); w24_31, w24_32, w24_33 8a_i (Table 8.1 concentrations now tied to their times).
 - w24_32 7b_ii: the whole ionic equation had run into the OH⁻ point; now OH⁻ (1) and H2O (1).
 Re-assembled: 13/13 complete, 65 overlays applied, 0 failed, 0 held. Only those 16 leaves changed. P5 test rows such as "M2 remains" are left as printed (the lead-in is the question's own "in excess").
+
+## Third pass (verifier verdicts 17536df6 + 8c224cfe, fixed by another thread while the author is paused)
+Blocking findings fixed (builders/fixes_v3.py, edits in the w24_31/w24_32 builders, post/0620_s24_ms_32.py); 5 stems re-assembled, each complete, schema-valid, leaf totals = paper max:
+- s24_32 Q6: '6(e)(ii)' row moved to 6d_ii (QP 6(d)(ii) [1]) and '6(f)' leaf renamed 6e (QP 6(e) [3]); empty group 6e removed; misprint noted on both leaves. Done after assembly by post/0620_s24_ms_32.py (a replace overlay cannot change a leaf's parent).
+- s24_52 2g: damp red / damp blue litmus paper labels restored on the two points.
+- s24_52 2f and 2j: best(M1 + M2, formula worth 2): BaCO₃ and NH₄Cl alone now score 2.
+- w24_31 3d_i: '(only) pure water melts / freezes at 0 °C' split out with underlined_required ['pure']; 'impure water melts / freezes at a lower melting point than 0 °C' with ['lower']; the unmarked '/' alternatives (sharp melting point / if not 0 °C then impure; melts over a range) are separate points in the same best(); note rewritten.
+- w24_32 3e: same for '(only) pure water boils at 100 °C' with ['pure']; note no longer mentions 'lower' (not printed here).
+- w24_33 1a_i split into 1a_i Zn [1] and 1a_ii Ca [1] (printed label '1a(ii)'), per QP.
+Should-fix items in SUMMARY.md not touched.

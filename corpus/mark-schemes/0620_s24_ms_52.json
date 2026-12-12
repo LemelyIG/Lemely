@@ -1193,8 +1193,26 @@
             },
             {
               "id": "p2",
-              "point": "M2 carbonate / CO3²⁻\nBaCO3 scores both marks",
+              "point": "M2 carbonate / CO₃²⁻",
               "marks": 1,
+              "marks_defaulted": false,
+              "math_mark_type": null,
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p3",
+              "point": "BaCO₃",
+              "marks": 2,
               "marks_defaulted": false,
               "math_mark_type": null,
               "is_alternative": false,
@@ -1210,6 +1228,32 @@
               "calculated_answer": null
             }
           ],
+          "scoring_rule": {
+            "version": 1,
+            "root": {
+              "kind": "best",
+              "children": [
+                {
+                  "kind": "sum",
+                  "children": [
+                    {
+                      "kind": "point",
+                      "point_id": "p1"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p2"
+                    }
+                  ],
+                  "cap": null
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p3"
+                }
+              ]
+            }
+          },
           "select_count": null,
           "penalty_rules": null,
           "mcq_answer": null,
@@ -1228,7 +1272,7 @@
           "plot_requirements": null,
           "rejected_answers": [],
           "ignored_answers": [],
-          "notes": null,
+          "notes": "The scheme prints the two ion marks (M1, M2) and then 'BaCO3 scores both marks': the correct formula alone scores both marks. Encoded as best(M1 + M2, formula worth 2).",
           "parts": []
         },
         {
@@ -1243,7 +1287,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "(turns) blue",
+              "point": "damp red litmus paper: (turns) blue",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -1261,7 +1305,7 @@
             },
             {
               "id": "p2",
-              "point": "(stays) blue / no change",
+              "point": "damp blue litmus paper: (stays) blue / no change",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -1278,6 +1322,23 @@
               "calculated_answer": null
             }
           ],
+          "scoring_rule": {
+            "version": 1,
+            "root": {
+              "kind": "sum",
+              "children": [
+                {
+                  "kind": "point",
+                  "point_id": "p1"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p2"
+                }
+              ],
+              "cap": null
+            }
+          },
           "select_count": null,
           "penalty_rules": null,
           "mcq_answer": null,
@@ -1296,7 +1357,7 @@
           "plot_requirements": null,
           "rejected_answers": [],
           "ignored_answers": [],
-          "notes": null,
+          "notes": "QP answer lines: 'damp red litmus paper' and 'damp blue litmus paper'. The scheme's first row answers the red paper and the second the blue paper; 1 mark each, each observation only for its own paper.",
           "parts": []
         },
         {
@@ -1493,7 +1554,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "M1 ammonium / NH4⁺",
+              "point": "M1 ammonium / NH₄⁺",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -1511,8 +1572,26 @@
             },
             {
               "id": "p2",
-              "point": "M2 chloride / Cl ⁻\nNH4Cl = 2 marks",
+              "point": "M2 chloride / Cl⁻",
               "marks": 1,
+              "marks_defaulted": false,
+              "math_mark_type": null,
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p3",
+              "point": "NH₄Cl",
+              "marks": 2,
               "marks_defaulted": false,
               "math_mark_type": null,
               "is_alternative": false,
@@ -1528,6 +1607,32 @@
               "calculated_answer": null
             }
           ],
+          "scoring_rule": {
+            "version": 1,
+            "root": {
+              "kind": "best",
+              "children": [
+                {
+                  "kind": "sum",
+                  "children": [
+                    {
+                      "kind": "point",
+                      "point_id": "p1"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p2"
+                    }
+                  ],
+                  "cap": null
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p3"
+                }
+              ]
+            }
+          },
           "select_count": null,
           "penalty_rules": null,
           "mcq_answer": null,
@@ -1546,7 +1651,7 @@
           "plot_requirements": null,
           "rejected_answers": [],
           "ignored_answers": [],
-          "notes": null,
+          "notes": "The scheme prints the two ion marks (M1, M2) and then 'NH4Cl = 2 marks': the correct formula alone scores both marks. Encoded as best(M1 + M2, formula worth 2).",
           "parts": []
         }
       ]

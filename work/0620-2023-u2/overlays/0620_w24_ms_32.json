@@ -32,7 +32,15 @@
      },
      {
       "id": "m2a",
-      "point": "M2: (only) pure water boils at 100 °C / sharp boiling point / if not 100 °C then it must be impure",
+      "point": "M2: (only) pure water boils at 100 °C",
+      "marks": 1,
+      "underlined_required": [
+       "pure"
+      ]
+     },
+     {
+      "id": "m2d",
+      "point": "M2: sharp boiling point / if not 100 °C then it must be impure",
       "marks": 1
      },
      {
@@ -47,7 +55,7 @@
      }
     ],
     "marks": 2,
-    "notes": "M1 (method) by either OR route; M2 (interpretation) by any one of three OR routes. Printed emphasis: 'heat' and 'measure' in bold in the first M1 route; 'heat' underlined in the second M1 route; 'pure' underlined in the first M2 route. The underline on 'pure' (and 'lower') sits in one of several '/' alternatives, so it is not made a requirement for the whole point.",
+    "notes": "M1 (method) by either OR route; M2 (interpretation) by any one of the printed OR routes. Printed emphasis: 'heat' and 'measure' in bold in the first M1 route; 'heat' underlined in the second M1 route, so required there. In M2 the first route prints '(only) pure water boils at 100 °C' with 'pure' underlined, so that alternative needs the word pure ('water boils at 100 °C' alone does not score); its other '/' alternatives (sharp boiling point / if not 100 °C then it must be impure) carry no underline and are a separate point. Nothing else in M2 is underlined.",
     "scoring_rule": {
      "version": 1,
      "root": {
@@ -72,6 +80,10 @@
          {
           "kind": "point",
           "point_id": "m2a"
+         },
+         {
+          "kind": "point",
+          "point_id": "m2d"
          },
          {
           "kind": "point",
@@ -118,6 +130,13 @@
       "m2c"
      ],
      "expect": 1
+    },
+    {
+     "awarded": [
+      "m1b",
+      "m2d"
+     ],
+     "expect": 2
     },
     {
      "awarded": [],
