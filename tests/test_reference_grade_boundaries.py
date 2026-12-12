@@ -260,3 +260,18 @@ def test_preview_import_has_no_blocking_issues(session: Session, code: str) -> N
     )
     assert [i for i in preview.issues if i.level == "error"] == []
     assert preview.counts == {"added": len(_rows(code)), "changed": 0, "unchanged": 0}
+
+
+def test_0610_thresholds_fall_grade_by_grade_and_letter_options_weigh_200() -> None:
+    """A value typo that breaks the grade order, or a wrong option ceiling, fails here."""
+    order = ("A*", "A", "B", "C", "D", "E", "F", "G")
+    for row in _rows("0610"):
+        thresholds = cast("dict[str, int]", row["thresholds"])
+        present = [g for g in order if g in thresholds]
+        assert present == list(order[order.index(present[0]) :]), row
+        marks = [thresholds[g] for g in present]
+        assert all(a > b for a, b in zip(marks, marks[1:], strict=False)), row
+        if row["kind"] == "option" and str(row["optionCode"]).isalpha():
+            assert row["maxMarkAfterWeighting"] == 200, row
+        if row["kind"] == "component" and row["paperNumber"] in (1, 3):
+            assert set(thresholds) == {"C", "D", "E", "F", "G"}, row
