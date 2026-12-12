@@ -1,3 +1,6 @@
+# ruff: noqa
+# mypy: ignore-errors
+# Overlay builder for this unit; strings are verbatim mark-scheme text.
 """Tiny builder for l8r-overlay-1 entries (0580 2023+ u1). Offline; no model calls.
 
 Usage in a per-stem builder:

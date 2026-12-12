@@ -1,3 +1,6 @@
+# ruff: noqa
+# mypy: ignore-errors
+# Overlay builder for this unit; strings are verbatim mark-scheme text.
 """Hand overlay for 0580_s23_ms_42 (0580 May/June 2023 paper 42), from the printed mark scheme pages."""
 
 from ovhelp import P, Stem, best, tot
