@@ -115,7 +115,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "carbon dioxide + water",
+                  "point": "left of the arrow (reactants) in the word equation for photosynthesis: carbon dioxide + water",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -133,7 +133,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "→ glucose + oxygen",
+                  "point": "right of the arrow (products): → glucose + oxygen",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -150,6 +150,23 @@
                   "calculated_answer": null
                 }
               ],
+              "scoring_rule": {
+                "version": 1,
+                "root": {
+                  "kind": "sum",
+                  "children": [
+                    {
+                      "kind": "point",
+                      "point_id": "p1"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p2"
+                    }
+                  ],
+                  "cap": null
+                }
+              },
               "select_count": null,
               "penalty_rules": null,
               "mcq_answer": null,
@@ -168,7 +185,7 @@
               "plot_requirements": null,
               "rejected_answers": [],
               "ignored_answers": [],
-              "notes": null,
+              "notes": "Question: state the word equation for photosynthesis. One mark for each side of the arrow; each point names the side of the arrow it belongs to.",
               "parts": []
             },
             {

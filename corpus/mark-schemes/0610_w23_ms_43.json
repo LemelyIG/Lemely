@@ -1305,7 +1305,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "MP1: 2 correct numbers in the table (carbon dioxide inspired 0.04 (A 0.03–0.08); carbon dioxide expired 4 (A 3–6); oxygen inspired 21 (A 19.5–23); oxygen expired 16 (A 13.5–18))",
+                  "point": "MP1: 2 correct numbers in the table (also awarded when 3 or all 4 are correct) (carbon dioxide inspired 0.04 (A 0.03–0.08); carbon dioxide expired 4 (A 3–6); oxygen inspired 21 (A 19.5–23); oxygen expired 16 (A 13.5–18))",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1323,7 +1323,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "MP2: 4 correct numbers in the table (carbon dioxide inspired 0.04 (A 0.03–0.08); carbon dioxide expired 4 (A 3–6); oxygen inspired 21 (A 19.5–23); oxygen expired 16 (A 13.5–18))",
+                  "point": "MP2: 4 correct numbers in the table (all four cells correct) (carbon dioxide inspired 0.04 (A 0.03–0.08); carbon dioxide expired 4 (A 3–6); oxygen inspired 21 (A 19.5–23); oxygen expired 16 (A 13.5–18))",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1375,7 +1375,7 @@
               "plot_requirements": null,
               "rejected_answers": [],
               "ignored_answers": [],
-              "notes": "Guidance: MP1 for 2 correct numbers; MP2 for 4 correct numbers. Four cells each marked ';' with printed accept ranges: carbon dioxide inspired 0.04, A 0.03–0.08; carbon dioxide expired 4, A 3–6; oxygen inspired 21, A 19.5–23; oxygen expired 16, A 13.5–18. 2 or 3 correct numbers = 1 mark (MP1), all 4 correct = 2 marks (MP1 + MP2).",
+              "notes": "Guidance: MP1 for 2 correct numbers; MP2 for 4 correct numbers. Four cells each marked ';' with printed accept ranges. 2 or 3 correct numbers = 1 mark (MP1); all 4 correct = 2 marks (MP1 + MP2).",
               "parts": []
             },
             {
@@ -1765,7 +1765,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "trachea",
+                  "point": "answer line 'location': trachea",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1773,7 +1773,9 @@
                   "is_optional": false,
                   "owtte": false,
                   "avp": false,
-                  "accept": [],
+                  "accept": [
+                    "bronchus / bronchi / bronchioles / sternum / ribs / larynx / nose"
+                  ],
                   "required_with": null,
                   "underlined_required": [],
                   "tolerance": null,
@@ -1783,23 +1785,43 @@
                 },
                 {
                   "id": "p2",
-                  "point": "prevents airway collapse / keeps airway open / AW",
+                  "point": "answer line 'function': a function of the cartilage at the location given on the 'location' line: prevents airway collapse / keeps airway open / AW",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
                   "is_alternative": false,
                   "is_optional": false,
-                  "owtte": false,
+                  "owtte": true,
                   "avp": false,
-                  "accept": [],
+                  "accept": [
+                    "allows, flexibility / movement",
+                    "protects vocal cords / prevents food from entering the lungs"
+                  ],
                   "required_with": null,
                   "underlined_required": [],
                   "tolerance": null,
-                  "condition": null,
+                  "condition": "function must match location: credited only when the function is one that the cartilage has at the location written on the 'location' line; a function that does not belong to that location scores 0",
                   "is_correct": null,
                   "calculated_answer": null
                 }
               ],
+              "scoring_rule": {
+                "version": 1,
+                "root": {
+                  "kind": "sum",
+                  "children": [
+                    {
+                      "kind": "point",
+                      "point_id": "p1"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p2"
+                    }
+                  ],
+                  "cap": null
+                }
+              },
               "select_count": null,
               "penalty_rules": null,
               "mcq_answer": null,
@@ -1818,7 +1840,7 @@
               "plot_requirements": null,
               "rejected_answers": [],
               "ignored_answers": [],
-              "notes": "function must match location\nA bronchus / bronchi / bronchioles / sternum /\nribs / larynx / nose\nA allows, flexibility / movement\nA protects vocal cords / prevents food from\nentering the lungs",
+              "notes": "function must match location. Location: trachea, A bronchus / bronchi / bronchioles / sternum / ribs / larynx / nose. Function: prevents airway collapse / keeps airway open / AW, A allows, flexibility / movement, A protects vocal cords / prevents food from entering the lungs.\nIntegrator fix: each dependent point names the answer it must match, and its condition says so, so a mismatched pair cannot score both marks.",
               "parts": []
             }
           ]
@@ -2220,7 +2242,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "homeostasis",
+              "point": "blank 'The human body maintains a constant internal temperature. This is an example of ____': homeostasis",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -2238,7 +2260,7 @@
             },
             {
               "id": "p2",
-              "point": "negative feedback",
+              "point": "blank 'the mechanism of ____ returns the temperature to the set point': negative feedback",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -2255,6 +2277,23 @@
               "calculated_answer": null
             }
           ],
+          "scoring_rule": {
+            "version": 1,
+            "root": {
+              "kind": "sum",
+              "children": [
+                {
+                  "kind": "point",
+                  "point_id": "p1"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p2"
+                }
+              ],
+              "cap": null
+            }
+          },
           "select_count": null,
           "penalty_rules": null,
           "mcq_answer": null,
@@ -2273,7 +2312,7 @@
           "plot_requirements": null,
           "rejected_answers": [],
           "ignored_answers": [],
-          "notes": null,
+          "notes": "Integrator fix: each point names the blank it fills (wording from the question paper), so an answer is credited only in its own blank.",
           "parts": []
         },
         {
@@ -3966,7 +4005,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "feature: spines / needles / thorns / spikes / AW",
+              "point": "feature (on a 'feature' line): spines / needles / thorns / spikes / AW",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -3984,7 +4023,7 @@
             },
             {
               "id": "p2",
-              "point": "explanation: reduced surface area for, transpiration / water loss or defence against, herbivores / animals killing plant / AW",
+              "point": "explanation of the spines / needles / thorns / spikes feature (on the 'explanation' line under that feature): reduced surface area for, transpiration / water loss or defence against, herbivores / animals killing plant / AW",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -3996,13 +4035,13 @@
               "required_with": null,
               "underlined_required": [],
               "tolerance": null,
-              "condition": null,
+              "condition": "matching explanation: credited only as the explanation of a spines / needles / thorns / spikes feature given on the feature line it belongs to",
               "is_correct": null,
               "calculated_answer": null
             },
             {
               "id": "p3",
-              "point": "feature: fleshy / thick / wide / swollen / AW, stem / stalk / trunk",
+              "point": "feature (on a 'feature' line): fleshy / thick / wide / swollen / AW, stem / stalk / trunk",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -4020,7 +4059,7 @@
             },
             {
               "id": "p4",
-              "point": "explanation: store water",
+              "point": "explanation of the fleshy / thick / wide / swollen stem feature (on the 'explanation' line under that feature): store water",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -4032,13 +4071,13 @@
               "required_with": null,
               "underlined_required": [],
               "tolerance": null,
-              "condition": null,
+              "condition": "matching explanation: credited only as the explanation of a fleshy / thick / wide / swollen stem feature given on the feature line it belongs to",
               "is_correct": null,
               "calculated_answer": null
             },
             {
               "id": "p5",
-              "point": "feature: corrugated / AW, stem / stalk / trunk",
+              "point": "feature (on a 'feature' line): corrugated / AW, stem / stalk / trunk",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -4056,7 +4095,7 @@
             },
             {
               "id": "p6",
-              "point": "explanation: increased shading / increased surface area for photosynthesis (of stem) / reduces, evaporation / transpiration",
+              "point": "explanation of the corrugated stem feature (on the 'explanation' line under that feature): increased shading / increased surface area for photosynthesis (of stem) / reduces, evaporation / transpiration",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -4068,7 +4107,7 @@
               "required_with": null,
               "underlined_required": [],
               "tolerance": null,
-              "condition": null,
+              "condition": "matching explanation: credited only as the explanation of a corrugated stem feature given on the feature line it belongs to",
               "is_correct": null,
               "calculated_answer": null
             }
@@ -4136,7 +4175,7 @@
           "plot_requirements": null,
           "rejected_answers": [],
           "ignored_answers": [],
-          "notes": "total of four from. Guidance: two correct features with two matching explanations. Question asks for two visible adaptive features (feature 1 / feature 2), each with an explanation: features capped at 2 and explanations capped at 2; an explanation must match the feature it is given for (spines etc. -> reduced surface area for transpiration or defence; fleshy stem -> store water; corrugated stem -> shading / surface area / reduces evaporation). The explanation rows follow their feature row in the print.",
+          "notes": "total of four from. Guidance: two correct features with two matching explanations. Question: 'Describe two visible adaptive features ... and explain how each feature is beneficial' with lines feature 1 / explanation / feature 2 / explanation. Features capped at 2, explanations capped at 2; each explanation names the feature it explains and scores only under that feature (spines with 'store water' scores the feature only).\nIntegrator fix: each dependent point names the answer it must match, and its condition says so, so a mismatched pair cannot score both marks.",
           "parts": []
         },
         {

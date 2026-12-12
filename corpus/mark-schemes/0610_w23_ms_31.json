@@ -288,7 +288,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "C",
+              "point": "answer line 'cell' (the cell placed in a very concentrated salt solution): C",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -306,7 +306,7 @@
             },
             {
               "id": "p2",
-              "point": "the cell has shrunk / AW",
+              "point": "answer line 'reasons': the cell has shrunk / AW",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -324,7 +324,7 @@
             },
             {
               "id": "p3",
-              "point": "water has moved out of the cell",
+              "point": "answer line 'reasons': water has moved out of the cell",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -344,7 +344,7 @@
             },
             {
               "id": "p4",
-              "point": "salt solution in C is more concentrated (than the cell contents) / AW",
+              "point": "answer line 'reasons': salt solution in C is more concentrated (than the cell contents) / AW",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -410,7 +410,7 @@
           "plot_requirements": null,
           "rejected_answers": [],
           "ignored_answers": [],
-          "notes": "'C' (cell) is 1 mark; 'any two from' caps the three reasons at 2. 'water' is underlined in the print.",
+          "notes": "'C' (cell) is 1 mark; 'any two from' caps the three reasons at 2. 'water' is underlined in the print.\nIntegrator fix: each point names the answer line it belongs to (wording from the question paper).",
           "parts": []
         },
         {

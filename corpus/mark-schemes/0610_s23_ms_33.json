@@ -489,7 +489,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "inherited",
+                  "point": "blank 'An adaptive feature is an ____ feature': inherited",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -507,7 +507,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "reproduce",
+                  "point": "blank 'helps an organism to survive and ____ in its environment': reproduce",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -524,6 +524,23 @@
                   "calculated_answer": null
                 }
               ],
+              "scoring_rule": {
+                "version": 1,
+                "root": {
+                  "kind": "sum",
+                  "children": [
+                    {
+                      "kind": "point",
+                      "point_id": "p1"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p2"
+                    }
+                  ],
+                  "cap": null
+                }
+              },
               "select_count": null,
               "penalty_rules": null,
               "mcq_answer": null,
@@ -542,7 +559,7 @@
               "plot_requirements": null,
               "rejected_answers": [],
               "ignored_answers": [],
-              "notes": null,
+              "notes": "Integrator fix: each point names the blank it fills (wording from the question paper), so an answer is credited only in its own blank.",
               "parts": []
             },
             {
