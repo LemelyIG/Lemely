@@ -1,0 +1,59 @@
+{"stem": "0620_m25_ms_32", "question_id": "1a_i", "verdict": "ok", "reason": "p6 prints 'C' (1); matches.", "answer_misgraded": ""}
+{"stem": "0620_m25_ms_32", "question_id": "1a_ii", "verdict": "nit", "reason": "p6 prints 'O2-' with '2-' as a superscript (oxide ion O²⁻); leaf has ASCII 'O2-', which can be misread as O₂⁻. No plausible score change.", "answer_misgraded": ""}
+{"stem": "0620_m25_ms_32", "question_id": "1a_iii", "verdict": "ok", "reason": "p6 prints 'CuO' (1); matches.", "answer_misgraded": ""}
+{"stem": "0620_m25_ms_32", "question_id": "1a_iv", "verdict": "ok", "reason": "p6 prints 'Na+' with + superscript (1); leaf 'Na⁺' matches.", "answer_misgraded": ""}
+{"stem": "0620_m25_ms_32", "question_id": "1a_v", "verdict": "ok", "reason": "p6 prints 'CO' (1); matches.", "answer_misgraded": ""}
+{"stem": "0620_m25_ms_32", "question_id": "1a_vi", "verdict": "ok", "reason": "p6 prints 'H2' with subscript 2 (1); leaf 'H2' ASCII, unambiguous.", "answer_misgraded": ""}
+{"stem": "0620_m25_ms_32", "question_id": "1b", "verdict": "ok", "reason": "p6 prints two rows 'pair of electrons between each H and O and no other electrons on H (1)' and '4 non-bonding electrons on O (1)'; two 1-mark points match.", "answer_misgraded": ""}
+{"stem": "0620_m25_ms_32", "question_id": "2a", "verdict": "ok", "reason": "p6 prints 'calcium > cobalt > tin > platinum (2)' and 'if 2 marks are not scored: 1 mark for 1 pair reversed (consecutive) OR platinum > tin > cobalt > calcium'; best(p1=2, p2=1, p3=1) encodes it.", "answer_misgraded": ""}
+{"stem": "0620_m25_ms_32", "question_id": "2b", "verdict": "ok", "reason": "p6 prints 'any two of:' with three bullets; three 1-mark points capped at 2, no stray heading point.", "answer_misgraded": ""}
+{"stem": "0620_m25_ms_32", "question_id": "2c_i", "verdict": "ok", "reason": "p6 prints 'mixture of a metal with another element / mixture of a metal with another metal' with both 'mixture' underlined; underlined_required ['mixture'] present.", "answer_misgraded": ""}
+{"stem": "0620_m25_ms_32", "question_id": "2c_ii", "verdict": "ok", "reason": "p6 prints 'copper (1)' and 'zinc (1)'; matches.", "answer_misgraded": ""}
+{"stem": "0620_m25_ms_32", "question_id": "2c_iii", "verdict": "ok", "reason": "p6 prints 'cutlery' (1); matches.", "answer_misgraded": ""}
+{"stem": "0620_m25_ms_32", "question_id": "2d_i", "verdict": "ok", "reason": "p7 prints 'protons: 27 (1)', 'neutrons: 33 (1)', 'electrons: 24 (1)'; labels kept on each point.", "answer_misgraded": ""}
+{"stem": "0620_m25_ms_32", "question_id": "2d_ii", "verdict": "ok", "reason": "p7 prints '0 / zero' (1); matches.", "answer_misgraded": ""}
+{"stem": "0620_m25_ms_32", "question_id": "3a", "verdict": "ok", "reason": "p7 prints 'magnesium sulfate' (1); matches.", "answer_misgraded": ""}
+{"stem": "0620_m25_ms_32", "question_id": "3b_i", "verdict": "ok", "reason": "p7 prints 'conical flask (1)', 'gas syringe / syringe (1)', 'connection from conical flask to gas syringe which will not allow any gas to escape (1)'; matches.", "answer_misgraded": ""}
+{"stem": "0620_m25_ms_32", "question_id": "3b_ii", "verdict": "ok", "reason": "p7 prints '30 (cm3)' with superscript 3; leaf '30 (cm³)' matches.", "answer_misgraded": ""}
+{"stem": "0620_m25_ms_32", "question_id": "3b_iii", "verdict": "ok", "reason": "p7 prints '(one) reactant has been (completely) used up' (1); matches.", "answer_misgraded": ""}
+{"stem": "0620_m25_ms_32", "question_id": "3b_iv", "verdict": "ok", "reason": "p7 prints three (1) rows 'steeper initial gradient starting at 0,0', 'levels off before 300 s', 'line levels off at 80 cm3'; matches.", "answer_misgraded": ""}
+{"stem": "0620_m25_ms_32", "question_id": "3b_v", "verdict": "ok", "reason": "p7 prints 'decreasing the concentration: (rate) decreases / gets slower / slows down'; lead-in kept.", "answer_misgraded": ""}
+{"stem": "0620_m25_ms_32", "question_id": "3b_vi", "verdict": "ok", "reason": "p7 prints 'catalyst: (rate) increases / gets faster / speeds up'; lead-in kept.", "answer_misgraded": ""}
+{"stem": "0620_m25_ms_32", "question_id": "3c", "verdict": "ok", "reason": "p7 prints 'lighted splint AND pops / explosion' (AND bold as a conjunction); point keeps AND.", "answer_misgraded": ""}
+{"stem": "0620_m25_ms_32", "question_id": "4a_i", "verdict": "ok", "reason": "p8 prints 'circle around COOH group' (1); matches.", "answer_misgraded": ""}
+{"stem": "0620_m25_ms_32", "question_id": "4a_ii", "verdict": "ok", "reason": "p8 prints 'C6H10O4' with subscripts 6, 10, 4; leaf 'C₆H₁₀O₄' keeps the formula on one line.", "answer_misgraded": ""}
+{"stem": "0620_m25_ms_32", "question_id": "4a_iii", "verdict": "ok", "reason": "p8 prints 'has a C=C bond / has a carbon – carbon double bond' (1); matches.", "answer_misgraded": ""}
+{"stem": "0620_m25_ms_32", "question_id": "4a_iv", "verdict": "ok", "reason": "p8 prints 'aqueous bromine (1)' and 'turns colourless / decolorises (1)'; matches.", "answer_misgraded": ""}
+{"stem": "0620_m25_ms_32", "question_id": "4b_i", "verdict": "ok", "reason": "p8 prints 'covalent' (1); matches.", "answer_misgraded": ""}
+{"stem": "0620_m25_ms_32", "question_id": "4b_ii", "verdict": "ok", "reason": "p8 prints only a drawn displayed formula H3C–CH2Cl (every bond drawn: H–C–C–Cl with 2 H above and 2 H below), 1 mark, no other criteria. QP asks 'Draw the displayed formula of the organic product'. The words pin down that drawing exactly (C–C, CH3, CH2Cl, all bonds shown); acceptable.", "answer_misgraded": ""}
+{"stem": "0620_m25_ms_32", "question_id": "4b_iii", "verdict": "should-fix", "reason": "p8 prints 'compounds made up of carbon and hydrogen (atoms) only' with 'only' in bold; leaf keeps the word but has no underlined_required ['only']. The classic answer 'compounds containing carbon and hydrogen' must score 0; the flag should be set so the marker enforces it.", "answer_misgraded": ""}
+{"stem": "0620_m25_ms_32", "question_id": "4c", "verdict": "ok", "reason": "p8 prints 'fractional distillation' (1); matches.", "answer_misgraded": ""}
+{"stem": "0620_m25_ms_32", "question_id": "4d", "verdict": "ok", "reason": "p8 prints 'fuel for cars (1)', 'kerosene / paraffin (1)', '(making) roads (1)'; matches.", "answer_misgraded": ""}
+{"stem": "0620_m25_ms_32", "question_id": "5a", "verdict": "ok", "reason": "p9 prints 'C – evaporation / boiling (1)' and 'D – freezing (1)'; labels kept.", "answer_misgraded": ""}
+{"stem": "0620_m25_ms_32", "question_id": "5b", "verdict": "ok", "reason": "p9 prints 'arrangement: irregular / no (particular) arrangement (1)' and 'motion: sliding over each other / random (1)'; labels kept.", "answer_misgraded": ""}
+{"stem": "0620_m25_ms_32", "question_id": "5c", "verdict": "ok", "reason": "p9 prints '3 (Fe) (1)' and '2 (O2) (1)'; matches.", "answer_misgraded": ""}
+{"stem": "0620_m25_ms_32", "question_id": "5d_i", "verdict": "ok", "reason": "p9 prints 'hematite' (1); matches.", "answer_misgraded": ""}
+{"stem": "0620_m25_ms_32", "question_id": "5d_ii", "verdict": "ok", "reason": "p9 prints '(provide) heat / (produce) carbon dioxide' (1); matches.", "answer_misgraded": ""}
+{"stem": "0620_m25_ms_32", "question_id": "5d_iii", "verdict": "ok", "reason": "p9 prints 'calcium oxide' (1); matches.", "answer_misgraded": ""}
+{"stem": "0620_m25_ms_32", "question_id": "5e", "verdict": "ok", "reason": "p9 prints 'reversible reaction' (1); matches.", "answer_misgraded": ""}
+{"stem": "0620_m25_ms_32", "question_id": "5f", "verdict": "ok", "reason": "p9 prints 'painting / greasing / oiling / coating with plastic' (1); matches.", "answer_misgraded": ""}
+{"stem": "0620_m25_ms_32", "question_id": "6a", "verdict": "ok", "reason": "p9 prints 'calcium chloride (1)', 'water (1)', 'carbon dioxide (1)'; matches.", "answer_misgraded": ""}
+{"stem": "0620_m25_ms_32", "question_id": "6b", "verdict": "ok", "reason": "p9 prints 'red' (1); matches.", "answer_misgraded": ""}
+{"stem": "0620_m25_ms_32", "question_id": "6c_i", "verdict": "nit", "reason": "p9 prints '(hydrochloric acid contains a) halide / chloride / Cl⁻' with the minus as a superscript; leaf has 'Cl –' (detached dash). Meaning unchanged.", "answer_misgraded": ""}
+{"stem": "0620_m25_ms_32", "question_id": "6c_ii", "verdict": "ok", "reason": "p9 prints 'nitric acid' (1); matches.", "answer_misgraded": ""}
+{"stem": "0620_m25_ms_32", "question_id": "6d", "verdict": "ok", "reason": "p10 prints 'second box down ticked (lead sulfate)' (1); QP p14 second box is lead(II) sulfate, so position and name agree.", "answer_misgraded": ""}
+{"stem": "0620_m25_ms_32", "question_id": "6e", "verdict": "ok", "reason": "p10 prints 'CO3 2–' with subscript 3 and superscript 2–; leaf 'CO₃²⁻' keeps it on one line.", "answer_misgraded": ""}
+{"stem": "0620_m25_ms_32", "question_id": "7a_i", "verdict": "ok", "reason": "p10 prints 'sewage' (1); matches.", "answer_misgraded": ""}
+{"stem": "0620_m25_ms_32", "question_id": "7a_ii", "verdict": "ok", "reason": "p10 prints 'particulates' (1); matches.", "answer_misgraded": ""}
+{"stem": "0620_m25_ms_32", "question_id": "7a_iii", "verdict": "ok", "reason": "p10 prints 'methane' (1); matches.", "answer_misgraded": ""}
+{"stem": "0620_m25_ms_32", "question_id": "7b", "verdict": "ok", "reason": "p10 prints '1.4 (mg)' (1); matches.", "answer_misgraded": ""}
+{"stem": "0620_m25_ms_32", "question_id": "7c", "verdict": "ok", "reason": "p10 prints 'low sulfur fuels / flue gas desulfurisation' (1); matches.", "answer_misgraded": ""}
+{"stem": "0620_m25_ms_32", "question_id": "7d", "verdict": "ok", "reason": "p10 prints 'low melting point / low boiling point (1)' and 'poor electrical conductivity / poor thermal conductivity (1)'; matches.", "answer_misgraded": ""}
+{"stem": "0620_m25_ms_32", "question_id": "8a_i", "verdict": "ok", "reason": "p10 prints 'positive electrode: chlorine / Cl2 (1)' and 'negative electrode: potassium / K (1)'; electrode labels kept on each point.", "answer_misgraded": ""}
+{"stem": "0620_m25_ms_32", "question_id": "8a_ii", "verdict": "ok", "reason": "p10 prints 'cathode' (1); matches.", "answer_misgraded": ""}
+{"stem": "0620_m25_ms_32", "question_id": "8b", "verdict": "ok", "reason": "p10 prints 'potassium ethanoate' (1); matches.", "answer_misgraded": ""}
+{"stem": "0620_m25_ms_32", "question_id": "8c", "verdict": "ok", "reason": "p10 prints 'pH 5' (1); matches.", "answer_misgraded": ""}
+{"stem": "0620_m25_ms_32", "question_id": "8d", "verdict": "ok", "reason": "p11 prints '60 (2)' and 'If 2 marks are not scored 1 mark for H = (4 × 1) = 4 or O = (2 × 16) = 32'; best(p1=2, p2=1) encodes it.", "answer_misgraded": ""}
+{"stem": "0620_m25_ms_32", "question_id": "8e_i", "verdict": "ok", "reason": "p11 prints 'high temperature / 300 °C (1)' and 'acid catalyst (1)'; matches.", "answer_misgraded": ""}
+{"stem": "0620_m25_ms_32", "question_id": "8e_ii", "verdict": "ok", "reason": "p11 prints 'solvent / fuel' (1); matches.", "answer_misgraded": ""}
+{"stem": "0620_m25_ms_32", "question_id": "*", "verdict": "should-fix", "reason": "defect in a sample leaf: check the whole scheme (4b_iii bold 'only' not flagged underlined_required)", "answer_misgraded": ""}
