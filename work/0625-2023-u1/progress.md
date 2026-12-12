@@ -48,3 +48,10 @@ Overlay classes: C5 lost subscript/superscript restored (d₁, θA, V₂, cm³ .
 | 0625_w23_qp_61 | ff31ff18ea9d157bcd51bc5394315983b8d14c6b42b2b7f8f82af84d06842d54 | 12 | https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0625_w23_qp_61.pdf |
 
 QPs: all 8 fetched and checked (`%PDF`); the QP manifest entries are for the QP-manifest editor. `0625_w23_qp_31` totals 80 (11 questions).
+
+## Erratum check for 0625_w23_ms_31 (12 Dec 2026)
+
+- papacambridge has no `0625_w23_ms_31_erratum.pdf` (404).
+- The xtremepapers copy of the scheme was re-rendered in Dec 2025 (other sha256), but its text matches the papacambridge copy apart from the dotted answer lines; 7(c) still prints only "(image is) real" B1 and "inverted" B1.
+- The November 2023 Principal Examiner Report (0625_w23_er.pdf, Paper 31 Question 7(c)) says stronger candidates "gave three correct characteristics of the image", which confirms that a third mark exists, but it does not print it.
+- Result: no public correction. The stem stays blocked for the owner to decide.
