@@ -127,9 +127,10 @@ def test_teacher_upload_practical_paper_refused(
     pg_sessionmaker: sessionmaker[Session],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _seed_subject(pg_sessionmaker, "0610")
-    _seed_paper(pg_sessionmaker, "0610", 5, practical=True)
-    _detect(monkeypatch, client, pg_sessionmaker, "0610", 5)
+    # O Level Chemistry's practical test is refused; the IGCSE sciences mark theirs (T0.3b).
+    _seed_subject(pg_sessionmaker, "5070")
+    _seed_paper(pg_sessionmaker, "5070", 3, practical=True)
+    _detect(monkeypatch, client, pg_sessionmaker, "5070", 3)
     _forbid_scheme_work(monkeypatch)
     row = _settle(paper_repo, _upload(client, scheme=False))
     assert row.error == PRACTICAL_PAPER_MESSAGE
@@ -167,19 +168,19 @@ def test_regrade_checks_all_stored_identities_before_hold(
     cast("FastAPI", client.app).dependency_overrides[get_usage_meter] = lambda: enforcing_meter(
         pg_sessionmaker
     )
-    _seed_subject(pg_sessionmaker, "0610")
-    _seed_paper(pg_sessionmaker, "0610", 5, practical=True)
+    _seed_subject(pg_sessionmaker, "5070")
+    _seed_paper(pg_sessionmaker, "5070", 3, practical=True)
     _seed_subject(pg_sessionmaker, "0606", active=False)
-    _detect(monkeypatch, client, pg_sessionmaker, "0610", 6)
+    _detect(monkeypatch, client, pg_sessionmaker, "5070", 4)
     report = _report()
     if refusal_source == "report":
         report.correction.metadata = _meta("0606", 1)
     paper_id = _seed_graded_paper(paper_repo, storage_backend, teacher_user, report)
     pid = uuid.UUID(paper_id)
-    paper_repo.set_metadata(pid, _meta("0610", 6))
+    paper_repo.set_metadata(pid, _meta("5070", 4))
     scheme = _scheme()
     scheme.metadata = scheme.metadata.model_copy(
-        update={"subject_code": "0610", "paper_number": 5 if refusal_source == "scheme" else 6}
+        update={"subject_code": "5070", "paper_number": 3 if refusal_source == "scheme" else 4}
     )
     paper_repo.set_mark_scheme(pid, scheme)
 
@@ -318,7 +319,7 @@ def scheme_work(
 @pytest.mark.parametrize("off", [False, True])
 @pytest.mark.parametrize(
     ("paper_code", "sentence"),
-    [("0606/12", INACTIVE_UPLOAD_MESSAGE), ("0610/51", PRACTICAL_PAPER_MESSAGE)],
+    [("0606/12", INACTIVE_UPLOAD_MESSAGE), ("5070/31", PRACTICAL_PAPER_MESSAGE)],
 )
 def test_a_refused_paper_is_never_parsed_when_the_scan_names_no_exam(
     client: TestClient,
@@ -339,8 +340,8 @@ def test_a_refused_paper_is_never_parsed_when_the_scan_names_no_exam(
     """
     _enforce_billing(client, teacher_user, pg_sessionmaker)
     _seed_subject(pg_sessionmaker, "0606", active=False)
-    _seed_subject(pg_sessionmaker, "0610")
-    _seed_paper(pg_sessionmaker, "0610", 5, practical=True)
+    _seed_subject(pg_sessionmaker, "5070")
+    _seed_paper(pg_sessionmaker, "5070", 3, practical=True)
     _unreadable_scan(monkeypatch, client, pg_sessionmaker, off=off)
     ran = _forbid_marking_calls(monkeypatch)
 

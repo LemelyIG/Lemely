@@ -201,7 +201,8 @@ def test_upload_inactive_subject_fails_cleanly(
     assert _progress(pg_sessionmaker, pid) == ("refused", INACTIVE_UPLOAD_MESSAGE)
 
 
-@pytest.mark.parametrize(("code", "paper"), [("0610", 5), ("5070", 3)])
+# 0610, 0620 and 0625 mark their practical test (T0.3b): O Level Chemistry's is still refused.
+@pytest.mark.parametrize(("code", "paper"), [("5070", 3)])
 def test_upload_practical_paper_refused_before_any_scheme_work(
     client: tuple[TestClient, str, StudentUploadRepository],
     pg_sessionmaker: sessionmaker[Session],
@@ -224,6 +225,21 @@ def test_upload_practical_paper_refused_before_any_scheme_work(
     # The scheme was never resolved, nothing was extracted or marked.
     assert calls == []
     assert _progress(pg_sessionmaker, pid) == ("refused", PRACTICAL_PAPER_MESSAGE)
+
+
+@pytest.mark.parametrize("code", ["0610", "0620", "0625"])
+def test_upload_a_science_practical_test_is_marked_like_theory(
+    client: tuple[TestClient, str, StudentUploadRepository],
+    pg_sessionmaker: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+    code: str,
+) -> None:
+    # The IGCSE sciences mark Paper 5 like their theory papers (owner, T0.3b).
+    _seed_subject(pg_sessionmaker, code)
+    _seed_paper(pg_sessionmaker, code, 5, practical=True)
+    body, pid, repo = _correct(client, monkeypatch, _meta(code, 5), pg_sessionmaker)
+    assert PRACTICAL_PAPER_MESSAGE not in body
+    assert _status(pg_sessionmaker, pid) == UploadStatus.complete
 
 
 def test_upload_non_practical_paper_proceeds(
@@ -358,7 +374,7 @@ def _enforce_billing(
 
 @pytest.mark.parametrize(
     ("paper_code", "sentence"),
-    [("0606/12", INACTIVE_UPLOAD_MESSAGE), ("0610/51", PRACTICAL_PAPER_MESSAGE)],
+    [("0606/12", INACTIVE_UPLOAD_MESSAGE), ("5070/31", PRACTICAL_PAPER_MESSAGE)],
 )
 def test_a_refused_paper_is_never_parsed_when_the_scan_names_no_exam(
     client: tuple[TestClient, str, StudentUploadRepository],
@@ -376,8 +392,8 @@ def test_a_refused_paper_is_never_parsed_when_the_scan_names_no_exam(
     """
     actor = _enforce_billing(client, pg_sessionmaker)
     _seed_subject(pg_sessionmaker, "0606", active=False)
-    _seed_subject(pg_sessionmaker, "0610")
-    _seed_paper(pg_sessionmaker, "0610", 5, practical=True)
+    _seed_subject(pg_sessionmaker, "5070")
+    _seed_paper(pg_sessionmaker, "5070", 3, practical=True)
     ran = _forbid_marking_calls(monkeypatch)
 
     body, pid, _repo = _correct(
