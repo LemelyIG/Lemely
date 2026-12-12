@@ -57,3 +57,40 @@ lead-in in the text, w23_32 / m23_32 missing answer-line labels where no swap is
 Author's flagged leaves: w23_33 4a ok; w23_43 6d ;; split ok (underline should-fix); s23_52 1b ok; w23_43 3a_i ok;
 s23_31 5e dotted underline correctly not required; s23_43 5b(ii) added back correctly; w23_53 2a(ii) 0.019 confirmed
 by the printed guidance (30 mm = 0.018 / 32 mm = 0.019).
+
+## Re-verification at 11c6079f (verifier fixes)
+
+Packets rebuilt at 11c6079f (--check-all). Leaf diff against 3881e184: 53 leaves changed, ids unchanged. Every
+leaf that was blocking or should-fix in round 1 is among them; every unchanged leaf keeps its round-1 verdict
+(the sample "*" lines are dropped: their cause, merged "any one from" alternatives, is fixed). Each changed leaf was
+re-checked in full against the page image (QP for blanks, ticks, circles, lines). Structure: every scheme sums to
+its maximum (80 / 40); attainable == marks; no 0-mark, empty or parent leaves. Penalty leaves: every 2+ mark leaf has
+one zero-mark extras point per possible extra answer (counted for all 22 penalty nodes). scheme_defect_scan: 12
+hits, all as before plus w23_51 1b_ii S6, a false positive ("material the containers are made from ;" is its own
+printed alternative in the "any one from:" list). Defect (4), M/A dependency or "show your working" as independent
+points: not present in 0610 (no M/A/C notation in any of the 16 schemes, no QP says "show your working").
+
+Result: 16/16 pass, 0 blocking, 0 should-fix.
+
+| stem | ok | nit | should-fix | blocking |
+|---|---|---|---|---|
+| 0610_m23_ms_32 | 44 | 1 | 0 | 0 |
+| 0610_m23_ms_52 | 19 | 0 | 0 | 0 |
+| 0610_s23_ms_31 | 37 | 0 | 0 | 0 |
+| 0610_s23_ms_32 | 36 | 2 | 0 | 0 |
+| 0610_s23_ms_33 | 36 | 0 | 0 | 0 |
+| 0610_s23_ms_43 | 22 | 10 | 0 | 0 |
+| 0610_s23_ms_51 | 19 | 0 | 0 | 0 |
+| 0610_s23_ms_52 | 15 | 0 | 0 | 0 |
+| 0610_s23_ms_53 | 16 | 1 | 0 | 0 |
+| 0610_w23_ms_31 | 26 | 7 | 0 | 0 |
+| 0610_w23_ms_32 | 41 | 0 | 0 | 0 |
+| 0610_w23_ms_33 | 41 | 0 | 0 | 0 |
+| 0610_w23_ms_43 | 33 | 0 | 0 | 0 |
+| 0610_w23_ms_51 | 14 | 3 | 0 | 0 |
+| 0610_w23_ms_52 | 13 | 5 | 0 | 0 |
+| 0610_w23_ms_53 | 18 | 1 | 0 | 0 |
+
+New nits (no mark effect): s23_32 3a notes still say "blank" on a labelling question; s23_53 1a_i p4 adds
+"(also awarded when all three are correct)" inside the printed text instead of a note or condition; w23_53 1a_vii
+points still start with the printed list numbers "1 " .. "4 ".
