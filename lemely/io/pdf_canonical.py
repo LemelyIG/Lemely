@@ -69,7 +69,9 @@ _MAX_CHAINED_EXCEPTIONS = 16
 
 
 def _memory_failure(exc: BaseException) -> BaseException | None:
-    """The memory failure in ``exc`` or the errors it wraps, which says nothing about the file (#292, #295).
+    """The memory failure in ``exc`` or the errors it wraps (#292, #295).
+
+    Memory running out says nothing about the file.
 
     A ``MemoryError``, or MuPDF's or pdfium's own report of a failed
     allocation (:func:`~lemely.runtime.sandbox._is_allocation_failure`),
@@ -89,7 +91,9 @@ def _memory_failure(exc: BaseException) -> BaseException | None:
         seen.add(id(current))
         if isinstance(current, MemoryError) or sandbox._is_allocation_failure(current):
             return current
-        pending.extend(link for link in (current.__cause__, current.__context__) if link is not None)
+        pending.extend(
+            link for link in (current.__cause__, current.__context__) if link is not None
+        )
     return None
 
 

@@ -547,9 +547,7 @@ class CheckScanBytesTests(unittest.TestCase):
             check_scan_bytes(data)
         with (
             pdfium_open,
-            patch.object(
-                mupdf, "fz_open_document_with_stream_and_dir", side_effect=MemoryError
-            ),
+            patch.object(mupdf, "fz_open_document_with_stream_and_dir", side_effect=MemoryError),
             self.assertRaises(MemoryError),
         ):
             check_scan_bytes(data)
