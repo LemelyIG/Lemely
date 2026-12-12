@@ -27,3 +27,4 @@ Unverified: a separate verifier thread checks these.
 - 06:53Z 0620_s25_ms_52: complete; verifier fixes: 2e/2h formula = 2 restored; 1e lithium carbonate misprint noted
 - 06:53Z 0620_w25_ms_53: complete; verifier fix: 2g formula = 2 restored
 - 06:53Z 0620_w25_ms_52: complete; verifier fix: 2d formula = 2 restored
+- 06:53Z 0620_w25_ms_31: complete; verifier fix: 5h dot-and-cross described
