@@ -244,7 +244,7 @@ def test_0580_window_sessions_hold_every_component_and_option_the_document_print
     """Each 0580 series has papers 1 to 4 in its variants and the options built from them.
 
     March sits variant 2 only. Component 50 with its P1 option is printed only from June 2022
-    to November 2024; November 2025 prints neither.
+    to June 2025; November 2025 prints neither.
     """
     rows = _rows("0580")
     with_p1 = {(y, m) for y in (2022, 2023, 2024) for m in ("may_june", "oct_nov")} | {
