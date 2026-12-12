@@ -1,0 +1,2151 @@
+{
+ "format": "l8r-overlay-1",
+ "stem": "0625_s24_ms_42",
+ "ms_pdf": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0625_s24_ms_42.pdf",
+ "ms_pdf_sha256": "332f3b783bb0690df5a7b395694fc4df9a9e837adb0bb65422f3761656c35573",
+ "conventions": "Subscripts: digits and lower-case letters as Unicode subscripts (d₁, hₒ); capital-letter subscripts written straight after the symbol (θA, RB, hO).",
+ "classes": {
+  "C3": "emphasis recorded in notes",
+  "C4": "lead-in header repeated on every row",
+  "C5": "lost subscript / superscript / spacing restored",
+  "C10": "multi-mark single point split per mark",
+  "C11": "scoring rule added or corrected (cap / best / OR routes)",
+  "C12": "leaf structure restored (det merged printed parts)"
+ },
+ "entries": [
+  {
+   "question_id": "1a",
+   "class": "C11",
+   "mode": "replace_leaf",
+   "base_source": "work/0625-2023-u2/det-run/0625_s24_ms_42.json",
+   "base_leaf_sha256": "d196edc3e440b0023e9aed7fbe5aaee0dbd527e5f642aaed82bea426a9787a42",
+   "base_state": "det parsed (DeterministicMarkSchemeParser, develop 82b808d7; det code unchanged at d3672d2e)",
+   "parent_id": "1",
+   "leaf_marks": 2,
+   "pdf_page": 6,
+   "printed_text": null,
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "0.077 kg OR 77 g",
+      "marks": 2,
+      "marks_defaulted": false,
+      "math_mark_type": "A",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     },
+     {
+      "id": "p2",
+      "point": "g = W / m OR (m =) W / g OR 0.75 / 9.8",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": "C",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    }
+   ],
+   "checked": "printed page image + pdftotext -layout"
+  },
+  {
+   "question_id": "1b",
+   "class": "C11",
+   "mode": "replace_leaf",
+   "base_source": "work/0625-2023-u2/det-run/0625_s24_ms_42.json",
+   "base_leaf_sha256": "2a7314b091bd415a095382dcb166c04c20066e21f3b1174c244110dc52b151d2",
+   "base_state": "det parsed (DeterministicMarkSchemeParser, develop 82b808d7; det code unchanged at d3672d2e)",
+   "parent_id": "1",
+   "leaf_marks": 4,
+   "pdf_page": 6,
+   "printed_text": null,
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "2 vectors at right angles OR use of Pythagoras’ theorem e.g. a² + b² = c² OR (force =) √(1.2² + 0.75²)",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": "B",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     },
+     {
+      "id": "p2",
+      "point": "1.4 (N)",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": "B",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     },
+     {
+      "id": "p3",
+      "point": "58(°)",
+      "marks": 2,
+      "marks_defaulted": false,
+      "math_mark_type": "A",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     },
+     {
+      "id": "p4",
+      "point": "resultant force including correct direction of arrow OR use of trigonometry to find angle e.g. tanθ = 1.2 / 0.75",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": "C",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "best",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p3"
+         },
+         {
+          "kind": "point",
+          "point_id": "p4"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    "notes": "Underlined in the printed scheme: ‘vectors’."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p4"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p4"
+     ],
+     "expect": 1
+    }
+   ],
+   "checked": "printed page image + pdftotext -layout"
+  },
+  {
+   "question_id": "1c",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "work/0625-2023-u2/det-run/0625_s24_ms_42.json",
+   "base_leaf_sha256": "17bf32a0c7ea91653b6aeb9d58e3c4e023e8dd0930125378903b6bd925a2652d",
+   "base_state": "det parsed (DeterministicMarkSchemeParser, develop 82b808d7; det code unchanged at d3672d2e)",
+   "parent_id": "1",
+   "leaf_marks": 2,
+   "pdf_page": 6,
+   "printed_text": null,
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "velocity",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": "B",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     },
+     {
+      "id": "p2",
+      "point": "speed",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": "B",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     },
+     {
+      "id": "p3",
+      "point": "direction",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": "B",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     },
+     {
+      "id": "p4",
+      "point": "acceleration / deceleration",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": "B",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     },
+     {
+      "id": "p5",
+      "point": "moment",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": "B",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       }
+      ],
+      "cap": 2
+     }
+    },
+    "notes": "Printed lead-in: ‘any two from:’ (one mark per bullet, two marks in total)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p4",
+      "p5"
+     ],
+     "expect": 2
+    }
+   ],
+   "checked": "printed page image + pdftotext -layout"
+  },
+  {
+   "question_id": "2b_i",
+   "class": "C11",
+   "mode": "replace_leaf",
+   "base_source": "work/0625-2023-u2/det-run/0625_s24_ms_42.json",
+   "base_leaf_sha256": "4d9501a8775b01d834402da5efa27a0eae1d20e2ad6b3684b75e1c25612e2689",
+   "base_state": "det parsed (DeterministicMarkSchemeParser, develop 82b808d7; det code unchanged at d3672d2e)",
+   "parent_id": "2b",
+   "leaf_marks": 2,
+   "pdf_page": 7,
+   "printed_text": null,
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "12 s",
+      "marks": 2,
+      "marks_defaulted": false,
+      "math_mark_type": "A",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     },
+     {
+      "id": "p2",
+      "point": "(Δt =) Δv / a OR 13 / 1.1",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": "C",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    }
+   ],
+   "checked": "printed page image + pdftotext -layout"
+  },
+  {
+   "question_id": "2b_ii",
+   "class": "C11",
+   "mode": "replace_leaf",
+   "base_source": "work/0625-2023-u2/det-run/0625_s24_ms_42.json",
+   "base_leaf_sha256": "9bd29e52fbb7e87f7eaec6121f9729578b2c6a3f108db4b3a50cb08c3826ecc0",
+   "base_state": "det parsed (DeterministicMarkSchemeParser, develop 82b808d7; det code unchanged at d3672d2e)",
+   "parent_id": "2b",
+   "leaf_marks": 2,
+   "pdf_page": 7,
+   "printed_text": null,
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "570 000 N",
+      "marks": 2,
+      "marks_defaulted": false,
+      "math_mark_type": "A",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     },
+     {
+      "id": "p2",
+      "point": "F = ma OR (F =) ma OR (F =) 520 000 × 1.1",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": "C",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    }
+   ],
+   "checked": "printed page image + pdftotext -layout"
+  },
+  {
+   "question_id": "3a",
+   "class": "C3",
+   "mode": "replace_leaf",
+   "base_source": "work/0625-2023-u2/det-run/0625_s24_ms_42.json",
+   "base_leaf_sha256": "11bbd5a771701a206d1159ace9e0b3e5011e0e73ef3ed9c2fcfb0e0bda590e06",
+   "base_state": "det parsed (DeterministicMarkSchemeParser, develop 82b808d7; det code unchanged at d3672d2e)",
+   "parent_id": "3",
+   "leaf_marks": 3,
+   "pdf_page": 7,
+   "printed_text": null,
+   "replace": {
+    "notes": "Underlined in the printed scheme: ‘gravitational’; ‘increases’."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [],
+   "checked": "printed page image + pdftotext -layout"
+  },
+  {
+   "question_id": "3b",
+   "class": "C11",
+   "mode": "replace_leaf",
+   "base_source": "work/0625-2023-u2/det-run/0625_s24_ms_42.json",
+   "base_leaf_sha256": "b4d6e9a1c67ba106c6c99f24e664ce621ce21d245e153c81f48a0ce2be389a96",
+   "base_state": "det parsed (DeterministicMarkSchemeParser, develop 82b808d7; det code unchanged at d3672d2e)",
+   "parent_id": "3",
+   "leaf_marks": 3,
+   "pdf_page": 7,
+   "printed_text": null,
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "5.9 m / s",
+      "marks": 3,
+      "marks_defaulted": false,
+      "math_mark_type": "A",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     },
+     {
+      "id": "p2",
+      "point": "(Δ)Eₚ = (Δ)Eₖ OR Eₚ lost = Eₖ gained OR gravitational potential energy lost = kinetic energy gained OR mg(Δ)h = ½mv²",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": "C",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     },
+     {
+      "id": "p3",
+      "point": "v² = 2g(Δ)h OR v² = 2 × 9.8 × 1.8 OR v² = 35(.28)",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": "C",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p2"
+         },
+         {
+          "kind": "point",
+          "point_id": "p3"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    }
+   ],
+   "checked": "printed page image + pdftotext -layout"
+  },
+  {
+   "question_id": "5c",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "work/0625-2023-u2/det-run/0625_s24_ms_42.json",
+   "base_leaf_sha256": "e4f10a830930117e081b05d38736a742ad04aded10498451c307a63c2bba12d8",
+   "base_state": "det parsed (DeterministicMarkSchemeParser, develop 82b808d7; det code unchanged at d3672d2e)",
+   "parent_id": "5",
+   "leaf_marks": 2,
+   "pdf_page": 9,
+   "printed_text": null,
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "high rates (of data transmission) / fast (data transmission)",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": "B",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     },
+     {
+      "id": "p2",
+      "point": "carry large amounts (of data / information)",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": "B",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     },
+     {
+      "id": "p3",
+      "point": "secure",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": "B",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     },
+     {
+      "id": "p4",
+      "point": "little signal / data loss",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": "B",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     },
+     {
+      "id": "p5",
+      "point": "glass is transparent to (some) infrared",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": "B",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       }
+      ],
+      "cap": 2
+     }
+    },
+    "notes": "Printed lead-in: ‘any two from:’ (one mark per bullet, two marks in total)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p4",
+      "p5"
+     ],
+     "expect": 2
+    }
+   ],
+   "checked": "printed page image + pdftotext -layout"
+  },
+  {
+   "question_id": "6b",
+   "class": "C11",
+   "mode": "replace_leaf",
+   "base_source": "work/0625-2023-u2/det-run/0625_s24_ms_42.json",
+   "base_leaf_sha256": "3d5d4d94a188ef16cbe1d2537ca80092485eb9f8db62c274163d5424f30caaeb",
+   "base_state": "det parsed (DeterministicMarkSchemeParser, develop 82b808d7; det code unchanged at d3672d2e)",
+   "parent_id": "6",
+   "leaf_marks": 3,
+   "pdf_page": 9,
+   "printed_text": null,
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "0.12 m",
+      "marks": 3,
+      "marks_defaulted": false,
+      "math_mark_type": "A",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     },
+     {
+      "id": "p2",
+      "point": "v = f λ OR (λ =) v / f OR (λ) = 1500 / 13 000",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": "C",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     },
+     {
+      "id": "p3",
+      "point": "1500 / 13 000 OR 1.2 × 10ᴺ",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": "C",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p2"
+         },
+         {
+          "kind": "point",
+          "point_id": "p3"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    }
+   ],
+   "checked": "printed page image + pdftotext -layout"
+  },
+  {
+   "question_id": "7a",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "work/0625-2023-u2/det-run/0625_s24_ms_42.json",
+   "base_leaf_sha256": "35ef383814eb89fbbb6ca2aba556de56ae89a0c6c7a51a00191536805a25b393",
+   "base_state": "det parsed (DeterministicMarkSchemeParser, develop 82b808d7; det code unchanged at d3672d2e)",
+   "parent_id": "7",
+   "leaf_marks": 4,
+   "pdf_page": 10,
+   "printed_text": null,
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "(end of) one piece of steel brought close to (the end of) another piece owtte",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": "B",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     },
+     {
+      "id": "p2",
+      "point": "look to see if there is repulsion/attraction AND test between different ends/poles owtte",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": "B",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     },
+     {
+      "id": "p3",
+      "point": "repeat a valid test between the other pieces",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": "B",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     },
+     {
+      "id": "p4",
+      "point": "only magnets repel each other OR the pieces that repel are magnets",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": "B",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     },
+     {
+      "id": "p5",
+      "point": "attractions at both ends indicates one of them is unmagnetised\nOR the piece that only attracts is unmagnetised\nOR the piece that does not repel (at both ends) is unmagnetised",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": "B",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p3"
+         },
+         {
+          "kind": "point",
+          "point_id": "p4"
+         },
+         {
+          "kind": "point",
+          "point_id": "p5"
+         }
+        ],
+        "cap": 2
+       }
+      ]
+     }
+    },
+    "notes": "Printed lead-in to the third row (B2): ‘any two from:’ (one mark per bullet, two marks in total)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p4",
+      "p5"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p3",
+      "p4",
+      "p5"
+     ],
+     "expect": 2
+    }
+   ],
+   "checked": "printed page image + pdftotext -layout"
+  },
+  {
+   "question_id": "7b_i",
+   "class": "C11",
+   "mode": "replace_leaf",
+   "base_source": "work/0625-2023-u2/det-run/0625_s24_ms_42.json",
+   "base_leaf_sha256": "6e6b84fe18d5ac556d07db006c78a3034a419c5088882852f21a2671110a8f82",
+   "base_state": "det parsed (DeterministicMarkSchemeParser, develop 82b808d7; det code unchanged at d3672d2e)",
+   "parent_id": "7b",
+   "leaf_marks": 3,
+   "pdf_page": 10,
+   "printed_text": null,
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "0.19 A",
+      "marks": 3,
+      "marks_defaulted": false,
+      "math_mark_type": "A",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     },
+     {
+      "id": "p2",
+      "point": "Iₚ Vₚ = Iₛ Vₛ OR (Iₚ =) Iₛ Vₛ / Vₚ OR (Iₚ =) 45 / 240 OR Iₚ Vₚ = 45 OR power in primary = power in secondary",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": "C",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     },
+     {
+      "id": "p3",
+      "point": "(Iₚ = ) 45 / 240",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": "C",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p2"
+         },
+         {
+          "kind": "point",
+          "point_id": "p3"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    }
+   ],
+   "checked": "printed page image + pdftotext -layout"
+  },
+  {
+   "question_id": "7b_ii",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "work/0625-2023-u2/det-run/0625_s24_ms_42.json",
+   "base_leaf_sha256": "b0aeb8affec45f04464d10707fa18e3a1d96477dd0a4b86b887e976eb2623553",
+   "base_state": "det parsed (DeterministicMarkSchemeParser, develop 82b808d7; det code unchanged at d3672d2e)",
+   "parent_id": "7b",
+   "leaf_marks": 3,
+   "pdf_page": 10,
+   "printed_text": null,
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "labelled diagram showing: (soft) iron core",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": "B",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     },
+     {
+      "id": "p2",
+      "point": "labelled diagram showing: copper (coils)",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": "B",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     },
+     {
+      "id": "p3",
+      "point": "labelled diagram showing: primary and secondary (coils) labelled AND fewer coils on secondary than on primary",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": "B",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     }
+    ],
+    "notes": "Underlined in the printed scheme: ‘iron’; ‘copper’."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [],
+   "checked": "printed page image + pdftotext -layout"
+  },
+  {
+   "question_id": "8b",
+   "class": "C11",
+   "mode": "replace_leaf",
+   "base_source": "work/0625-2023-u2/det-run/0625_s24_ms_42.json",
+   "base_leaf_sha256": "ec3df6fd938b6ba8cfdd72e0e63101f7f8584069ac1aefc8749028a891979391",
+   "base_state": "det parsed (DeterministicMarkSchemeParser, develop 82b808d7; det code unchanged at d3672d2e)",
+   "parent_id": "8",
+   "leaf_marks": 3,
+   "pdf_page": 11,
+   "printed_text": null,
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "960 Ω",
+      "marks": 3,
+      "marks_defaulted": false,
+      "math_mark_type": "A",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     },
+     {
+      "id": "p2",
+      "point": "current in each bulb = 0.25 OR R = V / I OR (R =) V / I",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": "C",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     },
+     {
+      "id": "p3",
+      "point": "resistance = 240 / 0.25 OR 1 / 480 = 1 / R + 1 / R",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": "C",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p2"
+         },
+         {
+          "kind": "point",
+          "point_id": "p3"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    }
+   ],
+   "checked": "printed page image + pdftotext -layout"
+  },
+  {
+   "question_id": "9a_i",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "work/0625-2023-u2/det-run/0625_s24_ms_42.json",
+   "base_leaf_sha256": "3ec56c82a6949634f8698d2f606c246c5ff106b8f16fc6773b9b2962b7cf5d77",
+   "base_state": "det parsed (DeterministicMarkSchemeParser, develop 82b808d7; det code unchanged at d3672d2e)",
+   "parent_id": "9a",
+   "leaf_marks": 2,
+   "pdf_page": 11,
+   "printed_text": null,
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "reduce exposure time AND low(er) amount of radiation absorbed",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": "B",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     },
+     {
+      "id": "p2",
+      "point": "increase distance between source and hospital staff AND lower amount of radiation reaches staff",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": "B",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     },
+     {
+      "id": "p3",
+      "point": "use of shielding (e.g. walls, lead etc.) AND radiation absorbed by shielding / cannot penetrate through shielding",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": "B",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     },
+     {
+      "id": "p4",
+      "point": "use isotopes with short half-life AND lower amount of radiation emitted from patient / radiation (above background)\nemitted for a shorter period of time",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": "B",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     },
+     {
+      "id": "p5",
+      "point": "use of film badge / dosimeter AND manage individuals exposure owtte",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": "B",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     },
+     {
+      "id": "p6",
+      "point": "restrict pregnant staff / patient in hospital AND radiation may harm foetus owtte",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": "B",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       }
+      ],
+      "cap": 2
+     }
+    },
+    "notes": "Printed lead-in: ‘any two from:’ (one mark per bullet, two marks in total)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p5",
+      "p6"
+     ],
+     "expect": 2
+    }
+   ],
+   "checked": "printed page image + pdftotext -layout"
+  },
+  {
+   "question_id": "9b",
+   "class": "C5",
+   "mode": "replace_leaf",
+   "base_source": "work/0625-2023-u2/det-run/0625_s24_ms_42.json",
+   "base_leaf_sha256": "4593911137b6f92d898008cbffc452619899cd34118db521e98a5d7fbd2105af",
+   "base_state": "det parsed (DeterministicMarkSchemeParser, develop 82b808d7; det code unchanged at d3672d2e)",
+   "parent_id": "9",
+   "leaf_marks": 3,
+   "pdf_page": 11,
+   "printed_text": null,
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "²⁴₁₁Na on LHS",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": "B",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     },
+     {
+      "id": "p2",
+      "point": "⁰₋₁β on RHS",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": "B",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     },
+     {
+      "id": "p3",
+      "point": "²⁴₁₂Mg on RHS",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": "B",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     }
+    ],
+    "notes": "²⁴₁₁Na → ²⁴₁₂Mg + ⁰₋₁β"
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [],
+   "checked": "printed page image + pdftotext -layout"
+  },
+  {
+   "question_id": "10a",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "work/0625-2023-u2/det-run/0625_s24_ms_42.json",
+   "base_leaf_sha256": "964aafdec2473f6c9a302f9c24c3c1c409e80ed646deac7245029ef6be4d6943",
+   "base_state": "det parsed (DeterministicMarkSchemeParser, develop 82b808d7; det code unchanged at d3672d2e)",
+   "parent_id": "10",
+   "leaf_marks": 2,
+   "pdf_page": 12,
+   "printed_text": null,
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "minor planets OR dwarf planets",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": "B",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     },
+     {
+      "id": "p2",
+      "point": "comets",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": "B",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     },
+     {
+      "id": "p3",
+      "point": "asteroids",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": "B",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ],
+      "cap": 2
+     }
+    },
+    "notes": "Printed lead-in: ‘any two from:’ (one mark per bullet, two marks in total)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    }
+   ],
+   "checked": "printed page image + pdftotext -layout"
+  },
+  {
+   "question_id": "10d",
+   "class": "C11",
+   "mode": "replace_leaf",
+   "base_source": "work/0625-2023-u2/det-run/0625_s24_ms_42.json",
+   "base_leaf_sha256": "060629a551f8d50a6524e1a2b9cda7b2c29fb02ea20a12e463b5e971bd84ef35",
+   "base_state": "det parsed (DeterministicMarkSchemeParser, develop 82b808d7; det code unchanged at d3672d2e)",
+   "parent_id": "10",
+   "leaf_marks": 2,
+   "pdf_page": 12,
+   "printed_text": null,
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "2.6 × 10³ s",
+      "marks": 2,
+      "marks_defaulted": false,
+      "math_mark_type": "A",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     },
+     {
+      "id": "p2",
+      "point": "v = s / t OR (t =) s / v OR 7.8 × 10¹¹ / 3.0 × 10⁸",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": "C",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    }
+   ],
+   "checked": "printed page image + pdftotext -layout"
+  },
+  {
+   "question_id": "8a_i",
+   "class": "C12",
+   "mode": "replace_leaf",
+   "base_source": "work/0625-2023-u2/det-run/0625_s24_ms_42.json",
+   "base_leaf_sha256": "5b15b5eeb93f47cd2360dad764f552e207d1bdc90386bbc06dea50e09315b035",
+   "base_state": "det parsed (DeterministicMarkSchemeParser, develop 82b808d7; det code unchanged at d3672d2e)",
+   "parent_id": "8a",
+   "leaf_marks": 4,
+   "pdf_page": 10,
+   "printed_text": null,
+   "replace": {
+    "marks": 1,
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "correct voltmeter symbol connected across LDR",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": "B",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     }
+    ]
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [],
+   "checked": "printed page image + pdftotext -layout"
+  },
+  {
+   "question_id": "8a_ii",
+   "class": "C12",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "not in the det tree: the det merged 8(a)(ii)1 and 8(a)(ii)2 into 8a_i (overlay creates the leaf)",
+   "parent_id": "8a",
+   "leaf_marks": 3,
+   "pdf_page": 10,
+   "printed_text": null,
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "1. (resistance) increases",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": "B",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     },
+     {
+      "id": "p2",
+      "point": "2. (p.d.) increases because resistance of parallel combination of LDR and LED increases",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": "B",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     },
+     {
+      "id": "p3",
+      "point": "2. greater proportion of (total) p.d. across LDR / LED / parallel combination of LDR and LED",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": "B",
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     }
+    ],
+    "notes": "Printed as 8(a)(ii)1 (B1) and 8(a)(ii)2 (B1, B1); the item number of each row is kept at the start of its point."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [],
+   "checked": "printed page image + pdftotext -layout"
+  }
+ ]
+}
