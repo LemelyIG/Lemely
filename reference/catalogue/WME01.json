@@ -146,14 +146,15 @@
     "name": "Force and Newton's laws of motion",
     "parentCode": "4",
     "strong": [
-      "resultant force",
-      "f = ma"
+      "f = ma",
+      "second law"
     ],
     "keywords": [
       "force",
       "mass",
       "acceleration",
-      "newtons"
+      "newtons",
+      "resultant force"
     ]
   },
   {
@@ -229,8 +230,8 @@
     "name": "Resolving forces",
     "parentCode": "5",
     "strong": [
-      "resolving",
-      "components of the force"
+      "components of the force",
+      "component of the force"
     ],
     "keywords": [
       "resolve",

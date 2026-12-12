@@ -147,15 +147,15 @@
     "name": "Identities with sec^2 and cosec^2",
     "parentCode": "2",
     "strong": [
-      "sec2",
       "cosec2",
-      "cot2"
+      "cot2",
+      "1 + tan2"
     ],
     "keywords": [
       "identity",
       "prove",
       "show that",
-      "1 + tan"
+      "sec2"
     ]
   },
   {
@@ -215,8 +215,8 @@
     "name": "The function ln x",
     "parentCode": "3",
     "strong": [
-      "ln x",
-      "natural logarithm"
+      "natural logarithm",
+      "y = ln"
     ],
     "keywords": [
       "exponential",

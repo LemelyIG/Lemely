@@ -61,13 +61,13 @@
     "parentCode": "1",
     "strong": [
       "rationalise the denominator",
-      "surd"
+      "surds"
     ],
     "keywords": [
-      "surds",
       "simplest form",
       "rationalise",
-      "denominator"
+      "denominator",
+      "surd"
     ]
   },
   {
@@ -224,15 +224,16 @@
     "name": "Graphs of functions and their intersections",
     "parentCode": "1",
     "strong": [
-      "sketch the curve",
-      "points of intersection"
+      "points of intersection",
+      "coordinate axes"
     ],
     "keywords": [
       "sketch",
       "asymptote",
       "intersection",
       "curve",
-      "graph"
+      "graph",
+      "sketch the curve"
     ]
   },
   {
@@ -273,13 +274,13 @@
     "parentCode": "2",
     "strong": [
       "equation of the line",
-      "straight line"
+      "ax + by + c = 0"
     ],
     "keywords": [
       "gradient",
-      "y intercept",
-      "ax + by + c = 0",
-      "line"
+      "line",
+      "straight line",
+      "intercept"
     ]
   },
   {
@@ -336,7 +337,6 @@
     "name": "Radian measure, arc length and sector area",
     "parentCode": "3",
     "strong": [
-      "radians",
       "arc length",
       "sector"
     ],
@@ -344,7 +344,8 @@
       "radian",
       "arc",
       "perimeter",
-      "area of the sector"
+      "area of the sector",
+      "radians"
     ]
   },
   {

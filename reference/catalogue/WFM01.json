@@ -455,11 +455,12 @@
     "name": "Geometrical transformations as 2 × 2 matrices",
     "parentCode": "6",
     "strong": [
-      "rotation",
-      "reflection",
-      "enlargement"
+      "enlargement",
+      "geometrical transformation"
     ],
     "keywords": [
+      "rotation",
+      "reflection",
       "transformation",
       "matrix",
       "angle",

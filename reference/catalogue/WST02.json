@@ -42,8 +42,9 @@
     "parentCode": "1",
     "strong": [
       "po(",
-      "binomial distribution",
-      "poisson distribution"
+      "suitable model",
+      "poisson model",
+      "binomial model"
     ],
     "keywords": [
       "binomial",
@@ -79,14 +80,14 @@
     "name": "Poisson approximation to the binomial",
     "parentCode": "1",
     "strong": [
-      "poisson approximation",
-      "suitable approximation"
+      "poisson approximation"
     ],
     "keywords": [
       "approximation",
       "large n",
       "small p",
-      "binomial"
+      "binomial",
+      "suitable approximation"
     ]
   },
   {
@@ -107,14 +108,15 @@
     "name": "Continuous random variables",
     "parentCode": "2",
     "strong": [
-      "continuous random variable",
-      "takes values in the interval"
+      "takes values in the interval",
+      "continuous variable"
     ],
     "keywords": [
       "continuous",
       "random variable",
       "values",
-      "range"
+      "range",
+      "continuous random variable"
     ]
   },
   {
@@ -161,14 +163,14 @@
     "name": "Mean and variance of continuous random variables",
     "parentCode": "2",
     "strong": [
-      "e(x)",
-      "var(x)"
+      "e(x2)"
     ],
     "keywords": [
       "mean",
       "variance",
       "expected",
-      "e(x2)"
+      "e(x)",
+      "var(x)"
     ]
   },
   {
@@ -180,7 +182,9 @@
     "parentCode": "2",
     "strong": [
       "upper quartile",
-      "lower quartile"
+      "lower quartile",
+      "find the median",
+      "find the mode"
     ],
     "keywords": [
       "median",
@@ -232,7 +236,8 @@
       "approximation",
       "binomial",
       "poisson",
-      "normal"
+      "normal",
+      "suitable approximation"
     ]
   },
   {

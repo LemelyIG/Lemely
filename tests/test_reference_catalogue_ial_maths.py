@@ -306,8 +306,8 @@ STEMS: list[tuple[str, str, str | None]] = [
     ("WMA11", "The line l passes through the point (3, \u22121) and has gradient 2.", "2"),
     (
         "WMA14",
-        "Use the substitution u = 1 + x to find ∫ x/(1 + x)² dx. Hence find the exact value"
-        " of the integral, by substitution.",
+        "Using the substitution u = 1 + x, find ∫ x/(1 + x)² dx. Hence find the exact value"
+        " of the integral.",
         "6.2",
     ),
     (
@@ -339,6 +339,86 @@ STEMS: list[tuple[str, str, str | None]] = [
         "A large sample of 120 is taken. Using the central limit theorem, find an approximate"
         " probability that the sample mean exceeds 50.",
         "3",
+    ),
+]
+
+
+# Phrases shared by several sections, from the second review: each stem once wrote a
+# confident wrong topic. None here means the stem is not written at all, which is right
+# where the evidence is thin.
+STEMS += [
+    (
+        "WFM02",
+        "Find the general solution of the differential equation"
+        " d²y/dx² + 4 dy/dx + 13y = 0. This is the auxiliary equation method.",
+        "5.1",
+    ),
+    (
+        "WFM02",
+        "Find the particular solution of the differential equation dy/dx \u2212 y tan x = 2 sec x"
+        " for which y = 3 at x = 0, using an integrating factor.",
+        "4.2",
+    ),
+    ("WST02", "X ~ B(n, p). Given that E(X) = 6 and Var(X) = 4.2, find n and p.", None),
+    (
+        "WST02",
+        "X ~ B(200, 0.4). Using a suitable approximation, find P(X > 90). Use a normal"
+        " approximation with a continuity correction.",
+        "3.2",
+    ),
+    (
+        "WDM11",
+        "Calculate a lower bound for the number of workers needed to complete the project in"
+        " the minimum time. Draw a cascade chart.",
+        "4.4",
+    ),
+    (
+        "WFM03",
+        "Find the exact value of ∫ cosh²x dx between 0 and ln 3, giving your answer in terms"
+        " of e. Integrate sinh and cosh.",
+        "4.1",
+    ),
+    (
+        "WMA14",
+        "A curve C has parametric equations x = 2t \u2212 1, y = t³ + 2. Using parametric"
+        " differentiation, find an equation of the tangent to C at the point where t = 1.",
+        "5.1",
+    ),
+    (
+        "WME01",
+        "Two forces (2i \u2212 3j) N and (pi + qj) N act on a particle. The resultant force R is"
+        " parallel to i + 2j. Find the angle between R and j, as a bearing.",
+        None,
+    ),
+    (
+        "WMA13",
+        "Given y = tan 3x, show that dy/dx = 3 sec²3x. Hence, using the product rule,"
+        " differentiate x tan 3x.",
+        "4",
+    ),
+    (
+        "WMA13",
+        "A curve has equation y = x² ln x. Using the product rule, find the exact coordinates"
+        " of the stationary point.",
+        None,
+    ),
+    (
+        "WMA11",
+        "In triangle ABC, using the cosine rule, find the exact length of BC, giving your"
+        " answer as a surd in its simplest form.",
+        "3.1",
+    ),
+    (
+        "WME02",
+        "A particle is projected from a point on horizontal ground with speed 20 m s\u207b¹ at an"
+        " angle of projection of 30° and moves freely under gravity. Find the time of flight.",
+        "1.2",
+    ),
+    (
+        "WST03",
+        "A random sample of 25 is taken. Test whether the mean is greater than 50, given the"
+        " known standard deviation. Find the sample mean.",
+        "3.5",
     ),
 ]
 

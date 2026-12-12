@@ -198,8 +198,7 @@
     "name": "Linear first order equations with an integrating factor",
     "parentCode": "4",
     "strong": [
-      "integrating factor",
-      "+ py = q"
+      "integrating factor"
     ],
     "keywords": [
       "differential equation",
@@ -347,8 +346,7 @@
     "name": "Taylor series solutions of differential equations",
     "parentCode": "6",
     "strong": [
-      "series solution",
-      "solution of the differential equation"
+      "series solution"
     ],
     "keywords": [
       "differential equation",

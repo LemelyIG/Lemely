@@ -69,7 +69,7 @@
     "name": "Partial fractions",
     "parentCode": "2",
     "strong": [
-      "express in partial fractions",
+      "in partial fractions",
       "constants a, b"
     ],
     "keywords": [
@@ -97,14 +97,15 @@
     "name": "Parametric equations of curves",
     "parentCode": "3",
     "strong": [
-      "parametric equations",
-      "cartesian equation"
+      "find a cartesian equation",
+      "cartesian equation of the curve"
     ],
     "keywords": [
       "parameter",
       "in terms of x",
       "curve",
-      "eliminate"
+      "eliminate",
+      "parametric equations"
     ]
   },
   {
@@ -221,7 +222,8 @@
     "parentCode": "6",
     "strong": [
       "integration by parts",
-      "by substitution"
+      "by substitution",
+      "substitution u ="
     ],
     "keywords": [
       "substitution",
@@ -274,8 +276,7 @@
     "name": "Area under a parametric curve",
     "parentCode": "6",
     "strong": [
-      "area under the parametric",
-      "area of r"
+      "area under the parametric"
     ],
     "keywords": [
       "parametric",
@@ -356,14 +357,15 @@
     "name": "Position vectors",
     "parentCode": "7",
     "strong": [
-      "position vector",
-      "position vectors"
+      "position vectors",
+      "fixed origin"
     ],
     "keywords": [
       "relative to",
       "origin",
       "point",
-      "vector"
+      "vector",
+      "position vector"
     ]
   },
   {
@@ -374,8 +376,8 @@
     "name": "Distance between two points",
     "parentCode": "7",
     "strong": [
-      "distance between",
-      "distance from"
+      "distance between the points",
+      "the distance ab"
     ],
     "keywords": [
       "distance",

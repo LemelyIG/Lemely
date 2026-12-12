@@ -177,14 +177,16 @@
     "parentCode": "3",
     "strong": [
       "upper bound",
-      "lower bound",
-      "by deleting"
+      "by deleting",
+      "lower bound for the solution",
+      "lower bound for the length"
     ],
     "keywords": [
       "bound",
       "residual",
       "minimum spanning",
-      "deleted"
+      "deleted",
+      "lower bound"
     ]
   },
   {
@@ -280,7 +282,8 @@
     "strong": [
       "total float",
       "gantt chart",
-      "cascade chart"
+      "cascade chart",
+      "number of workers"
     ],
     "keywords": [
       "float",
