@@ -13,7 +13,7 @@ from lemely.db.models.enums import SessionMonth
 from lemely.db.pearson_paper import is_pearson_subject
 from lemely.reference_admin.datasets._table import Finding, Kind, Payload, TableDataset
 from lemely.reference_admin.datasets.boundaries import (
-    BoundaryMonth,  # noqa: TC001 -- pydantic needs it at runtime
+    Month,  # noqa: TC001 -- pydantic needs it at runtime
 )
 from lemely.reference_admin.urls import https_host, on_domain
 
@@ -41,7 +41,7 @@ def _iso_date(value: str) -> str:
 
 class ExamDatePayload(Payload):  # type: ignore[explicit-any]  # pydantic plugin
     subject_code: str
-    session_month: BoundaryMonth
+    session_month: Month
     session_year: int
     paper_number: int
     paper_variant: str

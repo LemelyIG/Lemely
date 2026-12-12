@@ -34,7 +34,8 @@ def _parent() -> str:
 
 
 def _head() -> str:
-    """The single head, which later migrations move past this revision."""
+    """The script head. Later revisions stack on this one, so a refused or round-tripped
+    downgrade ends at the head, which is this revision only while nothing follows it."""
     head = ScriptDirectory.from_config(Config("alembic.ini")).get_current_head()
     assert head is not None
     return head
@@ -94,7 +95,8 @@ def test_downgrade_refuses_while_a_january_row_exists(
         s.execute(_PAPER, {"month": "january", "year": 2021})
     with pytest.raises(RuntimeError, match=r"papers\.session_month"):
         downgrade_to(_parent())
-    # Nothing moved: still at head, row intact, value still in the type.
+    # Nothing moved: still at the head (the whole downgrade rolled back), row intact, value
+    # still in the type.
     with sm() as s:
         assert s.execute(sa.text("SELECT version_num FROM alembic_version")).scalar_one() == (
             _head()

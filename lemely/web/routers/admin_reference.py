@@ -160,8 +160,10 @@ DRAFTS_PAGE_SIZE: Final = 500
 #: A JSON body quotes the file it carries; the importer then holds the file to its own limit.
 IMPORT_BODY_FACTOR: Final = 2
 _PAGE_MAX: Final = 1_000_000
-_SESSION: Final = re.compile(r"^([msw])(\d{2})$")
-_MONTHS: Final = {"m": "feb_mar", "s": "may_june", "w": "oct_nov"}
+_SESSION: Final = re.compile(r"^([jmsw])(\d{2})$")
+#: A session code's letter, as the coverage grid writes it (``coverage.LETTERS``): Cambridge's
+#: ``m``/``s``/``w`` and Pearson's ``j`` January (migration 0081).
+_MONTHS: Final = {"j": "january", "m": "feb_mar", "s": "may_june", "w": "oct_nov"}
 _QUESTION_PAPERS: Final[JsonDict] = {
     "id": "question_papers",
     "label": "Question papers",
