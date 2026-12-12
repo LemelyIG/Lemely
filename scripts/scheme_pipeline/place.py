@@ -17,8 +17,8 @@ Does what the #477 splice did, in one command:
   4. gates: scheme_defect_scan.py (hits per scheme), ingest_scheme_corpus.py --dry-run (invalid must be 0),
      corpus_coverage.py before and after (default, as in the L8 run: -s 0610:1,2,3,4,6 -s 5070:1,2,4
      --from-year 2023 --through s26), with the components of 5070 that can never exist (all m sessions,
-     variant 3 of s/w) filtered out. Their count must equal --expect-impossible (default 33 when the coverage
-     grid covers 5070, else 0; pass 0 once corpus_coverage.py stops expecting them).
+     variant 3 of s/w) filtered out. Their count must equal --expect-impossible (default 0: since #511
+     corpus_coverage.py no longer expects them; the L8 run, before #511, expected 33).
 Subprocesses run with --python (default: this interpreter) in --repo, with PYTHONPATH=--repo.
 Offline. Nothing is committed or pushed. Exit 1 if any gate is red; the last line is `GATES: OK...` or
 `GATES: RED ...`.
@@ -41,7 +41,9 @@ import splicelib as sl
 
 PYTHON = sys.executable
 DEFAULT_COV_SUBJECTS = ["0610:1,2,3,4,6", "5070:1,2,4"]
-DEFAULT_EXPECT_IMPOSSIBLE = 33
+# corpus_coverage.py stopped expecting 5070 Feb/Mar and variant 3 in #511 (T0.3c), so it reports
+# none of them; the L8 run expected 33. Pass --expect-impossible 33 against an older checkout.
+DEFAULT_EXPECT_IMPOSSIBLE = 0
 DEFAULT_PROV_SUBJECTS = {"0610", "5070"}
 COV_ARGS = ["-s", "0610:1,2,3,4,6", "-s", "5070:1,2,4", "--from-year", "2023", "--through", "s26"]
 EXPECT_IMPOSSIBLE = DEFAULT_EXPECT_IMPOSSIBLE
@@ -165,8 +167,7 @@ def main() -> int:
         "--expect-impossible",
         type=int,
         default=None,
-        help="impossible 5070 components the coverage run must report (default 33 when the coverage "
-        "grid covers 5070, else 0)",
+        help="impossible 5070 components the coverage run must report (default 0; 33 before #511)",
     )
     ap.add_argument(
         "--subject",
@@ -190,9 +191,7 @@ def main() -> int:
     if args.expect_impossible is not None:
         EXPECT_IMPOSSIBLE = args.expect_impossible
     else:
-        # The 33 impossible rows are 5070 components; any grid that covers 5070 expects them.
-        covers_5070 = any(spec.split(":")[0] == "5070" for spec in cov_subjects)
-        EXPECT_IMPOSSIBLE = DEFAULT_EXPECT_IMPOSSIBLE if covers_5070 else 0
+        EXPECT_IMPOSSIBLE = DEFAULT_EXPECT_IMPOSSIBLE
     ws = sl.Workspace(args.workspace)
     args.pdf_dir = args.pdf_dir or ws.pdfs
     args.ms_pdf_dir = args.ms_pdf_dir or ws.ms_in

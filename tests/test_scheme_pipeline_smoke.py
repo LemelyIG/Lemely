@@ -297,6 +297,18 @@ def test_place_coverage_filter_and_gates_line() -> None:
     assert (cov["components"], cov["covered"]) == (120, 117)
     assert place.parse_coverage("\n".join(lines), expect_impossible=33)["impossible_ok"] is False
 
+    # The default expectation must match what this checkout's corpus_coverage.py reports
+    # for the default grid, or every default place.py run ends GATES: RED.
+    real = subprocess.run(  # noqa: S603 - fixed argv, repo script
+        [sys.executable, "scripts/corpus_coverage.py", *place.COV_ARGS],
+        cwd=REPO,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert "components," in real.stdout
+    assert place.parse_coverage(real.stdout)["impossible_ok"] is True
+
     out = {
         "newly_red": [],
         "provenance": {"exit": 0},

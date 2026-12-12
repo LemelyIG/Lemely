@@ -54,8 +54,9 @@ The in-window year for `--stems in-window` is 2023 (`--window-from` on assemble.
    -> copies to `corpus/mark-schemes/`, manifest (`ai_read` method for any scheme with an AI-read or overlay
    leaf, else `det`), QP/MS provenance, scan (hits per scheme), ingest dry run (invalid must be 0), coverage
    before/after. Also writes `run1/place-report.json`, `run1/scan.json`. The last line is `GATES: OK` or
-   `GATES: RED`. Without `--coverage-subject` it uses the L8 grid (0610 + 5070, 2023..s26) and expects the
-   33 impossible 5070 components; `--expect-impossible` defaults to 33 whenever the grid covers 5070, else 0.
+   `GATES: RED`. Without `--coverage-subject` it uses the L8 grid (0610 + 5070, 2023..s26). Since #511
+   corpus_coverage.py no longer lists the impossible 5070 components (Feb/Mar, variant 3), so
+   `--expect-impossible` defaults to 0; the L8 run, on a checkout before #511, used 33.
    Provenance always checks 0610 and 5070 plus the codes of the placed schemes (or `--subject`).
 7. `scripts/scheme_pipeline/final.sh` runs the targeted regression tests (needs `LEMELY_DATABASE__URL`
    pointing at your own `lemely_test_*` database).
