@@ -151,7 +151,7 @@ holes go to the subject's GB unit. Phantom suspects are left out of the stem lis
 | unit | thread | status | stems done/blocked | PR | blockers |
 |---|---|---|---|---|---|
 | P1.0620.MS.2023+.u1 (m23, s23, w23) | T0.5 thread (cmsg_01AK4ZcSS8bSsSZxRJUKBQVWHSVuAMiYe4fG2gkghrnZ4H) | MS drafted, awaiting verifier | MS 12/12 done, 0 blocked, on branch ingest/w/0620-m23-s23-w23 (overlays + progress in work/0620-2023-u1/); 16 QP not started | — | verifier thread; integration after T0.1; QP needs T0.3b (P5) |
-| P1.0620.MS.2023+.u2 (m24, s24, w24) | — | queued | 13 MS / 17 QP to do | — | T0.1, T0.3b (P5) |
+| P1.0620.MS.2023+.u2 (m24, s24, w24) | MS 0620 2023+ u2 (cmsg_01AK4ZcSS8bSsSZxRJUKBQVWCYtg3zsGzZ52C3D4A2BNHr) | MS drafted, awaiting verifier | MS 13/13 done, 0 blocked, on branch ingest/w/0620-m24-s24-w24 (overlays + progress in work/0620-2023-u2/); 17 QP not started | — | verifier thread; integration after T0.1; QP needs T0.3b (P5) |
 | P1.0620.MS.2023+.u3 (m25, s25, w25) | — | queued | 10 MS / 15 QP to do | — | T0.1, T0.3b (P5) |
 | P1.0620.MS.2023+.u4 (m26, s26) | — | queued | 8 MS / 10 QP to do | — | T0.1, T0.3b (P5) |
 | P1.0580.MS.2023+.u1 (m23, s23, s24) | — | queued | 4 MS / 0 QP to do | — | T0.1 |
