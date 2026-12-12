@@ -138,6 +138,7 @@ def test_0625_window_sessions_hold_every_component_and_option_the_document_print
     """
     rows = _rows("0625")
     no_fz = {(2023, "may_june"), (2024, "may_june"), (2024, "oct_nov")}
+    with_p1 = {(2022, "may_june"), (2023, "may_june"), (2023, "oct_nov")}
     for session in {s for s in WINDOW_2016_SESSIONS if s[0] < 2026}:
         in_session = [r for r in rows if (r["sessionYear"], r["sessionMonth"]) == session]
         components = {
@@ -153,7 +154,7 @@ def test_0625_window_sessions_hold_every_component_and_option_the_document_print
         if session in no_fz:
             expected -= {"FZ"}
         assert expected <= options, session
-        assert ((5, 0) in components) == ("P1" in options), session
+        assert ((5, 0) in components) == ("P1" in options) == (session in with_p1), session
 
 
 @pytest.mark.parametrize(
