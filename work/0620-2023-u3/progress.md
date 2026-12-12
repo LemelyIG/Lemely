@@ -10,3 +10,4 @@ Unverified: a separate verifier thread checks these.
 - 04:30Z 0620_s25_ms_31: BLOCKED; 4(c) (1 mark) is printed only as a drawn displayed formula (ethane, H3C-CH3 with all bonds) with no words; overlays for refused 3a_ii and 5a_ii written
 - 04:31Z 0620_s25_ms_32: BLOCKED; 4(b)(i) (2 marks) is a drawn displayed formula of ethanol (with 'whole molecule correct = 2 / no covalent bond between O-H = 1'); 4(b)(ii) prints '1 mark for any 2 points' on a 2-mark cell with three points (held as a doubt); overlays for the other 7 refused cells written
 - 04:31Z 0620_s25_ms_33: complete; 6 overlays; 3(b)(i) drawn ethanoic acid encoded because the scheme names it in words ('displayed formula of ethanoic acid') with its 2/1 banding
+- 04:32Z 0620_s25_ms_52: complete; 1 overlay (Q3 plan, 1 mark each for any 6 of 7; printed '1 mark for any 6 of' read as 1 each); also s25_32 4(b)(ii) overlay changed from doubt to the same reading

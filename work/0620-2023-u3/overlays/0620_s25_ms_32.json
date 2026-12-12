@@ -298,12 +298,10 @@
      }
     },
     "marks": 2,
-    "notes": "Two conditions, 1 mark each for any 2 of the three. The scheme prints '1 mark for any 2 points' on a 2-mark cell (the question asks for two conditions, [2])."
+    "notes": "Two conditions, 1 mark each for any 2 of the three. The scheme prints '1 mark for any 2 points' on a 2-mark cell (the question asks for two conditions, [2]); read as 1 mark each, the only reading that reaches the cell's 2 marks."
    },
-   "doubts": [
-    "Printed '1 mark for any 2 points' with three points cannot reach the cell's 2 marks; encoded as 1 mark each for any 2 (QP asks for two conditions, [2])."
-   ],
-   "status": "doubt",
+   "doubts": [],
+   "status": "ok",
    "tests": [
     {
      "awarded": [

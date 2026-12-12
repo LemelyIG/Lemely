@@ -30,9 +30,8 @@ cell(st, "4a_iii", "4a", 2, 9,
 cell(st, "4b_ii", "4b", 2, 10,
      "1 mark for any 2 points:\n• high temperature / 300 (°C)\n• high pressure / 6000 kPa / 60 atm\n• acid catalyst ('acid' underlined)",
      [P("high temperature / 300 (°C)"), P("high pressure / 6000 kPa / 60 atm"), P("acid catalyst", underlined_required=["acid"])],
-     notes="Two conditions, 1 mark each for any 2 of the three. The scheme prints '1 mark for any 2 points' on a 2-mark cell (the question asks for two conditions, [2]).",
-     tests=[(["p3"], 1)], status="doubt",
-     doubts=["Printed '1 mark for any 2 points' with three points cannot reach the cell's 2 marks; encoded as 1 mark each for any 2 (QP asks for two conditions, [2])."])
+     notes="Two conditions, 1 mark each for any 2 of the three. The scheme prints '1 mark for any 2 points' on a 2-mark cell (the question asks for two conditions, [2]); read as 1 mark each, the only reading that reaches the cell's 2 marks.",
+     tests=[(["p3"], 1)])
 cell(st, "5a_iii", "5a", 2, 10,
      "1 mark each for any 2 of:\n• evaporate to point of crystallisation OR evaporate until saturated solution is formed OR heat until crystals just appear ('point of crystallisation', 'saturated', 'crystals just', 'appear' underlined)\n• filter off crystals / pick out crystals\n• dry with filter paper",
      [P("evaporate to point of crystallisation OR evaporate until saturated solution is formed OR heat until crystals just appear",
