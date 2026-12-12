@@ -17,8 +17,8 @@ Does what the #477 splice did, in one command:
   4. gates: scheme_defect_scan.py (hits per scheme), ingest_scheme_corpus.py --dry-run (invalid must be 0),
      corpus_coverage.py before and after (default, as in the L8 run: -s 0610:1,2,3,4,6 -s 5070:1,2,4
      --from-year 2023 --through s26), with the components of 5070 that can never exist (all m sessions,
-     variant 3 of s/w) filtered out. Their count must equal --expect-impossible (default 33 with the default
-     coverage subjects, else 0; pass 0 once corpus_coverage.py stops expecting them).
+     variant 3 of s/w) filtered out. Their count must equal --expect-impossible (default 33 when the coverage
+     grid covers 5070, else 0; pass 0 once corpus_coverage.py stops expecting them).
 Subprocesses run with --python (default: this interpreter) in --repo, with PYTHONPATH=--repo.
 Offline. Nothing is committed or pushed. Exit 1 if any gate is red; the last line is `GATES: OK...` or
 `GATES: RED ...`.
@@ -42,6 +42,7 @@ import splicelib as sl
 PYTHON = sys.executable
 DEFAULT_COV_SUBJECTS = ["0610:1,2,3,4,6", "5070:1,2,4"]
 DEFAULT_EXPECT_IMPOSSIBLE = 33
+DEFAULT_PROV_SUBJECTS = {"0610", "5070"}
 COV_ARGS = ["-s", "0610:1,2,3,4,6", "-s", "5070:1,2,4", "--from-year", "2023", "--through", "s26"]
 EXPECT_IMPOSSIBLE = DEFAULT_EXPECT_IMPOSSIBLE
 RED = re.compile(r"^RED (\d{4})_([msw])(\d{2})_\*_(\d)(\d):")
@@ -164,15 +165,15 @@ def main() -> int:
         "--expect-impossible",
         type=int,
         default=None,
-        help="impossible 5070 components the coverage run must report (default 33 with the default "
-        "coverage subjects, else 0)",
+        help="impossible 5070 components the coverage run must report (default 33 when the coverage "
+        "grid covers 5070, else 0)",
     )
     ap.add_argument(
         "--subject",
         action="append",
         default=None,
         metavar="CODE",
-        help="corpus_pdf_provenance -s, repeatable (default: the codes of the placed schemes)",
+        help="corpus_pdf_provenance -s, repeatable (default: 0610, 5070 and the codes of the placed schemes)",
     )
     ap.add_argument("--parser-sha")
     ap.add_argument("--date", default=None)
@@ -189,7 +190,9 @@ def main() -> int:
     if args.expect_impossible is not None:
         EXPECT_IMPOSSIBLE = args.expect_impossible
     else:
-        EXPECT_IMPOSSIBLE = DEFAULT_EXPECT_IMPOSSIBLE if args.coverage_subject is None else 0
+        # The 33 impossible rows are 5070 components; any grid that covers 5070 expects them.
+        covers_5070 = any(spec.split(":")[0] == "5070" for spec in cov_subjects)
+        EXPECT_IMPOSSIBLE = DEFAULT_EXPECT_IMPOSSIBLE if covers_5070 else 0
     ws = sl.Workspace(args.workspace)
     args.pdf_dir = args.pdf_dir or ws.pdfs
     args.ms_pdf_dir = args.ms_pdf_dir or ws.ms_in
@@ -263,7 +266,8 @@ def main() -> int:
         added[method] = int(p.stdout.strip().splitlines()[-1])
     out["manifest_added"] = added
 
-    codes = args.subject or sorted({f.name.split("_")[0] for f in schemes})
+    # Never narrower than the L8 run: 0610 and 5070 always, plus every placed code.
+    codes = args.subject or sorted(DEFAULT_PROV_SUBJECTS | {f.name.split("_")[0] for f in schemes})
     prov_subjects = [a for c in codes for a in ("-s", c)]
     p = run(
         repo,

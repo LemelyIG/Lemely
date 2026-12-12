@@ -20,7 +20,7 @@ _a = _ap.parse_args()
 _ws = sl.Workspace(_a.workspace)
 S = _ws.root
 IN = _a.ms_in or _ws.ms_in
-WINDOW = 2023
+WINDOW = sl.WINDOW_FROM_YEAR
 rows = [json.loads(l) for l in (S / "det-run/results.jsonl").read_text().splitlines() if l.strip()]
 
 
