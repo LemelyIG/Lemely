@@ -1,0 +1,345 @@
+[
+  {
+    "kind": "subject",
+    "code": "WST03",
+    "name": "IAL Statistics 3 (S3)",
+    "board": "edexcel",
+    "active": false,
+    "qualificationLevel": "a_level",
+    "syllabusVersion": "2018 Issue 3",
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/International%20Advanced%20Level/Mathematics/2018/Specification-and-Sample-Assessment/international-a-level-maths-spec.pdf"
+  },
+  {
+    "kind": "paper",
+    "board": "edexcel",
+    "subjectCode": "WST03",
+    "paperNumber": 1,
+    "name": "S3: Statistics 3 (WST03/01)",
+    "tier": null,
+    "durationMinutes": 90,
+    "totalMarks": 75,
+    "practical": false,
+    "sourceDocument": "International Advanced Level Mathematics, Further Mathematics and Pure Mathematics specification, Issue 3 (April 2019)",
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/International%20Advanced%20Level/Mathematics/2018/Specification-and-Sample-Assessment/international-a-level-maths-spec.pdf",
+    "syllabusVersion": "2018 Issue 3"
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST03",
+    "code": "1",
+    "name": "Combinations of random variables",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST03",
+    "code": "1.1",
+    "name": "Linear combinations of independent Normal variables",
+    "parentCode": "1",
+    "strong": [
+      "independent random variables",
+      "linear combination"
+    ],
+    "keywords": [
+      "normal",
+      "mean",
+      "variance",
+      "independent"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST03",
+    "code": "2",
+    "name": "Sampling",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST03",
+    "code": "2.1",
+    "name": "Simple random sampling",
+    "parentCode": "2",
+    "strong": [
+      "simple random sample",
+      "random numbers"
+    ],
+    "keywords": [
+      "sampling frame",
+      "sample",
+      "random",
+      "numbered"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST03",
+    "code": "2.2",
+    "name": "Stratified, systematic and quota sampling",
+    "parentCode": "2",
+    "strong": [
+      "stratified",
+      "systematic",
+      "quota"
+    ],
+    "keywords": [
+      "sampling",
+      "sample",
+      "method",
+      "advantage"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST03",
+    "code": "3",
+    "name": "Estimation, confidence intervals and tests",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST03",
+    "code": "3.1",
+    "name": "Standard error, estimators and bias",
+    "parentCode": "3",
+    "strong": [
+      "unbiased estimate",
+      "standard error"
+    ],
+    "keywords": [
+      "estimator",
+      "bias",
+      "estimate",
+      "unbiased"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST03",
+    "code": "3.2",
+    "name": "Distribution of the sample mean",
+    "parentCode": "3",
+    "strong": [
+      "distribution of the sample mean",
+      "mean of a random sample"
+    ],
+    "keywords": [
+      "mean",
+      "sample",
+      "variance",
+      "normal"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST03",
+    "code": "3.3",
+    "name": "Confidence intervals",
+    "parentCode": "3",
+    "strong": [
+      "confidence interval"
+    ],
+    "keywords": [
+      "interval",
+      "interpret",
+      "contains",
+      "confidence"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST03",
+    "code": "3.4",
+    "name": "Confidence limits for a Normal mean",
+    "parentCode": "3",
+    "strong": [
+      "confidence limits",
+      "known variance"
+    ],
+    "keywords": [
+      "limits",
+      "mean",
+      "normal",
+      "percent"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST03",
+    "code": "3.5",
+    "name": "Tests for a Normal mean with known variance",
+    "parentCode": "3",
+    "strong": [
+      "test whether the mean",
+      "known standard deviation"
+    ],
+    "keywords": [
+      "hypothesis",
+      "mean",
+      "significance",
+      "normal"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST03",
+    "code": "3.6",
+    "name": "Central Limit Theorem and large samples",
+    "parentCode": "3",
+    "strong": [
+      "central limit theorem",
+      "approximately normally distributed"
+    ],
+    "keywords": [
+      "sample size",
+      "large sample",
+      "unknown variance",
+      "approximately"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST03",
+    "code": "3.7",
+    "name": "Difference between two Normal means",
+    "parentCode": "3",
+    "strong": [
+      "difference between the means",
+      "two populations"
+    ],
+    "keywords": [
+      "difference",
+      "means",
+      "test",
+      "variances"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST03",
+    "code": "3.8",
+    "name": "Large sample tests with unknown variances",
+    "parentCode": "3",
+    "strong": [
+      "large samples",
+      "population variances are unknown"
+    ],
+    "keywords": [
+      "unknown",
+      "variances",
+      "samples",
+      "test"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST03",
+    "code": "4",
+    "name": "Goodness of fit and contingency tables",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST03",
+    "code": "4.1",
+    "name": "Chi squared goodness of fit and contingency tables",
+    "parentCode": "4",
+    "strong": [
+      "goodness of fit",
+      "contingency table"
+    ],
+    "keywords": [
+      "expected frequencies",
+      "observed",
+      "chi",
+      "test"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST03",
+    "code": "4.2",
+    "name": "Degrees of freedom",
+    "parentCode": "4",
+    "strong": [
+      "degrees of freedom"
+    ],
+    "keywords": [
+      "freedom",
+      "cells",
+      "pooling",
+      "classes"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST03",
+    "code": "5",
+    "name": "Regression and correlation",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST03",
+    "code": "5.1",
+    "name": "Spearman's rank correlation coefficient",
+    "parentCode": "5",
+    "strong": [
+      "spearman",
+      "rank correlation"
+    ],
+    "keywords": [
+      "rank",
+      "correlation",
+      "ranks",
+      "judges"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST03",
+    "code": "5.2",
+    "name": "Testing whether a correlation is zero",
+    "parentCode": "5",
+    "strong": [
+      "correlation coefficient is zero",
+      "test for correlation"
+    ],
+    "keywords": [
+      "correlation",
+      "hypothesis",
+      "significance",
+      "zero"
+    ]
+  }
+]

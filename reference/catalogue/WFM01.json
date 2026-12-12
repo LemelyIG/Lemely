@@ -1,0 +1,563 @@
+[
+  {
+    "kind": "subject",
+    "code": "WFM01",
+    "name": "IAL Further Pure Mathematics 1 (FP1)",
+    "board": "edexcel",
+    "active": false,
+    "qualificationLevel": "as_level",
+    "syllabusVersion": "2018 Issue 3",
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/International%20Advanced%20Level/Mathematics/2018/Specification-and-Sample-Assessment/international-a-level-maths-spec.pdf"
+  },
+  {
+    "kind": "paper",
+    "board": "edexcel",
+    "subjectCode": "WFM01",
+    "paperNumber": 1,
+    "name": "FP1: Further Pure Mathematics 1 (WFM01/01)",
+    "tier": null,
+    "durationMinutes": 90,
+    "totalMarks": 75,
+    "practical": false,
+    "sourceDocument": "International Advanced Level Mathematics, Further Mathematics and Pure Mathematics specification, Issue 3 (April 2019)",
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/International%20Advanced%20Level/Mathematics/2018/Specification-and-Sample-Assessment/international-a-level-maths-spec.pdf",
+    "syllabusVersion": "2018 Issue 3"
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM01",
+    "code": "1",
+    "name": "Complex numbers",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM01",
+    "code": "1.1",
+    "name": "Complex numbers in Cartesian and modulus-argument form",
+    "parentCode": "1",
+    "strong": [
+      "modulus argument form",
+      "a + bi",
+      "a + ib"
+    ],
+    "keywords": [
+      "complex number",
+      "argument",
+      "modulus",
+      "real part",
+      "imaginary"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM01",
+    "code": "1.2",
+    "name": "Sum, product and quotient of complex numbers",
+    "parentCode": "1",
+    "strong": [
+      "complex conjugate"
+    ],
+    "keywords": [
+      "complex",
+      "conjugate",
+      "multiply",
+      "divide",
+      "form a + bi",
+      "simplify"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM01",
+    "code": "1.3",
+    "name": "The Argand diagram",
+    "parentCode": "1",
+    "strong": [
+      "argand diagram"
+    ],
+    "keywords": [
+      "plot",
+      "points representing",
+      "complex",
+      "argument"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM01",
+    "code": "1.4",
+    "name": "Complex roots of quadratic equations",
+    "parentCode": "1",
+    "strong": [
+      "complex roots",
+      "quadratic equation with real coefficients"
+    ],
+    "keywords": [
+      "roots",
+      "quadratic",
+      "conjugate",
+      "solve"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM01",
+    "code": "1.5",
+    "name": "Roots of cubic equations",
+    "parentCode": "1",
+    "strong": [
+      "cubic equation",
+      "real root of"
+    ],
+    "keywords": [
+      "cubic",
+      "root",
+      "conjugate",
+      "factor"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM01",
+    "code": "1.6",
+    "name": "Roots of quartic equations",
+    "parentCode": "1",
+    "strong": [
+      "quartic equation",
+      "quartic"
+    ],
+    "keywords": [
+      "root",
+      "conjugate",
+      "real coefficients",
+      "factor"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM01",
+    "code": "2",
+    "name": "Roots of quadratic equations",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM01",
+    "code": "2.1",
+    "name": "Sum and product of roots",
+    "parentCode": "2",
+    "strong": [
+      "sum of the roots",
+      "product of the roots"
+    ],
+    "keywords": [
+      "roots",
+      "quadratic",
+      "coefficients",
+      "value of"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM01",
+    "code": "2.2",
+    "name": "Expressions in the sum and product of roots",
+    "parentCode": "2",
+    "strong": [
+      "without solving"
+    ],
+    "keywords": [
+      "value of",
+      "expression",
+      "roots",
+      "exact value"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM01",
+    "code": "2.3",
+    "name": "Forming equations with new roots",
+    "parentCode": "2",
+    "strong": [
+      "whose roots are",
+      "new roots",
+      "integer coefficients"
+    ],
+    "keywords": [
+      "quadratic equation",
+      "roots",
+      "form",
+      "integers"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM01",
+    "code": "3",
+    "name": "Numerical solution of equations",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM01",
+    "code": "3.1",
+    "name": "Interval bisection, linear interpolation and Newton Raphson",
+    "parentCode": "3",
+    "strong": [
+      "interval bisection",
+      "linear interpolation",
+      "newton raphson"
+    ],
+    "keywords": [
+      "root",
+      "approximation",
+      "interval",
+      "iteration",
+      "derivative"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM01",
+    "code": "4",
+    "name": "Coordinate systems",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM01",
+    "code": "4.1",
+    "name": "Cartesian equations of the parabola and rectangular hyperbola",
+    "parentCode": "4",
+    "strong": [
+      "parabola",
+      "rectangular hyperbola"
+    ],
+    "keywords": [
+      "curve",
+      "cartesian",
+      "equation",
+      "4ax"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM01",
+    "code": "4.2",
+    "name": "Parametric equations of the parabola and rectangular hyperbola",
+    "parentCode": "4",
+    "strong": [
+      "general point",
+      "2at"
+    ],
+    "keywords": [
+      "parametric",
+      "parabola",
+      "hyperbola",
+      "point p"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM01",
+    "code": "4.3",
+    "name": "Focus and directrix of the parabola",
+    "parentCode": "4",
+    "strong": [
+      "focus",
+      "directrix"
+    ],
+    "keywords": [
+      "parabola",
+      "distance",
+      "point",
+      "line"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM01",
+    "code": "4.4",
+    "name": "Tangents and normals to the parabola and hyperbola",
+    "parentCode": "4",
+    "strong": [
+      "tangent to",
+      "normal to"
+    ],
+    "keywords": [
+      "tangent",
+      "normal",
+      "equation",
+      "point"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM01",
+    "code": "5",
+    "name": "Matrix algebra",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM01",
+    "code": "5.1",
+    "name": "Adding and subtracting matrices",
+    "parentCode": "5",
+    "strong": [
+      "matrix addition",
+      "add the matrices"
+    ],
+    "keywords": [
+      "matrix",
+      "matrices",
+      "add",
+      "subtract"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM01",
+    "code": "5.2",
+    "name": "Multiplying a matrix by a scalar",
+    "parentCode": "5",
+    "strong": [
+      "scalar multiple of",
+      "multiplied by a scalar"
+    ],
+    "keywords": [
+      "matrix",
+      "scalar",
+      "multiply",
+      "elements"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM01",
+    "code": "5.3",
+    "name": "Products of matrices",
+    "parentCode": "5",
+    "strong": [
+      "matrix product",
+      "product of the matrices"
+    ],
+    "keywords": [
+      "matrix",
+      "matrices",
+      "multiply",
+      "product"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM01",
+    "code": "5.4",
+    "name": "2 × 2 determinants",
+    "parentCode": "5",
+    "strong": [
+      "determinant",
+      "value of the determinant"
+    ],
+    "keywords": [
+      "matrix",
+      "singular",
+      "non singular",
+      "value"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM01",
+    "code": "5.5",
+    "name": "Inverse of a 2 × 2 matrix",
+    "parentCode": "5",
+    "strong": [
+      "inverse of the matrix",
+      "inverse matrix"
+    ],
+    "keywords": [
+      "inverse",
+      "matrix",
+      "singular",
+      "determinant"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM01",
+    "code": "6",
+    "name": "Transformations using matrices",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM01",
+    "code": "6.1",
+    "name": "Linear transformations and their matrices",
+    "parentCode": "6",
+    "strong": [
+      "linear transformation",
+      "represents the transformation"
+    ],
+    "keywords": [
+      "transformation",
+      "matrix",
+      "column vector",
+      "image"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM01",
+    "code": "6.2",
+    "name": "Geometrical transformations as 2 × 2 matrices",
+    "parentCode": "6",
+    "strong": [
+      "enlargement",
+      "geometrical transformation"
+    ],
+    "keywords": [
+      "rotation",
+      "reflection",
+      "transformation",
+      "matrix",
+      "angle",
+      "scale factor"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM01",
+    "code": "6.3",
+    "name": "Combinations of transformations",
+    "parentCode": "6",
+    "strong": [
+      "followed by",
+      "combined transformation"
+    ],
+    "keywords": [
+      "transformation",
+      "single matrix",
+      "product",
+      "matrix"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM01",
+    "code": "6.4",
+    "name": "Inverse transformations",
+    "parentCode": "6",
+    "strong": [
+      "inverse transformation",
+      "maps the point"
+    ],
+    "keywords": [
+      "inverse",
+      "transformation",
+      "image",
+      "original"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM01",
+    "code": "7",
+    "name": "Series",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM01",
+    "code": "7.1",
+    "name": "Summation of finite series",
+    "parentCode": "7",
+    "strong": [
+      "sum of the series",
+      "standard results"
+    ],
+    "keywords": [
+      "sum",
+      "series",
+      "in terms of n",
+      "simplest form",
+      "fully factorised"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM01",
+    "code": "8",
+    "name": "Proof",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM01",
+    "code": "8.1",
+    "name": "Proof by mathematical induction",
+    "parentCode": "8",
+    "strong": [
+      "mathematical induction",
+      "induction"
+    ],
+    "keywords": [
+      "prove",
+      "n = 1",
+      "n = k",
+      "positive integers"
+    ]
+  }
+]
