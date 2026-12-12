@@ -544,9 +544,9 @@ def _printed_by_tokens(folded: str, source: str) -> bool:
     cell's words in the same order and every stretch of the cell skipped between two of them is
     printed at least twice in the cell (a header repeats down the rows), holds no word of
     :data:`_NEVER_SKIPPED`, holds a word of three letters and holds no number at all (a figure
-    reference such as "fig. 7.1" is given up with it: a skipped value would change the answer). A word the cell
-    does not print, a word moved, a number or a sign changed, a tick the cell does not print, and a
-    match that starts straight after a negation never pass.
+    reference such as "fig. 7.1" is given up with it: a skipped value would change the answer).
+    A word the cell does not print, a word moved, a number or a sign changed, a tick the cell does
+    not print, and a match that starts straight after a negation never pass.
     """
     reply = _TOKEN.findall(folded)
     found = [(m.group(), m.start()) for m in _TOKEN.finditer(source)]
@@ -1834,7 +1834,7 @@ def no_answer(exc: BaseException) -> bool:
 
 
 def timed_out(exc: BaseException) -> bool:
-    """The call ran out its own timeout (the SDK's, httpx's or the socket's), not just lost its line.
+    """The call ran out its own timeout (the SDK's, httpx's or the socket's), not a lost line.
 
     A request that passed its timeout is final, as the adapter treats it
     (:meth:`~lemely.io.providers.anthropic_adapter.AnthropicAdapter._send`): the provider may still

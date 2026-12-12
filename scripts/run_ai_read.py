@@ -350,6 +350,7 @@ class SpendLedger:
 #: this is an allowance (the expected cost of one call), never the reservation's bound of ~$0.07.
 FAILED_CALL_USD = 0.0015
 
+
 def _rejected_unbilled(status: int) -> bool:
     """The provider turned the request away: every 4xx and 529 (overloaded).
 

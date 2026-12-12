@@ -998,7 +998,10 @@ def test_a_reply_that_differs_from_the_cell_only_by_joiners_or_glued_headers_is_
         # review of #491: a skipped stretch with a number in it is never a header, even repeated
         ("heart: B", _HEADED),  # "letter in fig. 7.1" holds a number
         ("heart: B, pumps blood", _HEADED),
-        ("temperature rate fast", "temperature 30 degrees rate fast ;\ntemperature 30 degrees rate fast ;"),
+        (
+            "temperature rate fast",
+            "temperature 30 degrees rate fast ;\ntemperature 30 degrees rate fast ;",
+        ),
         # review of #491: words that flip what a row credits are never skipped
         ("heat energy", "heat wrong energy ; light wrong energy ;"),
         (
