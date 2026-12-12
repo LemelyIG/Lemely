@@ -3238,7 +3238,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "sedimentation / filtration",
+              "point": "first stage, between impure water and addition of carbon: sedimentation / filtration",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -3256,7 +3256,7 @@
             },
             {
               "id": "p2",
-              "point": "chlorination / adding chlorine",
+              "point": "third stage, between addition of carbon and drinking water: chlorination / adding chlorine",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -3273,6 +3273,23 @@
               "calculated_answer": null
             }
           ],
+          "scoring_rule": {
+            "version": 1,
+            "root": {
+              "kind": "sum",
+              "children": [
+                {
+                  "kind": "point",
+                  "point_id": "p1"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p2"
+                }
+              ],
+              "cap": null
+            }
+          },
           "select_count": null,
           "penalty_rules": null,
           "mcq_answer": null,
@@ -3291,7 +3308,7 @@
           "plot_requirements": null,
           "rejected_answers": [],
           "ignored_answers": [],
-          "notes": null,
+          "notes": "QP 7(a), Fig. 7.1: impure water → [first stage] → addition of carbon (given) → [third stage] → drinking water. Each answer scores only in its own box.",
           "parts": []
         },
         {

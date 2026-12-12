@@ -35,3 +35,4 @@ Unverified: a separate verifier thread checks these.
 - 11:57Z 0620_w25_ms_52: complete; integrator fixes (PR 538): answer-line / blank labels
 - 11:57Z 0620_w25_ms_32: complete; integrator fixes (PR 538): answer-line / blank labels
 - 11:57Z 0620_m25_ms_32: complete; integrator fixes (PR 538): answer-line / blank labels
+- 11:57Z 0620_s25_ms_33: complete; integrator fixes (PR 538): answer-line / blank labels
