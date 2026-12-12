@@ -162,11 +162,11 @@ def test_the_coverage_window_places_every_real_series() -> None:
 
 def test_a_january_paper_is_judged_against_the_window() -> None:
     today = coverage_window.date(2026, 12, 1)
-    too_old = coverage_window.refusal("4MA1", "edexcel", "January", 2018, today=today)
-    assert too_old == coverage_window.too_old_message(coverage_window.FIRST_YEAR)
-    assert coverage_window.refusal("4MA1", "edexcel", "January", 2019, today=today) is None
+    too_old = coverage_window.refusal("4MA1", "edexcel", "January", 2015, today=today)
+    assert too_old == coverage_window.too_old_message(coverage_window.first_year("4MA1"))
+    assert coverage_window.refusal("4MA1", "edexcel", "January", 2016, today=today) is None
     assert coverage_window.refusal("4MA1", "edexcel", "January", 2023, today=today) is None
-    own = coverage_window.refusal("4MA1", "edexcel", "January", 2018, today=today, own_scheme=True)
+    own = coverage_window.refusal("4MA1", "edexcel", "January", 2015, today=today, own_scheme=True)
     assert own is None
 
 
