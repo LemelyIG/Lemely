@@ -8,7 +8,7 @@
 {"stem": "0620_m23_ms_52", "question_id": "1g", "verdict": "ok", "reason": "p5 'M1 fewer points / less data / fewer results' 1, 'M2 poor(er) graph' 1; leaf matches.", "answer_misgraded": ""}
 {"stem": "0620_m23_ms_52", "question_id": "1h", "verdict": "ok", "reason": "p6 'ammonium chloride will not (all) dissolve' [1]; leaf matches.", "answer_misgraded": ""}
 {"stem": "0620_m23_ms_52", "question_id": "2a", "verdict": "ok", "reason": "p6 'orange-red' [1]; leaf matches.", "answer_misgraded": ""}
-{"stem": "0620_m23_ms_52", "question_id": "2b", "verdict": "ok", "reason": "p6 'M1 white precipitate' 1, 'M2 (precipitate) remains / does not dissolve / insoluble / white precipitate' 1; leaf matches.", "answer_misgraded": ""}
+{"stem": "0620_m23_ms_52", "question_id": "2b", "verdict": "ok", "reason": "Re-verified at 04ff66bd (PR 538 blank labels): QP 2(b) sodium hydroxide dropwise until in excess; each point now names its own answer line ('dropwise' / 'in excess', as the QP prints them) and the note says an observation on the other line does not score. Point text, marks and sum unchanged.", "answer_misgraded": ""}
 {"stem": "0620_m23_ms_52", "question_id": "2c_i", "verdict": "ok", "reason": "p6 'M1 bubbles' 1, 'M2 (damp red) litmus turns blue' 1; leaf matches.", "answer_misgraded": ""}
 {"stem": "0620_m23_ms_52", "question_id": "2c_ii", "verdict": "ok", "reason": "p6 'ammonia' [1]; leaf matches.", "answer_misgraded": ""}
 {"stem": "0620_m23_ms_52", "question_id": "2d", "verdict": "ok", "reason": "p6 'no change / no reaction / no precipitate' [1]; leaf matches.", "answer_misgraded": ""}

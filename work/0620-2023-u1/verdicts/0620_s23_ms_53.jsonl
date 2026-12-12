@@ -8,8 +8,8 @@
 {"stem": "0620_s23_ms_53", "question_id": "2a", "verdict": "ok", "reason": "MS p7 'white (solid)' [1]; matches.", "answer_misgraded": ""}
 {"stem": "0620_s23_ms_53", "question_id": "2b", "verdict": "ok", "reason": "MS p7 'lilac (flame)' [1]; matches.", "answer_misgraded": ""}
 {"stem": "0620_s23_ms_53", "question_id": "2c", "verdict": "ok", "reason": "MS p7 'M1 dissolves / forms a solution / becomes liquid', 'M2 yellow / colourless / white', 'M3 condensation / steam', 1 each [3]; verbatim.", "answer_misgraded": ""}
-{"stem": "0620_s23_ms_53", "question_id": "2d", "verdict": "ok", "reason": "MS p7 'M1 white precipitate', 'M2 remains / does not redissolve / no change / insoluble / white precipitate' [2]; verbatim.", "answer_misgraded": ""}
-{"stem": "0620_s23_ms_53", "question_id": "2e", "verdict": "ok", "reason": "MS p7 'M1 white precipitate', 'M2 dissolves / (colourless / yellow) solution' [2]; verbatim.", "answer_misgraded": ""}
+{"stem": "0620_s23_ms_53", "question_id": "2d", "verdict": "ok", "reason": "Re-verified at 04ff66bd (PR 538 blank labels): QP 2(d) aqueous ammonia dropwise then in excess; each point now names its own answer line ('dropwise' / 'in excess', as the QP prints them) and the note says an observation on the other line does not score. Point text, marks and sum unchanged.", "answer_misgraded": ""}
+{"stem": "0620_s23_ms_53", "question_id": "2e", "verdict": "ok", "reason": "Re-verified at 04ff66bd (PR 538 blank labels): QP 2(e) sodium hydroxide dropwise then in excess; each point now names its own answer line ('dropwise' / 'in excess', as the QP prints them) and the note says an observation on the other line does not score. Point text, marks and sum unchanged.", "answer_misgraded": ""}
 {"stem": "0620_s23_ms_53", "question_id": "2f_i", "verdict": "ok", "reason": "MS p7 '(solution becomes pale) pink' [1]; verbatim.", "answer_misgraded": ""}
 {"stem": "0620_s23_ms_53", "question_id": "2f_ii", "verdict": "ok", "reason": "MS p7 'not a sulfite' [1]; matches.", "answer_misgraded": ""}
 {"stem": "0620_s23_ms_53", "question_id": "2g", "verdict": "ok", "reason": "MS p7 'white precipitate' [1]; matches.", "answer_misgraded": ""}

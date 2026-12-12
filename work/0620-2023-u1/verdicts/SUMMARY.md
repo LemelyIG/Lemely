@@ -1,5 +1,12 @@
 # 0620 2023+ u1 verification (independent verifier thread, 2026-12-12)
 
+## Re-check at 04ff66bd (PR 538 blank labels): 9 leaves, all pass
+Changed leaves, each checked against the QP answer lines and the printed MS: m23_52 2b, s23_51 2c, s23_53 2d and 2e
+(dropwise / in excess), s23_31 and w23_32 7a_iii (from / to), w23_31 8c, w23_32 8c_i, w23_33 8b (the MS misprints
+'electrons' for the neutron number; QP asks for neutrons; notes record it). Each point names its own line and scores
+only there; text and marks are unchanged. Leafdiff against efc6677e touches only these 9 leaves. Scan: only known hits.
+
+
 Every leaf of all 12 schemes checked (make_packets.py --check-all, tools @ 9ba003a24) against the printed MS
 page images (papacambridge PDFs, sha256 identical to the author's overlays) and the QPs.
 scheme_defect_scan.py --pdf-dir --require-pdf --all-subjects: 8 hits, all judged below

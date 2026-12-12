@@ -10,7 +10,7 @@
 {"stem": "0620_s23_ms_51", "question_id": "1g", "verdict": "ok", "reason": "p7 prints \"advantage: (more) accurate\" / \"disadvantage: slower / takes longer\"; JSON keeps both labels. Matches.", "answer_misgraded": ""}
 {"stem": "0620_s23_ms_51", "question_id": "2a", "verdict": "ok", "reason": "p8 prints \"M1 dissolves / forms a solution\" / \"M2 steam given off / condensation on tube\"; JSON matches.", "answer_misgraded": ""}
 {"stem": "0620_s23_ms_51", "question_id": "2b", "verdict": "ok", "reason": "p8 prints \"hydrated / contains water\" [1]; JSON matches.", "answer_misgraded": ""}
-{"stem": "0620_s23_ms_51", "question_id": "2c", "verdict": "ok", "reason": "p8 prints \"M1 red-brown precipitate\" / \"M2 remains / does not dissolve in excess / red-brown precipitate\"; JSON matches.", "answer_misgraded": ""}
+{"stem": "0620_s23_ms_51", "question_id": "2c", "verdict": "ok", "reason": "Re-verified at 04ff66bd (PR 538 blank labels): QP 2(c) sodium hydroxide dropwise then in excess; each point now names its own answer line ('dropwise' / 'in excess', as the QP prints them) and the note says an observation on the other line does not score. Point text, marks and sum unchanged.", "answer_misgraded": ""}
 {"stem": "0620_s23_ms_51", "question_id": "2d", "verdict": "ok", "reason": "p8 prints \"M1 (red) litmus turns blue\" / \"M2 ammonia / NH3\"; JSON matches.", "answer_misgraded": ""}
 {"stem": "0620_s23_ms_51", "question_id": "2e", "verdict": "ok", "reason": "p8 prints \"M1 (solution) turns red/black/purple\" / \"M2 becomes yellow / paler / lighter on standing\"; JSON matches.", "answer_misgraded": ""}
 {"stem": "0620_s23_ms_51", "question_id": "2f", "verdict": "ok", "reason": "p8 prints \"white precipitate\" [1]; JSON matches.", "answer_misgraded": ""}
