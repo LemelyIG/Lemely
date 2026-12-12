@@ -1339,10 +1339,19 @@ def load_cell_filter(path: Path) -> set[tuple[str, str]]:
     return only
 
 
-def keep_only_cells(prepared: list[PreparedStem], only: set[tuple[str, str]]) -> None:
-    """Drop every refused cell a ``--cells`` file does not name, so only those are read and paid."""
+def keep_only_cells(
+    prepared: list[PreparedStem], only: set[tuple[str, str]]
+) -> list[tuple[str, str]]:
+    """Drop every refused cell a ``--cells`` file does not name, so only those are read and paid.
+
+    Returns the named cells that are not among the refused cells (a typo, a stem not selected, a
+    cell the parser now reads), sorted, so the caller can warn that they will not be read.
+    """
+    kept: set[tuple[str, str]] = set()
     for p in prepared:
         p.cells = [c for c in p.cells if (p.stem, c.refusal.question_id) in only]
+        kept.update((p.stem, c.refusal.question_id) for c in p.cells)
+    return sorted(only - kept)
 
 
 def _select(args: argparse.Namespace) -> list[str]:
@@ -1505,7 +1514,12 @@ def _read(args: argparse.Namespace, max_usd: float) -> int:
         for stem in stems
     ]
     if args.cells:
-        keep_only_cells(prepared, load_cell_filter(args.cells))
+        for stem, question_id in keep_only_cells(prepared, load_cell_filter(args.cells)):
+            print(
+                f"warning: --cells names {stem} {question_id}, which is not a refused cell here; "
+                "it will not be read",
+                file=sys.stderr,
+            )
     cells = [cell for p in prepared for cell in p.cells]
     if args.dry_run:
         from lemely.io.ai_read import build_request

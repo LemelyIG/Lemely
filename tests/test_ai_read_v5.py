@@ -1191,5 +1191,15 @@ def test_only_the_named_cells_are_kept() -> None:
     from tests.test_ai_read_v4 import script
 
     prepared = _prepared_with("3c_i", "4a_i", "5a")
-    script().keep_only_cells([prepared], {("0610_s23_ms_32", "4a_i"), ("other_stem", "5a")})
+    missing = script().keep_only_cells(
+        [prepared], {("0610_s23_ms_32", "4a_i"), ("other_stem", "5a")}
+    )
     assert [c.refusal.question_id for c in prepared.cells] == ["4a_i"]
+    assert missing == [("other_stem", "5a")]  # named, but not a refused cell: the caller warns
+
+
+def test_every_named_cell_found_leaves_nothing_to_warn_about() -> None:
+    from tests.test_ai_read_v4 import script
+
+    prepared = _prepared_with("3c_i", "4a_i")
+    assert script().keep_only_cells([prepared], {("0610_s23_ms_32", "3c_i")}) == []
