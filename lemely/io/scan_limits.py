@@ -33,10 +33,11 @@ from __future__ import annotations
 import io
 import struct
 
-# Not used here: kept as attributes of this module, which callers (and the
-# tests' patches) have reached the readers through since before the split.
+# Kept as attributes of this module, which callers (and the tests' patches)
+# have reached the readers through since before the split; pdfium is also
+# used here, for the page count.
 import pymupdf  # noqa: F401
-import pypdfium2 as pdfium  # noqa: F401
+import pypdfium2 as pdfium
 from PIL import Image, ImageOps
 
 from lemely.io._scan_common import (
@@ -102,7 +103,6 @@ from lemely.io._scan_common import (
     plan_pdf_pages,
 )
 from lemely.io.pdf_canonical import (
-    _pdfium_page_count,
     _pdfium_plan,
     canonical_pdf_bytes,
     check_pdf_content_bytes,
@@ -129,6 +129,7 @@ from lemely.io.pdf_prescan import (
     check_object_stream_bytes,
     prescan_pdf,
 )
+from lemely.runtime import sandbox
 
 __all__ = [
     "EXTRACTION_DPI",
@@ -212,9 +213,7 @@ def check_scan_bytes(data: bytes) -> None:
         # not left unmeasured (Task 9b). #274: and the optional-content
         # bounds extraction's rewrite would refuse, so such a file is a 422
         # now rather than a failed extraction.
-        check_pdf_content_bytes(
-            scanned, pdfium_pages=_pdfium_page_count(data), optional_content=True
-        )
+        check_pdf_content_bytes(scanned, pdfium_pages=_pdfium_count(data), optional_content=True)
         # #286: then geometry, planned on the bytes extraction renders, MuPDF's
         # rewrite (`canonical_pdf_bytes`), never on the stored file. A page
         # object defined twice is the first definition to MuPDF and the last
@@ -241,6 +240,40 @@ def check_scan_bytes(data: bytes) -> None:
         raise
     except Exception:
         return
+
+
+def _pdfium_count(data: bytes) -> int | None:
+    """Pdfium's page count for the raw bytes ``data``; ``None`` when it cannot open or count them.
+
+    A count only: no page is sized (#286, :func:`_plan_rendered_pages` sizes
+    the pages extraction renders). ``None``, not 0, when pdfium cannot open
+    the bytes, as the upload counted before #286: a PDF cut off before its
+    trailer is one pdfium cannot open and MuPDF repairs, and a 0 would
+    refuse it as the readers disagreeing (#286 review). A failed allocation
+    is raised, never read as "cannot open" (#292): it says nothing about
+    the file.
+    """
+    try:
+        pdf = pdfium.PdfDocument(data)
+    except Exception as exc:
+        _raise_memory_failure(exc)
+        return None
+    try:
+        return len(pdf)
+    except Exception as exc:
+        _raise_memory_failure(exc)
+        return None
+    finally:
+        pdf.close()
+
+
+def _raise_memory_failure(exc: Exception) -> None:
+    """Raise ``exc`` when it reports a failed allocation (#292), not a verdict on the file.
+
+    pypdfium2 raises its own errors unwrapped, so ``exc`` itself is read.
+    """
+    if isinstance(exc, MemoryError) or sandbox._is_allocation_failure(exc):
+        raise exc
 
 
 def _plan_rendered_pages(scanned: PrescannedPdf) -> None:

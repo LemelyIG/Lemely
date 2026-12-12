@@ -435,6 +435,30 @@ class UploadPlansWhatExtractionRendersTests(unittest.TestCase):
         self.assertEqual(self._extracted(data), 1)
         check_scan_bytes(data)
 
+    def test_a_pdf_with_its_trailer_cut_off_is_accepted_and_rendered(self) -> None:
+        """#286 review: an upload cut off before its trailer (an interrupted
+        phone upload) is one pdfium cannot open from the raw bytes and MuPDF
+        repairs. Pdfium not opening the raw bytes is no page count, not a
+        count of 0, so it is no disagreement with MuPDF's one page: the
+        upload accepts it, as it did before, and extraction renders it."""
+        whole = _pdf_bytes((595.0, 842.0))
+        data = whole[: whole.rfind(b"trailer")]
+        with self.assertRaises(pdfium.PdfiumError):
+            pdfium.PdfDocument(data)
+        check_scan_bytes(data)
+        self.assertEqual(self._extracted(data), 1)
+
+    def test_pdfium_running_out_of_memory_is_not_read_as_cannot_open(self) -> None:
+        """#292: a failed allocation while pdfium counts the pages says nothing
+        about the file, so it is raised rather than read as "pdfium cannot
+        open it", which would skip the readers' page-count comparison."""
+        data = _pdf_bytes((595.0, 842.0))  # before the patch: it writes with pdfium
+        with (
+            patch.object(scan_limits.pdfium, "PdfDocument", side_effect=MemoryError),
+            self.assertRaises(MemoryError),
+        ):
+            check_scan_bytes(data)
+
 
 class CheckScanBytesTests(unittest.TestCase):
     def test_a4_pdf_passes(self) -> None:
