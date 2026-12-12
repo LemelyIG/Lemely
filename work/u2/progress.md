@@ -18,3 +18,11 @@ Removed before merge.
 
 ## Next
 - push, watch shards; report the blocker to the coordinator.
+
+## Dec 12, afternoon
+- CI on d6909251: every shard green except 3.12/3, 3.13/3, 3.14/3, each failing on the known
+  0620_w23_ms_42 gate test plus tests/test_automation_timetable.py::test_june_2027_is_drafted_and_not_published.
+- Timetable cause: #517 added 0610/0620 June 2027 rows to exam-dates/2027-may-june; the fixtures
+  model only KNOWN subjects. Filtered `want` to KNOWN, as #517 did in tests/test_timetable_pdf.py.
+- Merged develop (#514, #523, #527, #534, #535); test_migration_0081 conflict taken from develop.
+- Local: 42 targeted files, 1818 pass, 1 fail (the 0620 test). pre-commit --all-files clean.
