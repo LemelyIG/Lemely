@@ -17,3 +17,4 @@ Unverified: a separate verifier thread checks these.
 - 04:35Z 0620_w25_ms_52: complete; complete 40/40; Q3 any 6 from MP1-MP3 plus the better of the two OR approaches (MP4-MP7 each), max 6
 - 04:35Z 0620_w25_ms_53: complete; complete 40/40; 1b marks 5 -> 4 (scheme prints 5, question paper [4], M1-M4 only, scheme otherwise totals 41); 2b_i and Q3 capped (det left any-two/any-six uncapped); graph criteria 1b/1d/1e kept from det, printed in words
 - 04:41Z 0620_s25_ms_32: complete; unblocked: 4b_i drawn ethanol written as a faithful description, printed marks kept (whole molecule correct = 2 / no covalent bond between O-H = 1)
+- 04:41Z 0620_s25_ms_33: complete; re-done: 3e_i formula inline with subscripts
