@@ -1,0 +1,537 @@
+{
+ "format": "l8r-overlay-1",
+ "stem": "0620_s23_ms_32",
+ "ms_pdf": "0620_s23_ms_32.pdf",
+ "ms_pdf_sha256": "2cb31f5904ae9a34079c6cade754291875bf1dd7777ca0297d2c050742aef248",
+ "entries": [
+  {
+   "question_id": "3a_i",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: unmarked_rows (a multi-mark point over printed rows with no mark beside any row)",
+   "parent_id": "3a",
+   "leaf_marks": 2,
+   "pdf_page": 7,
+   "printed_text": "1 mark each for any two of:\nplastics\nsewage\nmicrobes",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "plastics",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "sewage",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "microbes",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ],
+      "cap": 2
+     }
+    },
+    "marks": 2,
+    "notes": "1 mark each for any two of the three."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "5c",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: unmarked_rows (a multi-mark point over printed rows with no mark beside any row)",
+   "parent_id": "5",
+   "leaf_marks": 2,
+   "pdf_page": 9,
+   "printed_text": "silver<chromium<beryllium <magnesium (1)\nif 2 marks not scored: 1 mark for 1 pair reversed (consecutive) OR\nmagnesium<beryllium<chromium<silver",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "silver<chromium<beryllium<magnesium",
+      "marks": 2
+     },
+     {
+      "id": "p2",
+      "point": "order with 1 pair reversed (consecutive)",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "magnesium<beryllium<chromium<silver",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "marks": 2,
+    "notes": "Full order silver<chromium<beryllium<magnesium scores the 2 marks (the scheme prints '(1)' beside it, but the cell is worth 2 and the next line reads 'if 2 marks not scored'); if 2 marks not scored: 1 mark for 1 pair reversed (consecutive) OR the whole order reversed (magnesium<beryllium<chromium<silver)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "7b_i",
+   "class": "C11",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u1/pipe/cache/partial/0620_s23_ms_32.json",
+   "base_leaf_sha256": "57b1a8b28250011493a38ce962f64c3c38d8371db1ae94c91d956d496e4baf10",
+   "base_state": "det leaf with no answer points: the printed answer is a drawn structure",
+   "parent_id": "7b",
+   "leaf_marks": 1,
+   "pdf_page": 10,
+   "printed_text": "[drawn displayed formula: H and H on the left carbon, C=C, H and H on the right carbon]",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "displayed formula of ethene: two carbon atoms joined by a C=C double bond, each carbon bonded to two H atoms, all bonds shown",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    },
+    "marks": 1,
+    "notes": "The scheme prints this answer as a drawing of the displayed formula of ethene (C=C with two H on each carbon, every bond drawn); the point text describes that drawing."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "7f",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: unmarked_rows (a multi-mark point over printed rows with no mark beside any row)",
+   "parent_id": "7",
+   "leaf_marks": 2,
+   "pdf_page": 10,
+   "printed_text": "102 (2)\nIf 2 marks not scored 1 mark for 60 (for C)\nOR 10 (for H)",
+   "replace": {
+    "type": "calculation",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "102",
+      "marks": 2
+     },
+     {
+      "id": "p2",
+      "point": "60 (for C) OR 10 (for H)",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "marks": 2,
+    "notes": "102 (2); if 2 marks not scored, 1 mark for 60 (for C) OR 10 (for H)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "8a",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: unmarked_rows (a multi-mark point over printed rows with no mark beside any row)",
+   "parent_id": "8",
+   "leaf_marks": 2,
+   "pdf_page": 10,
+   "printed_text": "1 mark each for any 2 of:\n• poor thermal conductor / poor conductor of heat\n• poor electrical conductor\n• not malleable / brittle\n• not ductile\n• low melting point / low boiling point",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "poor thermal conductor / poor conductor of heat",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "poor electrical conductor",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "not malleable / brittle",
+      "marks": 1
+     },
+     {
+      "id": "p4",
+      "point": "not ductile",
+      "marks": 1
+     },
+     {
+      "id": "p5",
+      "point": "low melting point / low boiling point",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       }
+      ],
+      "cap": 2
+     }
+    },
+    "marks": 2,
+    "notes": "1 mark each for any 2 of the five properties."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p5"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "8c_ii",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: unmarked_rows (a multi-mark point over printed rows with no mark beside any row)",
+   "parent_id": "8c",
+   "leaf_marks": 2,
+   "pdf_page": 11,
+   "printed_text": "1 mark each for any two of:\n• catalytic converters\n• low sulfur fuels\n• flue gas desulfurisation",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "catalytic converters",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "low sulfur fuels",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "flue gas desulfurisation",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ],
+      "cap": 2
+     }
+    },
+    "marks": 2,
+    "notes": "1 mark each for any two of the three."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "8c_iii",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: unmarked_rows (a multi-mark point over printed rows with no mark beside any row)",
+   "parent_id": "8c",
+   "leaf_marks": 3,
+   "pdf_page": 11,
+   "printed_text": "1 mark each for any 3 of:\n• diffusion\n• molecules in (constant) movement / molecules collide / molecules travel\n• (movement of) molecules is random / molecules (move) in every direction\n• molecules spread out / molecules mix\n• molecules hit filter paper / reach filter paper\n• (molecules spread) from higher concentration to lower concentration / down concentration gradient",
+   "replace": {
+    "type": "explanation",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "diffusion",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "molecules in (constant) movement / molecules collide / molecules travel",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "(movement of) molecules is random / molecules (move) in every direction",
+      "marks": 1
+     },
+     {
+      "id": "p4",
+      "point": "molecules spread out / molecules mix",
+      "marks": 1
+     },
+     {
+      "id": "p5",
+      "point": "molecules hit filter paper / reach filter paper",
+      "marks": 1
+     },
+     {
+      "id": "p6",
+      "point": "(molecules spread) from higher concentration to lower concentration / down concentration gradient",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       }
+      ],
+      "cap": 3
+     }
+    },
+    "marks": 3,
+    "notes": "1 mark each for any 3 of the six points."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    }
+   ]
+  }
+ ]
+}

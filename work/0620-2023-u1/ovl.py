@@ -10,7 +10,14 @@ import hashlib, json, pathlib
 
 HERE = pathlib.Path(__file__).resolve().parent
 PDFS = pathlib.Path("/tmp/u1/pdfs")  # scratch copy of the printed MS (never committed)
+PARTIAL = pathlib.Path("/tmp/u1/pipe/cache/partial")  # det partial trees (scratch)
 _ENTRIES: dict[str, list] = {}
+
+
+def _walk(qs):
+    for q in qs:
+        yield q
+        yield from _walk(q.get("parts") or [])
 
 
 def pt(i):
@@ -35,7 +42,7 @@ def P(text, marks=1, **extra):
 def cell(stem, qid, parent, marks, page, printed, points, *, rule=None, notes=None, qtype="recall",
          rejected=(), ignored=(), tests=(), status="ok", doubts=(), cls="C10",
          base_state="det refusal: unmarked_rows (a multi-mark point over printed rows with no mark beside any row)",
-         **leaf_extra):
+         base_leaf=False, **leaf_extra):
     aps = []
     for i, (text, m, extra) in enumerate(points, 1):
         ap = {"id": f"p{i}", "point": text, "marks": m}
@@ -53,9 +60,16 @@ def cell(stem, qid, parent, marks, page, printed, points, *, rule=None, notes=No
         rep["ignored_answers"] = list(ignored)
     rep.update(leaf_extra)
     full = [{"awarded": [a["id"] for a in aps], "expect": marks}]
+    base_source = base_sha = None
+    if base_leaf:  # replace a leaf det did emit (e.g. an empty leaf where the answer is a drawing)
+        base_source = str(PARTIAL / f"{stem}.json")
+        tree = json.loads((PARTIAL / f"{stem}.json").read_text())["questions"]
+        hit = [q for q in _walk(tree) if q["id"] == qid and not q.get("parts")]
+        base_sha = hashlib.sha256(json.dumps(hit[0], sort_keys=True, separators=(",", ":"),
+                                             ensure_ascii=False).encode()).hexdigest()
     _ENTRIES.setdefault(stem, []).append({
-        "question_id": qid, "class": cls, "mode": "replace_leaf", "base_source": None,
-        "base_leaf_sha256": None, "base_state": base_state, "parent_id": parent,
+        "question_id": qid, "class": cls, "mode": "replace_leaf", "base_source": base_source,
+        "base_leaf_sha256": base_sha, "base_state": base_state, "parent_id": parent,
         "leaf_marks": marks, "pdf_page": page, "printed_text": printed, "replace": rep,
         "doubts": list(doubts), "status": status, "tests": full + [dict(awarded=list(a), expect=e) for a, e in tests],
     })
