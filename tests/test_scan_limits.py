@@ -488,8 +488,58 @@ class CheckScanBytesTests(unittest.TestCase):
         with self.assertRaises(ScanRejectedError):
             check_scan_bytes(pdf_with_inflated_count())
 
-    def test_an_encrypted_pdf_is_not_rejected(self) -> None:
-        check_scan_bytes(encrypted_pdf_bytes())
+    def test_an_encrypted_pdf_is_refused_at_upload(self) -> None:
+        """#292: a PDF that needs a user password cannot be checked, and
+        extraction, the preview and the crop all fail on it later. It is
+        refused here, at upload, with the same "uncheckable" answer
+        extraction gives, rather than accepted and failing afterwards."""
+        with self.assertRaises(ScanRejectedError) as caught:
+            check_scan_bytes(encrypted_pdf_bytes())
+        self.assertEqual(caught.exception.reason, "uncheckable")
+        self.assertEqual(str(caught.exception), _scan_common._UNCHECKABLE_MESSAGE)
+
+    def test_running_out_of_memory_while_opening_a_pdf_is_not_a_pass(self) -> None:
+        """#292: a ``MemoryError`` from either reader's open says nothing
+        about the file. It used to be swallowed as "cannot open", so the
+        check returned normally and the worker reported ok. It now
+        propagates, so the worker reports a memory failure."""
+        data = _pdf_bytes((595.0, 842.0))
+        openers = {
+            "mupdf": patch.object(pdf_canonical.pymupdf, "open", side_effect=MemoryError),
+            "pdfium": patch.object(pdf_canonical.pdfium, "PdfDocument", side_effect=MemoryError),
+        }
+        for name, failing_open in openers.items():
+            with self.subTest(name), failing_open, self.assertRaises(MemoryError):
+                check_scan_bytes(data)
+        with openers["mupdf"], openers["pdfium"], self.assertRaises(MemoryError):
+            check_scan_bytes(data)
+
+    def test_an_allocation_failure_while_opening_a_pdf_is_not_a_pass(self) -> None:
+        """#292: MuPDF reports a failed allocation as ``FzErrorSystem`` with
+        its allocator's text, not as ``MemoryError``; the sandbox counts it as
+        memory (``_is_allocation_failure``), so the check must not swallow it."""
+        from pymupdf import mupdf
+
+        failure = mupdf.FzErrorSystem("malloc (119076300 bytes) failed")
+        with (
+            patch.object(pdf_canonical.pymupdf, "open", side_effect=failure),
+            self.assertRaises(mupdf.FzErrorSystem),
+        ):
+            check_scan_bytes(_pdf_bytes((595.0, 842.0)))
+
+    def test_running_out_of_memory_in_the_content_check_is_not_a_bad_file(self) -> None:
+        """#292: once MuPDF has opened the file, a memory failure in the
+        content check is not the file's fault: it propagates as itself, not
+        as an "uncheckable" refusal that tells the user to re-export."""
+        with (
+            patch.object(pdf_canonical, "check_pdf_content", side_effect=MemoryError),
+            self.assertRaises(MemoryError),
+        ):
+            check_scan_bytes(_pdf_bytes((595.0, 842.0)))
+
+    def test_a_file_mupdf_cannot_open_still_passes_when_pdfium_finds_no_pages(self) -> None:
+        """The narrow exemption stays (Task 9b): garbage with a PDF header."""
+        check_scan_bytes(b"%PDF-1.4 fake")
 
     def test_bounds_are_the_documented_values(self) -> None:
         self.assertEqual(

@@ -36,6 +36,7 @@ from lemely.io.pdf_prescan import (
     PrescannedPdf,
     prescan_pdf,
 )
+from lemely.runtime import sandbox
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -60,6 +61,19 @@ def open_checked_pdf(pdf: bytes | PrescannedPdf) -> pymupdf.Document:
     # PyMuPDF's `open` is an untyped alias for `Document`, so a strict-mode
     # call needs the ignore. Narrowed to this one code, not the module.
     return pymupdf.open(stream=scanned.data, filetype="pdf")  # type: ignore[no-untyped-call]
+
+
+def _is_memory_failure(exc: BaseException) -> bool:
+    """Whether ``exc`` is memory running out, which says nothing about the file (#292, #295).
+
+    A ``MemoryError``, or MuPDF's or pdfium's own report of a failed
+    allocation (:func:`~lemely.runtime.sandbox._is_allocation_failure`). The
+    handlers here that read "cannot open" or "cannot check" as a verdict on
+    the file re-raise these instead, so the sandbox worker reports a memory
+    failure (``SandboxMemory``, with its allocation size) rather than ``ok``
+    or an "uncheckable" refusal.
+    """
+    return isinstance(exc, MemoryError) or sandbox._is_allocation_failure(exc)
 
 
 def _check_opened(
@@ -93,18 +107,26 @@ def _check_opened(
     except ScanRejectedError:
         raise  # the pre-scan's refusal (open_checked_pdf), never "cannot open"
     except Exception as exc:
+        if _is_memory_failure(exc):
+            raise  # #292: says nothing about the file, so never a pass
         if pdfium_pages:
             raise ScanRejectedError(
                 _PAGE_COUNT_UNREADABLE_MESSAGE, reason="reader_disagreement"
             ) from exc
         return
     try:
+        if doc.needs_pass:
+            # #292: nothing here can read it, and extraction, the preview and
+            # the crop all fail on it later; refused now, as extraction does.
+            raise ScanRejectedError(_UNCHECKABLE_MESSAGE, reason="uncheckable")
         check_pdf_content(doc, pdfium_pages=pdfium_pages, max_pages=max_pages)
         if optional_content:
             check_optional_content_bounds(doc)
     except ScanRejectedError:
         raise
     except Exception as exc:
+        if _is_memory_failure(exc):
+            raise  # #292, #295: a memory failure, not an uncheckable file
         raise ScanRejectedError(_UNCHECKABLE_MESSAGE, reason="uncheckable") from exc
     finally:
         doc.close()  # type: ignore[no-untyped-call]
@@ -215,6 +237,8 @@ def canonical_pdf_bytes(data: bytes, *, max_pages: int = MAX_SCAN_PAGES) -> byte
     except ScanRejectedError:
         raise
     except Exception as exc:
+        if _is_memory_failure(exc):
+            raise  # #295: a memory failure, not an uncheckable file
         raise ScanRejectedError(_UNCHECKABLE_MESSAGE, reason="uncheckable") from exc
     try:
         if doc.needs_pass:
@@ -228,6 +252,8 @@ def canonical_pdf_bytes(data: bytes, *, max_pages: int = MAX_SCAN_PAGES) -> byte
         except ScanRejectedError:
             raise
         except Exception as exc:
+            if _is_memory_failure(exc):
+                raise  # #295
             raise ScanRejectedError(_UNCHECKABLE_MESSAGE, reason="uncheckable") from exc
         if page_count == 0:
             if _pdfium_page_count(data):
@@ -240,6 +266,8 @@ def canonical_pdf_bytes(data: bytes, *, max_pages: int = MAX_SCAN_PAGES) -> byte
         except ScanRejectedError:
             raise  # the prune's bound (#274 review)
         except Exception as exc:
+            if _is_memory_failure(exc):
+                raise  # #295
             raise ScanRejectedError(_UNCHECKABLE_MESSAGE, reason="uncheckable") from exc
     finally:
         doc.close()  # type: ignore[no-untyped-call]
@@ -604,11 +632,15 @@ def _pdfium_page_count(data: bytes) -> int:
     """The page count pdfium gives ``data``, or 0 if it cannot open it. Renders nothing."""
     try:
         pdf = pdfium.PdfDocument(data)
-    except Exception:
+    except Exception as exc:
+        if _is_memory_failure(exc):
+            raise
         return 0
     try:
         return len(pdf)
-    except Exception:
+    except Exception as exc:
+        if _is_memory_failure(exc):
+            raise
         return 0
     finally:
         pdf.close()
@@ -627,7 +659,9 @@ def _pdfium_plan(data: bytes) -> int | None:
     """
     try:
         pdf = pdfium.PdfDocument(data)
-    except Exception:
+    except Exception as exc:
+        if _is_memory_failure(exc):
+            raise  # #292: "cannot open" would skip the readers' page-count check
         return None
     count: int | None = None
     try:
@@ -635,7 +669,9 @@ def _pdfium_plan(data: bytes) -> int | None:
         plan_pdf_pages(pdf)
     except ScanTooLargeError:
         raise
-    except Exception:
+    except Exception as exc:
+        if _is_memory_failure(exc):
+            raise
         return count
     finally:
         pdf.close()

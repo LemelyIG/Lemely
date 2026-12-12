@@ -130,6 +130,62 @@ class CanonicalPdfBytesTests(unittest.TestCase):
         canonical_pdf_bytes(many_objects_pdf(1_000))
 
 
+class MemoryFailureTests(unittest.TestCase):
+    """#295: memory running out is not a verdict on the file.
+
+    Every handler in :mod:`lemely.io.pdf_canonical` that maps a failure to
+    "uncheckable" re-raises a ``MemoryError``, or MuPDF's ``FzErrorSystem``
+    "malloc (N bytes) failed", as itself, so the sandbox worker reports
+    ``memory`` with its allocation size, where the log used to read
+    ``uncheckable``. Any other failure is still refused as uncheckable.
+    """
+
+    @staticmethod
+    def _malloc_failed() -> Exception:
+        from pymupdf import mupdf
+
+        failure: Exception = mupdf.FzErrorSystem("malloc (119076300 bytes) failed")
+        return failure
+
+    def _assert_memory_propagates(self, target: str, *, where: object = pdf_canonical) -> None:
+        data = _pdf_bytes((595.0, 842.0))
+        for label, failure in (("MemoryError", MemoryError()), ("malloc", self._malloc_failed())):
+            with (
+                self.subTest(target=target, failure=label),
+                patch.object(where, target, side_effect=failure),
+                self.assertRaises(type(failure)),
+            ):
+                canonical_pdf_bytes(data)
+
+    def test_a_memory_failure_opening_the_pdf_propagates(self) -> None:
+        self._assert_memory_propagates("open", where=pdf_canonical.pymupdf)
+
+    def test_a_memory_failure_in_the_content_check_propagates(self) -> None:
+        self._assert_memory_propagates("check_pdf_content")
+
+    def test_a_memory_failure_in_the_rewrite_propagates(self) -> None:
+        self._assert_memory_propagates("_copy_pages")
+
+    def test_any_other_failure_in_the_rewrite_is_still_uncheckable(self) -> None:
+        with (
+            patch.object(pdf_canonical, "_copy_pages", side_effect=RuntimeError("boom")),
+            self.assertRaises(ScanRejectedError) as caught,
+        ):
+            canonical_pdf_bytes(_pdf_bytes((595.0, 842.0)))
+        self.assertEqual(caught.exception.reason, "uncheckable")
+
+    def test_a_memory_failure_counting_pages_in_pdfium_propagates(self) -> None:
+        """The pdfium counts behind the readers' agreement check, too: a
+        memory failure there used to read as "pdfium found no pages"."""
+        for function in (pdf_canonical._pdfium_page_count, pdf_canonical._pdfium_plan):
+            with (
+                self.subTest(function.__name__),
+                patch.object(pdf_canonical.pdfium, "PdfDocument", side_effect=MemoryError),
+                self.assertRaises(MemoryError),
+            ):
+                function(_pdf_bytes((595.0, 842.0)))
+
+
 class CheckedOpenerTests(unittest.TestCase):
     """``open_checked_pdf``: every MuPDF open of user bytes goes through it
     (the sweep in ``test_scan_limits.py`` holds ``lemely/`` to that), so it
