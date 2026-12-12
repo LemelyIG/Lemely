@@ -32,7 +32,7 @@ Status values: queued · running · verifying · integrating · merged · blocke
 | P1.0620.MS.2016-18 | — | queued | 0/126 | — | T0.1, T0.2, T0.3a |
 | P1.0620.GB | — | queued | 0/31 series | — | no 0620.json on develop |
 | P1.0620.CAT | CAT+DATES thread (cmsg_01AK4ZcSS8bSsSZxRJUKBQVWDzL2QzwcJYSAm8M39fiazF) | merged | 0620.json (2026–28, active:false) | #515 | owner: import + publish in console |
-| P1.0620.DATES | CAT+DATES thread (cmsg_01AK4ZcSS8bSsSZxRJUKBQVWDzL2QzwcJYSAm8M39fiazF) | integrating | June 2027, 7 zones | #517 | Mar/Nov 2027 timetables not published (checked 2026-12-12) |
+| P1.0620.DATES | CAT+DATES thread (cmsg_01AK4ZcSS8bSsSZxRJUKBQVWDzL2QzwcJYSAm8M39fiazF) | merged | June 2027, 7 zones | #517 (d3672d2e) | Mar/Nov 2027 timetables not published (checked 2026-12-12) |
 | P1.0620.DONE | — | queued | — | — | — |
 | P1.0610.QP | — | queued | 0/264 | — | — |
 | P1.0610.MS.2023+ | — | queued | 0/62 | — | T0.1 |
@@ -40,7 +40,7 @@ Status values: queued · running · verifying · integrating · merged · blocke
 | P1.0610.MS.2016-18 | — | queued | 0/126 | — | T0.1, T0.2, T0.3a |
 | P1.0610.GB | — | queued | 12/31 series present | — | 2016–s22 missing |
 | P1.0610.CAT | CAT+DATES thread (cmsg_01AK4ZcSS8bSsSZxRJUKBQVWDzL2QzwcJYSAm8M39fiazF) | done | already matches 2026–28 v3 syllabus | — | — |
-| P1.0610.DATES | CAT+DATES thread (cmsg_01AK4ZcSS8bSsSZxRJUKBQVWDzL2QzwcJYSAm8M39fiazF) | integrating | June 2027, 7 zones | #517 | Mar/Nov 2027 timetables not published (checked 2026-12-12) |
+| P1.0610.DATES | CAT+DATES thread (cmsg_01AK4ZcSS8bSsSZxRJUKBQVWDzL2QzwcJYSAm8M39fiazF) | merged | June 2027, 7 zones | #517 (d3672d2e) | Mar/Nov 2027 timetables not published (checked 2026-12-12) |
 | P1.0610.DONE | — | queued | — | — | — |
 | P1.0625.QP | — | queued | 0/206 | — | — |
 | P1.0625.MS.2023+ | — | queued | 0/42 | — | T0.1 |
