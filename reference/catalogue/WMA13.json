@@ -41,15 +41,16 @@
     "name": "Simplifying rational expressions",
     "parentCode": "1",
     "strong": [
-      "single fraction",
-      "simplest form"
+      "algebraic fraction",
+      "rational expression",
+      "algebraic division"
     ],
     "keywords": [
       "fraction",
       "factorise",
       "cancel",
-      "algebraic division",
-      "rational"
+      "single fraction",
+      "simplest form"
     ]
   },
   {
@@ -62,7 +63,7 @@
     "strong": [
       "inverse function",
       "composite function",
-      "range of"
+      "range of f"
     ],
     "keywords": [
       "domain",
@@ -129,7 +130,7 @@
       "arcsin",
       "arccos",
       "arctan",
-      "cosec"
+      "reciprocal trigonometric"
     ],
     "keywords": [
       "sec",
@@ -146,15 +147,15 @@
     "name": "Identities with sec^2 and cosec^2",
     "parentCode": "2",
     "strong": [
-      "sec^2",
-      "cosec^2",
-      "cot^2"
+      "sec2",
+      "cosec2",
+      "cot2"
     ],
     "keywords": [
       "identity",
-      "tan^2",
       "prove",
-      "show that"
+      "show that",
+      "1 + tan"
     ]
   },
   {
@@ -167,8 +168,8 @@
     "strong": [
       "double angle",
       "compound angle",
-      "r cos",
-      "r sin"
+      "in the form r cos",
+      "in the form r sin"
     ],
     "keywords": [
       "sin 2",
@@ -196,14 +197,14 @@
     "name": "The function e^x",
     "parentCode": "3",
     "strong": [
-      "e^x",
       "exponential function"
     ],
     "keywords": [
       "exponential",
       "graph",
       "asymptote",
-      "exact"
+      "exact",
+      "natural"
     ]
   },
   {
@@ -261,15 +262,15 @@
     "name": "Differentiating e^kx, ln kx and trigonometric functions",
     "parentCode": "4",
     "strong": [
-      "differentiate e",
+      "differentiate ln",
       "derivative of ln"
     ],
     "keywords": [
-      "e^x",
       "ln x",
       "sin x",
       "differentiate",
-      "dy/dx"
+      "exponential",
+      "derivative"
     ]
   },
   {
@@ -286,9 +287,9 @@
     ],
     "keywords": [
       "differentiate",
-      "dy/dx",
       "derivative",
-      "simplify"
+      "simplify",
+      "gradient"
     ]
   },
   {
@@ -299,14 +300,15 @@
     "name": "dy/dx as the reciprocal of dx/dy",
     "parentCode": "4",
     "strong": [
+      "x = f(y)",
       "dx/dy",
-      "x = f(y)"
+      "dx dy"
     ],
     "keywords": [
-      "dy/dx",
       "reciprocal",
       "in terms of",
-      "gradient"
+      "gradient",
+      "dy/dx"
     ]
   },
   {
@@ -347,14 +349,14 @@
     "name": "Integrating e^kx, 1/x, sin kx and cos kx",
     "parentCode": "5",
     "strong": [
-      "integrate e",
-      "ln|x|"
+      "ln|x|",
+      "integral of 1/x"
     ],
     "keywords": [
       "integrate",
       "sin x",
       "cos x",
-      "e^x",
+      "exponential",
       "exact"
     ]
   },
@@ -366,14 +368,14 @@
     "name": "Integration by recognition of known derivatives",
     "parentCode": "5",
     "strong": [
-      "f'(x)/f(x)",
-      "by inspection"
+      "by inspection",
+      "integration by recognition"
     ],
     "keywords": [
       "integrate",
       "ln x",
-      "recognition",
-      "reverse chain"
+      "reverse chain",
+      "reverse"
     ]
   },
   {
@@ -416,11 +418,11 @@
       "iteration"
     ],
     "keywords": [
-      "x_{n+1}",
-      "x_1",
       "iterate",
       "approximation",
-      "decimal places"
+      "decimal places",
+      "convergent",
+      "iterative"
     ]
   }
 ]

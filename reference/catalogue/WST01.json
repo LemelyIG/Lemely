@@ -89,13 +89,15 @@
     "parentCode": "2",
     "strong": [
       "median",
-      "mean"
+      "interpolation",
+      "measure of location"
     ],
     "keywords": [
       "mode",
       "average",
       "frequency table",
-      "estimate"
+      "estimate",
+      "mean"
     ]
   },
   {
@@ -106,15 +108,17 @@
     "name": "Measures of dispersion",
     "parentCode": "2",
     "strong": [
-      "standard deviation",
       "interquartile range",
-      "variance"
+      "measure of spread",
+      "measure of dispersion"
     ],
     "keywords": [
       "range",
       "percentile",
       "quartile",
-      "spread"
+      "spread",
+      "standard deviation",
+      "variance"
     ]
   },
   {
@@ -153,14 +157,14 @@
     "name": "Elementary probability",
     "parentCode": "3",
     "strong": [
-      "probability that",
-      "at random"
+      "equally likely",
+      "elementary probability"
     ],
     "keywords": [
-      "probability",
       "event",
-      "chosen",
-      "outcome"
+      "outcome",
+      "at random",
+      "events"
     ]
   },
   {
@@ -241,8 +245,8 @@
     ],
     "keywords": [
       "least squares",
-      "s_xy",
-      "s_xx",
+      "sxy",
+      "sxx",
       "gradient"
     ]
   },
@@ -278,7 +282,7 @@
     "keywords": [
       "correlation",
       "interpret",
-      "s_yy",
+      "syy",
       "linear relationship"
     ]
   },
@@ -301,13 +305,14 @@
     "parentCode": "5",
     "strong": [
       "discrete random variable",
-      "random variable x"
+      "probability distribution of x"
     ],
     "keywords": [
       "takes values",
       "probability",
       "distribution",
-      "outcomes"
+      "outcomes",
+      "random variable"
     ]
   },
   {
@@ -343,7 +348,7 @@
       "expected",
       "variance",
       "mean",
-      "e(x^2)"
+      "e(x2)"
     ]
   },
   {
@@ -358,10 +363,10 @@
       "uniform distribution"
     ],
     "keywords": [
-      "equally likely",
       "score",
       "die",
-      "spinner"
+      "spinner",
+      "fair"
     ]
   },
   {

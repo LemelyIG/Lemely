@@ -41,13 +41,14 @@
     "name": "Structure of mathematical proof",
     "parentCode": "1",
     "strong": [
-      "prove that",
-      "logical steps"
+      "logical steps",
+      "proof by deduction",
+      "mathematical proof"
     ],
     "keywords": [
       "proof",
+      "prove",
       "show that",
-      "hence",
       "deduce"
     ]
   },
@@ -172,8 +173,8 @@
     "keywords": [
       "sequence",
       "term",
-      "x_{n+1}",
-      "formula"
+      "formula",
+      "defined by"
     ]
   },
   {
@@ -270,14 +271,15 @@
     "name": "Exponential graphs y = a^x",
     "parentCode": "5",
     "strong": [
-      "y = a^x",
-      "exponential graph"
+      "exponential graph",
+      "exponential curve"
     ],
     "keywords": [
       "exponential",
       "graph",
       "asymptote",
-      "sketch"
+      "sketch",
+      "y intercept"
     ]
   },
   {
@@ -289,7 +291,7 @@
     "parentCode": "5",
     "strong": [
       "laws of logarithms",
-      "log_"
+      "single logarithm"
     ],
     "keywords": [
       "logarithm",
@@ -334,9 +336,9 @@
     "name": "Trigonometric identities tan and sin^2 + cos^2",
     "parentCode": "6",
     "strong": [
-      "sin^2",
-      "cos^2",
-      "identity"
+      "identity",
+      "sin2",
+      "cos2"
     ],
     "keywords": [
       "tan x",
@@ -354,13 +356,13 @@
     "parentCode": "6",
     "strong": [
       "solve, for 0",
-      "in the interval"
+      "trigonometric equation"
     ],
     "keywords": [
       "solve",
       "degrees",
-      "trigonometric equation",
-      "interval"
+      "interval",
+      "radians"
     ]
   },
   {
@@ -412,13 +414,14 @@
     "parentCode": "8",
     "strong": [
       "definite integral",
-      "evaluate"
+      "exact value of the integral"
     ],
     "keywords": [
       "integral",
       "limits",
       "exact value",
-      "integrate"
+      "integrate",
+      "evaluate"
     ]
   },
   {

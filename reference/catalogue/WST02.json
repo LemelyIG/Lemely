@@ -41,8 +41,9 @@
     "name": "The binomial and Poisson distributions",
     "parentCode": "1",
     "strong": [
-      "b(n",
-      "po("
+      "po(",
+      "binomial distribution",
+      "poisson distribution"
     ],
     "keywords": [
       "binomial",
@@ -60,8 +61,8 @@
     "name": "Mean and variance of binomial and Poisson distributions",
     "parentCode": "1",
     "strong": [
-      "mean and variance",
-      "np(1"
+      "np(1",
+      "= np"
     ],
     "keywords": [
       "mean",
@@ -167,7 +168,7 @@
       "mean",
       "variance",
       "expected",
-      "e(x^2)"
+      "e(x2)"
     ]
   },
   {
@@ -296,7 +297,7 @@
       "hypotheses",
       "test",
       "significance",
-      "h_0"
+      "h0:"
     ]
   },
   {

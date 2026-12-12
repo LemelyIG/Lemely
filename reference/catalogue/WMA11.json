@@ -64,7 +64,7 @@
       "surd"
     ],
     "keywords": [
-      "sqrt",
+      "surds",
       "simplest form",
       "rationalise",
       "denominator"
@@ -103,8 +103,8 @@
     "keywords": [
       "real roots",
       "distinct roots",
-      "b^2",
-      "4ac"
+      "4ac",
+      "range of values"
     ]
   },
   {
@@ -170,7 +170,7 @@
     "parentCode": "1",
     "strong": [
       "represent the inequalities",
-      "unshaded region"
+      "leave unshaded"
     ],
     "keywords": [
       "inequalities",
@@ -390,8 +390,8 @@
     "keywords": [
       "derivative",
       "gradient",
-      "dy/dx",
-      "f''(x)"
+      "increasing",
+      "decreasing"
     ]
   },
   {
@@ -403,13 +403,13 @@
     "parentCode": "4",
     "strong": [
       "differentiate",
-      "find dy/dx"
+      "gradient function"
     ],
     "keywords": [
-      "dy/dx",
-      "f'(x)",
       "power",
-      "derivative"
+      "derivative",
+      "term by term",
+      "simplify"
     ]
   },
   {
@@ -467,13 +467,13 @@
     "parentCode": "5",
     "strong": [
       "find f(x)",
-      "passes through the point"
+      "find the equation of the curve"
     ],
     "keywords": [
       "integrate",
-      "f'(x)",
       "curve",
-      "integral"
+      "integral",
+      "passes through the point"
     ]
   }
 ]

@@ -41,8 +41,9 @@
     "name": "Acceleration as a function of displacement or time",
     "parentCode": "1",
     "strong": [
+      "function of x",
       "v dv/dx",
-      "function of x"
+      "v dv dx"
     ],
     "keywords": [
       "acceleration",
@@ -116,7 +117,7 @@
     "parentCode": "3",
     "strong": [
       "variable force",
-      "force of magnitude"
+      "resultant force acting on p"
     ],
     "keywords": [
       "force",
@@ -203,7 +204,7 @@
     "keywords": [
       "acceleration",
       "circular",
-      "v^2/r",
+      "centripetal",
       "circle"
     ]
   },
@@ -280,13 +281,14 @@
     "parentCode": "5",
     "strong": [
       "about to topple",
-      "resting with"
+      "on the point of toppling"
     ],
     "keywords": [
       "equilibrium",
       "topple",
       "plane",
-      "solid"
+      "solid",
+      "resting"
     ]
   }
 ]

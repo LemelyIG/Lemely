@@ -206,13 +206,13 @@
     "parentCode": "3",
     "strong": [
       "central limit theorem",
-      "large sample"
+      "approximately normally distributed"
     ],
     "keywords": [
-      "approximately normal",
       "sample size",
+      "large sample",
       "unknown variance",
-      "large"
+      "approximately"
     ]
   },
   {

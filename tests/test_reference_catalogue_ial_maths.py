@@ -12,6 +12,7 @@ qualifications.pearson.com (Appendix 1: Codes, and each unit's content), not rec
 from __future__ import annotations
 
 import json
+import re
 from collections import Counter
 from pathlib import Path
 from typing import Any
@@ -19,6 +20,7 @@ from typing import Any
 import pytest
 from sqlalchemy.orm import Session, sessionmaker
 
+from lemely.core.topics import SyllabusTaxonomy, TopicNode, classify, is_writable
 from lemely.reference_admin.imports import preview_import
 from tests.reference_admin_db import engine, sm  # noqa: F401 -- pytest fixtures, imported by name
 
@@ -81,6 +83,41 @@ UNITS: dict[str, tuple[str, str, str, dict[str, int]]] = {
 #: Terms that match inside ordinary words ("ratio" in "operation", "det" in "determine",
 #: "ab" in "about"), so they would score a topic for questions that never mention it.
 BANNED_TERMS = {"ratio", "sin", "cos", "tan", "gram", "grams", "am", "set", "det", "ab", "k", "z"}
+
+#: Phrases common to questions of many sections of one unit. As a strong term each one
+#: writes a confident wrong topic: "find the probability that" is in nearly every S1
+#: question, "in equilibrium" in every statics and moments question.
+GENERIC_STRONG = {
+    "algorithm",
+    "at random",
+    "evaluate",
+    "force of magnitude",
+    "hence",
+    "hence find the exact value of",
+    "in equilibrium",
+    "in the interval",
+    "mean",
+    "mean and variance",
+    "on the point of",
+    "passes through the point",
+    "probability that",
+    "prove that",
+    "random variable x",
+    "resting with",
+    "show that",
+    "simplest form",
+    "single fraction",
+    "standard deviation",
+    "transforms the differential equation",
+    "using the substitution",
+    "variance",
+}
+
+#: Notation the classifier never sees. Question text reaches it with Unicode superscripts
+#: and subscripts, which NFKC folds to plain digits and letters ("x²" to "x2", "H₀" to
+#: "h0"), Greek letters as Greek and roots as a radical sign. A term spelling them in
+#: TeX or ASCII ("x^2", "h_0", "alpha", "sqrt(") cannot match, and primes arrive as U+2032.
+_UNSEEN_NOTATION = re.compile(r"[\^_{}']|sqrt|\b(?:alpha|beta|gamma|theta|lambda|mu|sigma|omega)\b")
 
 
 def _rows(code: str) -> list[dict[str, Any]]:
@@ -161,9 +198,11 @@ def test_leaves_have_matching_vocabulary_and_parents_have_none(code: str) -> Non
         assert 1 <= len(t["strong"]) <= 4, where
         for term in [*t["strong"], *t["keywords"]]:
             assert term == term.strip().lower() and "-" not in term, (where, term)
-            assert term.isascii(), (where, term)  # matched against flattened ASCII text
+            assert term.isascii(), (where, term)  # Greek and other symbols are left out
             assert term not in BANNED_TERMS, (where, term)
             assert len(term) >= 3, (where, term)
+            assert not _UNSEEN_NOTATION.search(term), (where, term)
+        assert not set(t["strong"]) & GENERIC_STRONG, where
         assert not set(t["strong"]) & set(t["keywords"]), where
         assert len(set(t["strong"])) == len(t["strong"]), where
 
@@ -179,6 +218,140 @@ def test_no_strong_term_sits_inside_another_parents_strong_term(code: str) -> No
             for term in a["strong"]:
                 for other in b["strong"]:
                     assert term not in other, (code, a["code"], term, b["code"], other)
+
+
+@pytest.mark.parametrize("code", UNITS)
+def test_no_strong_term_sits_inside_another_leafs_strong_term(code: str) -> None:
+    """Siblings too: "large sample" inside "large samples" ties the two on every question."""
+    leaves = [t for t in _of(code, "topic") if t["parentCode"] is not None]
+    for a in leaves:
+        for b in leaves:
+            if a is b:
+                continue
+            for term in a["strong"]:
+                for other in b["strong"]:
+                    assert term not in other, (code, a["code"], term, b["code"], other)
+
+
+def _taxonomy(code: str) -> SyllabusTaxonomy:
+    topics = _of(code, "topic")
+    (subject,) = _of(code, "subject")
+
+    def node(t: dict[str, Any]) -> TopicNode:
+        children = [c for c in topics if c["parentCode"] == t["code"]]
+        return TopicNode(
+            code=t["code"],
+            name=t["name"],
+            strong=t["strong"],
+            keywords=t["keywords"],
+            subtopics=[node(c) for c in children],
+        )
+
+    return SyllabusTaxonomy(
+        board="edexcel",
+        subject_code=code,
+        subject_name=subject["name"],
+        syllabus_version=subject["syllabusVersion"],
+        source_url=subject["sourceUrl"],
+        topics=[node(t) for t in topics if t["parentCode"] is None],
+    )
+
+
+# Question stems in the form the classifier receives them (Unicode notation, NFKC applied
+# by the classifier), each with the topic or subtopic it must get, or None where the stem
+# is too thin to label and must not be written with a wrong one.
+STEMS: list[tuple[str, str, str | None]] = [
+    (
+        "WST01",
+        "The weights of bags of flour are normally distributed with mean 1.02 kg and standard"
+        " deviation 0.01 kg. Find the probability that a bag chosen at random weighs more"
+        " than 1.04 kg.",
+        "6.1",
+    ),
+    (
+        "WST01",
+        "The lengths are normally distributed with mean 30 and standard deviation 2."
+        " Find the proportion of lengths greater than 33.",
+        "6.1",
+    ),
+    ("WST01", "The random variable X ~ N(20, 4²). Find P(X > 26).", None),
+    (
+        "WST01",
+        "Use linear interpolation to estimate the median and the interquartile range.",
+        "2",
+    ),
+    (
+        "WMA13",
+        "Prove that sec²x \u2212 cosec²x ≡ tan²x \u2212 cot²x",
+        "2.2",
+    ),
+    (
+        "WMA13",
+        "Express 3 cos x + 4 sin x in the form R cos(x \u2212 \u03b1), where R > 0 and"
+        " 0 < \u03b1 < 90°.",
+        "2.3",
+    ),
+    (
+        "WFM02",
+        "Show that the transformation x = eᵘ transforms the differential equation"
+        " x² d²y/dx² + 3x dy/dx + y = 0 into d²y/du² + 2 dy/du + y = 0",
+        "5.2",
+    ),
+    (
+        "WFM02",
+        "Use the substitution v = y/x to show that the differential equation"
+        " dy/dx = (x² + y²)/(xy) can be written as v + x dv/dx = 1/v + v",
+        "4.3",
+    ),
+    ("WMA11", "The line l passes through the point (3, \u22121) and has gradient 2.", "2"),
+    (
+        "WMA14",
+        "Use the substitution u = 1 + x to find ∫ x/(1 + x)² dx. Hence find the exact value"
+        " of the integral, by substitution.",
+        "6.2",
+    ),
+    (
+        "WDM11",
+        "Use the route inspection algorithm to find the length of the shortest inspection route."
+        " State the odd nodes.",
+        "3.1",
+    ),
+    (
+        "WDM11",
+        "Find a lower bound for the number of bins needed. Use the first fit decreasing"
+        " algorithm to pack the boxes.",
+        "1.2",
+    ),
+    (
+        "WME01",
+        "A uniform rod rests in equilibrium on two supports. Taking moments about A, find the"
+        " reaction at C. The rod is on the point of tilting.",
+        "6.1",
+    ),
+    (
+        "WFM02",
+        "A particle moves so that its velocity satisfies the differential equation"
+        " dv/dt + 2v = 4. Use an integrating factor to find v.",
+        "4.2",
+    ),
+    (
+        "WST03",
+        "A large sample of 120 is taken. Using the central limit theorem, find an approximate"
+        " probability that the sample mean exceeds 50.",
+        "3",
+    ),
+]
+
+
+@pytest.mark.parametrize(("code", "stem", "expected"), STEMS)
+def test_question_stems_get_their_topic_or_none(code: str, stem: str, expected: str | None) -> None:
+    match = classify(stem, _taxonomy(code))
+    if expected is None:
+        assert not is_writable(match), match
+    else:
+        assert match is not None and is_writable(match), match
+        # A topic code accepts any of its subtopics; a subtopic code must be that subtopic.
+        assert match.code == expected or match.code.startswith(f"{expected}."), match
 
 
 def test_preview_import_has_no_blocking_issues(sm: sessionmaker[Session]) -> None:  # noqa: F811

@@ -98,13 +98,13 @@
     "parentCode": "3",
     "strong": [
       "euler",
-      "e^{i"
+      "exponential form"
     ],
     "keywords": [
       "complex",
-      "exponential form",
-      "re^",
-      "modulus"
+      "modulus",
+      "argument",
+      "form"
     ]
   },
   {
@@ -135,7 +135,6 @@
     "parentCode": "3",
     "strong": [
       "locus",
-      "loci",
       "argand diagram"
     ],
     "keywords": [
@@ -187,7 +186,7 @@
     "keywords": [
       "differential equation",
       "general solution",
-      "dy/dx",
+      "variables",
       "integrate"
     ]
   },
@@ -205,8 +204,8 @@
     "keywords": [
       "differential equation",
       "general solution",
-      "dy/dx",
-      "first order"
+      "first order",
+      "linear"
     ]
   },
   {
@@ -217,8 +216,9 @@
     "name": "Reducible first order equations by substitution",
     "parentCode": "4",
     "strong": [
-      "using the substitution",
-      "transforms the differential equation"
+      "substitution v = y",
+      "substitution z = y",
+      "substitution u = y"
     ],
     "keywords": [
       "substitution",
@@ -251,7 +251,7 @@
     ],
     "keywords": [
       "second order",
-      "d^2y/dx^2",
+      "d2y",
       "general solution",
       "particular solution"
     ]
@@ -264,14 +264,15 @@
     "name": "Reducible second order equations by substitution",
     "parentCode": "5",
     "strong": [
-      "second order differential equation",
-      "x = e^"
+      "transformation x = e",
+      "substitution x = e",
+      "du2"
     ],
     "keywords": [
       "substitution",
       "transforms",
-      "show that",
-      "general solution"
+      "general solution",
+      "second order"
     ]
   },
   {
@@ -293,13 +294,13 @@
     "parentCode": "6",
     "strong": [
       "third derivative",
-      "d^3y/dx^3"
+      "d3y"
     ],
     "keywords": [
       "derivative",
       "differentiate",
       "higher",
-      "f'''(x)"
+      "successive"
     ]
   },
   {
@@ -317,7 +318,7 @@
       "series",
       "expansion",
       "ascending powers",
-      "x^3"
+      "first three"
     ]
   },
   {
@@ -347,7 +348,7 @@
     "parentCode": "6",
     "strong": [
       "series solution",
-      "taylor series method"
+      "solution of the differential equation"
     ],
     "keywords": [
       "differential equation",
@@ -379,10 +380,10 @@
       "r = a"
     ],
     "keywords": [
-      "theta",
       "pole",
       "initial line",
-      "sketch"
+      "sketch",
+      "polar"
     ]
   },
   {
@@ -394,7 +395,7 @@
     "parentCode": "7",
     "strong": [
       "area enclosed by",
-      "1/2 r^2"
+      "finite region"
     ],
     "keywords": [
       "area",

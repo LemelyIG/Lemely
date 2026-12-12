@@ -155,14 +155,15 @@
     "parentCode": "5",
     "strong": [
       "implicitly",
-      "parametric differentiation",
-      "dy/dt"
+      "implicit differentiation",
+      "parametric differentiation"
     ],
     "keywords": [
       "implicit",
-      "dy/dx",
       "tangent",
-      "gradient"
+      "gradient",
+      "dy/dx",
+      "normal"
     ]
   },
   {
@@ -237,14 +238,14 @@
     "name": "Integration using partial fractions",
     "parentCode": "6",
     "strong": [
-      "using partial fractions",
-      "hence find the exact value of"
+      "using partial fractions"
     ],
     "keywords": [
       "partial fractions",
       "ln x",
       "integrate",
-      "exact"
+      "exact",
+      "hence"
     ]
   },
   {
@@ -262,7 +263,7 @@
       "differential equation",
       "general solution",
       "particular solution",
-      "dy/dx"
+      "separate"
     ]
   },
   {
@@ -274,7 +275,7 @@
     "parentCode": "6",
     "strong": [
       "area under the parametric",
-      "dx/dt"
+      "area of r"
     ],
     "keywords": [
       "parametric",
@@ -397,9 +398,9 @@
     ],
     "keywords": [
       "line",
-      "lambda",
       "parameter",
-      "intersect"
+      "intersect",
+      "direction"
     ]
   },
   {

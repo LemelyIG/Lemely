@@ -45,12 +45,10 @@
       "model the"
     ],
     "keywords": [
-      "particle",
-      "light",
-      "inextensible",
-      "smooth",
-      "rough",
-      "lamina"
+      "assumption",
+      "modelled",
+      "explain how",
+      "effect of"
     ]
   },
   {
@@ -249,7 +247,7 @@
     "name": "Equilibrium of a particle",
     "parentCode": "5",
     "strong": [
-      "in equilibrium",
+      "particle is in equilibrium",
       "normal reaction"
     ],
     "keywords": [
@@ -268,7 +266,9 @@
     "parentCode": "5",
     "strong": [
       "limiting equilibrium",
-      "on the point of"
+      "on the point of slipping",
+      "on the point of sliding",
+      "about to slip"
     ],
     "keywords": [
       "friction",

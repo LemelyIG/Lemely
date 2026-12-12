@@ -41,17 +41,18 @@
     "name": "Hyperbolic functions and their graphs",
     "parentCode": "1",
     "strong": [
-      "in terms of e^x",
-      "cosh^2"
+      "in terms of exponentials",
+      "definitions of",
+      "in terms of e"
     ],
     "keywords": [
       "sinh",
       "cosh",
       "tanh",
       "hyperbolic",
-      "exponentials",
       "graph",
-      "identity"
+      "identity",
+      "exact"
     ]
   },
   {
@@ -93,13 +94,13 @@
     "parentCode": "2",
     "strong": [
       "ellipse",
-      "x^2/a^2"
+      "hyperbola with equation"
     ],
     "keywords": [
-      "hyperbola",
       "parametric",
       "cartesian",
-      "equation"
+      "equation",
+      "standard form"
     ]
   },
   {
@@ -129,8 +130,10 @@
     "name": "Tangents and normals to the ellipse and hyperbola",
     "parentCode": "2",
     "strong": [
-      "tangent to the ellipse",
-      "normal to the ellipse"
+      "tangent to e",
+      "tangent to h",
+      "normal to e",
+      "normal to h"
     ],
     "keywords": [
       "tangent",
@@ -181,7 +184,7 @@
     "keywords": [
       "hyperbolic",
       "differentiate",
-      "dy/dx",
+      "derivative",
       "tanh"
     ]
   },
@@ -194,13 +197,15 @@
     "parentCode": "3",
     "strong": [
       "differentiate arcsin",
-      "differentiate arsinh"
+      "differentiate arccos",
+      "differentiate arctan"
     ],
     "keywords": [
       "inverse",
       "differentiate",
-      "arctan",
-      "dy/dx"
+      "derivative",
+      "arsinh",
+      "arcosh"
     ]
   },
   {
@@ -239,16 +244,17 @@
     "name": "Integrals giving inverse functions",
     "parentCode": "4",
     "strong": [
-      "1/sqrt(",
-      "1/(1 + x^2)"
+      "arsinh",
+      "arcosh",
+      "artanh"
     ],
     "keywords": [
       "arcsin",
-      "arsinh",
       "arctan",
       "integrate",
       "inverse",
-      "exact"
+      "exact",
+      "standard"
     ]
   },
   {
@@ -278,7 +284,7 @@
     "parentCode": "4",
     "strong": [
       "completing the square",
-      "sqrt(x^2"
+      "quadratic surd"
     ],
     "keywords": [
       "surd",
@@ -295,14 +301,13 @@
     "name": "Reduction formulae",
     "parentCode": "4",
     "strong": [
-      "reduction formula",
-      "i_n"
+      "reduction formula"
     ],
     "keywords": [
       "show that",
-      "n >",
       "hence",
-      "integral"
+      "integral",
+      "integer n"
     ]
   },
   {
@@ -441,8 +446,7 @@
     "name": "Transpose of a matrix",
     "parentCode": "6",
     "strong": [
-      "transpose",
-      "a^t"
+      "transpose"
     ],
     "keywords": [
       "matrix",
@@ -536,9 +540,9 @@
     ],
     "keywords": [
       "symmetric",
-      "p^t",
       "diagonal",
-      "eigenvectors"
+      "eigenvectors",
+      "orthogonal"
     ]
   }
 ]

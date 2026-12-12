@@ -42,13 +42,14 @@
     "parentCode": "1",
     "strong": [
       "flow chart",
-      "algorithm"
+      "flowchart"
     ],
     "keywords": [
       "trace",
       "output",
       "box",
-      "iterations"
+      "iterations",
+      "algorithm"
     ]
   },
   {
@@ -60,15 +61,17 @@
     "parentCode": "1",
     "strong": [
       "bin packing",
+      "first fit",
       "bubble sort",
-      "quick sort",
-      "binary search"
+      "quick sort"
     ],
     "keywords": [
       "sort",
       "bins",
       "pivot",
-      "first fit"
+      "decreasing",
+      "binary search",
+      "number of bins"
     ]
   },
   {
@@ -155,13 +158,14 @@
     "parentCode": "3",
     "strong": [
       "travelling salesman",
-      "tour"
+      "hamiltonian cycle"
     ],
     "keywords": [
       "classical",
       "practical",
       "triangle inequality",
-      "complete"
+      "complete",
+      "tour"
     ]
   },
   {
@@ -173,7 +177,8 @@
     "parentCode": "3",
     "strong": [
       "upper bound",
-      "lower bound"
+      "lower bound",
+      "by deleting"
     ],
     "keywords": [
       "bound",
@@ -218,13 +223,14 @@
     "parentCode": "4",
     "strong": [
       "activity network",
-      "precedence table"
+      "activity on arc"
     ],
     "keywords": [
       "activities",
       "dummy",
       "dependence",
-      "network"
+      "network",
+      "precedence table"
     ]
   },
   {

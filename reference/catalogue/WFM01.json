@@ -61,15 +61,15 @@
     "name": "Sum, product and quotient of complex numbers",
     "parentCode": "1",
     "strong": [
-      "complex conjugate",
-      "z^*"
+      "complex conjugate"
     ],
     "keywords": [
       "complex",
       "conjugate",
       "multiply",
       "divide",
-      "form a + bi"
+      "form a + bi",
+      "simplify"
     ]
   },
   {
@@ -161,15 +161,14 @@
     "name": "Sum and product of roots",
     "parentCode": "2",
     "strong": [
-      "alpha + beta",
       "sum of the roots",
       "product of the roots"
     ],
     "keywords": [
       "roots",
-      "alpha",
-      "beta",
-      "quadratic"
+      "quadratic",
+      "coefficients",
+      "value of"
     ]
   },
   {
@@ -180,14 +179,13 @@
     "name": "Expressions in the sum and product of roots",
     "parentCode": "2",
     "strong": [
-      "alpha^2 + beta^2",
-      "alpha^3 + beta^3"
+      "without solving"
     ],
     "keywords": [
-      "alpha",
-      "beta",
       "value of",
-      "expression"
+      "expression",
+      "roots",
+      "exact value"
     ]
   },
   {
@@ -199,13 +197,14 @@
     "parentCode": "2",
     "strong": [
       "whose roots are",
-      "new roots"
+      "new roots",
+      "integer coefficients"
     ],
     "keywords": [
       "quadratic equation",
-      "integer coefficients",
-      "alpha",
-      "beta"
+      "roots",
+      "form",
+      "integers"
     ]
   },
   {
@@ -235,7 +234,7 @@
       "approximation",
       "interval",
       "iteration",
-      "f'(x)"
+      "derivative"
     ]
   },
   {
@@ -260,10 +259,10 @@
       "rectangular hyperbola"
     ],
     "keywords": [
-      "y^2 = 4ax",
-      "xy = c^2",
       "curve",
-      "cartesian"
+      "cartesian",
+      "equation",
+      "4ax"
     ]
   },
   {
@@ -274,8 +273,8 @@
     "name": "Parametric equations of the parabola and rectangular hyperbola",
     "parentCode": "4",
     "strong": [
-      "(at^2, 2at)",
-      "general point"
+      "general point",
+      "2at"
     ],
     "keywords": [
       "parametric",
@@ -310,8 +309,8 @@
     "name": "Tangents and normals to the parabola and hyperbola",
     "parentCode": "4",
     "strong": [
-      "tangent to the parabola",
-      "normal to the hyperbola"
+      "tangent to",
+      "normal to"
     ],
     "keywords": [
       "tangent",
@@ -527,9 +526,9 @@
     "keywords": [
       "sum",
       "series",
-      "r^2",
-      "r^3",
-      "sigma"
+      "in terms of n",
+      "simplest form",
+      "fully factorised"
     ]
   },
   {
