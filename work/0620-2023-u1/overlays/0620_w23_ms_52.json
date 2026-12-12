@@ -1,0 +1,453 @@
+{
+ "format": "l8r-overlay-1",
+ "stem": "0620_w23_ms_52",
+ "ms_pdf": "0620_w23_ms_52.pdf",
+ "ms_pdf_sha256": "bcddf66afd6fa5da47ffbb05fcc38489e7c7ff2512efb2889d2e0508415e3d71",
+ "entries": [
+  {
+   "question_id": "2i",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: unmarked_rows (a multi-mark point over printed rows with no mark beside any row)",
+   "parent_id": "2",
+   "leaf_marks": 2,
+   "pdf_page": 7,
+   "printed_text": "sodium / Na+\nnitrate / NO3–",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "sodium / Na⁺",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "nitrate / NO₃⁻",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "marks": 2,
+    "notes": "1 mark for sodium / Na⁺; 1 mark for nitrate / NO₃⁻ (rows carry no printed (1); the cell's 2 marks leave 1 each)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "3",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: unmarked_rows (a multi-mark point over printed rows with no mark beside any row)",
+   "parent_id": null,
+   "leaf_marks": 6,
+   "pdf_page": 8,
+   "printed_text": "any 6 from:\nadd excess solute, find mass not dissolved\nMP1 known / stated volume of water ('volume' underlined)\nMP2 add known / stated mass of sodium sulfate (in excess)\nMP3 water and solute combined in a suitable named container (test-tube / boiling tube / beaker / flask / polystyrene cup)\nMP4 stir / mix / shake\nMP5 filter\nMP6 dry and weigh residue (ignore washing) ('and' in bold)\nMP7 repeat at (an)other temperature(s)\nOR\nadd solute gradually, stop when no more dissolves\nMP1 known / stated volume of water ('volume' underlined)\nMP2 add stated measure of sodium sulfate\nMP3 water and solute combined in a suitable named container (test-tube / boiling tube / beaker / flask / polystyrene cup)\nMP4 stir / mix / shake\nMP5 if all dissolved, add more sodium sulfate\nMP6 count number of measures / mass added / mass left from initial supply\nMP7 repeat at (an)other temperature(s)\nOR\nadd excess solute, find mass that dissolves\nMP1 known / stated volume of water ('volume' underlined)\nMP2 add excess of sodium sulfate ('excess' in bold)\nMP3 water and solute combined in a suitable named container (test-tube / boiling tube / beaker / flask / polystyrene cup)\nMP4 stir / mix / shake\nMP5 filter\nMP6 heat solution to evaporate all water and weigh residue ('all' in bold)\nMP7 repeat at (an)other temperature(s)\nOR\nfixed mass solute add solvent until all dissolves\nMP1 add known volumes / fixed quantities of water gradually to\nMP2 known / stated mass of sodium sulfate ('mass' underlined)\nMP3 water and solute combined in a suitable named container (test-tube / boiling tube / beaker / flask / polystyrene cup)\nMP4 stir / mix / shake\nMP5 if not all dissolved, add more water\nMP6 measure total volume of water added\nMP7 repeat at (an)other temperature(s)\nmax 6",
+   "replace": {
+    "type": "explanation",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "add excess solute, find mass not dissolved: MP1 known / stated volume of water",
+      "marks": 1,
+      "underlined_required": [
+       "volume"
+      ]
+     },
+     {
+      "id": "p2",
+      "point": "add excess solute, find mass not dissolved: MP2 add known / stated mass of sodium sulfate (in excess)",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "add excess solute, find mass not dissolved: MP3 water and solute combined in a suitable named container (test-tube / boiling tube / beaker / flask / polystyrene cup)",
+      "marks": 1
+     },
+     {
+      "id": "p4",
+      "point": "add excess solute, find mass not dissolved: MP4 stir / mix / shake",
+      "marks": 1
+     },
+     {
+      "id": "p5",
+      "point": "add excess solute, find mass not dissolved: MP5 filter",
+      "marks": 1
+     },
+     {
+      "id": "p6",
+      "point": "add excess solute, find mass not dissolved: MP6 dry and weigh residue (ignore washing)",
+      "marks": 1
+     },
+     {
+      "id": "p7",
+      "point": "add excess solute, find mass not dissolved: MP7 repeat at (an)other temperature(s)",
+      "marks": 1
+     },
+     {
+      "id": "p8",
+      "point": "add solute gradually, stop when no more dissolves: MP1 known / stated volume of water",
+      "marks": 1,
+      "underlined_required": [
+       "volume"
+      ]
+     },
+     {
+      "id": "p9",
+      "point": "add solute gradually, stop when no more dissolves: MP2 add stated measure of sodium sulfate",
+      "marks": 1
+     },
+     {
+      "id": "p10",
+      "point": "add solute gradually, stop when no more dissolves: MP3 water and solute combined in a suitable named container (test-tube / boiling tube / beaker / flask / polystyrene cup)",
+      "marks": 1
+     },
+     {
+      "id": "p11",
+      "point": "add solute gradually, stop when no more dissolves: MP4 stir / mix / shake",
+      "marks": 1
+     },
+     {
+      "id": "p12",
+      "point": "add solute gradually, stop when no more dissolves: MP5 if all dissolved, add more sodium sulfate",
+      "marks": 1
+     },
+     {
+      "id": "p13",
+      "point": "add solute gradually, stop when no more dissolves: MP6 count number of measures / mass added / mass left from initial supply",
+      "marks": 1
+     },
+     {
+      "id": "p14",
+      "point": "add solute gradually, stop when no more dissolves: MP7 repeat at (an)other temperature(s)",
+      "marks": 1
+     },
+     {
+      "id": "p15",
+      "point": "add excess solute, find mass that dissolves: MP1 known / stated volume of water",
+      "marks": 1,
+      "underlined_required": [
+       "volume"
+      ]
+     },
+     {
+      "id": "p16",
+      "point": "add excess solute, find mass that dissolves: MP2 add excess of sodium sulfate",
+      "marks": 1
+     },
+     {
+      "id": "p17",
+      "point": "add excess solute, find mass that dissolves: MP3 water and solute combined in a suitable named container (test-tube / boiling tube / beaker / flask / polystyrene cup)",
+      "marks": 1
+     },
+     {
+      "id": "p18",
+      "point": "add excess solute, find mass that dissolves: MP4 stir / mix / shake",
+      "marks": 1
+     },
+     {
+      "id": "p19",
+      "point": "add excess solute, find mass that dissolves: MP5 filter",
+      "marks": 1
+     },
+     {
+      "id": "p20",
+      "point": "add excess solute, find mass that dissolves: MP6 heat solution to evaporate all water and weigh residue",
+      "marks": 1
+     },
+     {
+      "id": "p21",
+      "point": "add excess solute, find mass that dissolves: MP7 repeat at (an)other temperature(s)",
+      "marks": 1
+     },
+     {
+      "id": "p22",
+      "point": "fixed mass solute add solvent until all dissolves: MP1 add known volumes / fixed quantities of water gradually to",
+      "marks": 1
+     },
+     {
+      "id": "p23",
+      "point": "fixed mass solute add solvent until all dissolves: MP2 known / stated mass of sodium sulfate",
+      "marks": 1,
+      "underlined_required": [
+       "mass"
+      ]
+     },
+     {
+      "id": "p24",
+      "point": "fixed mass solute add solvent until all dissolves: MP3 water and solute combined in a suitable named container (test-tube / boiling tube / beaker / flask / polystyrene cup)",
+      "marks": 1
+     },
+     {
+      "id": "p25",
+      "point": "fixed mass solute add solvent until all dissolves: MP4 stir / mix / shake",
+      "marks": 1
+     },
+     {
+      "id": "p26",
+      "point": "fixed mass solute add solvent until all dissolves: MP5 if not all dissolved, add more water",
+      "marks": 1
+     },
+     {
+      "id": "p27",
+      "point": "fixed mass solute add solvent until all dissolves: MP6 measure total volume of water added",
+      "marks": 1
+     },
+     {
+      "id": "p28",
+      "point": "fixed mass solute add solvent until all dissolves: MP7 repeat at (an)other temperature(s)",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p1"
+         },
+         {
+          "kind": "point",
+          "point_id": "p2"
+         },
+         {
+          "kind": "point",
+          "point_id": "p3"
+         },
+         {
+          "kind": "point",
+          "point_id": "p4"
+         },
+         {
+          "kind": "point",
+          "point_id": "p5"
+         },
+         {
+          "kind": "point",
+          "point_id": "p6"
+         },
+         {
+          "kind": "point",
+          "point_id": "p7"
+         }
+        ],
+        "cap": 6
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p8"
+         },
+         {
+          "kind": "point",
+          "point_id": "p9"
+         },
+         {
+          "kind": "point",
+          "point_id": "p10"
+         },
+         {
+          "kind": "point",
+          "point_id": "p11"
+         },
+         {
+          "kind": "point",
+          "point_id": "p12"
+         },
+         {
+          "kind": "point",
+          "point_id": "p13"
+         },
+         {
+          "kind": "point",
+          "point_id": "p14"
+         }
+        ],
+        "cap": 6
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p15"
+         },
+         {
+          "kind": "point",
+          "point_id": "p16"
+         },
+         {
+          "kind": "point",
+          "point_id": "p17"
+         },
+         {
+          "kind": "point",
+          "point_id": "p18"
+         },
+         {
+          "kind": "point",
+          "point_id": "p19"
+         },
+         {
+          "kind": "point",
+          "point_id": "p20"
+         },
+         {
+          "kind": "point",
+          "point_id": "p21"
+         }
+        ],
+        "cap": 6
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p22"
+         },
+         {
+          "kind": "point",
+          "point_id": "p23"
+         },
+         {
+          "kind": "point",
+          "point_id": "p24"
+         },
+         {
+          "kind": "point",
+          "point_id": "p25"
+         },
+         {
+          "kind": "point",
+          "point_id": "p26"
+         },
+         {
+          "kind": "point",
+          "point_id": "p27"
+         },
+         {
+          "kind": "point",
+          "point_id": "p28"
+         }
+        ],
+        "cap": 6
+       }
+      ]
+     }
+    },
+    "marks": 6,
+    "notes": "Plan: four alternative methods (excess solute, find mass not dissolved; add solute gradually until no more dissolves; excess solute, find mass that dissolves; fixed mass of solute, add water until all dissolves), each with MP1–MP7; any 6 from one method, max 6. 'volume' is underlined in MP1 of the first three methods and 'mass' in MP2 of the fourth.",
+    "ignored_answers": [
+     "MP6 (excess solute, mass not dissolved): washing"
+    ]
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7",
+      "p8",
+      "p9",
+      "p10",
+      "p11",
+      "p12",
+      "p13",
+      "p14",
+      "p15",
+      "p16",
+      "p17",
+      "p18",
+      "p19",
+      "p20",
+      "p21",
+      "p22",
+      "p23",
+      "p24",
+      "p25",
+      "p26",
+      "p27",
+      "p28"
+     ],
+     "expect": 6
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7"
+     ],
+     "expect": 6
+    },
+    {
+     "awarded": [
+      "p22",
+      "p23",
+      "p24"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p1",
+      "p9",
+      "p16"
+     ],
+     "expect": 1
+    }
+   ]
+  }
+ ]
+}

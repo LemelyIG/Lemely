@@ -20,3 +20,4 @@ Schemes here are NOT verified yet: a separate verifier thread checks them agains
 - 04:24Z 0620_w23_ms_31: complete; 3 overlays
 - 04:24Z 0620_w23_ms_32: complete; 5 overlays
 - 04:25Z 0620_w23_ms_33: complete; 7 overlays (6 refused cells + 7f, a drawn ethene formula det left with no points)
+- 04:25Z 0620_w23_ms_52: complete; 2 overlays (2i; Q3 plan, 4 routes x MP1-MP7, best route, max 6, underlined words kept)
