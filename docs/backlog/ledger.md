@@ -15,7 +15,7 @@ Plans: **fix**, **finish**, **rebase-merge**, **close-superseded** (owner asked 
 | U4 | #248, #394, #395 | `lemely/web/routers/review.py`, `lemely/db/review_repo.py`, `lemely/web/routers/teacher.py`, `lemely/web/routers/class_exams.py`, `tests/test_web_class_exams.py`, `tests/test_web_review.py` | heavy | started | U4 |
 | U5 | #296 | `lemely/web/routers/student.py`, `lemely/db/upload_repo.py` | heavy | started | U5 |
 | U6 | #303, #292 (+ #295 proposed) | `lemely/web/routers/me.py`, `lemely/web/upload_utils.py` (avatar part), `lemely/io/pdf_canonical.py`, `pdf_content_walk.py` (`needs_pass` only) | heavy | started | U6 |
-| U7 | #251 | `scripts/seed_e2e.py`, `web/e2e/global-setup.ts` | light | now | – |
+| U7 | #251 | `scripts/seed_e2e.py`, `web/e2e/global-setup.ts` | light | PR #522, gates green locally, awaiting CI + review | triage thread |
 | U8 | #285, #287, #288, #289, #290, #305, #306 | `lemely/io/pdf_content_walk.py` (+ `pdf_canonical.py` if #295 not in U6), `tests/test_pdf_content_walk*.py`, `tests/pdf_fakes.py` | heavy | after U6 | – |
 | U9 | #286, #291, #294, #301, #304, #250 | `lemely/io/rasterise.py`, `scan_limits.py`, `_scan_common.py`, `scan_render.py`, `answer_extraction.py` (page count only), `tests/test_rasterise.py`, `test_scan_limits.py`, `test_scan_render.py`, `test_review_repo.py` (#250 test only) | heavy | after U6 | – |
 | U10 | #300, #282 | `lemely/core/equivalence.py`, `lemely/core/equivalence_worker.py`, `lemely/runtime/process_start.py`, `lemely/runtime/sandbox.py`, `lemely/accuracy/harness.py`, `tests/test_equivalence.py`, `tests/test_sandbox.py` | light | now | – |
@@ -53,10 +53,10 @@ Plans: **fix**, **finish**, **rebase-merge**, **close-superseded** (owner asked 
 | id | type | files likely touched | deps | §0.7 | plan | unit | thread | status | PR |
 |---|---|---|---|---|---|---|---|---|---|
 | #248 | P1 security | routers/review.py `_raise_for`, db/review_repo.py | none | none | fix | U4 | U4 | in progress | – |
-| #296 | P1 money | routers/student.py, db/upload_repo.py | none | none | **verify-close**: develop already has `upload_repo.claim_run` + token fence (db9e53f2, cites #296) | U5 | U5 | in progress | – |
-| #303 | P1 security | routers/me.py, web/upload_utils.py, io/scan_limits.py (avatar) | none | none | **verify-close**: me.py no longer calls `Image.open`; avatar now checked in the extraction worker (a41516c4, 0c526157) | U6 | U6 | in progress | – |
+| #296 | P1 money | routers/student.py, db/upload_repo.py | none | none | **verify-close**: fixed by merged PR #418 on develop (claim token fence); open only because auto-close fires on main | U5 | U5 | verify-close | #418 |
+| #303 | P1 security | routers/me.py, web/upload_utils.py, io/scan_limits.py (avatar) | none | none | **verify-close**: fixed by merged PR #416 on develop (avatar checked in the extraction worker); open only because auto-close fires on main | U6 | U6 | verify-close | #416 |
 | #292 | P1 | io/pdf_canonical.py `_check_opened`, pdf_content_walk.py `needs_pass` | none | none | fix (still open on develop) | U6 | U6 | in progress | – |
-| #251 | P1 data | scripts/seed_e2e.py, web/e2e/global-setup.ts | none | none | fix | U7 | – | ready | – |
+| #251 | P1 data | scripts/seed_e2e.py (global-setup.ts unchanged: :8000 reuse already refused) | none | none | fix | U7 | triage thread | PR open, awaiting CI + review | #522 |
 | #394 | P1 | routers/teacher.py, routers/class_exams.py, db/review_repo.py | none | none | fix | U4 | U4 | in progress | – |
 | #395 | P1 tests | tests/test_web_class_exams.py | none | none | fix | U4 | U4 | in progress | – |
 | #304 | P2 | rasterise.py, scan_limits.py, scan_render.py, answer_extraction.py | U6 | none | fix | U9 | – | waiting U6 | – |
@@ -89,13 +89,20 @@ Plans: **fix**, **finish**, **rebase-merge**, **close-superseded** (owner asked 
 | #242 | P4 | .github/workflows/ci.yml (new non-blocking Playwright job), seed_e2e.py | U2, U3 (ci.yml), U7 (seed) | none | fix | U19 | – | waiting U2/U3/U7 | – |
 | #283 | P4 docs | .claude/agents/accuracy-measurer.md, .claude/workflows/accuracy-measure.js | none | none | fix | U12 | – | ready | – |
 | #265 | P4 docs | comments in io/answer_extraction.py, correction_ai.py, gemini.py, question_gates.py, reread.py + 11 test files | U9, U10 | none | fix | U20 | – | waiting | – |
-| #201 | P4 umbrella | none (issues to file, then close) | owner D5 | none | owner | owner | triage | comment drafted | – |
-| #307 | owner | io/pdf_canonical.py (OC prune), tests/fakes_reader_agreement.py | – | none | owner (comment) | owner | triage | comment drafted | – |
-| #281 | owner | core/equivalence.py (lost-base rule) | – | none | owner (comment) | owner | triage | comment drafted | – |
-| #299 | owner | none (upstream Pillow report) | – | none | owner (comment) | owner | triage | comment drafted | – |
+| #201 | P4 umbrella | none (issues to file, then close) | owner D5 | none | owner | owner | triage | comment held; coordinator asking owner | – (#284 cites it but left it open on purpose) |
+| #307 | owner | io/pdf_canonical.py (OC prune), tests/fakes_reader_agreement.py | – | none | owner (comment) | owner | triage | analysis posted, left open | – |
+| #281 | owner | core/equivalence.py (lost-base rule) | – | none | owner (comment) | owner | triage | analysis posted, left open | – |
+| #299 | owner | none (upstream Pillow report) | – | none | owner (comment) | owner | triage | analysis posted, left open | – |
 
 ## Clashes between started units
 
 - U2 (#467) and U3 (#444) both modify `.github/workflows/ci.yml`. Whichever merges second rebases onto the first.
 - U6 owns `pdf_canonical.py`; #295 is the same "re-raise MemoryError in every handler" fix. Fold #295 into U6.
 - U8 and U9 wait for U6 (shared `pdf_content_walk.py`, `pdf_canonical.py`, `scan_limits.py`).
+
+## Merged-into-develop check (2026-12-12)
+
+Searched the bodies and titles of the 262 PRs merged into `develop` for `Fixes/Closes/Resolves #N` on every open issue in scope:
+- #296 is fixed by #418 and #303 by #416: both are verify-and-close.
+- #201 matches #284, but #284 says #201 stays open as the umbrella, so it is not done.
+- No other open issue has a merged fix. Plain mentions in #237, #278 and #284 are the PRs whose reviews filed those issues, not fixes.
