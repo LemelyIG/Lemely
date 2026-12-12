@@ -785,8 +785,8 @@
     "name": "Solving equations of the form a^x = b",
     "parentCode": "6",
     "strong": [
-      "exact value of x",
-      "change of base"
+      "change of base",
+      "taking logarithms"
     ],
     "keywords": [
       "solve",
@@ -1487,7 +1487,7 @@
       "two way table"
     ],
     "keywords": [
-      "given that",
+      "conditional",
       "p(a|b)",
       "venn",
       "intersection"
@@ -1568,14 +1568,13 @@
     "parentCode": "14",
     "strong": [
       "suitable distribution",
-      "appropriate distribution",
-      "not be appropriate"
+      "appropriate distribution"
     ],
     "keywords": [
-      "reason",
-      "explain",
       "assumptions",
-      "appropriate"
+      "conditions",
+      "suitable",
+      "normal model"
     ]
   },
   {
@@ -1938,7 +1937,8 @@
       "rod",
       "plank",
       "supports",
-      "pivot"
+      "pivot",
+      "ladder"
     ]
   }
 ]

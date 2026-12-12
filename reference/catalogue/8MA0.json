@@ -485,8 +485,8 @@
     "name": "Solving equations of the form a^x = b",
     "parentCode": "6",
     "strong": [
-      "exact value of x",
-      "change of base"
+      "change of base",
+      "taking logarithms"
     ],
     "keywords": [
       "solve",

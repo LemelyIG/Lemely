@@ -560,6 +560,73 @@ STEMS: list[tuple[str, str, str | None]] = [
 ]
 
 
+# Wordings from the first review that once wrote a wrong topic: phrases shared by several
+# options' sections (the null hypothesis and critical region of any test, "linear
+# programming problem" in D1 and D2, "not be appropriate", "exact value of x", a wall
+# struck directly or obliquely).
+STEMS += [
+    (
+        "9FM0",
+        "Using a 1% level of significance, test whether the mean time has decreased. State your "
+        "null hypothesis and alternative hypothesis and find the critical region for the test "
+        "statistic Z.",
+        None,
+    ),
+    (
+        "9FM0",
+        "The table shows the cost, in pounds, of assigning each of four workers to four tasks. "
+        "Formulate the problem of minimising the total cost as a linear programming problem. You "
+        "must define your decision variables and make your objective function and constraints "
+        "clear.",
+        None,
+    ),
+    (
+        "9FM0",
+        "The table shows the cost, in pounds, of transporting one unit of stock from each of three "
+        "supply points A, B and C to each of three demand points. Formulate the problem as a "
+        "linear programming problem. You must define your decision variables and make your "
+        "objective function and constraints clear.",
+        "81",
+    ),
+    (
+        "9FM0",
+        "Formulate the game as a linear programming problem for player A. Write the constraints as "
+        "inequalities and define your variables clearly.",
+        "85",
+    ),
+    (
+        "9MA0",
+        "Give a reason why it would not be appropriate to use the regression line to estimate the "
+        "rainfall when the temperature is 30 °C.",
+        None,
+    ),
+    (
+        "9MA0",
+        "Explain why the model would not be appropriate for large values of t.",
+        None,
+    ),
+    (
+        "9MA0",
+        "Solve the equation \u221a3x + 2 = 5x \u2212 \u221a3, giving the exact value of x in the "
+        "form a + b\u221a3, where a and b are rational.",
+        None,
+    ),
+    (
+        "9FM0",
+        "A small ball moving on a smooth horizontal floor strikes a smooth vertical wall at right "
+        "angles. The ball rebounds with speed 2 m s\u207b\u00b9.",
+        None,
+    ),
+    (
+        "9FM0",
+        "A particle P of mass 0.4 kg is moving with velocity (4i + 3j) m s\u207b\u00b9 when it "
+        "collides with a fixed smooth vertical wall. The coefficient of restitution between P and "
+        "the wall is 0.5. Find the kinetic energy lost in the impact.",
+        None,
+    ),
+]
+
+
 @pytest.mark.parametrize(("code", "stem", "expected"), STEMS)
 def test_question_stems_get_their_topic_or_none(code: str, stem: str, expected: str | None) -> None:
     match = classify(stem, _taxonomy(code))

@@ -729,13 +729,13 @@
     "name": "Integration using partial fractions",
     "parentCode": "5",
     "strong": [
-      "partial fractions"
+      "using partial fractions"
     ],
     "keywords": [
       "integrate",
       "logarithm",
       "exact value",
-      "express"
+      "partial fractions"
     ]
   },
   {
@@ -1251,8 +1251,8 @@
     ],
     "keywords": [
       "identity",
-      "prove",
-      "show"
+      "hence prove",
+      "identities"
     ]
   },
   {
@@ -1267,9 +1267,9 @@
       "t formula to find"
     ],
     "keywords": [
-      "solve",
       "equation",
-      "interval"
+      "interval",
+      "tan(x/2)"
     ]
   },
   {
@@ -2252,10 +2252,10 @@
       "mean of a poisson"
     ],
     "keywords": [
-      "significance",
-      "critical region",
-      "null hypothesis",
-      "test"
+      "poisson",
+      "per hour",
+      "mean number",
+      "occurrences"
     ]
   },
   {
@@ -2271,9 +2271,9 @@
     ],
     "keywords": [
       "geometric",
-      "significance level",
-      "first",
-      "alternative hypothesis"
+      "first success",
+      "trials",
+      "until"
     ]
   },
   {
@@ -2987,7 +2987,6 @@
     "name": "Direct impact and Newton's law of restitution",
     "parentCode": "54",
     "strong": [
-      "coefficient of restitution",
       "loss of kinetic energy",
       "loss in kinetic energy"
     ],
@@ -2995,7 +2994,8 @@
       "collide",
       "directly",
       "smooth spheres",
-      "opposite directions"
+      "opposite directions",
+      "coefficient of restitution"
     ]
   },
   {
@@ -3008,14 +3008,15 @@
     "strong": [
       "second collision",
       "further collision",
-      "subsequent collision",
-      "collides with the wall"
+      "subsequent collision"
     ],
     "keywords": [
       "successive",
-      "wall",
       "rebounds",
-      "no further"
+      "no further",
+      "at right angles",
+      "collides with the wall",
+      "smooth vertical wall"
     ]
   },
   {
@@ -3056,13 +3057,14 @@
     "parentCode": "55",
     "strong": [
       "second wall",
-      "vertical walls",
-      "smooth vertical wall"
+      "vertical walls"
     ],
     "keywords": [
       "walls",
-      "rebounds",
-      "at right angles"
+      "oblique",
+      "angle with the wall",
+      "velocity (",
+      "j) m s"
     ]
   },
   {
@@ -3138,7 +3140,7 @@
       "moment of",
       "masses",
       "coordinates",
-      "rod"
+      "particles at"
     ]
   },
   {
@@ -3620,14 +3622,14 @@
     "strong": [
       "slack variable",
       "surplus variable",
-      "formulate this situation",
-      "objective function"
+      "formulate this situation"
     ],
     "keywords": [
       "constraints",
       "maximise",
       "minimise",
-      "decision variables"
+      "decision variables",
+      "objective function"
     ]
   },
   {
@@ -3730,7 +3732,7 @@
       "shadow costs",
       "entering cell",
       "exiting",
-      "optimal"
+      "improved solution"
     ]
   },
   {
@@ -3745,9 +3747,10 @@
     ],
     "keywords": [
       "decision variables",
-      "objective",
-      "constraints",
-      "xij"
+      "xij",
+      "supply points",
+      "demand",
+      "transporting"
     ]
   },
   {
@@ -3793,8 +3796,9 @@
     ],
     "keywords": [
       "xij",
-      "objective",
-      "constraints"
+      "workers",
+      "tasks",
+      "assigning"
     ]
   },
   {
@@ -3923,10 +3927,10 @@
     ],
     "keywords": [
       "stage",
-      "state",
-      "action",
       "minimax",
-      "maximin"
+      "maximin",
+      "optimal policy",
+      "route"
     ]
   },
   {

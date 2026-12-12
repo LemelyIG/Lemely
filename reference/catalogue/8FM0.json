@@ -691,8 +691,8 @@
     ],
     "keywords": [
       "identity",
-      "prove",
-      "show"
+      "hence prove",
+      "identities"
     ]
   },
   {
@@ -707,9 +707,9 @@
       "t formula to find"
     ],
     "keywords": [
-      "solve",
       "equation",
-      "interval"
+      "interval",
+      "tan(x/2)"
     ]
   },
   {
@@ -1338,10 +1338,10 @@
       "mean of a poisson"
     ],
     "keywords": [
-      "significance",
-      "critical region",
-      "null hypothesis",
-      "test"
+      "mean number",
+      "occurrences",
+      "test the rate",
+      "number of calls"
     ]
   },
   {
@@ -1664,14 +1664,15 @@
     "strong": [
       "second collision",
       "further collision",
-      "subsequent collision",
-      "collides with the wall"
+      "subsequent collision"
     ],
     "keywords": [
       "successive",
-      "wall",
       "rebounds",
-      "no further"
+      "no further",
+      "at right angles",
+      "collides with the wall",
+      "smooth vertical wall"
     ]
   },
   {
@@ -1728,7 +1729,7 @@
       "moment of",
       "masses",
       "coordinates",
-      "rod"
+      "particles at"
     ]
   },
   {
@@ -1768,7 +1769,7 @@
     "name": "Acceleration depending on time or velocity",
     "parentCode": "63",
     "strong": [
-      "v dv/dx",
+      "dv/dt",
       "acceleration of p is"
     ],
     "keywords": [
@@ -2021,15 +2022,14 @@
     "name": "Formulating problems as linear programs",
     "parentCode": "75",
     "strong": [
-      "linear programming problem",
-      "objective function",
       "formulate this situation"
     ],
     "keywords": [
       "constraints",
       "maximise",
       "minimise",
-      "decision variables"
+      "decision variables",
+      "objective function"
     ]
   },
   {
