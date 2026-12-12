@@ -1,0 +1,443 @@
+{
+ "format": "l8r-overlay-1",
+ "stem": "0620_s25_ms_33",
+ "ms_pdf": "0620_s25_ms_33.pdf",
+ "ms_pdf_sha256": "e2cafe8a318b0815da5aa9b388f43c1ce1bbb8b94bddaf63116feb8a377924b4",
+ "entries": [
+  {
+   "question_id": "3a_ii",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: unmarked_rows (a multi-mark point over printed rows with no mark beside any row)",
+   "parent_id": "3a",
+   "leaf_marks": 2,
+   "pdf_page": 8,
+   "printed_text": "1 mark each for any 2 of:\n• petroleum is heated / vapourised / evaporated\n• fractionating column has a temperature gradient / column is hot at bottom and cold at top\n• fractions condense (when they get to their boiling points)\n• fractions are piped off as liquids",
+   "replace": {
+    "type": "explanation",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "petroleum is heated / vapourised / evaporated",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "fractionating column has a temperature gradient / column is hot at bottom and cold at top",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "fractions condense (when they get to their boiling points)",
+      "marks": 1
+     },
+     {
+      "id": "p4",
+      "point": "fractions are piped off as liquids",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       }
+      ],
+      "cap": 2
+     }
+    },
+    "marks": 2,
+    "notes": "1 mark each for any 2 of the four points."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p4"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "3a_iv",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: unmarked_rows (a multi-mark point over printed rows with no mark beside any row)",
+   "parent_id": "3a",
+   "leaf_marks": 2,
+   "pdf_page": 8,
+   "printed_text": "bitumen – making roads\nlubricating oil – waxes and polishes\nnaphtha – chemical feedstock\nall 3 correct = 2 marks\n1 correct = 1 mark",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "all three correct: bitumen – making roads; lubricating oil – waxes and polishes; naphtha – chemical feedstock",
+      "marks": 2
+     },
+     {
+      "id": "p2",
+      "point": "one or two of: bitumen – making roads; lubricating oil – waxes and polishes; naphtha – chemical feedstock",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "marks": 2,
+    "notes": "All 3 pairings correct = 2 marks; 1 correct = 1 mark (credit the 2-mark or the 1-mark point, not both)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "3b_i",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: unmarked_rows (a multi-mark point over printed rows with no mark beside any row)",
+   "parent_id": "3b",
+   "leaf_marks": 2,
+   "pdf_page": 9,
+   "printed_text": "displayed formula of ethanoic acid\n[drawn: H3C–C(=O)–O–H with every bond shown]\nwhole molecule correct = 2 marks\nno covalent bond between O-H = 1 mark",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "displayed formula of ethanoic acid: whole molecule correct",
+      "marks": 2
+     },
+     {
+      "id": "p2",
+      "point": "displayed formula of ethanoic acid with no covalent bond between O-H",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "marks": 2,
+    "notes": "The scheme names the answer in words: the displayed formula of ethanoic acid (drawn beside it: CH₃ with three C–H bonds, C=O, O–H, every bond shown). Whole molecule correct = 2 marks; no covalent bond between O-H = 1 mark."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "4a_ii",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: table_cells (the answer is a grid)",
+   "parent_id": "4a",
+   "leaf_marks": 3,
+   "pdf_page": 10,
+   "printed_text": "table: rows ¹⁴₇N and ¹⁵₇N; columns protons / neutrons / electrons\n¹⁴₇N: 7 | 7 | 7\n¹⁵₇N: 7 | 8 | 7\n(1) under each column",
+   "replace": {
+    "type": "table",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "protons: 7 (for ¹⁴₇N) and 7 (for ¹⁵₇N)",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "neutrons: 7 (for ¹⁴₇N) and 8 (for ¹⁵₇N)",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "electrons: 7 (for ¹⁴₇N) and 7 (for ¹⁵₇N)",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "marks": 3,
+    "notes": "One mark per column of the table, both rows correct: protons 7, 7; neutrons 7, 8; electrons 7, 7."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "8a_ii",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: unmarked_rows (a multi-mark point over printed rows with no mark beside any row)",
+   "parent_id": "8a",
+   "leaf_marks": 2,
+   "pdf_page": 13,
+   "printed_text": "1 mark each for any two of:\n• increase the concentration (of the acid)\n• add a catalyst\n• increase (surface) area of metal / smaller pieces of metal",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "increase the concentration (of the acid)",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "add a catalyst",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "increase (surface) area of metal / smaller pieces of metal",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ],
+      "cap": 2
+     }
+    },
+    "marks": 2,
+    "notes": "1 mark each for any two of the three."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "8d",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: unmarked_rows (a multi-mark point over printed rows with no mark beside any row)",
+   "parent_id": "8",
+   "leaf_marks": 2,
+   "pdf_page": 13,
+   "printed_text": "1 mark each for any 2 of:\n• malleable\n• ductile\n• good electrical conductor\n• high melting point / high boiling point",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "malleable",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "ductile",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "good electrical conductor",
+      "marks": 1
+     },
+     {
+      "id": "p4",
+      "point": "high melting point / high boiling point",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       }
+      ],
+      "cap": 2
+     }
+    },
+    "marks": 2,
+    "notes": "1 mark each for any 2 of the four."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p4"
+     ],
+     "expect": 1
+    }
+   ]
+  }
+ ]
+}
