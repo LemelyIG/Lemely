@@ -1,0 +1,312 @@
+[
+  {
+    "kind": "subject",
+    "code": "WME02",
+    "name": "IAL Mechanics 2 (M2)",
+    "board": "edexcel",
+    "active": false,
+    "qualificationLevel": "a_level",
+    "syllabusVersion": "2018 Issue 3",
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/International%20Advanced%20Level/Mathematics/2018/Specification-and-Sample-Assessment/international-a-level-maths-spec.pdf"
+  },
+  {
+    "kind": "paper",
+    "board": "edexcel",
+    "subjectCode": "WME02",
+    "paperNumber": 1,
+    "name": "M2: Mechanics 2 (WME02/01)",
+    "tier": null,
+    "durationMinutes": 90,
+    "totalMarks": 75,
+    "practical": false,
+    "sourceDocument": "International Advanced Level Mathematics, Further Mathematics and Pure Mathematics specification, Issue 3 (April 2019)",
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/International%20Advanced%20Level/Mathematics/2018/Specification-and-Sample-Assessment/international-a-level-maths-spec.pdf",
+    "syllabusVersion": "2018 Issue 3"
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WME02",
+    "code": "1",
+    "name": "Kinematics of a particle moving in a straight line or plane",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WME02",
+    "code": "1.1",
+    "name": "Vertical motion under gravity",
+    "parentCode": "1",
+    "strong": [
+      "projected vertically",
+      "under gravity"
+    ],
+    "keywords": [
+      "vertical",
+      "greatest height",
+      "gravity",
+      "projected"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WME02",
+    "code": "1.2",
+    "name": "Projectiles",
+    "parentCode": "1",
+    "strong": [
+      "projectile",
+      "angle of projection"
+    ],
+    "keywords": [
+      "projected",
+      "horizontal",
+      "range",
+      "time of flight"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WME02",
+    "code": "1.3",
+    "name": "Variable acceleration as a function of time",
+    "parentCode": "1",
+    "strong": [
+      "a function of t",
+      "velocity v m s"
+    ],
+    "keywords": [
+      "velocity",
+      "acceleration",
+      "time t",
+      "differentiate"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WME02",
+    "code": "1.4",
+    "name": "Differentiating and integrating vectors with time",
+    "parentCode": "1",
+    "strong": [
+      "velocity vector",
+      "position vector"
+    ],
+    "keywords": [
+      "speed",
+      "vector",
+      "time t",
+      "integrate"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WME02",
+    "code": "2",
+    "name": "Centres of mass",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WME02",
+    "code": "2.1",
+    "name": "Centre of mass of particles",
+    "parentCode": "2",
+    "strong": [
+      "centre of mass of the particles",
+      "system of particles"
+    ],
+    "keywords": [
+      "particles",
+      "masses",
+      "coordinates",
+      "centre of mass"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WME02",
+    "code": "2.2",
+    "name": "Centre of mass of laminas and composite figures",
+    "parentCode": "2",
+    "strong": [
+      "uniform lamina",
+      "composite"
+    ],
+    "keywords": [
+      "lamina",
+      "centre of mass",
+      "triangle",
+      "semicircle"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WME02",
+    "code": "2.3",
+    "name": "Equilibrium of a suspended lamina",
+    "parentCode": "2",
+    "strong": [
+      "freely suspended",
+      "hangs in equilibrium"
+    ],
+    "keywords": [
+      "suspended",
+      "angle",
+      "vertical",
+      "lamina"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WME02",
+    "code": "3",
+    "name": "Work and energy",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WME02",
+    "code": "3.1",
+    "name": "Work, energy and power",
+    "parentCode": "3",
+    "strong": [
+      "work energy principle",
+      "work done",
+      "power of"
+    ],
+    "keywords": [
+      "kinetic energy",
+      "potential energy",
+      "power",
+      "watts",
+      "resistance"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WME02",
+    "code": "4",
+    "name": "Collisions",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WME02",
+    "code": "4.1",
+    "name": "Momentum and impulse in vector form",
+    "parentCode": "4",
+    "strong": [
+      "impulse vector",
+      "impulse of"
+    ],
+    "keywords": [
+      "momentum",
+      "vector",
+      "velocity",
+      "impulse"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WME02",
+    "code": "4.2",
+    "name": "Direct impact and Newton's law of restitution",
+    "parentCode": "4",
+    "strong": [
+      "coefficient of restitution",
+      "loss of kinetic energy"
+    ],
+    "keywords": [
+      "collide",
+      "direct",
+      "restitution",
+      "elastic"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WME02",
+    "code": "4.3",
+    "name": "Successive impacts",
+    "parentCode": "4",
+    "strong": [
+      "further collision",
+      "subsequent collision"
+    ],
+    "keywords": [
+      "successive",
+      "wall",
+      "collisions",
+      "rebounds"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WME02",
+    "code": "5",
+    "name": "Statics of rigid bodies",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WME02",
+    "code": "5.1",
+    "name": "Moments in statics of rigid bodies",
+    "parentCode": "5",
+    "strong": [
+      "taking moments",
+      "moments about"
+    ],
+    "keywords": [
+      "moment",
+      "rod",
+      "ladder",
+      "hinged"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WME02",
+    "code": "5.2",
+    "name": "Equilibrium of rigid bodies",
+    "parentCode": "5",
+    "strong": [
+      "ladder rests",
+      "on the point of slipping"
+    ],
+    "keywords": [
+      "equilibrium",
+      "friction",
+      "reaction",
+      "rough ground"
+    ]
+  }
+]

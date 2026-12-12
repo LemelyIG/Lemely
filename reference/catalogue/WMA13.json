@@ -1,0 +1,426 @@
+[
+  {
+    "kind": "subject",
+    "code": "WMA13",
+    "name": "IAL Pure Mathematics 3 (P3)",
+    "board": "edexcel",
+    "active": false,
+    "qualificationLevel": "a_level",
+    "syllabusVersion": "2018 Issue 3",
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/International%20Advanced%20Level/Mathematics/2018/Specification-and-Sample-Assessment/international-a-level-maths-spec.pdf"
+  },
+  {
+    "kind": "paper",
+    "board": "edexcel",
+    "subjectCode": "WMA13",
+    "paperNumber": 1,
+    "name": "P3: Pure Mathematics 3 (WMA13/01)",
+    "tier": null,
+    "durationMinutes": 90,
+    "totalMarks": 75,
+    "practical": false,
+    "sourceDocument": "International Advanced Level Mathematics, Further Mathematics and Pure Mathematics specification, Issue 3 (April 2019)",
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/International%20Advanced%20Level/Mathematics/2018/Specification-and-Sample-Assessment/international-a-level-maths-spec.pdf",
+    "syllabusVersion": "2018 Issue 3"
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA13",
+    "code": "1",
+    "name": "Algebra and functions",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA13",
+    "code": "1.1",
+    "name": "Simplifying rational expressions",
+    "parentCode": "1",
+    "strong": [
+      "single fraction",
+      "simplest form"
+    ],
+    "keywords": [
+      "fraction",
+      "factorise",
+      "cancel",
+      "algebraic division",
+      "rational"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA13",
+    "code": "1.2",
+    "name": "Functions, domain, range, composite and inverse",
+    "parentCode": "1",
+    "strong": [
+      "inverse function",
+      "composite function",
+      "range of"
+    ],
+    "keywords": [
+      "domain",
+      "range",
+      "fg(x)",
+      "one to one",
+      "function"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA13",
+    "code": "1.3",
+    "name": "The modulus function",
+    "parentCode": "1",
+    "strong": [
+      "modulus",
+      "y = |"
+    ],
+    "keywords": [
+      "absolute",
+      "graph",
+      "v shaped",
+      "solve"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA13",
+    "code": "1.4",
+    "name": "Combinations of graph transformations",
+    "parentCode": "1",
+    "strong": [
+      "combination of transformations",
+      "y = 2f(x"
+    ],
+    "keywords": [
+      "transformation",
+      "stretch",
+      "translation",
+      "sketch"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA13",
+    "code": "2",
+    "name": "Trigonometry",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA13",
+    "code": "2.1",
+    "name": "Reciprocal and inverse trigonometric functions",
+    "parentCode": "2",
+    "strong": [
+      "arcsin",
+      "arccos",
+      "arctan",
+      "cosec"
+    ],
+    "keywords": [
+      "sec",
+      "cot",
+      "inverse",
+      "restricted domain"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA13",
+    "code": "2.2",
+    "name": "Identities with sec^2 and cosec^2",
+    "parentCode": "2",
+    "strong": [
+      "sec^2",
+      "cosec^2",
+      "cot^2"
+    ],
+    "keywords": [
+      "identity",
+      "tan^2",
+      "prove",
+      "show that"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA13",
+    "code": "2.3",
+    "name": "Double angle and compound angle formulae, R cos(θ ± α)",
+    "parentCode": "2",
+    "strong": [
+      "double angle",
+      "compound angle",
+      "r cos",
+      "r sin"
+    ],
+    "keywords": [
+      "sin 2",
+      "cos 2",
+      "maximum value",
+      "express",
+      "formulae"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA13",
+    "code": "3",
+    "name": "Exponentials and logarithms",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA13",
+    "code": "3.1",
+    "name": "The function e^x",
+    "parentCode": "3",
+    "strong": [
+      "e^x",
+      "exponential function"
+    ],
+    "keywords": [
+      "exponential",
+      "graph",
+      "asymptote",
+      "exact"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA13",
+    "code": "3.2",
+    "name": "The function ln x",
+    "parentCode": "3",
+    "strong": [
+      "ln x",
+      "natural logarithm"
+    ],
+    "keywords": [
+      "exponential",
+      "inverse",
+      "graph",
+      "exact"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA13",
+    "code": "3.3",
+    "name": "Logarithmic graphs to estimate parameters",
+    "parentCode": "3",
+    "strong": [
+      "log y against",
+      "straight line graph"
+    ],
+    "keywords": [
+      "log",
+      "estimate",
+      "gradient",
+      "intercept",
+      "constants"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA13",
+    "code": "4",
+    "name": "Differentiation",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA13",
+    "code": "4.1",
+    "name": "Differentiating e^kx, ln kx and trigonometric functions",
+    "parentCode": "4",
+    "strong": [
+      "differentiate e",
+      "derivative of ln"
+    ],
+    "keywords": [
+      "e^x",
+      "ln x",
+      "sin x",
+      "differentiate",
+      "dy/dx"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA13",
+    "code": "4.2",
+    "name": "Product, quotient and chain rules",
+    "parentCode": "4",
+    "strong": [
+      "product rule",
+      "quotient rule",
+      "chain rule"
+    ],
+    "keywords": [
+      "differentiate",
+      "dy/dx",
+      "derivative",
+      "simplify"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA13",
+    "code": "4.3",
+    "name": "dy/dx as the reciprocal of dx/dy",
+    "parentCode": "4",
+    "strong": [
+      "dx/dy",
+      "x = f(y)"
+    ],
+    "keywords": [
+      "dy/dx",
+      "reciprocal",
+      "in terms of",
+      "gradient"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA13",
+    "code": "4.4",
+    "name": "Exponential growth and decay",
+    "parentCode": "4",
+    "strong": [
+      "exponential growth",
+      "exponential decay",
+      "rate of decay"
+    ],
+    "keywords": [
+      "growth",
+      "decay",
+      "model",
+      "initial",
+      "population"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA13",
+    "code": "5",
+    "name": "Integration",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA13",
+    "code": "5.1",
+    "name": "Integrating e^kx, 1/x, sin kx and cos kx",
+    "parentCode": "5",
+    "strong": [
+      "integrate e",
+      "ln|x|"
+    ],
+    "keywords": [
+      "integrate",
+      "sin x",
+      "cos x",
+      "e^x",
+      "exact"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA13",
+    "code": "5.2",
+    "name": "Integration by recognition of known derivatives",
+    "parentCode": "5",
+    "strong": [
+      "f'(x)/f(x)",
+      "by inspection"
+    ],
+    "keywords": [
+      "integrate",
+      "ln x",
+      "recognition",
+      "reverse chain"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA13",
+    "code": "6",
+    "name": "Numerical methods",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA13",
+    "code": "6.1",
+    "name": "Locating roots by change of sign",
+    "parentCode": "6",
+    "strong": [
+      "change of sign",
+      "root lies between"
+    ],
+    "keywords": [
+      "root",
+      "interval",
+      "continuous",
+      "sign"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA13",
+    "code": "6.2",
+    "name": "Iterative methods and recurrence relations",
+    "parentCode": "6",
+    "strong": [
+      "iterative formula",
+      "iteration"
+    ],
+    "keywords": [
+      "x_{n+1}",
+      "x_1",
+      "iterate",
+      "approximation",
+      "decimal places"
+    ]
+  }
+]

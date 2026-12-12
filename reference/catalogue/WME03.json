@@ -1,0 +1,292 @@
+[
+  {
+    "kind": "subject",
+    "code": "WME03",
+    "name": "IAL Mechanics 3 (M3)",
+    "board": "edexcel",
+    "active": false,
+    "qualificationLevel": "a_level",
+    "syllabusVersion": "2018 Issue 3",
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/International%20Advanced%20Level/Mathematics/2018/Specification-and-Sample-Assessment/international-a-level-maths-spec.pdf"
+  },
+  {
+    "kind": "paper",
+    "board": "edexcel",
+    "subjectCode": "WME03",
+    "paperNumber": 1,
+    "name": "M3: Mechanics 3 (WME03/01)",
+    "tier": null,
+    "durationMinutes": 90,
+    "totalMarks": 75,
+    "practical": false,
+    "sourceDocument": "International Advanced Level Mathematics, Further Mathematics and Pure Mathematics specification, Issue 3 (April 2019)",
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/International%20Advanced%20Level/Mathematics/2018/Specification-and-Sample-Assessment/international-a-level-maths-spec.pdf",
+    "syllabusVersion": "2018 Issue 3"
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WME03",
+    "code": "1",
+    "name": "Further kinematics",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WME03",
+    "code": "1.1",
+    "name": "Acceleration as a function of displacement or time",
+    "parentCode": "1",
+    "strong": [
+      "v dv/dx",
+      "function of x"
+    ],
+    "keywords": [
+      "acceleration",
+      "velocity",
+      "displacement",
+      "variable"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WME03",
+    "code": "2",
+    "name": "Elastic strings and springs",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WME03",
+    "code": "2.1",
+    "name": "Hooke's law",
+    "parentCode": "2",
+    "strong": [
+      "modulus of elasticity",
+      "natural length"
+    ],
+    "keywords": [
+      "elastic string",
+      "spring",
+      "extension",
+      "hooke"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WME03",
+    "code": "2.2",
+    "name": "Elastic potential energy",
+    "parentCode": "2",
+    "strong": [
+      "elastic potential energy",
+      "energy stored"
+    ],
+    "keywords": [
+      "elastic",
+      "string",
+      "spring",
+      "energy"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WME03",
+    "code": "3",
+    "name": "Further dynamics",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WME03",
+    "code": "3.1",
+    "name": "Variable forces in one dimension",
+    "parentCode": "3",
+    "strong": [
+      "variable force",
+      "force of magnitude"
+    ],
+    "keywords": [
+      "force",
+      "newton",
+      "dv/dt",
+      "distance"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WME03",
+    "code": "3.2",
+    "name": "Simple harmonic motion",
+    "parentCode": "3",
+    "strong": [
+      "simple harmonic motion",
+      "amplitude"
+    ],
+    "keywords": [
+      "period",
+      "oscillation",
+      "shm",
+      "maximum speed"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WME03",
+    "code": "3.3",
+    "name": "Oscillations on elastic strings and springs",
+    "parentCode": "3",
+    "strong": [
+      "oscillates",
+      "attached to one end"
+    ],
+    "keywords": [
+      "elastic",
+      "spring",
+      "string",
+      "equilibrium position"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WME03",
+    "code": "4",
+    "name": "Motion in a circle",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WME03",
+    "code": "4.1",
+    "name": "Angular speed",
+    "parentCode": "4",
+    "strong": [
+      "angular speed",
+      "rad s"
+    ],
+    "keywords": [
+      "revolutions",
+      "angular",
+      "circle",
+      "speed"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WME03",
+    "code": "4.2",
+    "name": "Radial acceleration in circular motion",
+    "parentCode": "4",
+    "strong": [
+      "radial acceleration",
+      "towards the centre"
+    ],
+    "keywords": [
+      "acceleration",
+      "circular",
+      "v^2/r",
+      "circle"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WME03",
+    "code": "4.3",
+    "name": "Motion in a horizontal circle",
+    "parentCode": "4",
+    "strong": [
+      "horizontal circle",
+      "conical pendulum"
+    ],
+    "keywords": [
+      "circle",
+      "string",
+      "banked",
+      "horizontal"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WME03",
+    "code": "4.4",
+    "name": "Motion in a vertical circle",
+    "parentCode": "4",
+    "strong": [
+      "vertical circle",
+      "complete circles"
+    ],
+    "keywords": [
+      "circle",
+      "top",
+      "leaves the surface",
+      "speed"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WME03",
+    "code": "5",
+    "name": "Statics of rigid bodies",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WME03",
+    "code": "5.1",
+    "name": "Centres of mass of rigid bodies",
+    "parentCode": "5",
+    "strong": [
+      "uniform solid",
+      "centre of mass of the solid"
+    ],
+    "keywords": [
+      "hemisphere",
+      "cone",
+      "solid",
+      "centre of mass"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WME03",
+    "code": "5.2",
+    "name": "Equilibrium of rigid bodies",
+    "parentCode": "5",
+    "strong": [
+      "about to topple",
+      "resting with"
+    ],
+    "keywords": [
+      "equilibrium",
+      "topple",
+      "plane",
+      "solid"
+    ]
+  }
+]

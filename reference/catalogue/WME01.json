@@ -1,0 +1,309 @@
+[
+  {
+    "kind": "subject",
+    "code": "WME01",
+    "name": "IAL Mechanics 1 (M1)",
+    "board": "edexcel",
+    "active": false,
+    "qualificationLevel": "as_level",
+    "syllabusVersion": "2018 Issue 3",
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/International%20Advanced%20Level/Mathematics/2018/Specification-and-Sample-Assessment/international-a-level-maths-spec.pdf"
+  },
+  {
+    "kind": "paper",
+    "board": "edexcel",
+    "subjectCode": "WME01",
+    "paperNumber": 1,
+    "name": "M1: Mechanics 1 (WME01/01)",
+    "tier": null,
+    "durationMinutes": 90,
+    "totalMarks": 75,
+    "practical": false,
+    "sourceDocument": "International Advanced Level Mathematics, Further Mathematics and Pure Mathematics specification, Issue 3 (April 2019)",
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/International%20Advanced%20Level/Mathematics/2018/Specification-and-Sample-Assessment/international-a-level-maths-spec.pdf",
+    "syllabusVersion": "2018 Issue 3"
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WME01",
+    "code": "1",
+    "name": "Mathematical models in mechanics",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WME01",
+    "code": "1.1",
+    "name": "Mathematical modelling in mechanics",
+    "parentCode": "1",
+    "strong": [
+      "modelling assumption",
+      "model the"
+    ],
+    "keywords": [
+      "particle",
+      "light",
+      "inextensible",
+      "smooth",
+      "rough",
+      "lamina"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WME01",
+    "code": "2",
+    "name": "Vectors in mechanics",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WME01",
+    "code": "2.1",
+    "name": "Magnitude, direction and resultant of vectors",
+    "parentCode": "2",
+    "strong": [
+      "bearing",
+      "resultant of"
+    ],
+    "keywords": [
+      "magnitude",
+      "direction",
+      "vector",
+      "components"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WME01",
+    "code": "2.2",
+    "name": "Vectors for displacement, velocity, acceleration and force",
+    "parentCode": "2",
+    "strong": [
+      "position vector",
+      "velocity vector"
+    ],
+    "keywords": [
+      "vector",
+      "km h",
+      "constant velocity",
+      "relative",
+      "displacement"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WME01",
+    "code": "3",
+    "name": "Kinematics of a particle moving in a straight line",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WME01",
+    "code": "3.1",
+    "name": "Constant acceleration in a straight line",
+    "parentCode": "3",
+    "strong": [
+      "constant acceleration",
+      "speed time graph",
+      "velocity time graph"
+    ],
+    "keywords": [
+      "suvat",
+      "acceleration",
+      "decelerates",
+      "distance",
+      "seconds"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WME01",
+    "code": "4",
+    "name": "Dynamics of a particle moving in a straight line or plane",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WME01",
+    "code": "4.1",
+    "name": "Force and Newton's laws of motion",
+    "parentCode": "4",
+    "strong": [
+      "resultant force",
+      "f = ma"
+    ],
+    "keywords": [
+      "force",
+      "mass",
+      "acceleration",
+      "newtons"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WME01",
+    "code": "4.2",
+    "name": "Connected particles",
+    "parentCode": "4",
+    "strong": [
+      "connected by a light inextensible string",
+      "passes over a smooth pulley"
+    ],
+    "keywords": [
+      "pulley",
+      "tension",
+      "string",
+      "connected",
+      "released from rest"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WME01",
+    "code": "4.3",
+    "name": "Momentum and impulse",
+    "parentCode": "4",
+    "strong": [
+      "impulse",
+      "conservation of momentum"
+    ],
+    "keywords": [
+      "momentum",
+      "collide",
+      "collision",
+      "speed"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WME01",
+    "code": "4.4",
+    "name": "Friction in dynamics",
+    "parentCode": "4",
+    "strong": [
+      "coefficient of friction between",
+      "rough plane"
+    ],
+    "keywords": [
+      "friction",
+      "slides",
+      "inclined",
+      "decelerat"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WME01",
+    "code": "5",
+    "name": "Statics of a particle",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WME01",
+    "code": "5.1",
+    "name": "Resolving forces",
+    "parentCode": "5",
+    "strong": [
+      "resolving",
+      "components of the force"
+    ],
+    "keywords": [
+      "resolve",
+      "horizontal",
+      "vertical",
+      "angle"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WME01",
+    "code": "5.2",
+    "name": "Equilibrium of a particle",
+    "parentCode": "5",
+    "strong": [
+      "in equilibrium",
+      "normal reaction"
+    ],
+    "keywords": [
+      "equilibrium",
+      "tension",
+      "thrust",
+      "weight"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WME01",
+    "code": "5.3",
+    "name": "Friction in statics",
+    "parentCode": "5",
+    "strong": [
+      "limiting equilibrium",
+      "on the point of"
+    ],
+    "keywords": [
+      "friction",
+      "coefficient",
+      "rough",
+      "slipping"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WME01",
+    "code": "6",
+    "name": "Moments",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WME01",
+    "code": "6.1",
+    "name": "Moments of forces",
+    "parentCode": "6",
+    "strong": [
+      "moments about",
+      "taking moments"
+    ],
+    "keywords": [
+      "moment",
+      "beam",
+      "rod",
+      "plank",
+      "supports"
+    ]
+  }
+]

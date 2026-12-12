@@ -1,0 +1,544 @@
+[
+  {
+    "kind": "subject",
+    "code": "WFM03",
+    "name": "IAL Further Pure Mathematics 3 (FP3)",
+    "board": "edexcel",
+    "active": false,
+    "qualificationLevel": "a_level",
+    "syllabusVersion": "2018 Issue 3",
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/International%20Advanced%20Level/Mathematics/2018/Specification-and-Sample-Assessment/international-a-level-maths-spec.pdf"
+  },
+  {
+    "kind": "paper",
+    "board": "edexcel",
+    "subjectCode": "WFM03",
+    "paperNumber": 1,
+    "name": "FP3: Further Pure Mathematics 3 (WFM03/01)",
+    "tier": null,
+    "durationMinutes": 90,
+    "totalMarks": 75,
+    "practical": false,
+    "sourceDocument": "International Advanced Level Mathematics, Further Mathematics and Pure Mathematics specification, Issue 3 (April 2019)",
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/International%20Advanced%20Level/Mathematics/2018/Specification-and-Sample-Assessment/international-a-level-maths-spec.pdf",
+    "syllabusVersion": "2018 Issue 3"
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM03",
+    "code": "1",
+    "name": "Hyperbolic functions",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM03",
+    "code": "1.1",
+    "name": "Hyperbolic functions and their graphs",
+    "parentCode": "1",
+    "strong": [
+      "in terms of e^x",
+      "cosh^2"
+    ],
+    "keywords": [
+      "sinh",
+      "cosh",
+      "tanh",
+      "hyperbolic",
+      "exponentials",
+      "graph",
+      "identity"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM03",
+    "code": "1.2",
+    "name": "Inverse hyperbolic functions",
+    "parentCode": "1",
+    "strong": [
+      "logarithmic form",
+      "inverse hyperbolic"
+    ],
+    "keywords": [
+      "arsinh",
+      "arcosh",
+      "artanh",
+      "inverse",
+      "logarithm",
+      "hyperbolic"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM03",
+    "code": "2",
+    "name": "Further coordinate systems",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM03",
+    "code": "2.1",
+    "name": "Equations of the ellipse and hyperbola",
+    "parentCode": "2",
+    "strong": [
+      "ellipse",
+      "x^2/a^2"
+    ],
+    "keywords": [
+      "hyperbola",
+      "parametric",
+      "cartesian",
+      "equation"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM03",
+    "code": "2.2",
+    "name": "Focus, directrix and eccentricity",
+    "parentCode": "2",
+    "strong": [
+      "eccentricity",
+      "directrices",
+      "foci"
+    ],
+    "keywords": [
+      "focus",
+      "directrix",
+      "ellipse",
+      "hyperbola"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM03",
+    "code": "2.3",
+    "name": "Tangents and normals to the ellipse and hyperbola",
+    "parentCode": "2",
+    "strong": [
+      "tangent to the ellipse",
+      "normal to the ellipse"
+    ],
+    "keywords": [
+      "tangent",
+      "normal",
+      "equation",
+      "point p"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM03",
+    "code": "2.4",
+    "name": "Loci problems",
+    "parentCode": "2",
+    "strong": [
+      "locus of",
+      "midpoint of"
+    ],
+    "keywords": [
+      "locus",
+      "point",
+      "moves",
+      "equation"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM03",
+    "code": "3",
+    "name": "Differentiation",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM03",
+    "code": "3.1",
+    "name": "Differentiating hyperbolic functions",
+    "parentCode": "3",
+    "strong": [
+      "differentiate sinh",
+      "derivative of cosh"
+    ],
+    "keywords": [
+      "hyperbolic",
+      "differentiate",
+      "dy/dx",
+      "tanh"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM03",
+    "code": "3.2",
+    "name": "Differentiating inverse functions",
+    "parentCode": "3",
+    "strong": [
+      "differentiate arcsin",
+      "differentiate arsinh"
+    ],
+    "keywords": [
+      "inverse",
+      "differentiate",
+      "arctan",
+      "dy/dx"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM03",
+    "code": "4",
+    "name": "Integration",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM03",
+    "code": "4.1",
+    "name": "Integrating hyperbolic functions",
+    "parentCode": "4",
+    "strong": [
+      "integrate sinh",
+      "integral of cosh"
+    ],
+    "keywords": [
+      "hyperbolic",
+      "integrate",
+      "exact",
+      "tanh"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM03",
+    "code": "4.2",
+    "name": "Integrals giving inverse functions",
+    "parentCode": "4",
+    "strong": [
+      "1/sqrt(",
+      "1/(1 + x^2)"
+    ],
+    "keywords": [
+      "arcsin",
+      "arsinh",
+      "arctan",
+      "integrate",
+      "inverse",
+      "exact"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM03",
+    "code": "4.3",
+    "name": "Hyperbolic and trigonometric substitutions",
+    "parentCode": "4",
+    "strong": [
+      "x = sinh",
+      "x = sin"
+    ],
+    "keywords": [
+      "substitution",
+      "integrate",
+      "exact value",
+      "hyperbolic"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM03",
+    "code": "4.4",
+    "name": "Integrals involving quadratic surds",
+    "parentCode": "4",
+    "strong": [
+      "completing the square",
+      "sqrt(x^2"
+    ],
+    "keywords": [
+      "surd",
+      "integrate",
+      "quadratic",
+      "substitution"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM03",
+    "code": "4.5",
+    "name": "Reduction formulae",
+    "parentCode": "4",
+    "strong": [
+      "reduction formula",
+      "i_n"
+    ],
+    "keywords": [
+      "show that",
+      "n >",
+      "hence",
+      "integral"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM03",
+    "code": "4.6",
+    "name": "Arc length and surface area of revolution",
+    "parentCode": "4",
+    "strong": [
+      "arc length",
+      "surface area"
+    ],
+    "keywords": [
+      "revolution",
+      "curve",
+      "length",
+      "rotated"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM03",
+    "code": "5",
+    "name": "Vectors",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM03",
+    "code": "5.1",
+    "name": "Vector product and triple scalar product",
+    "parentCode": "5",
+    "strong": [
+      "vector product",
+      "triple scalar product"
+    ],
+    "keywords": [
+      "cross product",
+      "volume",
+      "tetrahedron",
+      "parallelepiped"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM03",
+    "code": "5.2",
+    "name": "Lines and planes using vectors",
+    "parentCode": "5",
+    "strong": [
+      "line of intersection",
+      "point of intersection of the line"
+    ],
+    "keywords": [
+      "line",
+      "plane",
+      "vector",
+      "point"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM03",
+    "code": "5.3",
+    "name": "Equations of a plane",
+    "parentCode": "5",
+    "strong": [
+      "equation of the plane",
+      "r.n = p"
+    ],
+    "keywords": [
+      "plane",
+      "normal",
+      "cartesian",
+      "angle between"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM03",
+    "code": "6",
+    "name": "Further matrix algebra",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM03",
+    "code": "6.1",
+    "name": "Linear transformations in three dimensions",
+    "parentCode": "6",
+    "strong": [
+      "three dimensions",
+      "transformation t"
+    ],
+    "keywords": [
+      "transformation",
+      "matrix",
+      "column vector",
+      "image"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM03",
+    "code": "6.2",
+    "name": "Combining transformations and products of matrices",
+    "parentCode": "6",
+    "strong": [
+      "followed by",
+      "combined transformation"
+    ],
+    "keywords": [
+      "product",
+      "transformation",
+      "matrices",
+      "single"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM03",
+    "code": "6.3",
+    "name": "Transpose of a matrix",
+    "parentCode": "6",
+    "strong": [
+      "transpose",
+      "a^t"
+    ],
+    "keywords": [
+      "matrix",
+      "rows",
+      "columns",
+      "symmetric"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM03",
+    "code": "6.4",
+    "name": "3 × 3 determinants",
+    "parentCode": "6",
+    "strong": [
+      "determinant",
+      "value of the determinant"
+    ],
+    "keywords": [
+      "singular",
+      "matrix",
+      "value",
+      "in terms of k"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM03",
+    "code": "6.5",
+    "name": "Inverse of a 3 × 3 matrix",
+    "parentCode": "6",
+    "strong": [
+      "inverse of the matrix",
+      "inverse matrix"
+    ],
+    "keywords": [
+      "inverse",
+      "matrix",
+      "cofactors",
+      "minors"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM03",
+    "code": "6.6",
+    "name": "Inverse transformations",
+    "parentCode": "6",
+    "strong": [
+      "inverse transformation",
+      "maps the line"
+    ],
+    "keywords": [
+      "inverse",
+      "image",
+      "transformation",
+      "original"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM03",
+    "code": "6.7",
+    "name": "Eigenvalues and eigenvectors",
+    "parentCode": "6",
+    "strong": [
+      "eigenvalue",
+      "eigenvector"
+    ],
+    "keywords": [
+      "characteristic",
+      "matrix",
+      "normalised",
+      "corresponding"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM03",
+    "code": "6.8",
+    "name": "Diagonalising symmetric matrices",
+    "parentCode": "6",
+    "strong": [
+      "diagonal matrix",
+      "orthogonal matrix"
+    ],
+    "keywords": [
+      "symmetric",
+      "p^t",
+      "diagonal",
+      "eigenvectors"
+    ]
+  }
+]

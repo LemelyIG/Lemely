@@ -1,0 +1,395 @@
+[
+  {
+    "kind": "subject",
+    "code": "WST01",
+    "name": "IAL Statistics 1 (S1)",
+    "board": "edexcel",
+    "active": false,
+    "qualificationLevel": "as_level",
+    "syllabusVersion": "2018 Issue 3",
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/International%20Advanced%20Level/Mathematics/2018/Specification-and-Sample-Assessment/international-a-level-maths-spec.pdf"
+  },
+  {
+    "kind": "paper",
+    "board": "edexcel",
+    "subjectCode": "WST01",
+    "paperNumber": 1,
+    "name": "S1: Statistics 1 (WST01/01)",
+    "tier": null,
+    "durationMinutes": 90,
+    "totalMarks": 75,
+    "practical": false,
+    "sourceDocument": "International Advanced Level Mathematics, Further Mathematics and Pure Mathematics specification, Issue 3 (April 2019)",
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/International%20Advanced%20Level/Mathematics/2018/Specification-and-Sample-Assessment/international-a-level-maths-spec.pdf",
+    "syllabusVersion": "2018 Issue 3"
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST01",
+    "code": "1",
+    "name": "Mathematical models in probability and statistics",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST01",
+    "code": "1.1",
+    "name": "Statistical modelling",
+    "parentCode": "1",
+    "strong": [
+      "statistical model",
+      "modelling"
+    ],
+    "keywords": [
+      "model",
+      "assumption",
+      "refine",
+      "predict"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST01",
+    "code": "2",
+    "name": "Representation and summary of data",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST01",
+    "code": "2.1",
+    "name": "Histograms, stem and leaf diagrams and box plots",
+    "parentCode": "2",
+    "strong": [
+      "histogram",
+      "box plot",
+      "stem and leaf"
+    ],
+    "keywords": [
+      "frequency density",
+      "class",
+      "diagram",
+      "draw"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST01",
+    "code": "2.2",
+    "name": "Measures of location",
+    "parentCode": "2",
+    "strong": [
+      "median",
+      "mean"
+    ],
+    "keywords": [
+      "mode",
+      "average",
+      "frequency table",
+      "estimate"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST01",
+    "code": "2.3",
+    "name": "Measures of dispersion",
+    "parentCode": "2",
+    "strong": [
+      "standard deviation",
+      "interquartile range",
+      "variance"
+    ],
+    "keywords": [
+      "range",
+      "percentile",
+      "quartile",
+      "spread"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST01",
+    "code": "2.4",
+    "name": "Skewness and outliers",
+    "parentCode": "2",
+    "strong": [
+      "skewness",
+      "outlier"
+    ],
+    "keywords": [
+      "skew",
+      "positive",
+      "negative",
+      "symmetric"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST01",
+    "code": "3",
+    "name": "Probability",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST01",
+    "code": "3.1",
+    "name": "Elementary probability",
+    "parentCode": "3",
+    "strong": [
+      "probability that",
+      "at random"
+    ],
+    "keywords": [
+      "probability",
+      "event",
+      "chosen",
+      "outcome"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST01",
+    "code": "3.2",
+    "name": "Sample space, exclusive events and conditional probability",
+    "parentCode": "3",
+    "strong": [
+      "mutually exclusive",
+      "conditional probability",
+      "venn diagram"
+    ],
+    "keywords": [
+      "p(a",
+      "given that",
+      "tree diagram",
+      "complement"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST01",
+    "code": "3.3",
+    "name": "Independent events",
+    "parentCode": "3",
+    "strong": [
+      "independent",
+      "statistically independent"
+    ],
+    "keywords": [
+      "p(a",
+      "p(b",
+      "show that",
+      "events"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST01",
+    "code": "3.4",
+    "name": "Sum and product laws",
+    "parentCode": "3",
+    "strong": [
+      "addition rule",
+      "multiplication rule"
+    ],
+    "keywords": [
+      "p(a",
+      "union",
+      "intersection",
+      "events"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST01",
+    "code": "4",
+    "name": "Correlation and regression",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST01",
+    "code": "4.1",
+    "name": "Scatter diagrams and linear regression",
+    "parentCode": "4",
+    "strong": [
+      "regression line",
+      "scatter diagram"
+    ],
+    "keywords": [
+      "least squares",
+      "s_xy",
+      "s_xx",
+      "gradient"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST01",
+    "code": "4.2",
+    "name": "Explanatory and response variables",
+    "parentCode": "4",
+    "strong": [
+      "explanatory variable",
+      "response variable"
+    ],
+    "keywords": [
+      "interpret",
+      "extrapolation",
+      "estimate",
+      "reliable"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST01",
+    "code": "4.3",
+    "name": "Product moment correlation coefficient",
+    "parentCode": "4",
+    "strong": [
+      "product moment correlation",
+      "correlation coefficient"
+    ],
+    "keywords": [
+      "correlation",
+      "interpret",
+      "s_yy",
+      "linear relationship"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST01",
+    "code": "5",
+    "name": "Discrete random variables",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST01",
+    "code": "5.1",
+    "name": "Discrete random variables",
+    "parentCode": "5",
+    "strong": [
+      "discrete random variable",
+      "random variable x"
+    ],
+    "keywords": [
+      "takes values",
+      "probability",
+      "distribution",
+      "outcomes"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST01",
+    "code": "5.2",
+    "name": "Probability and cumulative distribution functions",
+    "parentCode": "5",
+    "strong": [
+      "probability function",
+      "cumulative distribution function"
+    ],
+    "keywords": [
+      "f(x)",
+      "p(x",
+      "table",
+      "value of k"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST01",
+    "code": "5.3",
+    "name": "Mean and variance of a discrete random variable",
+    "parentCode": "5",
+    "strong": [
+      "e(x)",
+      "var(x)"
+    ],
+    "keywords": [
+      "expected",
+      "variance",
+      "mean",
+      "e(x^2)"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST01",
+    "code": "5.4",
+    "name": "Discrete uniform distribution",
+    "parentCode": "5",
+    "strong": [
+      "discrete uniform",
+      "uniform distribution"
+    ],
+    "keywords": [
+      "equally likely",
+      "score",
+      "die",
+      "spinner"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST01",
+    "code": "6",
+    "name": "The Normal distribution",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST01",
+    "code": "6.1",
+    "name": "The Normal distribution",
+    "parentCode": "6",
+    "strong": [
+      "normal distribution",
+      "normally distributed"
+    ],
+    "keywords": [
+      "standard deviation",
+      "tables",
+      "standardise",
+      "percentage"
+    ]
+  }
+]
