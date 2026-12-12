@@ -1,0 +1,463 @@
+[
+  {
+    "kind": "subject",
+    "code": "WMA12",
+    "name": "IAL Pure Mathematics 2 (P2)",
+    "board": "edexcel",
+    "active": false,
+    "qualificationLevel": "as_level",
+    "syllabusVersion": "2018 Issue 3",
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/International%20Advanced%20Level/Mathematics/2018/Specification-and-Sample-Assessment/international-a-level-maths-spec.pdf"
+  },
+  {
+    "kind": "paper",
+    "board": "edexcel",
+    "subjectCode": "WMA12",
+    "paperNumber": 1,
+    "name": "P2: Pure Mathematics 2 (WMA12/01)",
+    "tier": null,
+    "durationMinutes": 90,
+    "totalMarks": 75,
+    "practical": false,
+    "sourceDocument": "International Advanced Level Mathematics, Further Mathematics and Pure Mathematics specification, Issue 3 (April 2019)",
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/International%20Advanced%20Level/Mathematics/2018/Specification-and-Sample-Assessment/international-a-level-maths-spec.pdf",
+    "syllabusVersion": "2018 Issue 3"
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA12",
+    "code": "1",
+    "name": "Proof",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA12",
+    "code": "1.1",
+    "name": "Structure of mathematical proof",
+    "parentCode": "1",
+    "strong": [
+      "logical steps",
+      "proof by deduction",
+      "mathematical proof"
+    ],
+    "keywords": [
+      "proof",
+      "prove",
+      "show that",
+      "deduce"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA12",
+    "code": "1.2",
+    "name": "Proof by exhaustion",
+    "parentCode": "1",
+    "strong": [
+      "proof by exhaustion",
+      "all possible cases"
+    ],
+    "keywords": [
+      "exhaustion",
+      "cases",
+      "integers",
+      "prove"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA12",
+    "code": "1.3",
+    "name": "Disproof by counter example",
+    "parentCode": "1",
+    "strong": [
+      "counter example",
+      "counterexample"
+    ],
+    "keywords": [
+      "disprove",
+      "statement",
+      "untrue",
+      "not true"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA12",
+    "code": "2",
+    "name": "Algebra and functions",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA12",
+    "code": "2.1",
+    "name": "Algebraic division, factor and remainder theorems",
+    "parentCode": "2",
+    "strong": [
+      "factor theorem",
+      "remainder theorem",
+      "remainder when"
+    ],
+    "keywords": [
+      "factor",
+      "remainder",
+      "divided by",
+      "f(x)",
+      "cubic"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA12",
+    "code": "3",
+    "name": "Coordinate geometry in the (x, y) plane",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA12",
+    "code": "3.1",
+    "name": "Equation of a circle and circle properties",
+    "parentCode": "3",
+    "strong": [
+      "equation of the circle",
+      "centre of the circle",
+      "radius of the circle"
+    ],
+    "keywords": [
+      "circle",
+      "radius",
+      "centre",
+      "chord",
+      "tangent",
+      "semicircle"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA12",
+    "code": "4",
+    "name": "Sequences and series",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA12",
+    "code": "4.1",
+    "name": "Sequences and recurrence relations",
+    "parentCode": "4",
+    "strong": [
+      "recurrence relation",
+      "nth term"
+    ],
+    "keywords": [
+      "sequence",
+      "term",
+      "formula",
+      "defined by"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA12",
+    "code": "4.2",
+    "name": "Arithmetic sequences and series",
+    "parentCode": "4",
+    "strong": [
+      "arithmetic series",
+      "arithmetic sequence",
+      "common difference"
+    ],
+    "keywords": [
+      "arithmetic",
+      "sum of the first",
+      "nth term",
+      "series"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA12",
+    "code": "4.3",
+    "name": "Increasing, decreasing and periodic sequences",
+    "parentCode": "4",
+    "strong": [
+      "periodic sequence",
+      "increasing sequence",
+      "decreasing sequence"
+    ],
+    "keywords": [
+      "periodic",
+      "increasing",
+      "decreasing",
+      "order"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA12",
+    "code": "4.4",
+    "name": "Geometric sequences and series",
+    "parentCode": "4",
+    "strong": [
+      "geometric series",
+      "sum to infinity",
+      "common ratio"
+    ],
+    "keywords": [
+      "geometric",
+      "convergent",
+      "infinity",
+      "series"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA12",
+    "code": "4.5",
+    "name": "Binomial expansion for positive integer powers",
+    "parentCode": "4",
+    "strong": [
+      "binomial expansion",
+      "ascending powers"
+    ],
+    "keywords": [
+      "binomial",
+      "expansion",
+      "coefficient",
+      "expand",
+      "first four terms"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA12",
+    "code": "5",
+    "name": "Exponentials and logarithms",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA12",
+    "code": "5.1",
+    "name": "Exponential graphs y = a^x",
+    "parentCode": "5",
+    "strong": [
+      "exponential graph",
+      "exponential curve"
+    ],
+    "keywords": [
+      "exponential",
+      "graph",
+      "asymptote",
+      "sketch",
+      "y intercept"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA12",
+    "code": "5.2",
+    "name": "Laws of logarithms",
+    "parentCode": "5",
+    "strong": [
+      "laws of logarithms",
+      "single logarithm"
+    ],
+    "keywords": [
+      "logarithm",
+      "log",
+      "base",
+      "simplify"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA12",
+    "code": "5.3",
+    "name": "Solving equations of the form a^x = b",
+    "parentCode": "5",
+    "strong": [
+      "exact value of x",
+      "change of base"
+    ],
+    "keywords": [
+      "logarithms",
+      "solve",
+      "decimal places",
+      "exponent"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA12",
+    "code": "6",
+    "name": "Trigonometry",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA12",
+    "code": "6.1",
+    "name": "Trigonometric identities tan and sin^2 + cos^2",
+    "parentCode": "6",
+    "strong": [
+      "identity",
+      "sin2",
+      "cos2"
+    ],
+    "keywords": [
+      "tan x",
+      "trigonometric",
+      "show that",
+      "hence"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA12",
+    "code": "6.2",
+    "name": "Solving trigonometric equations in an interval",
+    "parentCode": "6",
+    "strong": [
+      "solve, for 0",
+      "trigonometric equation"
+    ],
+    "keywords": [
+      "solve",
+      "degrees",
+      "interval",
+      "radians"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA12",
+    "code": "7",
+    "name": "Differentiation",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA12",
+    "code": "7.1",
+    "name": "Stationary points, maxima and minima",
+    "parentCode": "7",
+    "strong": [
+      "stationary point",
+      "maximum point",
+      "minimum point"
+    ],
+    "keywords": [
+      "maximum",
+      "minimum",
+      "stationary",
+      "increasing function",
+      "decreasing function"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA12",
+    "code": "8",
+    "name": "Integration",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA12",
+    "code": "8.1",
+    "name": "Definite integrals",
+    "parentCode": "8",
+    "strong": [
+      "definite integral",
+      "exact value of the integral"
+    ],
+    "keywords": [
+      "integral",
+      "limits",
+      "exact value",
+      "integrate",
+      "evaluate"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA12",
+    "code": "8.2",
+    "name": "Area under a curve",
+    "parentCode": "8",
+    "strong": [
+      "area under the curve",
+      "finite region"
+    ],
+    "keywords": [
+      "area",
+      "region",
+      "curve",
+      "bounded"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA12",
+    "code": "8.3",
+    "name": "Trapezium rule",
+    "parentCode": "8",
+    "strong": [
+      "trapezium rule",
+      "strips"
+    ],
+    "keywords": [
+      "trapezium",
+      "estimate",
+      "approximation",
+      "ordinates"
+    ]
+  }
+]
