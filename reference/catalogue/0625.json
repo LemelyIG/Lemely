@@ -1,0 +1,862 @@
+[
+  {
+    "kind": "subject",
+    "code": "0625",
+    "name": "Physics",
+    "board": "caie",
+    "active": true,
+    "qualificationLevel": "igcse",
+    "syllabusVersion": "2026-2028",
+    "sourceUrl": "https://www.cambridgeinternational.org/Images/697209-2026-2028-syllabus.pdf"
+  },
+  {
+    "kind": "paper",
+    "board": "caie",
+    "subjectCode": "0625",
+    "paperNumber": 1,
+    "name": "Multiple Choice (Core)",
+    "tier": "core",
+    "durationMinutes": 45,
+    "totalMarks": 40,
+    "practical": false,
+    "sourceDocument": "0625 syllabus 2026-2028 (version 2, December 2025)",
+    "sourceUrl": "https://www.cambridgeinternational.org/Images/697209-2026-2028-syllabus.pdf",
+    "syllabusVersion": "2026-2028"
+  },
+  {
+    "kind": "paper",
+    "board": "caie",
+    "subjectCode": "0625",
+    "paperNumber": 2,
+    "name": "Multiple Choice (Extended)",
+    "tier": "extended",
+    "durationMinutes": 45,
+    "totalMarks": 40,
+    "practical": false,
+    "sourceDocument": "0625 syllabus 2026-2028 (version 2, December 2025)",
+    "sourceUrl": "https://www.cambridgeinternational.org/Images/697209-2026-2028-syllabus.pdf",
+    "syllabusVersion": "2026-2028"
+  },
+  {
+    "kind": "paper",
+    "board": "caie",
+    "subjectCode": "0625",
+    "paperNumber": 3,
+    "name": "Theory (Core)",
+    "tier": "core",
+    "durationMinutes": 75,
+    "totalMarks": 80,
+    "practical": false,
+    "sourceDocument": "0625 syllabus 2026-2028 (version 2, December 2025)",
+    "sourceUrl": "https://www.cambridgeinternational.org/Images/697209-2026-2028-syllabus.pdf",
+    "syllabusVersion": "2026-2028"
+  },
+  {
+    "kind": "paper",
+    "board": "caie",
+    "subjectCode": "0625",
+    "paperNumber": 4,
+    "name": "Theory (Extended)",
+    "tier": "extended",
+    "durationMinutes": 75,
+    "totalMarks": 80,
+    "practical": false,
+    "sourceDocument": "0625 syllabus 2026-2028 (version 2, December 2025)",
+    "sourceUrl": "https://www.cambridgeinternational.org/Images/697209-2026-2028-syllabus.pdf",
+    "syllabusVersion": "2026-2028"
+  },
+  {
+    "kind": "paper",
+    "board": "caie",
+    "subjectCode": "0625",
+    "paperNumber": 5,
+    "name": "Practical Test",
+    "tier": null,
+    "durationMinutes": 75,
+    "totalMarks": 40,
+    "practical": true,
+    "sourceDocument": "0625 syllabus 2026-2028 (version 2, December 2025)",
+    "sourceUrl": "https://www.cambridgeinternational.org/Images/697209-2026-2028-syllabus.pdf",
+    "syllabusVersion": "2026-2028"
+  },
+  {
+    "kind": "paper",
+    "board": "caie",
+    "subjectCode": "0625",
+    "paperNumber": 6,
+    "name": "Alternative to Practical",
+    "tier": null,
+    "durationMinutes": 60,
+    "totalMarks": 40,
+    "practical": true,
+    "sourceDocument": "0625 syllabus 2026-2028 (version 2, December 2025)",
+    "sourceUrl": "https://www.cambridgeinternational.org/Images/697209-2026-2028-syllabus.pdf",
+    "syllabusVersion": "2026-2028"
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0625",
+    "code": "1",
+    "name": "Motion, forces and energy",
+    "parentCode": null,
+    "strong": [],
+    "keywords": [
+      "force",
+      "motion",
+      "energy"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0625",
+    "code": "1.1",
+    "name": "Physical quantities and measurement techniques",
+    "parentCode": "1",
+    "strong": [
+      "measuring cylinder",
+      "micrometer",
+      "vernier",
+      "scalar quantity",
+      "vector quantity",
+      "line of sight",
+      "parallax",
+      "scalars",
+      "vectors"
+    ],
+    "keywords": [
+      "ruler",
+      "measuring",
+      "stopwatch",
+      "pendulum",
+      "average value",
+      "magnitude and direction",
+      "significant figures",
+      "measurement"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0625",
+    "code": "1.2",
+    "name": "Motion",
+    "parentCode": "1",
+    "strong": [
+      "speed-time",
+      "distance-time",
+      "deceleration",
+      "terminal velocity",
+      "acceleration of free fall",
+      "average speed"
+    ],
+    "keywords": [
+      "speed",
+      "velocity",
+      "acceleration",
+      "area under the graph",
+      "gradient of the graph",
+      "distance travelled",
+      "m/s"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0625",
+    "code": "1.3",
+    "name": "Mass and weight",
+    "parentCode": "1",
+    "strong": [
+      "gravitational field strength",
+      "mass and weight",
+      "n/kg",
+      "weight of the",
+      "calculate the weight",
+      "unit of weight"
+    ],
+    "keywords": [
+      "weight",
+      "beam balance",
+      "quantity of matter",
+      "weighs"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0625",
+    "code": "1.4",
+    "name": "Density",
+    "parentCode": "1",
+    "strong": [
+      "density",
+      "g/cm3",
+      "kg/m3",
+      "mass per unit volume",
+      "floats",
+      "displacement can"
+    ],
+    "keywords": [
+      "volume",
+      "irregular solid",
+      "sinks"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0625",
+    "code": "1.5",
+    "name": "Forces",
+    "parentCode": "1",
+    "strong": [
+      "resultant force",
+      "hooke",
+      "spring constant",
+      "limit of proportionality",
+      "friction",
+      "air resistance",
+      "drag",
+      "centre of gravity",
+      "moment of a force",
+      "principle of moments",
+      "circular motion",
+      "extension",
+      "load-extension"
+    ],
+    "keywords": [
+      "force",
+      "newton",
+      "equilibrium",
+      "pivot",
+      "balanced",
+      "turning effect",
+      "free-body",
+      "newton's"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0625",
+    "code": "1.6",
+    "name": "Momentum",
+    "parentCode": "1",
+    "strong": [
+      "momentum",
+      "impulse",
+      "conservation of momentum",
+      "kg m/s"
+    ],
+    "keywords": [
+      "collision",
+      "collide",
+      "rate of change of momentum"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0625",
+    "code": "1.7",
+    "name": "Energy, work and power",
+    "parentCode": "1",
+    "strong": [
+      "kinetic energy",
+      "gravitational potential energy",
+      "efficiency",
+      "work done",
+      "power",
+      "conservation of energy",
+      "fossil fuel",
+      "geothermal",
+      "photovoltaic",
+      "wind turbine",
+      "hydroelectric",
+      "biofuel",
+      "energy resource"
+    ],
+    "keywords": [
+      "energy",
+      "joule",
+      "watt",
+      "transferred",
+      "energy store",
+      "useful output",
+      "chemical energy",
+      "internal energy"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0625",
+    "code": "1.8",
+    "name": "Pressure",
+    "parentCode": "1",
+    "strong": [
+      "pressure",
+      "pascal",
+      "manometer",
+      "barometer",
+      "hydraulic",
+      "force per unit area",
+      "n/m2"
+    ],
+    "keywords": [
+      "atmospheric",
+      "depth",
+      "liquid column",
+      "area of contact"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0625",
+    "code": "2",
+    "name": "Thermal physics",
+    "parentCode": null,
+    "strong": [],
+    "keywords": [
+      "thermal",
+      "temperature",
+      "heat"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0625",
+    "code": "2.1",
+    "name": "Kinetic particle model of matter",
+    "parentCode": "2",
+    "strong": [
+      "kinetic particle model",
+      "brownian motion",
+      "evaporation",
+      "absolute zero",
+      "kelvin",
+      "gas pressure",
+      "boyle",
+      "fixed mass of gas",
+      "constant volume",
+      "constant temperature"
+    ],
+    "keywords": [
+      "solid",
+      "liquid",
+      "gas",
+      "molecule",
+      "particle",
+      "condensation",
+      "melting",
+      "boiling",
+      "random motion",
+      "change of state",
+      "sublimation"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0625",
+    "code": "2.2",
+    "name": "Thermal properties and temperature",
+    "parentCode": "2",
+    "strong": [
+      "specific heat capacity",
+      "specific latent heat",
+      "latent heat of fusion",
+      "latent heat of vaporisation",
+      "thermal expansion",
+      "thermocouple",
+      "liquid-in-glass thermometer",
+      "bimetallic"
+    ],
+    "keywords": [
+      "thermometer",
+      "expands",
+      "expansion",
+      "melting point",
+      "boiling point",
+      "thermal capacity",
+      "heating curve"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0625",
+    "code": "2.3",
+    "name": "Transfer of thermal energy",
+    "parentCode": "2",
+    "strong": [
+      "conduction",
+      "convection",
+      "thermal radiation",
+      "infrared radiation",
+      "convection current",
+      "dull black",
+      "shiny",
+      "emitter of infrared"
+    ],
+    "keywords": [
+      "thermal energy",
+      "conductor",
+      "insulator",
+      "radiation",
+      "absorb",
+      "emit",
+      "vacuum flask",
+      "lagging"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0625",
+    "code": "3",
+    "name": "Waves",
+    "parentCode": null,
+    "strong": [],
+    "keywords": [
+      "wave"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0625",
+    "code": "3.1",
+    "name": "General properties of waves",
+    "parentCode": "3",
+    "strong": [
+      "wavefront",
+      "transverse wave",
+      "longitudinal wave",
+      "ripple tank",
+      "diffraction",
+      "wave speed",
+      "wave equation"
+    ],
+    "keywords": [
+      "wavelength",
+      "frequency",
+      "amplitude",
+      "crest",
+      "trough",
+      "compression",
+      "rarefaction",
+      "hertz",
+      "wave"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0625",
+    "code": "3.2",
+    "name": "Light",
+    "parentCode": "3",
+    "strong": [
+      "refractive index",
+      "critical angle",
+      "total internal reflection",
+      "converging lens",
+      "diverging lens",
+      "focal length",
+      "principal focus",
+      "angle of incidence",
+      "angle of refraction",
+      "angle of reflection",
+      "plane mirror",
+      "ray diagram",
+      "dispersion",
+      "prism",
+      "real image",
+      "virtual image",
+      "magnifying glass",
+      "optical fibre",
+      "the normal",
+      "angle to the normal"
+    ],
+    "keywords": [
+      "light",
+      "reflection",
+      "refraction",
+      "lens",
+      "image",
+      "ray",
+      "spectrum of colours"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0625",
+    "code": "3.3",
+    "name": "Electromagnetic spectrum",
+    "parentCode": "3",
+    "strong": [
+      "electromagnetic spectrum",
+      "gamma rays",
+      "x-rays",
+      "ultraviolet",
+      "microwaves",
+      "radio waves",
+      "analogue signal",
+      "digital signal",
+      "electromagnetic waves"
+    ],
+    "keywords": [
+      "speed of light",
+      "transmission",
+      "wireless",
+      "satellite"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0625",
+    "code": "3.4",
+    "name": "Sound",
+    "parentCode": "3",
+    "strong": [
+      "ultrasound",
+      "echo",
+      "pitch",
+      "loudness",
+      "sound wave",
+      "audible range",
+      "20 000 hz"
+    ],
+    "keywords": [
+      "sound",
+      "vibrating",
+      "medium",
+      "travels through",
+      "reflection of sound"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0625",
+    "code": "4",
+    "name": "Electricity and magnetism",
+    "parentCode": null,
+    "strong": [],
+    "keywords": [
+      "electric",
+      "magnetic"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0625",
+    "code": "4.1",
+    "name": "Simple phenomena of magnetism",
+    "parentCode": "4",
+    "strong": [
+      "magnetic field line",
+      "induced magnetism",
+      "permanent magnet",
+      "soft iron",
+      "magnetise",
+      "demagnetise",
+      "plotting compass",
+      "north pole",
+      "south pole"
+    ],
+    "keywords": [
+      "magnet",
+      "magnetic",
+      "attract",
+      "repel",
+      "steel"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0625",
+    "code": "4.2",
+    "name": "Electrical quantities",
+    "parentCode": "4",
+    "strong": [
+      "electric charge",
+      "coulomb",
+      "electromotive force",
+      "e.m.f.",
+      "potential difference",
+      "resistance",
+      "ammeter",
+      "voltmeter",
+      "electrostatic",
+      "electric field",
+      "resistivity",
+      "kilowatt-hour",
+      "ohm"
+    ],
+    "keywords": [
+      "current",
+      "charge",
+      "volt",
+      "ampere",
+      "electron",
+      "p.d.",
+      "electrical power",
+      "electrical energy",
+      "conductor",
+      "insulator"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0625",
+    "code": "4.3",
+    "name": "Electric circuits",
+    "parentCode": "4",
+    "strong": [
+      "in series",
+      "in parallel",
+      "circuit diagram",
+      "combined resistance",
+      "potential divider",
+      "thermistor",
+      "light-dependent resistor",
+      "variable resistor",
+      "rheostat",
+      "diode",
+      "relay",
+      "ldr"
+    ],
+    "keywords": [
+      "circuit",
+      "component",
+      "lamp",
+      "battery",
+      "cell",
+      "switch",
+      "resistor",
+      "junction"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0625",
+    "code": "4.4",
+    "name": "Electrical safety",
+    "parentCode": "4",
+    "strong": [
+      "live wire",
+      "neutral wire",
+      "earth wire",
+      "fuse",
+      "circuit breaker",
+      "trip switch",
+      "double insulated",
+      "mains circuit",
+      "mains supply"
+    ],
+    "keywords": [
+      "hazard",
+      "safety",
+      "damaged insulation",
+      "overheating",
+      "socket",
+      "electric shock"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0625",
+    "code": "4.5",
+    "name": "Electromagnetic effects",
+    "parentCode": "4",
+    "strong": [
+      "electromagnetic induction",
+      "transformer",
+      "d.c. motor",
+      "a.c. generator",
+      "solenoid",
+      "step-up",
+      "step-down",
+      "split-ring commutator",
+      "slip ring",
+      "induced e.m.f.",
+      "high-voltage transmission",
+      "left-hand rule",
+      "right-hand",
+      "loudspeaker",
+      "high voltage"
+    ],
+    "keywords": [
+      "coil",
+      "number of turns",
+      "magnetic effect of a current",
+      "current-carrying",
+      "electromagnet",
+      "dynamo",
+      "alternating current"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0625",
+    "code": "5",
+    "name": "Nuclear physics",
+    "parentCode": null,
+    "strong": [],
+    "keywords": [
+      "nuclear",
+      "nucleus"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0625",
+    "code": "5.1",
+    "name": "The nuclear model of the atom",
+    "parentCode": "5",
+    "strong": [
+      "nucleon number",
+      "proton number",
+      "nuclide notation",
+      "isotope",
+      "alpha-particle scattering",
+      "nuclear fission",
+      "nuclear fusion",
+      "quark"
+    ],
+    "keywords": [
+      "nucleus",
+      "proton",
+      "neutron",
+      "electron",
+      "atom",
+      "ion",
+      "atomic"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0625",
+    "code": "5.2",
+    "name": "Radioactivity",
+    "parentCode": "5",
+    "strong": [
+      "background radiation",
+      "half-life",
+      "alpha-particle",
+      "beta-particle",
+      "gamma-ray",
+      "radioactive decay",
+      "ionising",
+      "decay equation",
+      "count rate",
+      "geiger",
+      "radioactive isotope",
+      "radioactive source"
+    ],
+    "keywords": [
+      "radiation",
+      "radioactive",
+      "emitted",
+      "random",
+      "absorbed by",
+      "detector"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0625",
+    "code": "6",
+    "name": "Space physics",
+    "parentCode": null,
+    "strong": [],
+    "keywords": [
+      "space"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0625",
+    "code": "6.1",
+    "name": "The Earth and the Solar System",
+    "parentCode": "6",
+    "strong": [
+      "solar system",
+      "asteroid",
+      "comet",
+      "elliptical orbit",
+      "orbital speed",
+      "phases of the moon",
+      "the sun contains",
+      "rocky planet",
+      "gas giant"
+    ],
+    "keywords": [
+      "earth",
+      "planet",
+      "orbit",
+      "rotates",
+      "axis",
+      "moon",
+      "sun",
+      "day",
+      "year",
+      "gravitational attraction"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0625",
+    "code": "6.2",
+    "name": "Stars and the Universe",
+    "parentCode": "6",
+    "strong": [
+      "milky way",
+      "galaxy",
+      "galaxies",
+      "red giant",
+      "white dwarf",
+      "supernova",
+      "neutron star",
+      "black hole",
+      "nebula",
+      "redshift",
+      "cosmic microwave background",
+      "hubble constant",
+      "big bang",
+      "light-year",
+      "main sequence",
+      "protostar",
+      "planetary nebula",
+      "the universe",
+      "life cycle of a star",
+      "life cycle of stars"
+    ],
+    "keywords": [
+      "star",
+      "universe",
+      "expanding",
+      "stable star",
+      "hydrogen and helium"
+    ]
+  }
+]

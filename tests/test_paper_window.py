@@ -26,6 +26,9 @@ if TYPE_CHECKING:
 
 TODAY = date(2026, 12, 8)
 
+#: 0580 marks from 2016 (T0.3a), so its too-old sentence names 2016.
+TOO_OLD_SENTENCE = cw.too_old_message(cw.first_year("0580"))
+
 
 def _subject(
     sm: sessionmaker[Session],
@@ -38,13 +41,13 @@ def _subject(
         session.add(Subject(code=code, name=code, board=board, active=active))
 
 
-def test_a_paper_before_2019_is_told_it_is_too_old(
+def test_a_paper_before_2016_is_told_it_is_too_old(
     pg_sessionmaker: sessionmaker[Session],  # noqa: F811
 ) -> None:
     _subject(pg_sessionmaker, "0580")
     with pg_sessionmaker() as s:
-        assert window_refusal(s, "0580", "May/June", 2018, today=TODAY) == cw.PAPER_TOO_OLD_MESSAGE
-        assert window_refusal(s, "0580", "Feb/Mar", 2019, today=TODAY) is None
+        assert window_refusal(s, "0580", "May/June", 2015, today=TODAY) == TOO_OLD_SENTENCE
+        assert window_refusal(s, "0580", "Feb/Mar", 2016, today=TODAY) is None
 
 
 def test_a_series_without_a_public_scheme_is_told_it_is_too_new(
@@ -98,7 +101,7 @@ def test_the_marking_refusal_carries_the_window_and_the_older_checks_come_first(
             )
         )
     service = CatalogueService(pg_sessionmaker)
-    assert service.marking_refusal("0580", 4, "May/June", 2018) == cw.PAPER_TOO_OLD_MESSAGE
+    assert service.marking_refusal("0580", 4, "May/June", 2015) == TOO_OLD_SENTENCE
     assert service.marking_refusal("0580", 4, "Oct/Nov", 2026) == cw.PAPER_TOO_NEW_MESSAGE
     assert service.marking_refusal("0580", 4, "May/June", 2023) is None
     # What PR-A already refuses keeps its sentence, even for an old paper.
@@ -112,7 +115,7 @@ def test_the_marking_refusal_carries_the_window_and_the_older_checks_come_first(
     # No session named: today's behaviour.
     assert service.marking_refusal("0580", 4) is None
     with pg_sessionmaker() as s:
-        assert paper_refusal(s, "0580", 4, "May/June", 2018) == cw.PAPER_TOO_OLD_MESSAGE
+        assert paper_refusal(s, "0580", 4, "May/June", 2015) == TOO_OLD_SENTENCE
 
 
 def test_the_window_sentences_are_marking_refusals() -> None:

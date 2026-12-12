@@ -45,6 +45,19 @@
         "papers.xtremepape.rs 0620_s20_gt.pdf: 404"
       ],
       "checked_on": "2026-12-12"
+    },
+    {
+      "subjectCode": "0625",
+      "series": "s20",
+      "sessionYear": 2020,
+      "sessionMonth": "may_june",
+      "status": "NOT_PUBLISHED",
+      "reason": "Cambridge cancelled the May/June 2020 exams (COVID-19) and awarded grades without sitting them, so no grade-threshold document exists for June 2020.",
+      "evidence": "https://www.cambridgeinternational.org/news/news-details/view/update-from-cambridge-international-on-may-june-2020-exams-20200323",
+      "checked": [
+        "pastpapers.papacambridge.com 0625_s20_gt.pdf: 404"
+      ],
+      "checked_on": "2026-12-12"
     }
   ]
 }

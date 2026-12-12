@@ -42,7 +42,9 @@ if TYPE_CHECKING:
     from lemely.db.upload_repo import StudentUploadRepository
 
 TODAY = date(2026, 12, 8)
-TOO_OLD = ("May/June", 2018, cw.PAPER_TOO_OLD_MESSAGE)
+#: 0580 marks from 2016 (T0.3a), so its too-old sentence names 2016.
+TOO_OLD_SENTENCE = cw.too_old_message(cw.first_year("0580"))
+TOO_OLD = ("May/June", 2015, TOO_OLD_SENTENCE)
 TOO_NEW = ("Oct/Nov", 2026, cw.PAPER_TOO_NEW_MESSAGE)
 # Owner decision 128: 0580 May/June 2026 paper 41 (what ``_meta`` names) has no scheme anywhere.
 NO_SCHEME = ("May/June", 2026, cw.PAPER_TOO_NEW_MESSAGE)
@@ -106,7 +108,7 @@ def test_a_student_run_inside_the_window_goes_ahead(
 ) -> None:
     _seed_subject(pg_sessionmaker, "0580")
     body, pid, _repo = _correct(client, monkeypatch, _meta("May/June", 2023), pg_sessionmaker)
-    assert cw.PAPER_TOO_OLD_MESSAGE not in body
+    assert TOO_OLD_SENTENCE not in body
     assert cw.PAPER_TOO_NEW_MESSAGE not in body
     assert _status(pg_sessionmaker, pid) == UploadStatus.complete
 
@@ -116,12 +118,12 @@ def test_a_subject_the_catalogue_does_not_know_keeps_todays_behaviour(
     pg_sessionmaker: sessionmaker[Session],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    body, pid, _repo = _correct(client, monkeypatch, _meta("May/June", 2018), pg_sessionmaker)
-    assert cw.PAPER_TOO_OLD_MESSAGE not in body
+    body, pid, _repo = _correct(client, monkeypatch, _meta("May/June", 2015), pg_sessionmaker)
+    assert TOO_OLD_SENTENCE not in body
     assert _status(pg_sessionmaker, pid) == UploadStatus.complete
 
 
-def test_a_student_with_their_own_scheme_is_marked_on_a_pre_2019_paper(
+def test_a_student_with_their_own_scheme_is_marked_on_a_pre_2016_paper(
     client: tuple[TestClient, str, StudentUploadRepository],
     pg_sessionmaker: sessionmaker[Session],
     monkeypatch: pytest.MonkeyPatch,
@@ -130,21 +132,21 @@ def test_a_student_with_their_own_scheme_is_marked_on_a_pre_2019_paper(
     _seed_subject(pg_sessionmaker, "0580")
     monkeypatch.setattr(student, "resolve_mark_scheme", lambda *a, **k: _mcq_scheme())
     body, pid, _repo = _correct(
-        client, monkeypatch, _meta("May/June", 2017), pg_sessionmaker, scheme_pdf=b"%PDF-1.4 ms"
+        client, monkeypatch, _meta("May/June", 2015), pg_sessionmaker, scheme_pdf=b"%PDF-1.4 ms"
     )
-    assert cw.PAPER_TOO_OLD_MESSAGE not in body
+    assert TOO_OLD_SENTENCE not in body
     assert _status(pg_sessionmaker, pid) == UploadStatus.complete
 
 
-def test_a_pre_2019_paper_with_the_built_in_scheme_is_still_refused(
+def test_a_pre_2016_paper_with_the_built_in_scheme_is_still_refused(
     client: tuple[TestClient, str, StudentUploadRepository],
     pg_sessionmaker: sessionmaker[Session],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _seed_subject(pg_sessionmaker, "0580")
     calls = _forbid_student_scheme_work(monkeypatch)
-    body, pid, _repo = _correct(client, monkeypatch, _meta("May/June", 2017), pg_sessionmaker)
-    assert cw.PAPER_TOO_OLD_MESSAGE in body
+    body, pid, _repo = _correct(client, monkeypatch, _meta("May/June", 2015), pg_sessionmaker)
+    assert TOO_OLD_SENTENCE in body
     assert _status(pg_sessionmaker, pid) == UploadStatus.failed
     assert calls == []
 
