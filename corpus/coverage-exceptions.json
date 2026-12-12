@@ -29,5 +29,16 @@
       ],
       "checked_on": "2026-12-08"
     }
+  ],
+  "grade_boundaries": [
+    {
+      "stem": "0625_s20_gt",
+      "status": "NOT_PUBLISHED",
+      "reason": "Cambridge did not hold the June 2020 series (cancelled), so it published no grade thresholds for it. reference/grade_boundaries/0625.json has no May/June 2020 rows; tests/test_reference_grade_boundaries.py keeps it that way.",
+      "checked": [
+        "pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0625_s20_gt.pdf: 404"
+      ],
+      "checked_on": "2026-12-12"
+    }
   ]
 }
