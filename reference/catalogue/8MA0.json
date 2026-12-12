@@ -1,0 +1,1212 @@
+[
+  {
+    "kind": "subject",
+    "code": "8MA0",
+    "name": "AS Mathematics",
+    "board": "edexcel",
+    "active": false,
+    "qualificationLevel": "as_level",
+    "syllabusVersion": "2017 Issue 3",
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/A%20Level/Mathematics/2017/specification-and-sample-assesment/as-l3-mathematics-specification.pdf"
+  },
+  {
+    "kind": "paper",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "paperNumber": 1,
+    "name": "Paper 1: Pure Mathematics (8MA0/01)",
+    "tier": null,
+    "durationMinutes": 120,
+    "totalMarks": 100,
+    "practical": false,
+    "sourceDocument": "GCE AS level Mathematics specification, Issue 3 (October 2025)",
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/A%20Level/Mathematics/2017/specification-and-sample-assesment/as-l3-mathematics-specification.pdf",
+    "syllabusVersion": "2017 Issue 3"
+  },
+  {
+    "kind": "paper",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "paperNumber": 2,
+    "name": "Paper 2: Statistics and Mechanics (8MA0/02)",
+    "tier": null,
+    "durationMinutes": 75,
+    "totalMarks": 60,
+    "practical": false,
+    "sourceDocument": "GCE AS level Mathematics specification, Issue 3 (October 2025)",
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/A%20Level/Mathematics/2017/specification-and-sample-assesment/as-l3-mathematics-specification.pdf",
+    "syllabusVersion": "2017 Issue 3"
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "1",
+    "name": "Proof",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "1.1",
+    "name": "Proof by deduction, exhaustion and counter example",
+    "parentCode": "1",
+    "strong": [
+      "by exhaustion",
+      "by deduction",
+      "counter example",
+      "counterexample"
+    ],
+    "keywords": [
+      "disprove",
+      "deduction",
+      "untrue",
+      "all values of n"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "2",
+    "name": "Algebra and functions",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "2.1",
+    "name": "Laws of indices for rational exponents",
+    "parentCode": "2",
+    "strong": [
+      "laws of indices",
+      "rational exponent"
+    ],
+    "keywords": [
+      "indices",
+      "index",
+      "power of",
+      "simplify fully"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "2.2",
+    "name": "Surds and rationalising the denominator",
+    "parentCode": "2",
+    "strong": [
+      "rationalise the denominator",
+      "surds"
+    ],
+    "keywords": [
+      "rationalise",
+      "denominator",
+      "rationalising"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "2.3",
+    "name": "Quadratic functions, discriminant and completing the square",
+    "parentCode": "2",
+    "strong": [
+      "discriminant",
+      "completing the square",
+      "complete the square",
+      "no real roots"
+    ],
+    "keywords": [
+      "quadratic",
+      "equal roots",
+      "turning point",
+      "4ac",
+      "repeated root"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "2.4",
+    "name": "Simultaneous equations by elimination and substitution",
+    "parentCode": "2",
+    "strong": [
+      "simultaneous equations"
+    ],
+    "keywords": [
+      "simultaneous",
+      "eliminate",
+      "solve simultaneously",
+      "linear and one quadratic"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "2.5",
+    "name": "Linear and quadratic inequalities",
+    "parentCode": "2",
+    "strong": [
+      "quadratic inequality",
+      "set notation",
+      "define the region",
+      "linear inequality"
+    ],
+    "keywords": [
+      "inequality",
+      "inequalities",
+      "critical values",
+      "set of values of",
+      "satisfy"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "2.6",
+    "name": "Polynomials and the factor theorem",
+    "parentCode": "2",
+    "strong": [
+      "factor theorem",
+      "fully factorise",
+      "algebraic division"
+    ],
+    "keywords": [
+      "factor of",
+      "polynomial",
+      "cubic",
+      "divided by",
+      "factorise"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "2.7",
+    "name": "Graphs of functions and proportional relationships",
+    "parentCode": "2",
+    "strong": [
+      "proportional relationship",
+      "directly proportional",
+      "inversely proportional"
+    ],
+    "keywords": [
+      "asymptote",
+      "sketch",
+      "intersection",
+      "graph",
+      "y = a/x"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "2.8",
+    "name": "Transformations of the graph of y = f(x)",
+    "parentCode": "2",
+    "strong": [
+      "transformation",
+      "stretch",
+      "y = 2f(x"
+    ],
+    "keywords": [
+      "translation",
+      "scale factor",
+      "reflection",
+      "image"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "3",
+    "name": "Coordinate geometry in the (x, y) plane",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "3.1",
+    "name": "Equation of a straight line and gradient conditions",
+    "parentCode": "3",
+    "strong": [
+      "equation of the line",
+      "ax + by + c = 0",
+      "y = mx + c"
+    ],
+    "keywords": [
+      "gradient",
+      "perpendicular",
+      "parallel",
+      "intercept",
+      "line l"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "3.2",
+    "name": "Coordinate geometry of the circle",
+    "parentCode": "3",
+    "strong": [
+      "equation of the circle",
+      "centre of the circle",
+      "radius of the circle",
+      "circle c"
+    ],
+    "keywords": [
+      "chord",
+      "tangent to the circle",
+      "radius",
+      "centre",
+      "touches"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "4",
+    "name": "Sequences and series",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "4.1",
+    "name": "Binomial expansion for positive integer powers",
+    "parentCode": "4",
+    "strong": [
+      "binomial expansion",
+      "ascending powers",
+      "first four terms"
+    ],
+    "keywords": [
+      "coefficient",
+      "binomial",
+      "expansion",
+      "term in x",
+      "factorial"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "5",
+    "name": "Trigonometry",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "5.1",
+    "name": "Sine and cosine rules and triangle area",
+    "parentCode": "5",
+    "strong": [
+      "sine rule",
+      "cosine rule",
+      "area of the triangle"
+    ],
+    "keywords": [
+      "triangle",
+      "obtuse",
+      "ab sin",
+      "bearing"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "5.2",
+    "name": "Trigonometric graphs, symmetries and periodicity",
+    "parentCode": "5",
+    "strong": [
+      "y = sin",
+      "y = cos",
+      "y = tan"
+    ],
+    "keywords": [
+      "periodic",
+      "symmetry",
+      "period",
+      "graph"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "5.3",
+    "name": "Identities tan and sin squared plus cos squared",
+    "parentCode": "5",
+    "strong": [
+      "sin2",
+      "cos2"
+    ],
+    "keywords": [
+      "identity",
+      "tan x",
+      "sin x",
+      "cos x"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "5.4",
+    "name": "Solving trigonometric equations in an interval",
+    "parentCode": "5",
+    "strong": [
+      "trigonometric equation",
+      "answers in degrees",
+      "all the solutions"
+    ],
+    "keywords": [
+      "solve",
+      "degrees",
+      "quadratic in",
+      "interval",
+      "solutions"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "6",
+    "name": "Exponentials and logarithms",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "6.1",
+    "name": "Exponential functions and their graphs",
+    "parentCode": "6",
+    "strong": [
+      "exponential graph",
+      "exponential curve"
+    ],
+    "keywords": [
+      "asymptote",
+      "y intercept",
+      "graph of y",
+      "positive constant"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "6.2",
+    "name": "Gradient of e^kx and exponential models",
+    "parentCode": "6",
+    "strong": [
+      "kekx",
+      "exponential model is suitable"
+    ],
+    "keywords": [
+      "gradient",
+      "exponential",
+      "proportional"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "6.3",
+    "name": "Logarithms as inverse of exponentials",
+    "parentCode": "6",
+    "strong": [
+      "natural logarithm",
+      "logarithmic function"
+    ],
+    "keywords": [
+      "inverse",
+      "base e",
+      "reflection in"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "6.4",
+    "name": "Laws of logarithms",
+    "parentCode": "6",
+    "strong": [
+      "laws of logarithms",
+      "single logarithm"
+    ],
+    "keywords": [
+      "log",
+      "base",
+      "logarithms",
+      "write as"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "6.5",
+    "name": "Solving equations of the form a^x = b",
+    "parentCode": "6",
+    "strong": [
+      "exact value of x",
+      "change of base"
+    ],
+    "keywords": [
+      "solve",
+      "decimal places",
+      "exponent",
+      "taking logs"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "6.6",
+    "name": "Logarithmic graphs to estimate parameters",
+    "parentCode": "6",
+    "strong": [
+      "log y against",
+      "log10",
+      "ln y against"
+    ],
+    "keywords": [
+      "estimate",
+      "intercept",
+      "constants",
+      "y = axn",
+      "y = kbx"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "6.7",
+    "name": "Exponential growth and decay models",
+    "parentCode": "6",
+    "strong": [
+      "exponential growth",
+      "exponential decay",
+      "rate of decay",
+      "compound interest"
+    ],
+    "keywords": [
+      "growth",
+      "decay",
+      "population",
+      "initial",
+      "model"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "7",
+    "name": "Differentiation",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "7.1",
+    "name": "Derivative as gradient, first principles, second derivative",
+    "parentCode": "7",
+    "strong": [
+      "first principles",
+      "gradient function",
+      "second derivative"
+    ],
+    "keywords": [
+      "derivative",
+      "limit",
+      "rate of change",
+      "tends to"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "7.2",
+    "name": "Differentiating powers of x",
+    "parentCode": "7",
+    "strong": [
+      "term by term",
+      "differentiate with respect to x"
+    ],
+    "keywords": [
+      "dy/dx",
+      "power",
+      "rational values",
+      "simplify"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "7.3",
+    "name": "Tangents, normals and stationary points",
+    "parentCode": "7",
+    "strong": [
+      "equation of the normal",
+      "stationary point",
+      "maximum point",
+      "minimum point"
+    ],
+    "keywords": [
+      "tangent",
+      "normal",
+      "maximum",
+      "minimum",
+      "increasing",
+      "decreasing"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "8",
+    "name": "Integration",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "8.1",
+    "name": "Fundamental Theorem of Calculus",
+    "parentCode": "8",
+    "strong": [
+      "fundamental theorem of calculus"
+    ],
+    "keywords": [
+      "antiderivative",
+      "fundamental",
+      "theorem"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "8.2",
+    "name": "Integrating powers of x",
+    "parentCode": "8",
+    "strong": [
+      "constant of integration",
+      "find the equation of the curve"
+    ],
+    "keywords": [
+      "integrate",
+      "+ c",
+      "integral of",
+      "reverse"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "8.3",
+    "name": "Definite integrals and area under a curve",
+    "parentCode": "8",
+    "strong": [
+      "definite integral",
+      "area under the curve",
+      "finite region"
+    ],
+    "keywords": [
+      "area",
+      "region",
+      "bounded",
+      "limits",
+      "shown shaded"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "9",
+    "name": "Vectors",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "9.1",
+    "name": "Vectors in two dimensions",
+    "parentCode": "9",
+    "strong": [
+      "two dimensions",
+      "column vector"
+    ],
+    "keywords": [
+      "dimensions",
+      "components",
+      "i and j"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "9.2",
+    "name": "Magnitude and direction of a vector",
+    "parentCode": "9",
+    "strong": [
+      "unit vector in the direction",
+      "magnitude of the vector",
+      "angle with the positive"
+    ],
+    "keywords": [
+      "magnitude",
+      "direction",
+      "modulus",
+      "length"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "9.3",
+    "name": "Vector addition and scalar multiplication",
+    "parentCode": "9",
+    "strong": [
+      "parallel vectors",
+      "scalar multiple",
+      "collinear"
+    ],
+    "keywords": [
+      "parallel",
+      "geometric",
+      "midpoint",
+      "diagram"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "9.4",
+    "name": "Position vectors and distance between points",
+    "parentCode": "9",
+    "strong": [
+      "position vectors",
+      "distance between the points",
+      "the distance ab"
+    ],
+    "keywords": [
+      "relative to",
+      "origin",
+      "distance",
+      "position vector"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "9.5",
+    "name": "Vectors in pure problems and context",
+    "parentCode": "9",
+    "strong": [
+      "parallelogram",
+      "show that abcd"
+    ],
+    "keywords": [
+      "vectors",
+      "geometry",
+      "quadrilateral",
+      "triangle"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "11",
+    "name": "Statistical sampling",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "11.1",
+    "name": "Populations, samples and sampling techniques",
+    "parentCode": "11",
+    "strong": [
+      "opportunity sampl",
+      "simple random sampl",
+      "stratified sampl",
+      "sampling frame"
+    ],
+    "keywords": [
+      "population",
+      "census",
+      "bias",
+      "quota",
+      "systematic",
+      "sampling method"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "12",
+    "name": "Data presentation and interpretation",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "12.1",
+    "name": "Single-variable diagrams and histograms",
+    "parentCode": "12",
+    "strong": [
+      "histogram",
+      "frequency density",
+      "box plot",
+      "cumulative frequency"
+    ],
+    "keywords": [
+      "class",
+      "diagram",
+      "frequency",
+      "stem and leaf",
+      "grouped"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "12.2",
+    "name": "Scatter diagrams, regression and correlation",
+    "parentCode": "12",
+    "strong": [
+      "scatter diagram",
+      "regression line",
+      "causation",
+      "line of best fit"
+    ],
+    "keywords": [
+      "correlation",
+      "bivariate",
+      "explanatory",
+      "response variable"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "12.3",
+    "name": "Measures of central tendency and variation",
+    "parentCode": "12",
+    "strong": [
+      "summary statistics",
+      "measure of spread",
+      "interpolation",
+      "measure of location"
+    ],
+    "keywords": [
+      "median",
+      "quartile",
+      "percentile",
+      "variance",
+      "coded"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "12.4",
+    "name": "Outliers and cleaning data",
+    "parentCode": "12",
+    "strong": [
+      "outlier",
+      "clean the data",
+      "missing data"
+    ],
+    "keywords": [
+      "error",
+      "anomaly",
+      "remove",
+      "fence"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "13",
+    "name": "Probability",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "13.1",
+    "name": "Mutually exclusive and independent events",
+    "parentCode": "13",
+    "strong": [
+      "mutually exclusive",
+      "independent events",
+      "statistically independent",
+      "venn diagram"
+    ],
+    "keywords": [
+      "events",
+      "p(a",
+      "tree diagram",
+      "union",
+      "intersection"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "14",
+    "name": "Statistical distributions",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "14.1",
+    "name": "Discrete distributions and the binomial distribution",
+    "parentCode": "14",
+    "strong": [
+      "binomial distribution",
+      "binomially distributed",
+      "~ b("
+    ],
+    "keywords": [
+      "trials",
+      "successes",
+      "independent trials",
+      "fixed number",
+      "probability distribution"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "15",
+    "name": "Statistical hypothesis testing",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "15.1",
+    "name": "Language of statistical hypothesis testing",
+    "parentCode": "15",
+    "strong": [
+      "null hypothesis",
+      "alternative hypothesis",
+      "critical region",
+      "acceptance region"
+    ],
+    "keywords": [
+      "hypotheses",
+      "significance level",
+      "critical value",
+      "p value",
+      "one tailed",
+      "two tailed"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "15.2",
+    "name": "Hypothesis test for a binomial proportion",
+    "parentCode": "15",
+    "strong": [
+      "actual significance level",
+      "population proportion",
+      "incorrectly rejecting"
+    ],
+    "keywords": [
+      "binomial",
+      "test",
+      "reject",
+      "evidence",
+      "claim"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "16",
+    "name": "Quantities and units in mechanics",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "16.1",
+    "name": "Fundamental and derived S.I. quantities",
+    "parentCode": "16",
+    "strong": [
+      "si units",
+      "s.i. unit",
+      "derived unit"
+    ],
+    "keywords": [
+      "kilogram",
+      "newton",
+      "metre",
+      "units",
+      "dimension"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "17",
+    "name": "Kinematics",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "17.1",
+    "name": "Language of kinematics",
+    "parentCode": "17",
+    "strong": [
+      "distance travelled",
+      "average speed",
+      "average velocity"
+    ],
+    "keywords": [
+      "speed",
+      "velocity",
+      "position",
+      "displacement"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "17.2",
+    "name": "Graphs in kinematics",
+    "parentCode": "17",
+    "strong": [
+      "velocity time graph",
+      "speed time graph",
+      "displacement time graph",
+      "area under the graph"
+    ],
+    "keywords": [
+      "gradient",
+      "sketch",
+      "shape",
+      "constant speed"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "17.3",
+    "name": "Constant acceleration formulae",
+    "parentCode": "17",
+    "strong": [
+      "constant acceleration",
+      "uniform acceleration",
+      "decelerat"
+    ],
+    "keywords": [
+      "suvat",
+      "seconds",
+      "speed of",
+      "comes to rest"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "17.4",
+    "name": "Calculus in kinematics",
+    "parentCode": "17",
+    "strong": [
+      "velocity v m s",
+      "variable acceleration"
+    ],
+    "keywords": [
+      "differentiate",
+      "integrate",
+      "time t",
+      "maximum speed",
+      "dr/dt"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "18",
+    "name": "Forces and Newton's laws",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "18.1",
+    "name": "Force and Newton's first law",
+    "parentCode": "18",
+    "strong": [
+      "first law"
+    ],
+    "keywords": [
+      "force",
+      "constant velocity",
+      "at rest",
+      "balanced"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "18.2",
+    "name": "Newton's second law in a straight line",
+    "parentCode": "18",
+    "strong": [
+      "second law",
+      "f = ma"
+    ],
+    "keywords": [
+      "mass",
+      "acceleration",
+      "resistance",
+      "driving force"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "18.3",
+    "name": "Weight and motion under gravity",
+    "parentCode": "18",
+    "strong": [
+      "gravitational acceleration",
+      "falls freely",
+      "free fall"
+    ],
+    "keywords": [
+      "weight",
+      "dropped",
+      "vertically",
+      "released"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8MA0",
+    "code": "18.4",
+    "name": "Third law, equilibrium and connected particles",
+    "parentCode": "18",
+    "strong": [
+      "smooth pulley",
+      "connected particles",
+      "light inextensible string",
+      "third law"
+    ],
+    "keywords": [
+      "pulley",
+      "tension",
+      "string",
+      "equilibrium",
+      "connected"
+    ]
+  }
+]
