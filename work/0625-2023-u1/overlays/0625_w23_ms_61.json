@@ -1,0 +1,203 @@
+{
+ "format": "l8r-overlay-1",
+ "stem": "0625_w23_ms_61",
+ "ms_pdf": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0625_w23_ms_61.pdf",
+ "ms_pdf_sha256": "3fedf7798fced0b4233d3f59a5a68e1945865f3ffb5a3fcd740cfa633a1e88da",
+ "conventions": "Subscripts: digits and lower-case letters as Unicode subscripts (d₁, hₒ); capital-letter subscripts written straight after the symbol (θA, RB, hO).",
+ "classes": {
+  "C3": "emphasis recorded in notes",
+  "C4": "lead-in header repeated on every row",
+  "C5": "lost subscript / superscript / spacing restored",
+  "C10": "multi-mark single point split per mark"
+ },
+ "entries": [
+  {
+   "question_id": "1b",
+   "class": "C4",
+   "mode": "replace_leaf",
+   "base_source": "work/0625-2023-u1/det-run/0625_w23_ms_61.json",
+   "base_leaf_sha256": "3df105ec5d928852ae9ff7043427f109da5686982b71bfe740f03cf881a6006b",
+   "base_state": "det parsed (DeterministicMarkSchemeParser, develop 82b808d7)",
+   "parent_id": "1",
+   "leaf_marks": 4,
+   "pdf_page": 5,
+   "printed_text": null,
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "Graph: Axes correctly labelled and right way round",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": null,
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     },
+     {
+      "id": "p2",
+      "point": "Graph: Suitable scales",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": null,
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     },
+     {
+      "id": "p3",
+      "point": "Graph: All plots correct to ½ small square",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": null,
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     },
+     {
+      "id": "p4",
+      "point": "Graph: Good line judgement, thin, continuous line",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": null,
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     }
+    ],
+    "notes": null,
+    "marking_guidance": "Additional graph notes:\nNOTE: – The principle to apply here is ‘could I draw a significantly better line, using these points, under examination conditions?’ If the answer is definitely ‘yes’, do not award the mark.\nNOTE: – If candidate’s scale consists of actual readings at equal intervals this will produce a perfect straight line! The only marks available in this case are the first (axes right way round and labelled) So maximum 1.\nIf axes are wrong way round, the other 3 marks are still available."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [],
+   "checked": "printed page image + pdftotext -layout"
+  },
+  {
+   "question_id": "3a",
+   "class": "C5",
+   "mode": "replace_leaf",
+   "base_source": "work/0625-2023-u1/det-run/0625_w23_ms_61.json",
+   "base_leaf_sha256": "41b7b88004369ca26057f06dac10777b40afa6a9b314ac14af72541d0b1f3ff8",
+   "base_state": "det parsed (DeterministicMarkSchemeParser, develop 82b808d7)",
+   "parent_id": "3",
+   "leaf_marks": 2,
+   "pdf_page": 7,
+   "printed_text": null,
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "hO = 1.5 or 15",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": null,
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     },
+     {
+      "id": "p2",
+      "point": "unit to match result, cm or mm",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": null,
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     }
+    ]
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [],
+   "checked": "printed page image + pdftotext -layout"
+  },
+  {
+   "question_id": "3b_iv",
+   "class": "C5",
+   "mode": "replace_leaf",
+   "base_source": "work/0625-2023-u1/det-run/0625_w23_ms_61.json",
+   "base_leaf_sha256": "d6d6470b375165f88e43f222df543406df65e1b3b67097e7aad02d594609d6d0",
+   "base_state": "det parsed (DeterministicMarkSchemeParser, develop 82b808d7)",
+   "parent_id": "3b",
+   "leaf_marks": 1,
+   "pdf_page": 7,
+   "printed_text": null,
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "hI / hO correct and to 2 significant figures",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": null,
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     }
+    ]
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [],
+   "checked": "printed page image + pdftotext -layout"
+  }
+ ]
+}

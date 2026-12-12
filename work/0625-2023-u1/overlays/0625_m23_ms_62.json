@@ -1,0 +1,601 @@
+{
+ "format": "l8r-overlay-1",
+ "stem": "0625_m23_ms_62",
+ "ms_pdf": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0625_m23_ms_62.pdf",
+ "ms_pdf_sha256": "185e2876e62a339c6586f7e542eba08320e2dbf67a67a9dca0e8689a4f24bc5a",
+ "conventions": "Subscripts: digits and lower-case letters as Unicode subscripts (d₁, hₒ); capital-letter subscripts written straight after the symbol (θA, RB, hO).",
+ "classes": {
+  "C3": "emphasis recorded in notes",
+  "C4": "lead-in header repeated on every row",
+  "C5": "lost subscript / superscript / spacing restored",
+  "C10": "multi-mark single point split per mark"
+ },
+ "entries": [
+  {
+   "question_id": "1a_i",
+   "class": "C5",
+   "mode": "replace_leaf",
+   "base_source": "work/0625-2023-u1/det-run/0625_m23_ms_62.json",
+   "base_leaf_sha256": "7d06500ee8f4ae18912100263692edd48b5c2f9739b71eff7dc5017ef9151ca8",
+   "base_state": "det parsed (DeterministicMarkSchemeParser, develop 82b808d7)",
+   "parent_id": "1a",
+   "leaf_marks": 2,
+   "pdf_page": 5,
+   "printed_text": null,
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "D = 7.8(cm)",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": null,
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     },
+     {
+      "id": "p2",
+      "point": "d₁ = 1.6(cm)",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": null,
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     }
+    ]
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [],
+   "checked": "printed page image + pdftotext -layout"
+  },
+  {
+   "question_id": "1b",
+   "class": "C3",
+   "mode": "replace_leaf",
+   "base_source": "work/0625-2023-u1/det-run/0625_m23_ms_62.json",
+   "base_leaf_sha256": "eae91a20f26b113a7cb0058ca282a7d8bd07c03dfb33cd91f763129e99715cbb",
+   "base_state": "det parsed (DeterministicMarkSchemeParser, develop 82b808d7)",
+   "parent_id": "1",
+   "leaf_marks": 2,
+   "pdf_page": 5,
+   "printed_text": null,
+   "replace": {
+    "notes": "Underlined in the printed scheme: ‘check equal’; ‘take average’."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [],
+   "checked": "printed page image + pdftotext -layout"
+  },
+  {
+   "question_id": "1c_i",
+   "class": "C5",
+   "mode": "replace_leaf",
+   "base_source": "work/0625-2023-u1/det-run/0625_m23_ms_62.json",
+   "base_leaf_sha256": "1612590d44398546860b911bf62581186133a417f1676c98a585adf793f458c1",
+   "base_state": "det parsed (DeterministicMarkSchemeParser, develop 82b808d7)",
+   "parent_id": "1c",
+   "leaf_marks": 1,
+   "pdf_page": 5,
+   "printed_text": null,
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "M₀ and M₅ present and m = 6.7 (g)",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": null,
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     }
+    ]
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [],
+   "checked": "printed page image + pdftotext -layout"
+  },
+  {
+   "question_id": "1c_ii",
+   "class": "C5",
+   "mode": "replace_leaf",
+   "base_source": "work/0625-2023-u1/det-run/0625_m23_ms_62.json",
+   "base_leaf_sha256": "5b68dd1f43dc7623af70ea35cf3753dee0c951108619ed0eb10bfae8c66368e9",
+   "base_state": "det parsed (DeterministicMarkSchemeParser, develop 82b808d7)",
+   "parent_id": "1c",
+   "leaf_marks": 1,
+   "pdf_page": 5,
+   "printed_text": null,
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "V₂ = 38 (cm³)",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": null,
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     }
+    ]
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [],
+   "checked": "printed page image + pdftotext -layout"
+  },
+  {
+   "question_id": "1c_iii",
+   "class": "C5",
+   "mode": "replace_leaf",
+   "base_source": "work/0625-2023-u1/det-run/0625_m23_ms_62.json",
+   "base_leaf_sha256": "24cbd0bc86bf27af2ae94c1151087cdc515b06c00be45e3e4b118ac82b91ef21",
+   "base_state": "det parsed (DeterministicMarkSchemeParser, develop 82b808d7)",
+   "parent_id": "1c",
+   "leaf_marks": 1,
+   "pdf_page": 5,
+   "printed_text": null,
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "V = 2.4 (cm³)",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": null,
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     }
+    ]
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [],
+   "checked": "printed page image + pdftotext -layout"
+  },
+  {
+   "question_id": "1c_iv",
+   "class": "C5",
+   "mode": "replace_leaf",
+   "base_source": "work/0625-2023-u1/det-run/0625_m23_ms_62.json",
+   "base_leaf_sha256": "e9d993e49efda3d0bffbd6ea2e72e1827b6ded606a902a0cb35d3380e59a58f4",
+   "base_state": "det parsed (DeterministicMarkSchemeParser, develop 82b808d7)",
+   "parent_id": "1c",
+   "leaf_marks": 1,
+   "pdf_page": 5,
+   "printed_text": null,
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "ρ = 2.8 (g / cm³)",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": null,
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     }
+    ]
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [],
+   "checked": "printed page image + pdftotext -layout"
+  },
+  {
+   "question_id": "2a_i",
+   "class": "C5",
+   "mode": "replace_leaf",
+   "base_source": "work/0625-2023-u1/det-run/0625_m23_ms_62.json",
+   "base_leaf_sha256": "16c612b78c9ac6e77f90322d0cea9c7cc8e9601fa25a2ef081f4965d2682f852",
+   "base_state": "det parsed (DeterministicMarkSchemeParser, develop 82b808d7)",
+   "parent_id": "2a",
+   "leaf_marks": 1,
+   "pdf_page": 6,
+   "printed_text": null,
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "θR = 21(.0)(°C)",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": null,
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     }
+    ]
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [],
+   "checked": "printed page image + pdftotext -layout"
+  },
+  {
+   "question_id": "2b",
+   "class": "C5",
+   "mode": "replace_leaf",
+   "base_source": "work/0625-2023-u1/det-run/0625_m23_ms_62.json",
+   "base_leaf_sha256": "06c13d58683a10c92a1b77175271906fee2eac2e5094f55068e836888d5d71af",
+   "base_state": "det parsed (DeterministicMarkSchemeParser, develop 82b808d7)",
+   "parent_id": "2",
+   "leaf_marks": 1,
+   "pdf_page": 6,
+   "printed_text": null,
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "θB = 85.0 seen in table at t = 0 s",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": null,
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     }
+    ]
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [],
+   "checked": "printed page image + pdftotext -layout"
+  },
+  {
+   "question_id": "2c",
+   "class": "C3",
+   "mode": "replace_leaf",
+   "base_source": "work/0625-2023-u1/det-run/0625_m23_ms_62.json",
+   "base_leaf_sha256": "64e94fdf4edb5235a3d66426311ca45fafa4db49738777717893b8b195723b29",
+   "base_state": "det parsed (DeterministicMarkSchemeParser, develop 82b808d7)",
+   "parent_id": "2",
+   "leaf_marks": 2,
+   "pdf_page": 6,
+   "printed_text": null,
+   "replace": {
+    "notes": "Bold in the printed scheme: ‘over 180 s’."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [],
+   "checked": "printed page image + pdftotext -layout"
+  },
+  {
+   "question_id": "2d_i",
+   "class": "C5",
+   "mode": "replace_leaf",
+   "base_source": "work/0625-2023-u1/det-run/0625_m23_ms_62.json",
+   "base_leaf_sha256": "63bd7bfd087aa3979ace0861a404bde61a80a57a70abb63e31dab355535b8d81",
+   "base_state": "det parsed (DeterministicMarkSchemeParser, develop 82b808d7)",
+   "parent_id": "2d",
+   "leaf_marks": 1,
+   "pdf_page": 6,
+   "printed_text": null,
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "x₁ = 0.056 and x₂ present",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": null,
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     }
+    ]
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [],
+   "checked": "printed page image + pdftotext -layout"
+  },
+  {
+   "question_id": "2d_iii",
+   "class": "C3",
+   "mode": "replace_leaf",
+   "base_source": "work/0625-2023-u1/det-run/0625_m23_ms_62.json",
+   "base_leaf_sha256": "d6cac8f01c21accea96486bd4523677d2c4aa12669b4ccc14e5a03116bcf34d2",
+   "base_state": "det parsed (DeterministicMarkSchemeParser, develop 82b808d7)",
+   "parent_id": "2d",
+   "leaf_marks": 2,
+   "pdf_page": 6,
+   "printed_text": null,
+   "replace": {
+    "notes": "Underlined in the printed scheme: ‘with values quoted’."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [],
+   "checked": "printed page image + pdftotext -layout"
+  },
+  {
+   "question_id": "2e",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "work/0625-2023-u1/det-run/0625_m23_ms_62.json",
+   "base_leaf_sha256": "3f0426b431bbdb25ac0e3f4af749b8167cb165b5f77358484392b69251527c8f",
+   "base_state": "det parsed (DeterministicMarkSchemeParser, develop 82b808d7)",
+   "parent_id": "2",
+   "leaf_marks": 2,
+   "pdf_page": 6,
+   "printed_text": null,
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "one suitable control e.g.:\nsame volume of water,\nsame material / thickness / surface area / shape of beaker,\nsame room temp / named appropriate environmental condition",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": null,
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     },
+     {
+      "id": "p2",
+      "point": "a second, different suitable control e.g.:\nsame volume of water,\nsame material / thickness / surface area / shape of beaker,\nsame room temp / named appropriate environmental condition",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": null,
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     }
+    ],
+    "notes": "Printed as one 2-mark row ‘two suitable controls e.g.:’ followed by the examples; one mark for each suitable control."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [],
+   "checked": "printed page image + pdftotext -layout"
+  },
+  {
+   "question_id": "3c",
+   "class": "C4",
+   "mode": "replace_leaf",
+   "base_source": "work/0625-2023-u1/det-run/0625_m23_ms_62.json",
+   "base_leaf_sha256": "772f82606862a36d215c46abd32a3b991d73327f856f4657ec1b834ef0120274",
+   "base_state": "det parsed (DeterministicMarkSchemeParser, develop 82b808d7)",
+   "parent_id": "3",
+   "leaf_marks": 4,
+   "pdf_page": 7,
+   "printed_text": null,
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "graph: axes labelled with quantity and unit",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": null,
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     },
+     {
+      "id": "p2",
+      "point": "graph: appropriate scales (plots occupying at least ½ grid)",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": null,
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     },
+     {
+      "id": "p3",
+      "point": "graph: plots all correct to ½ small square and precise plots",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": null,
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     },
+     {
+      "id": "p4",
+      "point": "graph: well-judged line and thin line",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": null,
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     }
+    ],
+    "notes": null
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [],
+   "checked": "printed page image + pdftotext -layout"
+  },
+  {
+   "question_id": "3d_i",
+   "class": "C3",
+   "mode": "replace_leaf",
+   "base_source": "work/0625-2023-u1/det-run/0625_m23_ms_62.json",
+   "base_leaf_sha256": "6aaf85fd1ccccf66fb8b71331eccbfa592c1370f1d10d28ffc2ffba0e38acd48",
+   "base_state": "det parsed (DeterministicMarkSchemeParser, develop 82b808d7)",
+   "parent_id": "3d",
+   "leaf_marks": 1,
+   "pdf_page": 7,
+   "printed_text": null,
+   "replace": {
+    "notes": "Underlined in the printed scheme: ‘present’; ‘on graph’."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [],
+   "checked": "printed page image + pdftotext -layout"
+  },
+  {
+   "question_id": "3d_ii",
+   "class": "C5",
+   "mode": "replace_leaf",
+   "base_source": "work/0625-2023-u1/det-run/0625_m23_ms_62.json",
+   "base_leaf_sha256": "b29d3b301e4533c96895ee6aa04ad0b7fac37a2352b245eaa5f492d68820ad10",
+   "base_state": "det parsed (DeterministicMarkSchemeParser, develop 82b808d7)",
+   "parent_id": "3d",
+   "leaf_marks": 1,
+   "pdf_page": 7,
+   "printed_text": null,
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "R₀ in range 0.073 to 0.093(Ω / cm)",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": null,
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     }
+    ]
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [],
+   "checked": "printed page image + pdftotext -layout"
+  }
+ ]
+}
