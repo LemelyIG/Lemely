@@ -1,0 +1,536 @@
+{
+ "format": "l8r-overlay-1",
+ "stem": "0620_w23_ms_53",
+ "ms_pdf": "0620_w23_ms_53.pdf",
+ "ms_pdf_sha256": "f80d582b18af95ce30a90b7ce1edc04b8cdd944398201644c508118a770f357d",
+ "entries": [
+  {
+   "question_id": "2j",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: unmarked_rows (a multi-mark point over printed rows with no mark beside any row)",
+   "parent_id": "2",
+   "leaf_marks": 2,
+   "pdf_page": 7,
+   "printed_text": "hydrochloric acid / HCl (2)\nor\nhydrogen (ions) / H+ (1)\nchloride (ions) / Cl– (1)",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "hydrochloric acid / HCl",
+      "marks": 2
+     },
+     {
+      "id": "p2",
+      "point": "hydrogen (ions) / H⁺",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "chloride (ions) / Cl⁻",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p2"
+         },
+         {
+          "kind": "point",
+          "point_id": "p3"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    "marks": 2,
+    "notes": "hydrochloric acid / HCl (2); or hydrogen (ions) / H⁺ (1) and chloride (ions) / Cl⁻ (1)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "3",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: unmarked_rows (a multi-mark point over printed rows with no mark beside any row)",
+   "parent_id": null,
+   "leaf_marks": 6,
+   "pdf_page": 8,
+   "printed_text": "any 6 from:\nvolume of gas in set time\nMP1 known / stated volume of hydrogen peroxide\nMP2 add known / stated mass of catalyst\nMP3 reaction done in a suitable container (test-tube / boiling tube / flask)\nMP4 collect gas made in suitable graduated container\nMP5 measure volume after set time\nMP6 repeat at higher / different temperature(s)\nMP7 higher volume (in set time) is faster rate\nOR\ntime to get set volume of gas\nMP1 known / stated volume of hydrogen peroxide\nMP2 add known / stated mass of catalyst\nMP3 reaction done in a suitable container (test-tube / boiling tube / flask)\nMP4 collect gas made in suitable graduated container\nMP5 measure time to get a set volume / measure time when no more gas collected / measure time for reaction to stop fizzing\nMP6 repeat at higher / different temperature(s)\nMP7 shorter time is faster rate\nOR\nmass loss in a set time\nMP1 known / stated volume of hydrogen peroxide\nMP2 add known / stated mass of catalyst\nMP3 reaction done in a suitable container (test-tube / boiling tube / flask / beaker)\nMP4 apparatus on balance\nMP5 measure mass loss at set time\nMP6 repeat at higher / different temperature(s)\nMP7 higher mass loss (in set time) is faster rate\nOR\ntime to get set mass loss\nMP1 known / stated volume of hydrogen peroxide\nMP2 add known / stated mass of catalyst\nMP3 reaction done in a suitable container (test-tube / boiling tube / flask / beaker)\nMP4 apparatus on balance\nMP5 measure time for set mass loss / measure time when no more change in mass\nMP6 repeat at higher / different temperature(s)\nMP7 shorter time is faster rate\nOR\nmeasure time to stop reacting\nMP1 known / stated volume of hydrogen peroxide\nMP2 add known / stated mass of catalyst\nMP3 reaction done in a suitable container (test-tube / boiling tube / flask / beaker)\nMP4 observe bubbles / collect gas until no more made / weigh until constant\nMP5 measure time for bubbles / fizzing\nMP6 repeat at higher / different temperature(s)\nMP7 shorter time is faster rate\nmax 6",
+   "replace": {
+    "type": "explanation",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "volume of gas in set time: MP1 known / stated volume of hydrogen peroxide",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "volume of gas in set time: MP2 add known / stated mass of catalyst",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "volume of gas in set time: MP3 reaction done in a suitable container (test-tube / boiling tube / flask)",
+      "marks": 1
+     },
+     {
+      "id": "p4",
+      "point": "volume of gas in set time: MP4 collect gas made in suitable graduated container",
+      "marks": 1
+     },
+     {
+      "id": "p5",
+      "point": "volume of gas in set time: MP5 measure volume after set time",
+      "marks": 1
+     },
+     {
+      "id": "p6",
+      "point": "volume of gas in set time: MP6 repeat at higher / different temperature(s)",
+      "marks": 1
+     },
+     {
+      "id": "p7",
+      "point": "volume of gas in set time: MP7 higher volume (in set time) is faster rate",
+      "marks": 1
+     },
+     {
+      "id": "p8",
+      "point": "time to get set volume of gas: MP1 known / stated volume of hydrogen peroxide",
+      "marks": 1
+     },
+     {
+      "id": "p9",
+      "point": "time to get set volume of gas: MP2 add known / stated mass of catalyst",
+      "marks": 1
+     },
+     {
+      "id": "p10",
+      "point": "time to get set volume of gas: MP3 reaction done in a suitable container (test-tube / boiling tube / flask)",
+      "marks": 1
+     },
+     {
+      "id": "p11",
+      "point": "time to get set volume of gas: MP4 collect gas made in suitable graduated container",
+      "marks": 1
+     },
+     {
+      "id": "p12",
+      "point": "time to get set volume of gas: MP5 measure time to get a set volume / measure time when no more gas collected / measure time for reaction to stop fizzing",
+      "marks": 1
+     },
+     {
+      "id": "p13",
+      "point": "time to get set volume of gas: MP6 repeat at higher / different temperature(s)",
+      "marks": 1
+     },
+     {
+      "id": "p14",
+      "point": "time to get set volume of gas: MP7 shorter time is faster rate",
+      "marks": 1
+     },
+     {
+      "id": "p15",
+      "point": "mass loss in a set time: MP1 known / stated volume of hydrogen peroxide",
+      "marks": 1
+     },
+     {
+      "id": "p16",
+      "point": "mass loss in a set time: MP2 add known / stated mass of catalyst",
+      "marks": 1
+     },
+     {
+      "id": "p17",
+      "point": "mass loss in a set time: MP3 reaction done in a suitable container (test-tube / boiling tube / flask / beaker)",
+      "marks": 1
+     },
+     {
+      "id": "p18",
+      "point": "mass loss in a set time: MP4 apparatus on balance",
+      "marks": 1
+     },
+     {
+      "id": "p19",
+      "point": "mass loss in a set time: MP5 measure mass loss at set time",
+      "marks": 1
+     },
+     {
+      "id": "p20",
+      "point": "mass loss in a set time: MP6 repeat at higher / different temperature(s)",
+      "marks": 1
+     },
+     {
+      "id": "p21",
+      "point": "mass loss in a set time: MP7 higher mass loss (in set time) is faster rate",
+      "marks": 1
+     },
+     {
+      "id": "p22",
+      "point": "time to get set mass loss: MP1 known / stated volume of hydrogen peroxide",
+      "marks": 1
+     },
+     {
+      "id": "p23",
+      "point": "time to get set mass loss: MP2 add known / stated mass of catalyst",
+      "marks": 1
+     },
+     {
+      "id": "p24",
+      "point": "time to get set mass loss: MP3 reaction done in a suitable container (test-tube / boiling tube / flask / beaker)",
+      "marks": 1
+     },
+     {
+      "id": "p25",
+      "point": "time to get set mass loss: MP4 apparatus on balance",
+      "marks": 1
+     },
+     {
+      "id": "p26",
+      "point": "time to get set mass loss: MP5 measure time for set mass loss / measure time when no more change in mass",
+      "marks": 1
+     },
+     {
+      "id": "p27",
+      "point": "time to get set mass loss: MP6 repeat at higher / different temperature(s)",
+      "marks": 1
+     },
+     {
+      "id": "p28",
+      "point": "time to get set mass loss: MP7 shorter time is faster rate",
+      "marks": 1
+     },
+     {
+      "id": "p29",
+      "point": "measure time to stop reacting: MP1 known / stated volume of hydrogen peroxide",
+      "marks": 1
+     },
+     {
+      "id": "p30",
+      "point": "measure time to stop reacting: MP2 add known / stated mass of catalyst",
+      "marks": 1
+     },
+     {
+      "id": "p31",
+      "point": "measure time to stop reacting: MP3 reaction done in a suitable container (test-tube / boiling tube / flask / beaker)",
+      "marks": 1
+     },
+     {
+      "id": "p32",
+      "point": "measure time to stop reacting: MP4 observe bubbles / collect gas until no more made / weigh until constant",
+      "marks": 1
+     },
+     {
+      "id": "p33",
+      "point": "measure time to stop reacting: MP5 measure time for bubbles / fizzing",
+      "marks": 1
+     },
+     {
+      "id": "p34",
+      "point": "measure time to stop reacting: MP6 repeat at higher / different temperature(s)",
+      "marks": 1
+     },
+     {
+      "id": "p35",
+      "point": "measure time to stop reacting: MP7 shorter time is faster rate",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p1"
+         },
+         {
+          "kind": "point",
+          "point_id": "p2"
+         },
+         {
+          "kind": "point",
+          "point_id": "p3"
+         },
+         {
+          "kind": "point",
+          "point_id": "p4"
+         },
+         {
+          "kind": "point",
+          "point_id": "p5"
+         },
+         {
+          "kind": "point",
+          "point_id": "p6"
+         },
+         {
+          "kind": "point",
+          "point_id": "p7"
+         }
+        ],
+        "cap": 6
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p8"
+         },
+         {
+          "kind": "point",
+          "point_id": "p9"
+         },
+         {
+          "kind": "point",
+          "point_id": "p10"
+         },
+         {
+          "kind": "point",
+          "point_id": "p11"
+         },
+         {
+          "kind": "point",
+          "point_id": "p12"
+         },
+         {
+          "kind": "point",
+          "point_id": "p13"
+         },
+         {
+          "kind": "point",
+          "point_id": "p14"
+         }
+        ],
+        "cap": 6
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p15"
+         },
+         {
+          "kind": "point",
+          "point_id": "p16"
+         },
+         {
+          "kind": "point",
+          "point_id": "p17"
+         },
+         {
+          "kind": "point",
+          "point_id": "p18"
+         },
+         {
+          "kind": "point",
+          "point_id": "p19"
+         },
+         {
+          "kind": "point",
+          "point_id": "p20"
+         },
+         {
+          "kind": "point",
+          "point_id": "p21"
+         }
+        ],
+        "cap": 6
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p22"
+         },
+         {
+          "kind": "point",
+          "point_id": "p23"
+         },
+         {
+          "kind": "point",
+          "point_id": "p24"
+         },
+         {
+          "kind": "point",
+          "point_id": "p25"
+         },
+         {
+          "kind": "point",
+          "point_id": "p26"
+         },
+         {
+          "kind": "point",
+          "point_id": "p27"
+         },
+         {
+          "kind": "point",
+          "point_id": "p28"
+         }
+        ],
+        "cap": 6
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p29"
+         },
+         {
+          "kind": "point",
+          "point_id": "p30"
+         },
+         {
+          "kind": "point",
+          "point_id": "p31"
+         },
+         {
+          "kind": "point",
+          "point_id": "p32"
+         },
+         {
+          "kind": "point",
+          "point_id": "p33"
+         },
+         {
+          "kind": "point",
+          "point_id": "p34"
+         },
+         {
+          "kind": "point",
+          "point_id": "p35"
+         }
+        ],
+        "cap": 6
+       }
+      ]
+     }
+    },
+    "marks": 6,
+    "notes": "Plan: five alternative methods (volume of gas in a set time; time to get a set volume of gas; mass loss in a set time; time to get a set mass loss; time to stop reacting), each with MP1–MP7; any 6 from one method, max 6."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7",
+      "p8",
+      "p9",
+      "p10",
+      "p11",
+      "p12",
+      "p13",
+      "p14",
+      "p15",
+      "p16",
+      "p17",
+      "p18",
+      "p19",
+      "p20",
+      "p21",
+      "p22",
+      "p23",
+      "p24",
+      "p25",
+      "p26",
+      "p27",
+      "p28",
+      "p29",
+      "p30",
+      "p31",
+      "p32",
+      "p33",
+      "p34",
+      "p35"
+     ],
+     "expect": 6
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7"
+     ],
+     "expect": 6
+    },
+    {
+     "awarded": [
+      "p29",
+      "p30",
+      "p35"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p1",
+      "p9",
+      "p16"
+     ],
+     "expect": 1
+    }
+   ]
+  }
+ ]
+}
