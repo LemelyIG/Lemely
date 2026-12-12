@@ -12,16 +12,45 @@ from lemely.db.catalogue_repo import PAPER_REFUSAL_MESSAGES
 TODAY = date(2026, 12, 8)
 
 
-#: Biology and Chemistry start in 2023 at launch (owner decision 149); older years widen in a
-#: later release. Every other subject keeps the window that starts in 2019.
-LATER_START = ("0610", "5070")
-FROM_2019 = ("0580", "0606", "0625", "9709", "4MA1")
+#: The IGCSE sciences, IGCSE Mathematics and the Pearson mathematics subjects start in 2016
+#: (owner, 2026-12-12 ingestion run, T0.3a). O Level Chemistry keeps its 2023 launch start
+#: (owner decision 149). Every other subject keeps the window that starts in 2019.
+FROM_2016 = ("0580", "0610", "0620", "0625", "4MA1", "4WM")
+LATER_START = ("5070",)
+FROM_2019 = ("0606", "9709")
+
+
+def test_the_table_names_exactly_the_subjects_that_start_elsewhere() -> None:
+    assert cw.FIRST_YEAR_BY_SUBJECT == {
+        "0580": 2016,
+        "0610": 2016,
+        "0620": 2016,
+        "0625": 2016,
+        "4MA1": 2016,
+        "4WM": 2016,
+        "5070": 2023,
+    }
+
+
+@pytest.mark.parametrize("code", FROM_2016)
+def test_the_sciences_and_mathematics_start_in_2016(code: str) -> None:
+    assert cw.first_year(code) == 2016
+
+
+def test_every_pearson_mathematics_profile_starts_in_2016() -> None:
+    # A Pearson subject added later (International Advanced Level, GCE AS/A Level) is in the
+    # 2016 backfill too: naming its profile without naming it in the table fails here.
+    from lemely.io.det.profiles import _REGISTRY
+
+    pearson = {code for code, profile in _REGISTRY.items() if profile.level == "pearson"}
+    assert pearson >= {"4MA1", "4WM"}
+    for code in pearson:
+        assert cw.first_year(code) == 2016, code
 
 
 @pytest.mark.parametrize("code", LATER_START)
-def test_biology_and_chemistry_start_in_2023(code: str) -> None:
+def test_o_level_chemistry_starts_in_2023(code: str) -> None:
     assert cw.first_year(code) == 2023
-    assert cw.FIRST_YEAR_BY_SUBJECT == {"0610": 2023, "0620": 2019, "5070": 2023}
 
 
 @pytest.mark.parametrize("code", [*FROM_2019, "never-heard-of-it"])
@@ -32,9 +61,9 @@ def test_every_other_subject_starts_in_2019(code: str) -> None:
 def test_a_subject_can_start_later(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setitem(cw.FIRST_YEAR_BY_SUBJECT, "9999", 2024)
     assert cw.first_year("9999") == 2024
-    assert cw.first_year("0580") == 2019
+    assert cw.first_year("0606") == 2019
     assert cw.classify("9999", "caie", "may_june", 2023, today=TODAY) == "too_old"
-    assert cw.classify("0580", "caie", "may_june", 2023, today=TODAY) == "in_window"
+    assert cw.classify("0606", "caie", "may_june", 2023, today=TODAY) == "in_window"
 
 
 @pytest.mark.parametrize("code", LATER_START)
@@ -53,14 +82,14 @@ def test_a_subject_can_start_later(monkeypatch: pytest.MonkeyPatch) -> None:
         ("oct_nov", 2026, "too_new"),
     ],
 )
-def test_biology_and_chemistry_window_runs_from_2023(
+def test_o_level_chemistry_window_runs_from_2023(
     code: str, month: str, year: int, verdict: str
 ) -> None:
     assert cw.classify(code, "caie", month, year, today=TODAY) == verdict
 
 
 @pytest.mark.parametrize("code", LATER_START)
-def test_a_biology_or_chemistry_paper_before_2023_is_told_2023_onwards(code: str) -> None:
+def test_an_o_level_chemistry_paper_before_2023_is_told_2023_onwards(code: str) -> None:
     told = "We mark papers from 2023 onwards. Try a more recent paper."
     for label, year in (("May/June", 2022), ("Oct/Nov", 2019), ("Feb/Mar", 2021)):
         assert cw.refusal(code, "caie", label, year, today=TODAY) == told
@@ -69,7 +98,20 @@ def test_a_biology_or_chemistry_paper_before_2023_is_told_2023_onwards(code: str
     assert cw.refusal(code, "caie", "May/June", 2022, today=TODAY, own_scheme=True) is None
 
 
-@pytest.mark.parametrize("code", ["0580", "0606", "0625", "9709"])
+@pytest.mark.parametrize("code", ["0580", "0610", "0620", "0625"])
+def test_the_igcse_sciences_and_mathematics_mark_from_2016(code: str) -> None:
+    told = "We mark papers from 2016 onwards. Try a more recent paper."
+    assert cw.classify(code, "caie", "oct_nov", 2015, today=TODAY) == "too_old"
+    assert cw.refusal(code, "caie", "Oct/Nov", 2015, today=TODAY) == told
+    assert cw.refusal(code, "caie", "Oct/Nov", 2015, today=TODAY, own_scheme=True) is None
+    for month, year in (("feb_mar", 2016), ("may_june", 2017), ("oct_nov", 2018)):
+        assert cw.classify(code, "caie", month, year, today=TODAY) == "in_window"
+    for label, year in (("Feb/Mar", 2016), ("May/June", 2018), ("Oct/Nov", 2022)):
+        assert cw.refusal(code, "caie", label, year, today=TODAY) is None
+    assert cw.classify(code, "caie", "oct_nov", 2026, today=TODAY) == "too_new"
+
+
+@pytest.mark.parametrize("code", ["0606", "9709"])
 def test_the_other_cambridge_subjects_keep_the_2019_window(code: str) -> None:
     told = "We mark papers from 2019 onwards. Try a more recent paper."
     assert cw.classify(code, "caie", "may_june", 2018, today=TODAY) == "too_old"
@@ -79,12 +121,15 @@ def test_the_other_cambridge_subjects_keep_the_2019_window(code: str) -> None:
     assert cw.refusal(code, "caie", "May/June", 2022, today=TODAY) is None
 
 
-def test_pearson_4ma1_keeps_the_2019_window_january_included() -> None:
-    told = "We mark papers from 2019 onwards. Try a more recent paper."
-    assert cw.classify("4MA1", "edexcel", "january", 2018, today=TODAY) == "too_old"
-    assert cw.refusal("4MA1", "edexcel", "January", 2018, today=TODAY) == told
-    for month, year in (("january", 2019), ("may_june", 2019), ("oct_nov", 2022)):
-        assert cw.classify("4MA1", "edexcel", month, year, today=TODAY) == "in_window"
+@pytest.mark.parametrize("code", ["4MA1", "4WM"])
+def test_pearson_mathematics_marks_from_2016_january_included(code: str) -> None:
+    told = "We mark papers from 2016 onwards. Try a more recent paper."
+    assert cw.classify(code, "edexcel", "oct_nov", 2015, today=TODAY) == "too_old"
+    assert cw.refusal(code, "edexcel", "Oct/Nov", 2015, today=TODAY) == told
+    for month, year in (("january", 2016), ("may_june", 2017), ("oct_nov", 2022)):
+        assert cw.classify(code, "edexcel", month, year, today=TODAY) == "in_window"
+    # The newest series stay held back (owner decision 123).
+    assert cw.classify(code, "edexcel", "may_june", 2026, today=TODAY) == "too_new"
 
 
 @pytest.mark.parametrize(
@@ -104,7 +149,7 @@ def test_pearson_4ma1_keeps_the_2019_window_january_included() -> None:
 def test_the_window_runs_from_2019_to_the_latest_published_series(
     month: str, year: int, verdict: str
 ) -> None:
-    assert cw.classify("0580", "caie", month, year, today=TODAY) == verdict
+    assert cw.classify("0606", "caie", month, year, today=TODAY) == verdict
 
 
 @pytest.mark.parametrize(
@@ -187,7 +232,7 @@ def test_one_paper_no_source_has_is_told_it_is_not_out_yet() -> None:
 
 
 def test_each_sentence_is_its_own_and_names_no_missing_data() -> None:
-    old = cw.refusal("0580", "caie", "May/June", 2018, today=TODAY)
+    old = cw.refusal("0606", "caie", "May/June", 2018, today=TODAY)
     new = cw.refusal("0580", "caie", "Oct/Nov", 2026, today=TODAY)
     assert old == "We mark papers from 2019 onwards. Try a more recent paper."
     assert new == "The mark scheme for this paper isn't out yet. Try again after it's published."
@@ -199,24 +244,35 @@ def test_each_sentence_is_its_own_and_names_no_missing_data() -> None:
 
 
 def test_the_old_sentence_names_the_subjects_own_first_year() -> None:
-    assert cw.refusal("0610", "caie", "May/June", 2020, today=TODAY) == (
+    assert cw.refusal("5070", "caie", "May/June", 2020, today=TODAY) == (
         "We mark papers from 2023 onwards. Try a more recent paper."
     )
-    assert cw.refusal("0580", "caie", "May/June", 2018, today=TODAY) == (
+    assert cw.refusal("0606", "caie", "May/June", 2018, today=TODAY) == (
         "We mark papers from 2019 onwards. Try a more recent paper."
+    )
+    assert cw.refusal("0610", "caie", "May/June", 2015, today=TODAY) == (
+        "We mark papers from 2016 onwards. Try a more recent paper."
     )
 
 
 def test_every_sentence_a_subject_could_be_told_is_a_known_refusal() -> None:
     # The progress screen shows a stored refusal only if its text is one of these.
-    told = cw.refusal("0610", "caie", "May/June", 2020, today=TODAY)
-    assert told in cw.window_refusal_messages()
+    for code, board, year in (
+        ("5070", "caie", 2020),
+        ("0610", "caie", 2015),
+        ("4MA1", "edexcel", 2015),
+    ):
+        told = cw.refusal(code, board, "May/June", year, today=TODAY)
+        assert told in cw.window_refusal_messages()
     assert cw.window_refusal_messages() >= cw.WINDOW_REFUSAL_MESSAGES
 
 
-def test_the_refusal_set_holds_both_too_old_sentences_and_the_too_new_one() -> None:
+def test_the_refusal_set_holds_every_too_old_sentence_and_the_too_new_one() -> None:
+    # 2023 stays even with no subject left at it but 5070: a refusal stored while 0610 started
+    # in 2023 must still be shown as it was written.
     assert cw.window_refusal_messages() == frozenset(
         {
+            "We mark papers from 2016 onwards. Try a more recent paper.",
             "We mark papers from 2019 onwards. Try a more recent paper.",
             "We mark papers from 2023 onwards. Try a more recent paper.",
             "The mark scheme for this paper isn't out yet. Try again after it's published.",
@@ -224,11 +280,12 @@ def test_the_refusal_set_holds_both_too_old_sentences_and_the_too_new_one() -> N
     )
 
 
-def test_the_marking_refusal_set_carries_the_2023_sentence() -> None:
+def test_the_marking_refusal_set_carries_every_too_old_sentence() -> None:
     # `marking.py` and `marking_progress.py` show a stored refusal only when its text is in this
     # set; a sentence missing here would reach the person as an unknown error.
     assert cw.window_refusal_messages() <= PAPER_REFUSAL_MESSAGES
-    assert cw.too_old_message(2023) in PAPER_REFUSAL_MESSAGES
+    for year in (2016, 2019, 2023):
+        assert cw.too_old_message(year) in PAPER_REFUSAL_MESSAGES
 
 
 @pytest.mark.parametrize(
@@ -253,8 +310,8 @@ def test_january_is_a_series_for_pearson_only() -> None:
 @pytest.mark.parametrize(
     ("year", "today", "verdict"),
     [
-        (2018, TODAY, "too_old"),
-        (2019, TODAY, "in_window"),
+        (2015, TODAY, "too_old"),
+        (2016, TODAY, "in_window"),
         (2023, date(2023, 3, 31), "too_new"),
         (2023, date(2023, 4, 1), "in_window"),
     ],
@@ -275,8 +332,8 @@ def test_january_sorts_before_the_other_series_of_its_year(
 
 def test_an_own_scheme_lifts_the_too_old_refusal_only() -> None:
     # Owner decision 147.
-    assert cw.refusal("0580", "caie", "May/June", 2017, today=TODAY) == cw.PAPER_TOO_OLD_MESSAGE
-    assert cw.refusal("0580", "caie", "May/June", 2017, today=TODAY, own_scheme=True) is None
+    assert cw.refusal("0606", "caie", "May/June", 2017, today=TODAY) == cw.PAPER_TOO_OLD_MESSAGE
+    assert cw.refusal("0606", "caie", "May/June", 2017, today=TODAY, own_scheme=True) is None
     assert (
         cw.refusal("0580", "caie", "Oct/Nov", 2026, today=TODAY, own_scheme=True)
         == cw.PAPER_TOO_NEW_MESSAGE
