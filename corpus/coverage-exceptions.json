@@ -33,6 +33,20 @@
   "grade_boundary_exceptions_note": "Grade-threshold documents that Cambridge never published. scripts/corpus_coverage.py reads only \"exceptions\" (question papers and mark schemes); these entries document why a reference/grade_boundaries/<code>.json file has no rows for a series.",
   "grade_boundary_exceptions": [
     {
+      "subjectCode": "0610",
+      "series": "s20",
+      "sessionYear": 2020,
+      "sessionMonth": "may_june",
+      "status": "NOT_PUBLISHED",
+      "reason": "Cambridge cancelled the May/June 2020 exams (COVID-19) and awarded grades without sitting them, so no grade-threshold document exists for June 2020.",
+      "evidence": "https://www.cambridgeinternational.org/news/news-details/view/update-from-cambridge-international-on-may-june-2020-exams-20200323",
+      "checked": [
+        "pastpapers.papacambridge.com 0610_s20_gt.pdf: 404",
+        "papers.xtremepape.rs 0610_s20_gt.pdf: 404"
+      ],
+      "checked_on": "2026-12-12"
+    },
+    {
       "subjectCode": "0620",
       "series": "s20",
       "sessionYear": 2020,
