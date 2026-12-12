@@ -7,3 +7,4 @@ A stem whose printed answer is a drawing (no words) is BLOCKED: overlays for its
 Unverified: a separate verifier thread checks these.
 
 - 04:29Z 0620_m25_ms_32: BLOCKED; 4(b)(ii) (1 mark) is printed only as a drawn displayed formula (H-C-C-Cl with H atoms) with no words; overlays for refused 2a and 8d written
+- 04:30Z 0620_s25_ms_31: BLOCKED; 4(c) (1 mark) is printed only as a drawn displayed formula (ethane, H3C-CH3 with all bonds) with no words; overlays for refused 3a_ii and 5a_ii written
