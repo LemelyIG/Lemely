@@ -30,3 +30,4 @@ Unverified: a separate verifier thread checks these.
 - 06:53Z 0620_w25_ms_31: complete; verifier fix: 5h dot-and-cross described
 - 06:54Z 0620_w25_ms_32: complete; verifier fix: 5g dot-and-cross described
 - 06:54Z 0620_w25_ms_33: complete; verifier fix: 6b_i = 1, 6d = 2 per QP
+- 06:54Z 0620_s25_ms_33: complete; verifier fix: 2a split into 2a_i/ii/iii
