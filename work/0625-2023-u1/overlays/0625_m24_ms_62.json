@@ -8,7 +8,11 @@
   "C3": "emphasis recorded in notes",
   "C4": "lead-in header repeated on every row",
   "C5": "lost subscript / superscript / spacing restored",
-  "C10": "multi-mark single point split per mark"
+  "C10": "multi-mark single point split per mark",
+  "C13": "labelled answer spaces: each value or unit tied to its label (column heading, row, blank)",
+  "C11": "scoring rule added or corrected (cap / best / OR routes)",
+  "C14": "mark dependency (M before A, M0/A1, \"show your working\") encoded as routes",
+  "C15": "underlined words the candidate must write moved to underlined_required"
  },
  "entries": [
   {
@@ -463,6 +467,114 @@
    "status": "ok",
    "tests": [],
    "checked": "printed page image + pdftotext -layout"
+  },
+  {
+   "question_id": "2c_ii",
+   "class": "C13",
+   "mode": "replace_leaf",
+   "base_source": "work/0625-2023-u1/det-run/0625_m24_ms_62.json",
+   "base_leaf_sha256": "245831bc3d2697b7b0a2ac25f35bab8436b516519c1ba421d592578bdf18334f",
+   "base_state": "det parsed (DeterministicMarkSchemeParser, develop 82b808d7)",
+   "parent_id": "2c",
+   "leaf_marks": 1,
+   "pdf_page": 6,
+   "printed_text": null,
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "units (V, A, Ω): V / V, I / A, R / Ω",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": null,
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     }
+    ],
+    "notes": "Printed as ‘units (V, A, Ω)’: the units for the column headings V /, I / and R / of Table 2.1; each unit must be in its own column heading."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [],
+   "checked": "printed page image + pdftotext -layout; verifier fix",
+   "fixes": [
+    {
+     "class": "C13",
+     "why": "units tied to their column headings (defect scan)"
+    }
+   ]
+  },
+  {
+   "question_id": "2c_i",
+   "class": "C13",
+   "mode": "replace_leaf",
+   "base_source": "work/0625-2023-u1/det-run/0625_m24_ms_62.json",
+   "base_leaf_sha256": "3ff49b0c3b4921c18c5118b4953db81f00b76c5746e0a7f7a8d7003a342f991b",
+   "base_state": "det parsed (DeterministicMarkSchemeParser, develop 82b808d7)",
+   "parent_id": "2c",
+   "leaf_marks": 2,
+   "pdf_page": 6,
+   "printed_text": null,
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "R values correct (Circuit A: 25.8 / ecf, Circuit B: 13.2, Circuit C: 3.02)",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": null,
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     },
+     {
+      "id": "p2",
+      "point": "R values to consistent 2 or consistent 3 significant figures",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": null,
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     }
+    ],
+    "notes": "Printed as ‘R values correct (25.8 / ecf, 13.2, 3.02)’, in the order of the rows Circuit A, B and C of Table 2.1."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [],
+   "checked": "printed page image + pdftotext -layout; verifier fix",
+   "fixes": [
+    {
+     "class": "C13",
+     "why": "values tied to their table rows (defect scan, low risk)"
+    }
+   ]
   }
  ]
 }

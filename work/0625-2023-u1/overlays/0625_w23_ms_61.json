@@ -8,7 +8,11 @@
   "C3": "emphasis recorded in notes",
   "C4": "lead-in header repeated on every row",
   "C5": "lost subscript / superscript / spacing restored",
-  "C10": "multi-mark single point split per mark"
+  "C10": "multi-mark single point split per mark",
+  "C13": "labelled answer spaces: each value or unit tied to its label (column heading, row, blank)",
+  "C11": "scoring rule added or corrected (cap / best / OR routes)",
+  "C14": "mark dependency (M before A, M0/A1, \"show your working\") encoded as routes",
+  "C15": "underlined words the candidate must write moved to underlined_required"
  },
  "entries": [
   {
@@ -56,7 +60,7 @@
       "required_with": null,
       "underlined_required": [],
       "tolerance": null,
-      "condition": null,
+      "condition": "Not awarded if the candidate’s scale consists of actual readings at equal intervals (only the first mark, axes right way round and labelled, is then available: maximum 1).",
       "is_correct": null,
       "calculated_answer": null
      },
@@ -74,7 +78,7 @@
       "required_with": null,
       "underlined_required": [],
       "tolerance": null,
-      "condition": null,
+      "condition": "Not awarded if the candidate’s scale consists of actual readings at equal intervals (only the first mark, axes right way round and labelled, is then available: maximum 1).",
       "is_correct": null,
       "calculated_answer": null
      },
@@ -92,18 +96,24 @@
       "required_with": null,
       "underlined_required": [],
       "tolerance": null,
-      "condition": null,
+      "condition": "Not awarded if the candidate’s scale consists of actual readings at equal intervals (only the first mark, axes right way round and labelled, is then available: maximum 1).",
       "is_correct": null,
       "calculated_answer": null
      }
     ],
-    "notes": null,
-    "marking_guidance": "Additional graph notes:\nNOTE: – The principle to apply here is ‘could I draw a significantly better line, using these points, under examination conditions?’ If the answer is definitely ‘yes’, do not award the mark.\nNOTE: – If candidate’s scale consists of actual readings at equal intervals this will produce a perfect straight line! The only marks available in this case are the first (axes right way round and labelled) So maximum 1.\nIf axes are wrong way round, the other 3 marks are still available."
+    "marking_guidance": "Additional graph notes:\nNOTE: – The principle to apply here is ‘could I draw a significantly better line, using these points, under examination conditions?’ If the answer is definitely ‘yes’, do not award the mark.\nNOTE: – If candidate’s scale consists of actual readings at equal intervals this will produce a perfect straight line! The only marks available in this case are the first (axes right way round and labelled) So maximum 1.\nIf axes are wrong way round, the other 3 marks are still available.",
+    "notes": null
    },
    "doubts": [],
    "status": "ok",
    "tests": [],
-   "checked": "printed page image + pdftotext -layout"
+   "checked": "printed page image + pdftotext -layout",
+   "fixes": [
+    {
+     "class": "C4",
+     "why": "printed graph-note cap carried on p2–p4 as a condition (verifier: should-fix)"
+    }
+   ]
   },
   {
    "question_id": "3a",
@@ -198,6 +208,69 @@
    "status": "ok",
    "tests": [],
    "checked": "printed page image + pdftotext -layout"
+  },
+  {
+   "question_id": "2a_v",
+   "class": "C13",
+   "mode": "replace_leaf",
+   "base_source": "work/0625-2023-u1/det-run/0625_w23_ms_61.json",
+   "base_leaf_sha256": "e8b32feb165aecdb7b9b39e1a649c2048f8bf5d9202942cbeddf008e042cdbc4",
+   "base_state": "det parsed (DeterministicMarkSchemeParser, develop 82b808d7)",
+   "parent_id": "2a",
+   "leaf_marks": 2,
+   "pdf_page": 6,
+   "printed_text": null,
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "l / cm, V / V, R / Ω",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": null,
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     },
+     {
+      "id": "p2",
+      "point": "R/l / Ω / cm",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": null,
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     }
+    ],
+    "notes": "Printed as ‘cm, V, Ω’ [1] and ‘Ω / cm’ [1]: the units for the column headings l /, V /, R / and R/l / of Table 2.1; each unit must be in its own column heading."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [],
+   "checked": "printed page image + pdftotext -layout; verifier fix",
+   "fixes": [
+    {
+     "class": "C13",
+     "why": "units tied to their column headings (verifier: blocking)"
+    }
+   ]
   }
  ]
 }

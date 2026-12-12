@@ -165,7 +165,7 @@
               "required_with": null,
               "underlined_required": [],
               "tolerance": null,
-              "condition": null,
+              "condition": "Not awarded if the candidate’s scale consists of actual readings at equal intervals (only the first mark, axes right way round and labelled, is then available: maximum 1).",
               "is_correct": null,
               "calculated_answer": null
             },
@@ -183,7 +183,7 @@
               "required_with": null,
               "underlined_required": [],
               "tolerance": null,
-              "condition": null,
+              "condition": "Not awarded if the candidate’s scale consists of actual readings at equal intervals (only the first mark, axes right way round and labelled, is then available: maximum 1).",
               "is_correct": null,
               "calculated_answer": null
             },
@@ -201,7 +201,7 @@
               "required_with": null,
               "underlined_required": [],
               "tolerance": null,
-              "condition": null,
+              "condition": "Not awarded if the candidate’s scale consists of actual readings at equal intervals (only the first mark, axes right way round and labelled, is then available: maximum 1).",
               "is_correct": null,
               "calculated_answer": null
             }
@@ -737,7 +737,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "cm, V, Ω",
+                  "point": "l / cm, V / V, R / Ω",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -755,7 +755,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "Ω / cm",
+                  "point": "R/l / Ω / cm",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -790,7 +790,7 @@
               "plot_requirements": null,
               "rejected_answers": [],
               "ignored_answers": [],
-              "notes": null,
+              "notes": "Printed as ‘cm, V, Ω’ [1] and ‘Ω / cm’ [1]: the units for the column headings l /, V /, R / and R/l / of Table 2.1; each unit must be in its own column heading.",
               "parts": []
             }
           ]

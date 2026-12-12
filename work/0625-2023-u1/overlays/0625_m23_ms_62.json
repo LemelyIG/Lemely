@@ -8,7 +8,11 @@
   "C3": "emphasis recorded in notes",
   "C4": "lead-in header repeated on every row",
   "C5": "lost subscript / superscript / spacing restored",
-  "C10": "multi-mark single point split per mark"
+  "C10": "multi-mark single point split per mark",
+  "C13": "labelled answer spaces: each value or unit tied to its label (column heading, row, blank)",
+  "C11": "scoring rule added or corrected (cap / best / OR routes)",
+  "C14": "mark dependency (M before A, M0/A1, \"show your working\") encoded as routes",
+  "C15": "underlined words the candidate must write moved to underlined_required"
  },
  "entries": [
   {

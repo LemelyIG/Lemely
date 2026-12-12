@@ -55,3 +55,22 @@ QPs: all 8 fetched and checked (`%PDF`); the QP manifest entries are for the QP-
 - The xtremepapers copy of the scheme was re-rendered in Dec 2025 (other sha256), but its text matches the papacambridge copy apart from the dotted answer lines; 7(c) still prints only "(image is) real" B1 and "inverted" B1.
 - The November 2023 Principal Examiner Report (0625_w23_er.pdf, Paper 31 Question 7(c)) says stronger candidates "gave three correct characteristics of the image", which confirms that a third mark exists, but it does not print it.
 - Result: no public correction. The stem stays blocked for the owner to decide.
+
+## Verifier fixes (verdicts b009a715 + defect scan, 12 Dec 2026)
+
+Applied with `fixes_u1.py` (uses `fixlib.py`) on top of the existing overlays; every changed leaf re-validated (rule
+attainable == marks, entry tests), assemble: 7/7 complete, 0 failed, 0 held; scheme_defect_scan 0 hits. Only these
+leaves changed:
+
+- Blocking, w23_51 2a_iv and w23_61 2a_v (C13): units tied to their column headings, "l / cm, V / V, R / Ω" and
+  "R/l / Ω / cm", with the printed ‘cm, V, Ω’ / ‘Ω / cm’ in notes.
+- Defect scan (2), same kind: m24_52 2a_iii, m24_62 2c_ii (units for V /, I /, R /), m24_62 2c_i (R values tied to
+  Circuit A, B, C rows). m24_62 2d_i left as is (low risk: one value list read in printed order).
+- Should-fix, w23_51 1b and w23_61 1b (C4): the printed graph note (actual readings at equal intervals → maximum 1) is
+  now a condition on p2–p4.
+- Should-fix, m23_52 1b and m23_62 1b: NOT moved to underlined_required. The underlined phrases sit inside two
+  alternative examples after "e.g." in one point; underlined_required needs every listed word, so a candidate giving
+  either correct example would fail. Kept in notes (the same rule as for any underline inside one of several
+  alternatives).
+- Defect scan (1) penalty leaves: 0. (4) M/A dependency: 0 in this unit.
+- w23_31 stays blocked for the owner (unchanged).

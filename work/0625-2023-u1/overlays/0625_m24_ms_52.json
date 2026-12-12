@@ -8,7 +8,11 @@
   "C3": "emphasis recorded in notes",
   "C4": "lead-in header repeated on every row",
   "C5": "lost subscript / superscript / spacing restored",
-  "C10": "multi-mark single point split per mark"
+  "C10": "multi-mark single point split per mark",
+  "C13": "labelled answer spaces: each value or unit tied to its label (column heading, row, blank)",
+  "C11": "scoring rule added or corrected (cap / best / OR routes)",
+  "C14": "mark dependency (M before A, M0/A1, \"show your working\") encoded as routes",
+  "C15": "underlined words the candidate must write moved to underlined_required"
  },
  "entries": [
   {
@@ -500,6 +504,51 @@
    "status": "ok",
    "tests": [],
    "checked": "printed page image + pdftotext -layout"
+  },
+  {
+   "question_id": "2a_iii",
+   "class": "C13",
+   "mode": "replace_leaf",
+   "base_source": "work/0625-2023-u1/det-run/0625_m24_ms_52.json",
+   "base_leaf_sha256": "ed6f783e4e44b38d62cb93b69547374dda80bb444eda8205eb5eed7bed27649a",
+   "base_state": "det parsed (DeterministicMarkSchemeParser, develop 82b808d7)",
+   "parent_id": "2a",
+   "leaf_marks": 1,
+   "pdf_page": 6,
+   "printed_text": null,
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "units (V, A, Ω): V / V, I / A, R / Ω",
+      "marks": 1,
+      "marks_defaulted": false,
+      "math_mark_type": null,
+      "is_alternative": false,
+      "is_optional": false,
+      "owtte": false,
+      "avp": false,
+      "accept": [],
+      "required_with": null,
+      "underlined_required": [],
+      "tolerance": null,
+      "condition": null,
+      "is_correct": null,
+      "calculated_answer": null
+     }
+    ],
+    "notes": "Printed as ‘units (V, A, Ω)’: the units for the column headings V /, I / and R / of Table 2.1; each unit must be in its own column heading."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [],
+   "checked": "printed page image + pdftotext -layout; verifier fix",
+   "fixes": [
+    {
+     "class": "C13",
+     "why": "units tied to their column headings (defect scan)"
+    }
+   ]
   }
  ]
 }

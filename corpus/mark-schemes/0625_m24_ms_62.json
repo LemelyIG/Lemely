@@ -751,7 +751,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "R values correct (25.8 / ecf, 13.2, 3.02)",
+                  "point": "R values correct (Circuit A: 25.8 / ecf, Circuit B: 13.2, Circuit C: 3.02)",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -804,7 +804,7 @@
               "plot_requirements": null,
               "rejected_answers": [],
               "ignored_answers": [],
-              "notes": null,
+              "notes": "Printed as ‘R values correct (25.8 / ecf, 13.2, 3.02)’, in the order of the rows Circuit A, B and C of Table 2.1.",
               "parts": []
             },
             {
@@ -819,7 +819,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "units (V, A, Ω)",
+                  "point": "units (V, A, Ω): V / V, I / A, R / Ω",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -854,7 +854,7 @@
               "plot_requirements": null,
               "rejected_answers": [],
               "ignored_answers": [],
-              "notes": null,
+              "notes": "Printed as ‘units (V, A, Ω)’: the units for the column headings V /, I / and R / of Table 2.1; each unit must be in its own column heading.",
               "parts": []
             }
           ]
