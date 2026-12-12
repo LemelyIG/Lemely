@@ -28,4 +28,6 @@ E.append(entry("7c", "7", 2, 9,
     S(P("p1")),
     "Order printed top to bottom: sodium, calcium, iron, copper, silver (2). No 1-mark partial credit is printed.",
     [(["p1"], 2), ([], 0)]))
+from fixes_v2 import FIX
+E += FIX["0620_s24_ms_31"]
 write("0620_s24_ms_31", E)

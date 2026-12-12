@@ -289,6 +289,100 @@
    "doubts": [],
    "status": "ok",
    "tests": []
+  },
+  {
+   "question_id": "2e_i",
+   "class": "det_text_fix",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": "e240e3c989d2b794ead1fb4e1efde2a7c3170c2697dfbd3b487a3f0e15a63637",
+   "base_state": "det leaf: displayed formula kept as text art across five lines",
+   "parent_id": "2e",
+   "leaf_marks": 1,
+   "pdf_page": 5,
+   "printed_text": "[displayed formula drawn]  H O / │ ║ / H–C–C–O–H / │ / H",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "displayed formula of ethanoic acid (CH3COOH) with every bond shown: a CH3 carbon with three C–H single bonds, a C–C single bond to the second carbon, which has a C=O double bond and a C–O single bond to an O–H group",
+      "marks": 1
+     }
+    ],
+    "marks": 1,
+    "notes": "QP: draw the displayed formula for ethanoic acid. The scheme prints the structure: H–C(H)(H)–C(=O)–O–H, all bonds shown.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "4a_i",
+   "class": "det_text_fix",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": "3eb87169b9d095b2b2d7b9fc1a17efbd3de3fc33589ba58447051f19288bf75a",
+   "base_state": "det leaf: subscripts split onto a second line ('C H\\nn 2n')",
+   "parent_id": "4a",
+   "leaf_marks": 1,
+   "pdf_page": 7,
+   "printed_text": "CnH2n",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "CnH2n",
+      "marks": 1
+     }
+    ],
+    "marks": 1,
+    "notes": "General formula of the alkenes.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
   }
  ]
 }

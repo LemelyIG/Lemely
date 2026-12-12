@@ -57,4 +57,6 @@ E.append(entry("8c_i", "8c", 2, 10,
     S(P("p1"), P("p2"), P("p3"), P("p4"), cap=2),
     "1 mark each for any two of the four. The word same is underlined in 'same functional group' and 'same general formula'.",
     [(["p1", "p2"], 2), (["p1", "p2", "p3", "p4"], 2), (["p3"], 1), ([], 0)]))
+from fixes_v2 import FIX
+E += FIX["0620_s24_ms_32"]
 write("0620_s24_ms_32", E)

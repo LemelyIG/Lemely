@@ -34,4 +34,6 @@ E.append(entry("7d", "7", 2, 8,
     "Order printed top to bottom: calcium, aluminium, zinc, iron, copper (2). No 1-mark partial credit is printed.",
     [(["p1"], 2), ([], 0)]))
 E.append(rename('2b', '2f', 'H2', '244d4231067380de594d170f1c76ee98ec7eb7c545e1373cbfe9b185b2b6e362', 5, '2(b)  H2 (1)\n2 (NaH) (1)   [second row printed as 2(b)]', 'The scheme prints two rows labelled 2(b); the second (H2, 2 NaH) answers QP 2(f), sodium + hydrogen -> sodium hydride.'))
+from fixes_v2 import FIX
+E += FIX["0620_s24_ms_33"]
 write("0620_s24_ms_33", E)

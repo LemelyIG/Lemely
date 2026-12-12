@@ -372,6 +372,51 @@
    "status": "ok",
    "tests": [],
    "why": "The scheme prints two rows labelled 2(b); the second (H2, 2 NaH) answers QP 2(f), sodium + hydrogen -> sodium hydride."
+  },
+  {
+   "question_id": "8a_iii",
+   "class": "det_text_fix",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": "06d9068e416f843bdd62508b4fa3e39d1fb75b00af223ccd567886ca37b16c7b",
+   "base_state": "det leaf: subscripts split onto a second line ('C H\\nn 2n+2')",
+   "parent_id": "8a",
+   "leaf_marks": 1,
+   "pdf_page": 9,
+   "printed_text": "CnH2n+2",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "CnH2n+2",
+      "marks": 1
+     }
+    ],
+    "marks": 1,
+    "notes": "General formula of the alkanes.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
   }
  ]
 }

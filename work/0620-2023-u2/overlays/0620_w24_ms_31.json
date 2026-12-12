@@ -802,6 +802,141 @@
    "status": "ok",
    "tests": [],
    "why": "The scheme prints two rows labelled 2(d)(i); the second (giant covalent statement) answers QP 2(d)(ii), structure and bonding in graphite."
+  },
+  {
+   "question_id": "4a_iii",
+   "class": "det_text_fix",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": "eeb82dd388f4e20b91932e39dd5ee16df16d0cf7f0616d039ce89449ff1dba7b",
+   "base_state": "det leaf: subscripts split onto a second line ('C H\\n5 10')",
+   "parent_id": "4a",
+   "leaf_marks": 1,
+   "pdf_page": 8,
+   "printed_text": "C5H10",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "C5H10",
+      "marks": 1
+     }
+    ],
+    "marks": 1,
+    "notes": "",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "4b_i",
+   "class": "det_text_fix",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": "45aa85d5e4736ece0fedbf7f673a7a4df924f6557ee0b99e6444bbc70cf5aceb",
+   "base_state": "det leaf: subscripts split onto a second line ('C H OH\\nn 2n+1')",
+   "parent_id": "4b",
+   "leaf_marks": 1,
+   "pdf_page": 8,
+   "printed_text": "CnH2n+1OH",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "CnH2n+1OH",
+      "marks": 1
+     }
+    ],
+    "marks": 1,
+    "notes": "General formula of the alcohols.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "8a_i",
+   "class": "det_text_fix",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": "849b4aa86d7287faccbfa8939f37f33ca2411839857594f33b90beb9a3f896c3",
+   "base_state": "det leaf: table values without the rows they belong to",
+   "parent_id": "8a",
+   "leaf_marks": 1,
+   "pdf_page": 12,
+   "printed_text": "0.2\n0.8\n0.4",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "concentrations in Table 8.1, top row to bottom: 0.2, 0.8, 0.4 (mol / dm3), i.e. 0.2 mol / dm3 for 92 s, 0.8 mol / dm3 for 23 s, 0.4 mol / dm3 for 46 s",
+      "marks": 1
+     }
+    ],
+    "marks": 1,
+    "notes": "QP: complete Table 8.1 by writing the concentrations (0.2, 0.4, 0.8 mol / dm3) in the first column against times 92 s, 23 s, 46 s.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
   }
  ]
 }

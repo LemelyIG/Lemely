@@ -2086,7 +2086,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "C H\nn 2n",
+                  "point": "CnH2n",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2103,6 +2103,19 @@
                   "calculated_answer": null
                 }
               ],
+              "scoring_rule": {
+                "version": 1,
+                "root": {
+                  "kind": "sum",
+                  "children": [
+                    {
+                      "kind": "point",
+                      "point_id": "p1"
+                    }
+                  ],
+                  "cap": null
+                }
+              },
               "select_count": null,
               "penalty_rules": null,
               "mcq_answer": null,
@@ -2121,7 +2134,7 @@
               "plot_requirements": null,
               "rejected_answers": [],
               "ignored_answers": [],
-              "notes": null,
+              "notes": "General formula of the alkenes.",
               "parts": []
             },
             {
@@ -3724,7 +3737,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "(H⁺) + OH⁻ → H2O\nOH⁻",
+                  "point": "OH⁻ (hydroxide ion, left-hand side of (H⁺) + OH⁻ → H2O)",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -3742,7 +3755,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "H2O",
+                  "point": "H2O (water, right-hand side of (H⁺) + OH⁻ → H2O)",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -3759,6 +3772,23 @@
                   "calculated_answer": null
                 }
               ],
+              "scoring_rule": {
+                "version": 1,
+                "root": {
+                  "kind": "sum",
+                  "children": [
+                    {
+                      "kind": "point",
+                      "point_id": "p1"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p2"
+                    }
+                  ],
+                  "cap": null
+                }
+              },
               "select_count": null,
               "penalty_rules": null,
               "mcq_answer": null,
@@ -3777,7 +3807,7 @@
               "plot_requirements": null,
               "rejected_answers": [],
               "ignored_answers": [],
-              "notes": null,
+              "notes": "Ionic equation (H⁺) + OH⁻ → H2O: OH⁻ (1), H2O (1).",
               "parts": []
             },
             {
@@ -4024,7 +4054,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "1.0\n0.5\n2.0",
+                  "point": "concentrations in Table 8.1, top row to bottom: 1.0, 0.5, 2.0 (mol / dm3), i.e. 1.0 mol / dm3 for 32 s, 0.5 mol / dm3 for 64 s, 2.0 mol / dm3 for 16 s",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -4041,6 +4071,19 @@
                   "calculated_answer": null
                 }
               ],
+              "scoring_rule": {
+                "version": 1,
+                "root": {
+                  "kind": "sum",
+                  "children": [
+                    {
+                      "kind": "point",
+                      "point_id": "p1"
+                    }
+                  ],
+                  "cap": null
+                }
+              },
               "select_count": null,
               "penalty_rules": null,
               "mcq_answer": null,
@@ -4059,7 +4102,7 @@
               "plot_requirements": null,
               "rejected_answers": [],
               "ignored_answers": [],
-              "notes": null,
+              "notes": "QP: complete Table 8.1 by writing the concentrations (0.5, 1.0, 2.0 mol / dm3) in the first column against times 32 s, 64 s, 16 s.",
               "parts": []
             },
             {

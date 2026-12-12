@@ -521,6 +521,161 @@
    "status": "ok",
    "tests": [],
    "why": "The scheme prints two rows labelled 3(d)(i); the second (kill microbes) answers QP 3(d)(ii), why chlorine is added to drinking water."
+  },
+  {
+   "question_id": "4d_ii",
+   "class": "det_text_fix",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": "2b97457d9ba04c8f248e5f498e47fc9a8d7f3558dbf4746ffa24a5d9d7b01f89",
+   "base_state": "det leaf: subscripts split onto a second line ('C H\\nn 2n')",
+   "parent_id": "4d",
+   "leaf_marks": 1,
+   "pdf_page": 8,
+   "printed_text": "CnH2n",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "CnH2n",
+      "marks": 1
+     }
+    ],
+    "marks": 1,
+    "notes": "General formula of the alkenes.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "7b_ii",
+   "class": "det_text_fix",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": "2d3a2e076b2fe42ca8db43edcab28800d306884078accb984942a0db63520aac",
+   "base_state": "det leaf: whole equation and the OH⁻ mark run into one point",
+   "parent_id": "7b",
+   "leaf_marks": 2,
+   "pdf_page": 11,
+   "printed_text": "(H+) + OH– → H2O\nOH– (1)\nH2O (1)",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "OH⁻ (hydroxide ion, left-hand side of (H⁺) + OH⁻ → H2O)",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "H2O (water, right-hand side of (H⁺) + OH⁻ → H2O)",
+      "marks": 1
+     }
+    ],
+    "marks": 2,
+    "notes": "Ionic equation (H⁺) + OH⁻ → H2O: OH⁻ (1), H2O (1).",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "8a_i",
+   "class": "det_text_fix",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": "2376c521e86552088984f3687f714f723a3b6c651dbc1ad841075079ae14e390",
+   "base_state": "det leaf: table values without the rows they belong to",
+   "parent_id": "8a",
+   "leaf_marks": 1,
+   "pdf_page": 12,
+   "printed_text": "1.0\n0.5\n2.0",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "concentrations in Table 8.1, top row to bottom: 1.0, 0.5, 2.0 (mol / dm3), i.e. 1.0 mol / dm3 for 32 s, 0.5 mol / dm3 for 64 s, 2.0 mol / dm3 for 16 s",
+      "marks": 1
+     }
+    ],
+    "marks": 1,
+    "notes": "QP: complete Table 8.1 by writing the concentrations (0.5, 1.0, 2.0 mol / dm3) in the first column against times 32 s, 64 s, 16 s.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
   }
  ]
 }

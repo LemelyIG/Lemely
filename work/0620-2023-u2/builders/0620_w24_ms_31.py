@@ -67,4 +67,6 @@ E.append(entry("7a_iv", "7a", 2, 11,
     "One mark each for any two of the three.",
     [(["p1", "p2"], 2), (["p1", "p2", "p3"], 2), (["p3"], 1), ([], 0)]))
 E.append(rename('2d_i', '2d_ii', '4ᵗʰ box', '4deb11c09e2961c7b6e2dd8fe5e5965808bc0b59fb17804ab65d38926a3522e1', 7, '2(d)(i)  4th box down ticked (giant covalent)   [second row printed as 2(d)(i)]', 'The scheme prints two rows labelled 2(d)(i); the second (giant covalent statement) answers QP 2(d)(ii), structure and bonding in graphite.'))
+from fixes_v2 import FIX
+E += FIX["0620_w24_ms_31"]
 write("0620_w24_ms_31", E)

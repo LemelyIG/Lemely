@@ -1920,7 +1920,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "C H\n5 10",
+                  "point": "C5H10",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1937,6 +1937,19 @@
                   "calculated_answer": null
                 }
               ],
+              "scoring_rule": {
+                "version": 1,
+                "root": {
+                  "kind": "sum",
+                  "children": [
+                    {
+                      "kind": "point",
+                      "point_id": "p1"
+                    }
+                  ],
+                  "cap": null
+                }
+              },
               "select_count": null,
               "penalty_rules": null,
               "mcq_answer": null,
@@ -1955,7 +1968,7 @@
               "plot_requirements": null,
               "rejected_answers": [],
               "ignored_answers": [],
-              "notes": null,
+              "notes": "",
               "parts": []
             }
           ]
@@ -2002,7 +2015,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "C H OH\nn 2n+1",
+                  "point": "CnH2n+1OH",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2019,6 +2032,19 @@
                   "calculated_answer": null
                 }
               ],
+              "scoring_rule": {
+                "version": 1,
+                "root": {
+                  "kind": "sum",
+                  "children": [
+                    {
+                      "kind": "point",
+                      "point_id": "p1"
+                    }
+                  ],
+                  "cap": null
+                }
+              },
               "select_count": null,
               "penalty_rules": null,
               "mcq_answer": null,
@@ -2037,7 +2063,7 @@
               "plot_requirements": null,
               "rejected_answers": [],
               "ignored_answers": [],
-              "notes": null,
+              "notes": "General formula of the alcohols.",
               "parts": []
             },
             {
@@ -4135,7 +4161,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "0.2\n0.8\n0.4",
+                  "point": "concentrations in Table 8.1, top row to bottom: 0.2, 0.8, 0.4 (mol / dm3), i.e. 0.2 mol / dm3 for 92 s, 0.8 mol / dm3 for 23 s, 0.4 mol / dm3 for 46 s",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -4152,6 +4178,19 @@
                   "calculated_answer": null
                 }
               ],
+              "scoring_rule": {
+                "version": 1,
+                "root": {
+                  "kind": "sum",
+                  "children": [
+                    {
+                      "kind": "point",
+                      "point_id": "p1"
+                    }
+                  ],
+                  "cap": null
+                }
+              },
               "select_count": null,
               "penalty_rules": null,
               "mcq_answer": null,
@@ -4170,7 +4209,7 @@
               "plot_requirements": null,
               "rejected_answers": [],
               "ignored_answers": [],
-              "notes": null,
+              "notes": "QP: complete Table 8.1 by writing the concentrations (0.2, 0.4, 0.8 mol / dm3) in the first column against times 92 s, 23 s, 46 s.",
               "parts": []
             },
             {

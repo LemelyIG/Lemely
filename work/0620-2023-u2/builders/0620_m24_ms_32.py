@@ -28,4 +28,6 @@ E.append(entry("6e_vi", "6e", 1, 9,
     "The printed answer is the reversible reaction sign ⇌, written in the box of 2SO2 + O2 [ ] 2SO3 (QP 6(e)(vi)).",
     [], cls="det_blank_glyph", base_sha="d24748d2e87bb486fcb1472fd3b871682630edf236e9448a6f8ba78e58d0edc2",
     base_state="det leaf with no answer points: the printed answer is a drawn glyph (⇌) that text extraction drops"))
+from fixes_v2 import FIX
+E += FIX["0620_m24_ms_32"]
 write("0620_m24_ms_32", E)

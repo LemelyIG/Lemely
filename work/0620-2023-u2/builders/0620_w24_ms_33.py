@@ -33,4 +33,6 @@ E.append(entry("7a_iii", "7a", 2, 10,
     S(P("p1"), P("p2"), P("p3"), cap=2),
     "One mark each for any two of the three.",
     [(["p1", "p2"], 2), (["p1", "p2", "p3"], 2), (["p3"], 1), ([], 0)]))
+from fixes_v2 import FIX
+E += FIX["0620_w24_ms_33"]
 write("0620_w24_ms_33", E)

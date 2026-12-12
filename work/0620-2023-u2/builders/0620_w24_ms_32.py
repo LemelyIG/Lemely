@@ -40,4 +40,6 @@ E.append(entry("6d", "6", 2, 10,
     "Correct order scores 2. If two marks not scored: one mark for one pair reversed OR reverse order.",
     [(["p1"], 2), (["p2a"], 1), (["p2b"], 1), (["p2a", "p2b"], 1), ([], 0)]))
 E.append(rename('3d_i', '3d_ii', 'to kill', '8388da26e67906cbac35ec0cad4933bf0c5746e0f2cd9a6989b1a17c78f91992', 7, '3(d)(i)  to kill (harmful) microbes   [second row printed as 3(d)(i)]', 'The scheme prints two rows labelled 3(d)(i); the second (kill microbes) answers QP 3(d)(ii), why chlorine is added to drinking water.'))
+from fixes_v2 import FIX
+E += FIX["0620_w24_ms_32"]
 write("0620_w24_ms_32", E)

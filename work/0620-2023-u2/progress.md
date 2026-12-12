@@ -33,3 +33,11 @@ Thread: cmsg_01AK4ZcSS8bSsSZxRJUKBQVWCYtg3zsGzZ52C3D4A2BNHr. Branch: ingest/w/06
 - P5 planning questions (m24_52 3, s24_51 3, s24_52 3, w24_52 3): marking points as printed with the printed cap; alternative method routes as best-of where the print gives separate routes.
 - Remaining 2-mark single points are printed as one 2-mark answer with no partial credit in the print.
 - Defect scan S6 stray_start on det leaves s24_51 1a and w24_53 1a: the points hold a line-wrap newline ("calculated\ncorrectly", "supervisor's\nresult") inside a complete, correct point. Text and marks match the print; left as is.
+
+## Second pass (after the first verification heads-up)
+Checked all 13 schemes for (1) formulas whose subscripts pdftotext put on a second line and (2) table rows that lost a lead-in printed on the first row or in the QP's answer lines. 16 det leaves replaced (builders/fixes_v2.py, class det_text_fix, base sha = det leaf):
+- split subscripts, now inline: m24_32 4a_i CnH2n; s24_33 8a_iii CnH2n+2; w24_31 4a_iii C5H10, 4b_i CnH2n+1OH; w24_32 4d_ii CnH2n; w24_33 4c_ii CnH2n+1OH.
+- displayed formulae kept as text art, now faithful descriptions (named molecule, every bond): m24_32 2e_i ethanoic acid; s24_32 4a_i ethene; w24_33 4d_ii ethanol.
+- lead-ins repeated on every row: s24_31 2c (dropwise / excess sodium hydroxide); w24_33 3d (substance / reason for it), 5d (name of compound / colour after water is added); w24_31, w24_32, w24_33 8a_i (Table 8.1 concentrations now tied to their times).
+- w24_32 7b_ii: the whole ionic equation had run into the OH⁻ point; now OH⁻ (1) and H2O (1).
+Re-assembled: 13/13 complete, 65 overlays applied, 0 failed, 0 held. Only those 16 leaves changed. P5 test rows such as "M2 remains" are left as printed (the lead-in is the question's own "in excess").
