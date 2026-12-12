@@ -22,3 +22,4 @@ Schemes here are NOT verified yet: a separate verifier thread checks them agains
 - 04:25Z 0620_w23_ms_33: complete; 7 overlays (6 refused cells + 7f, a drawn ethene formula det left with no points)
 - 04:25Z 0620_w23_ms_52: complete; 2 overlays (2i; Q3 plan, 4 routes x MP1-MP7, best route, max 6, underlined words kept)
 - 04:25Z 0620_w23_ms_53: complete; 2 overlays (2j HCl or H+ and Cl-; Q3 plan, 5 routes x MP1-MP7, best route, max 6)
+- 04:26Z 0620_s23_ms_53: complete; re-assembled: added 1f overlay (det gave three optional 1-mark points on a 2-mark 'any 2 from' cell with no cap; now an explicit capped sum)

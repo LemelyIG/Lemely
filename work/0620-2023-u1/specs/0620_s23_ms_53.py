@@ -74,4 +74,9 @@ cell(st, "1g", "1", 2, 6,
            "The scheme prints one '1' beside each route's box; the question paper prints [2] for 1(g) and the paper totals 40 only with 1(g) worth 2, so M1 and M2 are 1 mark each.",
      tests=[(["p1"], 1), (["p3", "p4"], 2), (["p1", "p4"], 1)],
      base_leaf=True, cls="C12", base_state="det leaf gave 1(g) 1 mark (printed 1 per route box); QP prints [2] and the paper total needs 2")
+cell(st, "1f", "1", 2, 6,
+     "any 2 from:\n• so that the sodium carbonate mix together\n• so they react\n• so the temperature is the same throughout the mixture",
+     [P("so that the sodium carbonate mix together"), P("so they react"), P("so the temperature is the same throughout the mixture")],
+     qtype="explanation", notes="Any 2 from the three.", tests=[(["p3"], 1)],
+     base_leaf=True, cls="C12", base_state="det leaf: three 1-mark optional points on a 2-mark cell with no cap")
 write(st)
