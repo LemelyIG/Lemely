@@ -60,3 +60,31 @@ Punnett-square answer was unambiguous on the page image and is stated in words.
   routes, 16 points each), w23_43 3a_i ("MP1 for 2 correct numbers, MP2 for 4"), s23_31 5e (dotted, not solid,
   underline under "energy": not required).
 - Det leaves not touched still have AVP rows with avp=false and some point texts end in " ;" (cosmetic).
+
+## Verifier fixes (after verdicts at db1c7fdd)
+
+All fixes are overlay entries (det leaves replaced with `fix`, overlay leaves re-entered), re-assembled with
+`assemble --stems all --release-held`: 16/16 complete, 0 blocked, 173 overlay entries applied, 0 failed; every paper
+still sums to its maximum. leafdiff against 3881e184: ids and metadata unchanged; only the 54 leaves below changed.
+scheme_defect_scan: the same 13 hits as before plus one S6 on w23_51 1b_ii ('material the containers are made from'
+is now its own one-row alternative; a false positive).
+
+1. Penalty leaves (blocking): s23_31 2a (4 extras), 3c_i, 4a_i, 7c; s23_32 4a_ii, 4b (2 extras each). One zero-mark
+   extras point per possible additional / wrong answer, up to the number that reaches 0, as in m23_32 6b.
+   penalty-leaf-proof.txt now tests full, full+1..n extras and 1 right + 1 extra for every penalty leaf.
+2. Ordered blanks / labelled spaces (blocking): m23_32 2a_ii; s23_31 2b; s23_32 3a (label lines described: substrate,
+   product, enzyme), 5a, 6c_i; s23_33 4a, 8b (range accepts moved onto their points); w23_31 1a ('either blank' kept for
+   the two factor blanks, cap 2), 3a, 5b_i; w23_32 7b ('either blank' for the two plant cells), 8a_i; w23_33 6a;
+   w23_43 2b ('A reactant / substrate / raw material' is now an accept of p1); w23_52 3d. Every point names its blank
+   from the question paper.
+3. s23_53 1a_i (blocking): ladder. p4 'one or two correct test results (also awarded when all three are correct)',
+   p5 'three correct test results'; three correct = 2 marks, one or two = 1. Bold 'and' carried as a condition on p2.
+4. Should-fix: m23_52 1a_ii underlined 'and' (underlined_required + condition); 'any one from' alternatives that were
+   held as one point are now one optional point each, capped at 1: m23_52 1a_iv, 1a_v (AVP examples, underlined
+   'allergy' as a condition), 1b_ii, 2c_ii, 2e_ii, and the same pattern across the unit (s23_33 1a_ii, 8a; s23_51 1a_v,
+   1a_vii; s23_52 1a_vi, 2a_i; s23_53 2a_vi; w23_51 1a_iii, 1b_ii; w23_52 1b_i, 1b_ii; w23_53 1a_vii, 1b_ii);
+   s23_33 8d_i underlined 'an' (condition); AVP flag + printed example on s23_43 2b, 5a; w23_31 1c, 4a; w23_52 3a_iii;
+   s23_51 1a_i bold 'and' (condition); w23_31 8a lead-ins 'herbicides:' / 'chemical fertilisers (max three from):'
+   repeated on p2-p7; underlines on one alternative carried as a condition on the point: w23_32 2b 'starch', w23_43
+   1b_i 'ovule' / 'ovary', 6d 'biodiversity'; w23_52 3a_ii 'R if incorrect unit given with the answer' is now a
+   condition on p2.

@@ -86,6 +86,164 @@
    ]
   },
   {
+   "question_id": "1b_i",
+   "class": "verifier_fix",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_w23_ms_52.json",
+   "base_leaf_sha256": "724114bde2b427ef4a33cdeef910f173d0d56bc2e6832db343bd8313fe6ad7d5",
+   "base_state": "det refusal: det leaf defect: verifier_fix",
+   "parent_id": "1b",
+   "leaf_marks": 1,
+   "pdf_page": 5,
+   "printed_text": "1(b)(i) any one from: idea that colour change might take place between sampling times ; time intervals were too long ; difficult to judge end point / colour change is subjective / it is qualitative ; [1]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "idea that colour change might take place between sampling times",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p1"
+     },
+     {
+      "point": "time intervals were too long",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p2"
+     },
+     {
+      "point": "difficult to judge end point / colour change is subjective / it is qualitative",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p3"
+     }
+    ],
+    "marks": 1,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ],
+      "cap": 1
+     }
+    },
+    "notes": "Verifier fix: the printed alternatives (one ';' each) were held as one point; now one optional point per alternative, capped at 1, so any one of them earns the mark."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "1b_ii",
+   "class": "verifier_fix",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_w23_ms_52.json",
+   "base_leaf_sha256": "95be4fc5f2594282c29a47a121cd32800d03e29f6d24d33d320c6daa2980016b",
+   "base_state": "det refusal: det leaf defect: verifier_fix",
+   "parent_id": "1b",
+   "leaf_marks": 1,
+   "pdf_page": 5,
+   "printed_text": "1(b)(ii) any one from: insulate the beaker / AW ; use a thermostatically controlled water-bath ; description of using a Bunsen burner and a thermometer to control the temperature ; [1]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "insulate the beaker / AW",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p1"
+     },
+     {
+      "point": "use a thermostatically controlled water-bath",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p2"
+     },
+     {
+      "point": "description of using a Bunsen burner and a thermometer to control the temperature",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p3"
+     }
+    ],
+    "marks": 1,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ],
+      "cap": 1
+     }
+    },
+    "notes": "Verifier fix: the printed alternatives (one ';' each) were held as one point; now one optional point per alternative, capped at 1, so any one of them earns the mark."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
    "question_id": "2a",
    "class": "lead_in",
    "mode": "replace_leaf",
@@ -299,6 +457,7 @@
        "0.63",
        "0.58 / 0.68 if measured as 11 or 13 mm"
       ],
+      "condition": "R (MP2) if an incorrect unit is given with the answer: the accepted values earn MP2 only with no unit or a correct unit",
       "id": "p2"
      },
      {
@@ -328,10 +487,11 @@
         "kind": "point",
         "point_id": "p3"
        }
-      ]
+      ],
+      "cap": null
      }
     },
-    "notes": "Guidance: MP1 correct measurement; MP2 dividing their measurement by 19, R (MP2) if incorrect unit given with the answer; MP3 correct rounding to two decimal places; A 0.58 / 0.68 if measured as 11 or 13 mm; ecf MP2 / MP3 from error in previous step.\n'0.63 ;;' is two marks (MP2 and MP3), split into two 1-mark points as in the corpus precedent 0610_m23_ms_62 2c_i. A correctly rounded answer for the candidate's measurement also shows the division by 19, so it is listed as accepted for MP2; an unrounded value earns MP2 only."
+    "notes": "Guidance: MP1 correct measurement; MP2 dividing their measurement by 19, R (MP2) if incorrect unit given with the answer; MP3 correct rounding to two decimal places; A 0.58 / 0.68 if measured as 11 or 13 mm; ecf MP2 / MP3 from error in previous step.\n'0.63 ;;' is two marks (MP2 and MP3), split into two 1-mark points as in the corpus precedent 0610_m23_ms_62 2c_i. A correctly rounded answer for the candidate's measurement also shows the division by 19, so it is listed as accepted for MP2; an unrounded value earns MP2 only.\nVerifier fix: the printed 'R if incorrect unit given with the answer' is now a condition on p2, beside its accepts."
    },
    "doubts": [],
    "status": "ok",
@@ -345,24 +505,170 @@
      "expect": 3
     },
     {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "3a_iii",
+   "class": "verifier_fix",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_w23_ms_52.json",
+   "base_leaf_sha256": "e31f91b7a698e0cd966b94736f33f3b96a67ca69bb0f10f0d10d95030140de9e",
+   "base_state": "det refusal: det leaf defect: verifier_fix",
+   "parent_id": "3a",
+   "leaf_marks": 2,
+   "pdf_page": 7,
+   "printed_text": "3(a)(iii) bladder wrack has more bladders ; bladders are closer together ; bladder wrack, has bladders in pairs / either side of mid rib, or egg wrack has single bladders ; bladder wrack has a central mid rib ; bladder wrack, divides into two at the end / more branched ; bladder wrack is, wider / thicker / AW, (all the way along) ; bladder wrack is, lighter / brighter, (in colour) ; bladder wrack (fronds) are all in the same direction ; bladder wrack has smaller bladders ; bladder wrack has rounded ends / smoother ; AVP [2]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "bladder wrack has more bladders",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p1"
+     },
+     {
+      "point": "bladders are closer together",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p2"
+     },
+     {
+      "point": "bladder wrack, has bladders in pairs / either side of mid rib, or egg wrack has single bladders",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p3"
+     },
+     {
+      "point": "bladder wrack has a central mid rib",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p4"
+     },
+     {
+      "point": "bladder wrack, divides into two at the end / more branched",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p5"
+     },
+     {
+      "point": "bladder wrack is, wider / thicker / AW, (all the way along)",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p6"
+     },
+     {
+      "point": "bladder wrack is, lighter / brighter, (in colour)",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p7"
+     },
+     {
+      "point": "bladder wrack (fronds) are all in the same direction",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p8"
+     },
+     {
+      "point": "bladder wrack has smaller bladders",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p9"
+     },
+     {
+      "point": "bladder wrack has rounded ends / smoother",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p10"
+     },
+     {
+      "point": "AVP",
+      "marks": 1,
+      "is_optional": true,
+      "avp": true,
+      "id": "p11"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       },
+       {
+        "kind": "point",
+        "point_id": "p7"
+       },
+       {
+        "kind": "point",
+        "point_id": "p8"
+       },
+       {
+        "kind": "point",
+        "point_id": "p9"
+       },
+       {
+        "kind": "point",
+        "point_id": "p10"
+       },
+       {
+        "kind": "point",
+        "point_id": "p11"
+       }
+      ],
+      "cap": 2
+     }
+    },
+    "notes": "Verifier fix: AVP flagged."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
      "awarded": [
       "p1",
-      "p2"
-     ],
-     "expect": 2
-    },
-    {
-     "awarded": [
       "p2",
-      "p3"
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7",
+      "p8",
+      "p9",
+      "p10",
+      "p11"
      ],
      "expect": 2
     },
     {
-     "awarded": [
-      "p1"
-     ],
-     "expect": 1
+     "awarded": [],
+     "expect": 0
     }
    ]
   },
@@ -433,6 +739,71 @@
       "p2"
      ],
      "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "3d",
+   "class": "verifier_fix",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_w23_ms_52.json",
+   "base_leaf_sha256": "41e43de98f98fcd6db0f6457e6cf8eec14ab6b185ae34f8c3950a19a7738e485",
+   "base_state": "det refusal: det leaf defect: verifier_fix",
+   "parent_id": "3",
+   "leaf_marks": 2,
+   "pdf_page": 8,
+   "printed_text": "3(d) biuret ; DCPIP ; [2]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "answer line 'protein': biuret",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "answer line 'vitamin C': DCPIP",
+      "marks": 1,
+      "id": "p2"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "notes": "Verifier fix: each point names the blank it fills (wording from the question paper), so an answer is credited only in its own blank; two answers written in each other's blanks score 0 for both."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
     }
    ]
   }

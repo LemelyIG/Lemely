@@ -137,6 +137,7 @@
      {
       "point": "pollen tube, grows / pollen nucleus or male nucleus moves, through the micropyle / (in)to the, ovule / E",
       "marks": 1,
+      "condition": "'ovule' is underlined: when the ovule alternative is used, the word 'ovule' must be written",
       "id": "p7"
      },
      {
@@ -160,6 +161,7 @@
      {
       "point": "fertilisation / described, occurs in the, ovary / ovule / E",
       "marks": 1,
+      "condition": "'ovary' and 'ovule' are underlined: when either is used, that word must be written",
       "id": "p11"
      },
      {
@@ -227,7 +229,7 @@
       "cap": 5
      }
     },
-    "notes": "any five from. Underlined in print: 'grain' and 'tube' (MP3), 'nucleus' and 'tube' (MP4), 'nucleus' (both occurrences, MP8); also 'ovule' in MP7 and 'ovary' / 'ovule' in MP11, which are alternatives (the underlined word is required when that alternative is used)."
+    "notes": "any five from. Underlined in print: 'grain' and 'tube' (MP3), 'nucleus' and 'tube' (MP4), 'nucleus' (both occurrences, MP8); also 'ovule' in MP7 and 'ovary' / 'ovule' in MP11, which are alternatives (the underlined word is required when that alternative is used).\nVerifier fix: underlined 'ovule' (MP7) and 'ovary' / 'ovule' (MP11) carried as conditions on p7 and p11."
    },
    "doubts": [],
    "status": "ok",
@@ -239,23 +241,13 @@
       "p3",
       "p4",
       "p5",
-      "p6",
-      "p7"
+      "p6"
      ],
      "expect": 5
     },
     {
-     "awarded": [
-      "p3",
-      "p8"
-     ],
-     "expect": 2
-    },
-    {
-     "awarded": [
-      "p12"
-     ],
-     "expect": 1
+     "awarded": [],
+     "expect": 0
     }
    ]
   },
@@ -420,6 +412,126 @@
       "p11"
      ],
      "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "2b",
+   "class": "verifier_fix",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_w23_ms_43.json",
+   "base_leaf_sha256": "fefc26b056536dae6edd6aac011810ce971e81909c1c5bb08b31ee51547912c3",
+   "base_state": "det refusal: det leaf defect: verifier_fix",
+   "parent_id": "2",
+   "leaf_marks": 7,
+   "pdf_page": 8,
+   "printed_text": "2(b) limiting factor ; [A reactant / substrate / raw material] 6 / six ; source ; (sun)light ; chemical ; water vapour ; chlorophyll ; [7]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "blank 'carbon dioxide is a ____ for photosynthesis': limiting factor",
+      "marks": 1,
+      "accept": [
+       "reactant",
+       "substrate",
+       "raw material"
+      ],
+      "id": "p1"
+     },
+     {
+      "point": "blank 'During photosynthesis, ____ molecules of carbon dioxide are required to make one molecule of glucose': 6 / six",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "blank 'the leaves act as a ____': source",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "blank 'more energy can be absorbed from ____': (sun)light",
+      "marks": 1,
+      "id": "p4"
+     },
+     {
+      "point": "blank 'and transferred to ____ energy': chemical",
+      "marks": 1,
+      "id": "p5"
+     },
+     {
+      "point": "blank 'reduced loss of ____ from the leaves': water vapour",
+      "marks": 1,
+      "id": "p6"
+     },
+     {
+      "point": "blank 'they have used the magnesium ions to make ____': chlorophyll",
+      "marks": 1,
+      "id": "p7"
+     }
+    ],
+    "marks": 7,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       },
+       {
+        "kind": "point",
+        "point_id": "p7"
+       }
+      ]
+     }
+    },
+    "notes": "Guidance 'A reactant / substrate / raw material' is printed beside the first row (limiting factor) and is an accept of that point.\nVerifier fix: each point names the blank it fills (wording from the question paper), so an answer is credited only in its own blank; two answers written in each other's blanks score 0 for both."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7"
+     ],
+     "expect": 7
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
     }
    ]
   },
@@ -1269,6 +1381,7 @@
      {
       "point": "to maintain / increase, biodiversity / genetic diversity",
       "marks": 1,
+      "condition": "'biodiversity' is underlined: when that alternative is used, the word 'biodiversity' must be written",
       "id": "p1"
      },
      {
@@ -1350,12 +1463,9 @@
       "cap": 2
      }
     },
-    "notes": "any two from. 'to provide (named) resources ;;' = up to two marks, encoded as two 1-mark points (a second mark for a second, different named resource). 'biodiversity' is underlined in print but is one alternative of 'biodiversity / genetic diversity' (the underlined word is required when that alternative is used). Guidance (AVP): e.g. economics reasons such as ecotourism / aesthetic reasons / ethical duty or moral responsibility / future research / carbon sinks."
+    "notes": "any two from. 'to provide (named) resources ;;' = up to two marks, encoded as two 1-mark points (a second mark for a second, different named resource). 'biodiversity' is underlined in print but is one alternative of 'biodiversity / genetic diversity' (the underlined word is required when that alternative is used). Guidance (AVP): e.g. economics reasons such as ecotourism / aesthetic reasons / ethical duty or moral responsibility / future research / carbon sinks.\nVerifier fix: underlined 'biodiversity' carried as a condition on p1."
    },
-   "doubts": [
-    "RESOLVED by the unit lead from the page image: ';;' on one row of an 'any two from' list credits two different named resources (precedent: verified 0610_m24_ms_42 6a_iv '3,4 named effect ;;').",
-    "'to provide (named) resources ;;' - the print does not say how the second mark is earned; read as two different named resources."
-   ],
+   "doubts": [],
    "status": "ok",
    "tests": [
     {
@@ -1367,17 +1477,8 @@
      "expect": 2
     },
     {
-     "awarded": [
-      "p6",
-      "p7"
-     ],
-     "expect": 2
-    },
-    {
-     "awarded": [
-      "p8"
-     ],
-     "expect": 1
+     "awarded": [],
+     "expect": 0
     }
    ]
   }

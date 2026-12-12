@@ -5,6 +5,105 @@
  "ms_pdf_sha256": "55c882f28011b84fdd2e57f3289f1dcc02a17e621ca7fb9a9346ac2821d9b3d9",
  "entries": [
   {
+   "question_id": "1a_i",
+   "class": "verifier_fix",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_s23_ms_53.json",
+   "base_leaf_sha256": "7ad1089d9eb7c404fa2dfdd4995acd4bea19e90ab8a25b428aa9bef23a5e8739",
+   "base_state": "det refusal: det leaf defect: verifier_fix",
+   "parent_id": "1a",
+   "leaf_marks": 5,
+   "pdf_page": 5,
+   "printed_text": "1(a)(i) table drawn with minimum four columns ; headings to include test / reagent and drink identified ; nine results recorded ; one or two correct test results ; three correct test results ; [5]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "table drawn with minimum four columns",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "headings to include test / reagent and drink identified",
+      "marks": 1,
+      "condition": "'and' is printed in bold: the headings must include both the test / reagent and the drink",
+      "id": "p2"
+     },
+     {
+      "point": "nine results recorded",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "one or two correct test results (also awarded when all three are correct)",
+      "marks": 1,
+      "id": "p4"
+     },
+     {
+      "point": "three correct test results",
+      "marks": 1,
+      "id": "p5"
+     }
+    ],
+    "marks": 5,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       }
+      ]
+     }
+    },
+    "notes": "The last two rows are a ladder: one or two correct test results earn MP4 (1 mark); three correct test results earn MP4 and MP5 (2 marks). So p4 is awarded whenever at least one test result is correct, and p5 only when all three are."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5"
+     ],
+     "expect": 5
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
    "question_id": "1c",
    "class": "refused_cell",
    "mode": "replace_leaf",
@@ -417,6 +516,74 @@
       "p6"
      ],
      "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "2a_vi",
+   "class": "verifier_fix",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_s23_ms_53.json",
+   "base_leaf_sha256": "107211496e86463d8c33792569713d35a6fbbda0ab377e3e6ea307def40aff27",
+   "base_state": "det refusal: det leaf defect: verifier_fix",
+   "parent_id": "2a",
+   "leaf_marks": 1,
+   "pdf_page": 7,
+   "printed_text": "2(a)(vi) any one from: no men / only women ; only one age range / only 50–70 / none older than 70 / none younger than 50 ; [1]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "no men / only women",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p1"
+     },
+     {
+      "point": "only one age range / only 50–70 / none older than 70 / none younger than 50",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p2"
+     }
+    ],
+    "marks": 1,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ],
+      "cap": 1
+     }
+    },
+    "notes": "Verifier fix: the printed alternatives (one ';' each) were held as one point; now one optional point per alternative, capped at 1, so any one of them earns the mark."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
     }
    ]
   },

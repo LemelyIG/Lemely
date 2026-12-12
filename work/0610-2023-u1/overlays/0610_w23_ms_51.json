@@ -158,6 +158,198 @@
    ]
   },
   {
+   "question_id": "1a_iii",
+   "class": "verifier_fix",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_w23_ms_51.json",
+   "base_leaf_sha256": "e467a2edd57eb402d76ee3195fb8ab7e08d415e00ed896f458ff739719cd7642",
+   "base_state": "det refusal: det leaf defect: verifier_fix",
+   "parent_id": "1a",
+   "leaf_marks": 1,
+   "pdf_page": 6,
+   "printed_text": "1(a)(iii) any one from: the larger the penguin, the lower the rate of heat loss ; large penguins lose heat more slowly (than small penguins) ; [1]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "the larger the penguin, the lower the rate of heat loss",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p1"
+     },
+     {
+      "point": "large penguins lose heat more slowly (than small penguins)",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p2"
+     }
+    ],
+    "marks": 1,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ],
+      "cap": 1
+     }
+    },
+    "notes": "ora throughout\nVerifier fix: the printed alternatives (one ';' each) were held as one point; now one optional point per alternative, capped at 1, so any one of them earns the mark."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "1b_ii",
+   "class": "verifier_fix",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_w23_ms_51.json",
+   "base_leaf_sha256": "be25e241ac5a670ab18b5864f738bd4175b70b265bc24fab92a99270177057b5",
+   "base_state": "det refusal: det leaf defect: verifier_fix",
+   "parent_id": "1b",
+   "leaf_marks": 1,
+   "pdf_page": 6,
+   "printed_text": "1(b)(ii) any one from: starting temperature of the water ; temperature of, environment / surroundings / room ; material the containers are made from ; total time / 5 minutes ; sampling time / measure every minute ; height of water / 5 cm height on each container ; AVP ; [1]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "starting temperature of the water",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p1"
+     },
+     {
+      "point": "temperature of, environment / surroundings / room",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p2"
+     },
+     {
+      "point": "material the containers are made from",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p3"
+     },
+     {
+      "point": "total time / 5 minutes",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p4"
+     },
+     {
+      "point": "sampling time / measure every minute",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p5"
+     },
+     {
+      "point": "height of water / 5 cm height on each container",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p6"
+     },
+     {
+      "point": "AVP",
+      "marks": 1,
+      "avp": true,
+      "is_optional": true,
+      "id": "p7"
+     }
+    ],
+    "marks": 1,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       },
+       {
+        "kind": "point",
+        "point_id": "p7"
+       }
+      ],
+      "cap": 1
+     }
+    },
+    "notes": "Verifier fix: the printed alternatives (one ';' each) were held as one point; now one optional point per alternative, capped at 1, so any one of them earns the mark."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p7"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
    "question_id": "1c_i",
    "class": "lead_in",
    "mode": "replace_leaf",

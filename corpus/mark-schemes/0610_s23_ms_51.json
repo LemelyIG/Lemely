@@ -145,7 +145,7 @@
                   "required_with": null,
                   "underlined_required": [],
                   "tolerance": null,
-                  "condition": null,
+                  "condition": "'and' is printed in bold in 'temperature °C and number of bubbles': headings for both are required",
                   "is_correct": null,
                   "calculated_answer": null
                 },
@@ -229,7 +229,7 @@
               "plot_requirements": null,
               "rejected_answers": [],
               "ignored_answers": [],
-              "notes": "The line 'temperature °C and number of bubbles (in 3 minutes)' is printed under point 2 and gives the expected headings; the parser had attached it to point 3. Point numbers 1-4 dropped from the texts.",
+              "notes": "The line 'temperature °C and number of bubbles (in 3 minutes)' is printed under point 2 and gives the expected headings; the parser had attached it to point 3. Point numbers 1-4 dropped from the texts.\nVerifier fix: bold 'and' carried as a condition on p2.",
               "parts": []
             },
             {
@@ -396,12 +396,102 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "any one from:\nvolume of yeast ;\nconcentration of yeast ;\ntype / batch / sample, of yeast ;\ntime for counting bubbles ;\ntime for, equilibration / waiting / AW ;\n(total) time, yeast (suspension)/syringe, was in the water / for\nthe experiment ;",
+                  "point": "volume of yeast",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
                   "is_alternative": false,
-                  "is_optional": false,
+                  "is_optional": true,
+                  "owtte": false,
+                  "avp": false,
+                  "accept": [],
+                  "required_with": null,
+                  "underlined_required": [],
+                  "tolerance": null,
+                  "condition": null,
+                  "is_correct": null,
+                  "calculated_answer": null
+                },
+                {
+                  "id": "p2",
+                  "point": "concentration of yeast",
+                  "marks": 1,
+                  "marks_defaulted": false,
+                  "math_mark_type": null,
+                  "is_alternative": false,
+                  "is_optional": true,
+                  "owtte": false,
+                  "avp": false,
+                  "accept": [],
+                  "required_with": null,
+                  "underlined_required": [],
+                  "tolerance": null,
+                  "condition": null,
+                  "is_correct": null,
+                  "calculated_answer": null
+                },
+                {
+                  "id": "p3",
+                  "point": "type / batch / sample, of yeast",
+                  "marks": 1,
+                  "marks_defaulted": false,
+                  "math_mark_type": null,
+                  "is_alternative": false,
+                  "is_optional": true,
+                  "owtte": false,
+                  "avp": false,
+                  "accept": [],
+                  "required_with": null,
+                  "underlined_required": [],
+                  "tolerance": null,
+                  "condition": null,
+                  "is_correct": null,
+                  "calculated_answer": null
+                },
+                {
+                  "id": "p4",
+                  "point": "time for counting bubbles",
+                  "marks": 1,
+                  "marks_defaulted": false,
+                  "math_mark_type": null,
+                  "is_alternative": false,
+                  "is_optional": true,
+                  "owtte": false,
+                  "avp": false,
+                  "accept": [],
+                  "required_with": null,
+                  "underlined_required": [],
+                  "tolerance": null,
+                  "condition": null,
+                  "is_correct": null,
+                  "calculated_answer": null
+                },
+                {
+                  "id": "p5",
+                  "point": "time for, equilibration / waiting / AW",
+                  "marks": 1,
+                  "marks_defaulted": false,
+                  "math_mark_type": null,
+                  "is_alternative": false,
+                  "is_optional": true,
+                  "owtte": false,
+                  "avp": false,
+                  "accept": [],
+                  "required_with": null,
+                  "underlined_required": [],
+                  "tolerance": null,
+                  "condition": null,
+                  "is_correct": null,
+                  "calculated_answer": null
+                },
+                {
+                  "id": "p6",
+                  "point": "(total) time, yeast (suspension)/syringe, was in the water / for the experiment",
+                  "marks": 1,
+                  "marks_defaulted": false,
+                  "math_mark_type": null,
+                  "is_alternative": false,
+                  "is_optional": true,
                   "owtte": false,
                   "avp": false,
                   "accept": [],
@@ -413,6 +503,39 @@
                   "calculated_answer": null
                 }
               ],
+              "scoring_rule": {
+                "version": 1,
+                "root": {
+                  "kind": "sum",
+                  "children": [
+                    {
+                      "kind": "point",
+                      "point_id": "p1"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p2"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p3"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p4"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p5"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p6"
+                    }
+                  ],
+                  "cap": 1
+                }
+              },
               "select_count": null,
               "penalty_rules": null,
               "mcq_answer": null,
@@ -431,7 +554,7 @@
               "plot_requirements": null,
               "rejected_answers": [],
               "ignored_answers": [],
-              "notes": null,
+              "notes": "Verifier fix: the printed alternatives (one ';' each) were held as one point; now one optional point per alternative, capped at 1, so any one of them earns the mark.",
               "parts": []
             },
             {
@@ -496,12 +619,30 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "any one from:\nbubbles are different, sizes / volumes / AW ;\nidea that easy to miscount ;",
+                  "point": "bubbles are different, sizes / volumes / AW",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
                   "is_alternative": false,
-                  "is_optional": false,
+                  "is_optional": true,
+                  "owtte": false,
+                  "avp": false,
+                  "accept": [],
+                  "required_with": null,
+                  "underlined_required": [],
+                  "tolerance": null,
+                  "condition": null,
+                  "is_correct": null,
+                  "calculated_answer": null
+                },
+                {
+                  "id": "p2",
+                  "point": "idea that easy to miscount",
+                  "marks": 1,
+                  "marks_defaulted": false,
+                  "math_mark_type": null,
+                  "is_alternative": false,
+                  "is_optional": true,
                   "owtte": false,
                   "avp": false,
                   "accept": [],
@@ -513,6 +654,23 @@
                   "calculated_answer": null
                 }
               ],
+              "scoring_rule": {
+                "version": 1,
+                "root": {
+                  "kind": "sum",
+                  "children": [
+                    {
+                      "kind": "point",
+                      "point_id": "p1"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p2"
+                    }
+                  ],
+                  "cap": 1
+                }
+              },
               "select_count": null,
               "penalty_rules": null,
               "mcq_answer": null,
@@ -531,7 +689,7 @@
               "plot_requirements": null,
               "rejected_answers": [],
               "ignored_answers": [],
-              "notes": null,
+              "notes": "Verifier fix: the printed alternatives (one ';' each) were held as one point; now one optional point per alternative, capped at 1, so any one of them earns the mark.",
               "parts": []
             }
           ]

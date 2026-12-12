@@ -165,12 +165,48 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "any one from:\n6 legs / 3 pairs of legs ;\n3 (main) body parts / head thorax and abdomen ;\nwings ;",
+                  "point": "6 legs / 3 pairs of legs",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
                   "is_alternative": false,
-                  "is_optional": false,
+                  "is_optional": true,
+                  "owtte": false,
+                  "avp": false,
+                  "accept": [],
+                  "required_with": null,
+                  "underlined_required": [],
+                  "tolerance": null,
+                  "condition": null,
+                  "is_correct": null,
+                  "calculated_answer": null
+                },
+                {
+                  "id": "p2",
+                  "point": "3 (main) body parts / head thorax and abdomen",
+                  "marks": 1,
+                  "marks_defaulted": false,
+                  "math_mark_type": null,
+                  "is_alternative": false,
+                  "is_optional": true,
+                  "owtte": false,
+                  "avp": false,
+                  "accept": [],
+                  "required_with": null,
+                  "underlined_required": [],
+                  "tolerance": null,
+                  "condition": null,
+                  "is_correct": null,
+                  "calculated_answer": null
+                },
+                {
+                  "id": "p3",
+                  "point": "wings",
+                  "marks": 1,
+                  "marks_defaulted": false,
+                  "math_mark_type": null,
+                  "is_alternative": false,
+                  "is_optional": true,
                   "owtte": false,
                   "avp": false,
                   "accept": [],
@@ -182,6 +218,27 @@
                   "calculated_answer": null
                 }
               ],
+              "scoring_rule": {
+                "version": 1,
+                "root": {
+                  "kind": "sum",
+                  "children": [
+                    {
+                      "kind": "point",
+                      "point_id": "p1"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p2"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p3"
+                    }
+                  ],
+                  "cap": 1
+                }
+              },
               "select_count": null,
               "penalty_rules": null,
               "mcq_answer": null,
@@ -200,7 +257,7 @@
               "plot_requirements": null,
               "rejected_answers": [],
               "ignored_answers": [],
-              "notes": null,
+              "notes": "Verifier fix: the printed alternatives (one ';' each) were held as one point; now one optional point per alternative, capped at 1, so any one of them earns the mark.",
               "parts": []
             },
             {
@@ -1613,7 +1670,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "pumps",
+              "point": "blank 'The heart ____ blood around the body': pumps",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -1631,7 +1688,7 @@
             },
             {
               "id": "p2",
-              "point": "arteries",
+              "point": "blank 'Blood is carried away from the heart in blood vessels called ____': arteries",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -1649,7 +1706,7 @@
             },
             {
               "id": "p3",
-              "point": "veins",
+              "point": "blank 'Blood is carried to the heart in blood vessels called ____': veins",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -1667,7 +1724,7 @@
             },
             {
               "id": "p4",
-              "point": "capillaries",
+              "point": "blank 'Nutrients are delivered to cells by blood vessels called ____': capillaries",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -1685,7 +1742,7 @@
             },
             {
               "id": "p5",
-              "point": "valves",
+              "point": "blank 'One-way flow of blood is ensured by the presence of ____': valves",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -1702,6 +1759,35 @@
               "calculated_answer": null
             }
           ],
+          "scoring_rule": {
+            "version": 1,
+            "root": {
+              "kind": "sum",
+              "children": [
+                {
+                  "kind": "point",
+                  "point_id": "p1"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p2"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p3"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p4"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p5"
+                }
+              ],
+              "cap": null
+            }
+          },
           "select_count": null,
           "penalty_rules": null,
           "mcq_answer": null,
@@ -1720,7 +1806,7 @@
           "plot_requirements": null,
           "rejected_answers": [],
           "ignored_answers": [],
-          "notes": null,
+          "notes": "Verifier fix: each point names the blank it fills (wording from the question paper), so an answer is credited only in its own blank; two answers written in each other's blanks score 0 for both.",
           "parts": []
         },
         {
@@ -3341,12 +3427,12 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "any one from:\nrice fields / wetlands ;\ncattle / livestock ;\nAVP ; e.g., melting permafrost / termites / wildfires / (burning)\nfossil fuels / natural gas / fracking",
+              "point": "rice fields / wetlands",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
               "is_alternative": false,
-              "is_optional": false,
+              "is_optional": true,
               "owtte": false,
               "avp": false,
               "accept": [],
@@ -3356,8 +3442,65 @@
               "condition": null,
               "is_correct": null,
               "calculated_answer": null
+            },
+            {
+              "id": "p2",
+              "point": "cattle / livestock",
+              "marks": 1,
+              "marks_defaulted": false,
+              "math_mark_type": null,
+              "is_alternative": false,
+              "is_optional": true,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p3",
+              "point": "AVP (e.g., melting permafrost / termites / wildfires / (burning) fossil fuels / natural gas / fracking)",
+              "marks": 1,
+              "marks_defaulted": false,
+              "math_mark_type": null,
+              "is_alternative": false,
+              "is_optional": true,
+              "owtte": false,
+              "avp": true,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
             }
           ],
+          "scoring_rule": {
+            "version": 1,
+            "root": {
+              "kind": "sum",
+              "children": [
+                {
+                  "kind": "point",
+                  "point_id": "p1"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p2"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p3"
+                }
+              ],
+              "cap": 1
+            }
+          },
           "select_count": null,
           "penalty_rules": null,
           "mcq_answer": null,
@@ -3376,7 +3519,7 @@
           "plot_requirements": null,
           "rejected_answers": [],
           "ignored_answers": [],
-          "notes": null,
+          "notes": "Verifier fix: the printed alternatives (one ';' each) were held as one point; now one optional point per alternative, capped at 1, so any one of them earns the mark.",
           "parts": []
         },
         {
@@ -3391,7 +3534,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "increase",
+              "point": "blank 'The general trend is for methane concentration to ____': increase",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -3409,7 +3552,7 @@
             },
             {
               "id": "p2",
-              "point": "1600 / 1720",
+              "point": "blank 'The concentration of methane was the same in the year 1000 and in the year ____': 1600 / 1720",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -3417,7 +3560,9 @@
               "is_optional": false,
               "owtte": false,
               "avp": false,
-              "accept": [],
+              "accept": [
+                "a value in range 1720 to 1730"
+              ],
               "required_with": null,
               "underlined_required": [],
               "tolerance": null,
@@ -3427,7 +3572,7 @@
             },
             {
               "id": "p3",
-              "point": "1100",
+              "point": "blank 'the concentration of methane has increased by ____ parts per billion': 1100",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -3435,7 +3580,9 @@
               "is_optional": false,
               "owtte": false,
               "avp": false,
-              "accept": [],
+              "accept": [
+                "a value in range 1080 to 1100"
+              ],
               "required_with": null,
               "underlined_required": [],
               "tolerance": null,
@@ -3444,6 +3591,27 @@
               "calculated_answer": null
             }
           ],
+          "scoring_rule": {
+            "version": 1,
+            "root": {
+              "kind": "sum",
+              "children": [
+                {
+                  "kind": "point",
+                  "point_id": "p1"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p2"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p3"
+                }
+              ],
+              "cap": null
+            }
+          },
           "select_count": null,
           "penalty_rules": null,
           "mcq_answer": null,
@@ -3462,7 +3630,7 @@
           "plot_requirements": null,
           "rejected_answers": [],
           "ignored_answers": [],
-          "notes": "A value in range 1720 to 1730\nA value in range 1080 to 1100",
+          "notes": "Guidance: 'A value in range 1720 to 1730' is printed on the second row and 'A value in range 1080 to 1100' on the third; each is an accept of that row's point.\nVerifier fix: each point names the blank it fills (wording from the question paper), so an answer is credited only in its own blank; two answers written in each other's blanks score 0 for both.",
           "parts": []
         },
         {
@@ -3763,7 +3931,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "anaerobic respiration / fermentation ;",
+                  "point": "anaerobic respiration / fermentation",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -3775,11 +3943,24 @@
                   "required_with": null,
                   "underlined_required": [],
                   "tolerance": null,
-                  "condition": null,
+                  "condition": "the 'an' of 'anaerobic' is underlined in the print: it must be written; 'aerobic respiration' is not credited",
                   "is_correct": null,
                   "calculated_answer": null
                 }
               ],
+              "scoring_rule": {
+                "version": 1,
+                "root": {
+                  "kind": "sum",
+                  "children": [
+                    {
+                      "kind": "point",
+                      "point_id": "p1"
+                    }
+                  ],
+                  "cap": null
+                }
+              },
               "select_count": null,
               "penalty_rules": null,
               "mcq_answer": null,
@@ -3798,7 +3979,7 @@
               "plot_requirements": null,
               "rejected_answers": [],
               "ignored_answers": [],
-              "notes": null,
+              "notes": "Verifier fix: underlined 'an' of 'anaerobic' carried as a condition on the point (the underline sits on one alternative, so it is not a whole-point underlined_required).",
               "parts": []
             },
             {

@@ -5,6 +5,164 @@
  "ms_pdf_sha256": "dd65bbc5705888d6ba96659185f901320221dce1b88a50ad2d7eb8ce7588e3b1",
  "entries": [
   {
+   "question_id": "1a_vii",
+   "class": "verifier_fix",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_w23_ms_53.json",
+   "base_leaf_sha256": "603aaac2f8d7f2e0d9d29b30c98cca6c3ed2882b38b137da5ffc2a0ebe616031",
+   "base_state": "det refusal: det leaf defect: verifier_fix",
+   "parent_id": "1a",
+   "leaf_marks": 1,
+   "pdf_page": 5,
+   "printed_text": "1(a)(vii) any one from: 1 (initial height of dry ingredients is 1 cm so) the initial amount / mass / volume, of dough is different in each cup ; 2 proportion of water to flour and yeast differs between cups ; 3 there are two independent variables ; 4 idea that the same increase in dough volume (during the investigation) will result in a different increase in height in the (3) cups / AW ; [1]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "1 (initial height of dry ingredients is 1 cm so) the initial amount / mass / volume, of dough is different in each cup",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p1"
+     },
+     {
+      "point": "2 proportion of water to flour and yeast differs between cups",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p2"
+     },
+     {
+      "point": "3 there are two independent variables",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p3"
+     },
+     {
+      "point": "4 idea that the same increase in dough volume (during the investigation) will result in a different increase in height in the (3) cups / AW",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p4"
+     }
+    ],
+    "marks": 1,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       }
+      ],
+      "cap": 1
+     }
+    },
+    "notes": "Verifier fix: the printed alternatives (one ';' each) were held as one point; now one optional point per alternative, capped at 1, so any one of them earns the mark."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p4"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "1b_ii",
+   "class": "verifier_fix",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_w23_ms_53.json",
+   "base_leaf_sha256": "7f7e51b279cc085b205c71ff3e7e445008a51eb5eb35010e1c38f285276db0ac",
+   "base_state": "det refusal: det leaf defect: verifier_fix",
+   "parent_id": "1b",
+   "leaf_marks": 1,
+   "pdf_page": 5,
+   "printed_text": "1(b)(ii) any one from: heating (the reagent, risk described) ; Benedict’s reagent is, toxic / harmful / irritant / corrosive ; [1]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "heating (the reagent, risk described)",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p1"
+     },
+     {
+      "point": "Benedict’s reagent is, toxic / harmful / irritant / corrosive",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p2"
+     }
+    ],
+    "marks": 1,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ],
+      "cap": 1
+     }
+    },
+    "notes": "Verifier fix: the printed alternatives (one ';' each) were held as one point; now one optional point per alternative, capped at 1, so any one of them earns the mark."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
    "question_id": "1b_iv",
    "class": "split_marks",
    "mode": "replace_leaf",

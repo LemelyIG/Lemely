@@ -346,6 +346,81 @@
    ]
   },
   {
+   "question_id": "3a",
+   "class": "verifier_fix",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_s23_ms_32.json",
+   "base_leaf_sha256": "946de31bab5071b1a4f26a78b06a3c690177574cd8de1e6b4c0af5090d1958e9",
+   "base_state": "det refusal: det leaf defect: verifier_fix",
+   "parent_id": "3",
+   "leaf_marks": 3,
+   "pdf_page": 7,
+   "printed_text": "3(a) [labelled drawing of Fig. 3.1] substrate ; products ; enzyme ; [3] Guidance: one correct label needed for each MP",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "label 'substrate': a label line to the small upper shape on the left (before binding) or to the upper shape bound to the enzyme in the middle stage",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "label 'product(s)': a label line to one of the two small separate pieces at the top right (after the reaction)",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "label 'enzyme': a label line to the large lower shape in any of the three stages",
+      "marks": 1,
+      "id": "p3"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "notes": "one correct label needed for each MP\nThe MS prints the answer as label lines on Fig. 3.1: 'substrate' points to the small upper shape on the left and to the upper shape in the middle (bound) stage; 'products' to a small piece at the top right; 'enzyme' to the large lower shape in each of the three stages. A label on the wrong structure scores 0 for that label.\nVerifier fix: each point names the blank it fills (wording from the question paper), so an answer is credited only in its own blank; two answers written in each other's blanks score 0 for both."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
    "question_id": "3c_i",
    "class": "refused_cell",
    "mode": "replace_leaf",
@@ -509,9 +584,14 @@
       "id": "p2"
      },
      {
-      "point": "an additional tick (more than two statements ticked)",
+      "point": "an additional / wrong tick (first)",
       "marks": 0,
       "id": "p3"
+     },
+     {
+      "point": "an additional / wrong tick (second)",
+      "marks": 0,
+      "id": "p4"
      }
     ],
     "marks": 2,
@@ -536,13 +616,17 @@
        {
         "kind": "point",
         "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
        }
       ],
       "allowed": 2,
       "per": 1
      }
     },
-    "notes": "Question: 'Tick two statements that are correct descriptions of the data shown in Table 4.1.' Guidance: 3rd box and 4th box from top; R each additional tick."
+    "notes": "Question: 'Tick two statements that are correct descriptions of the data shown in Table 4.1.' Guidance: 3rd box and 4th box from top; R each additional tick.\nPenalty structure: one zero-mark extras point per possible additional / wrong tick beyond the 2 allowed, as in 0610_m23_ms_32 6b. At least two wrong statements are printed; two extras reach 0. With 2 extras every reachable score is represented (each additional tick past 2 costs 1 mark, never below 0)."
    },
    "doubts": [],
    "status": "ok",
@@ -556,7 +640,9 @@
     },
     {
      "awarded": [
-      "p2"
+      "p1",
+      "p2",
+      "p3"
      ],
      "expect": 1
     },
@@ -564,9 +650,32 @@
      "awarded": [
       "p1",
       "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 0
+    },
+    {
+     "awarded": [
+      "p1",
       "p3"
      ],
      "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p3",
+      "p4"
+     ],
+     "expect": 0
+    },
+    {
+     "awarded": [
+      "p3",
+      "p4"
+     ],
+     "expect": 0
     }
    ]
   },
@@ -594,9 +703,14 @@
       "id": "p2"
      },
      {
-      "point": "an additional line (more than two lines drawn)",
+      "point": "an additional / wrong line (first)",
       "marks": 0,
       "id": "p3"
+     },
+     {
+      "point": "an additional / wrong line (second)",
+      "marks": 0,
+      "id": "p4"
      }
     ],
     "marks": 2,
@@ -621,13 +735,17 @@
        {
         "kind": "point",
         "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
        }
       ],
       "allowed": 2,
       "per": 1
      }
     },
-    "notes": "Matching lines printed as a picture; both lines are unambiguous on the image (Rickets - vitamin D, Scurvy - vitamin C). Guidance: one mark for each correct line; R each additional line."
+    "notes": "Matching lines printed as a picture; both lines are unambiguous on the image (Rickets - vitamin D, Scurvy - vitamin C). Guidance: one mark for each correct line; R each additional line.\nPenalty structure: one zero-mark extras point per possible additional / wrong line beyond the 2 allowed, as in 0610_m23_ms_32 6b. Two vitamin-deficiency boxes can each be linked to any other box, so two or more wrong lines are possible; two extras reach 0. With 2 extras every reachable score is represented (each additional line past 2 costs 1 mark, never below 0)."
    },
    "doubts": [],
    "status": "ok",
@@ -641,7 +759,9 @@
     },
     {
      "awarded": [
-      "p1"
+      "p1",
+      "p2",
+      "p3"
      ],
      "expect": 1
     },
@@ -649,9 +769,127 @@
      "awarded": [
       "p1",
       "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 0
+    },
+    {
+     "awarded": [
+      "p1",
       "p3"
      ],
      "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p3",
+      "p4"
+     ],
+     "expect": 0
+    },
+    {
+     "awarded": [
+      "p3",
+      "p4"
+     ],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "5a",
+   "class": "verifier_fix",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_s23_ms_32.json",
+   "base_leaf_sha256": "6317b398b125498b24e21349700ff7e75e9689ed3b61905a864bda63c79eaa26",
+   "base_state": "det refusal: det leaf defect: verifier_fix",
+   "parent_id": "5",
+   "leaf_marks": 5,
+   "pdf_page": 9,
+   "printed_text": "5(a) breaks down ; oxygen ; less ; molecule ; lactic acid ; [5]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "blank 'the chemical reaction in cells that ____ nutrient molecules': breaks down",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "blank 'to release energy without using ____': oxygen",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "blank 'Anaerobic respiration releases much ____ energy': less",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "blank 'energy per glucose ____ than aerobic respiration': molecule",
+      "marks": 1,
+      "id": "p4"
+     },
+     {
+      "point": "blank '____ is produced by anaerobic respiration during vigorous exercise': lactic acid",
+      "marks": 1,
+      "id": "p5"
+     }
+    ],
+    "marks": 5,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       }
+      ]
+     }
+    },
+    "notes": "Verifier fix: each point names the blank it fills (wording from the question paper), so an answer is credited only in its own blank; two answers written in each other's blanks score 0 for both."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5"
+     ],
+     "expect": 5
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
     }
    ]
   },
@@ -723,6 +961,91 @@
       "p3"
      ],
      "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "6c_i",
+   "class": "verifier_fix",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_s23_ms_32.json",
+   "base_leaf_sha256": "1e3e265bf804c094f12107b88bd988afbabae2aa12a516dc727f66e6ec7f6540",
+   "base_state": "det refusal: det leaf defect: verifier_fix",
+   "parent_id": "6c",
+   "leaf_marks": 4,
+   "pdf_page": 10,
+   "printed_text": "6(c)(i) refracted ; lens ; receptors ; brain ; [4]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "blank 'Light is ____ through the cornea': refracted",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "blank 'the ____ focuses light on the retina': lens",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "blank 'Light ____ in the retina detect light': receptors",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "blank 'the optic nerve carries impulses to the ____': brain",
+      "marks": 1,
+      "id": "p4"
+     }
+    ],
+    "marks": 4,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       }
+      ]
+     }
+    },
+    "notes": "Verifier fix: each point names the blank it fills (wording from the question paper), so an answer is credited only in its own blank; two answers written in each other's blanks score 0 for both."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
     }
    ]
   },

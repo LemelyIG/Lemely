@@ -351,12 +351,30 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "any one from:\nthe larger the penguin, the lower the rate of heat loss ;\nlarge penguins lose heat more slowly (than small penguins) ;",
+                  "point": "the larger the penguin, the lower the rate of heat loss",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
                   "is_alternative": false,
-                  "is_optional": false,
+                  "is_optional": true,
+                  "owtte": false,
+                  "avp": false,
+                  "accept": [],
+                  "required_with": null,
+                  "underlined_required": [],
+                  "tolerance": null,
+                  "condition": null,
+                  "is_correct": null,
+                  "calculated_answer": null
+                },
+                {
+                  "id": "p2",
+                  "point": "large penguins lose heat more slowly (than small penguins)",
+                  "marks": 1,
+                  "marks_defaulted": false,
+                  "math_mark_type": null,
+                  "is_alternative": false,
+                  "is_optional": true,
                   "owtte": false,
                   "avp": false,
                   "accept": [],
@@ -368,6 +386,23 @@
                   "calculated_answer": null
                 }
               ],
+              "scoring_rule": {
+                "version": 1,
+                "root": {
+                  "kind": "sum",
+                  "children": [
+                    {
+                      "kind": "point",
+                      "point_id": "p1"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p2"
+                    }
+                  ],
+                  "cap": 1
+                }
+              },
               "select_count": null,
               "penalty_rules": null,
               "mcq_answer": null,
@@ -386,7 +421,7 @@
               "plot_requirements": null,
               "rejected_answers": [],
               "ignored_answers": [],
-              "notes": "ora throughout",
+              "notes": "ora throughout\nVerifier fix: the printed alternatives (one ';' each) were held as one point; now one optional point per alternative, capped at 1, so any one of them earns the mark.",
               "parts": []
             }
           ]
@@ -483,12 +518,12 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "any one from:\nstarting temperature of the water ;\ntemperature of, environment / surroundings / room ;\nmaterial the containers are made from ;\ntotal time / 5 minutes ;\nsampling time / measure every minute ;\nheight of water / 5 cm height on each container ;\nAVP ;",
+                  "point": "starting temperature of the water",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
                   "is_alternative": false,
-                  "is_optional": false,
+                  "is_optional": true,
                   "owtte": false,
                   "avp": false,
                   "accept": [],
@@ -498,8 +533,153 @@
                   "condition": null,
                   "is_correct": null,
                   "calculated_answer": null
+                },
+                {
+                  "id": "p2",
+                  "point": "temperature of, environment / surroundings / room",
+                  "marks": 1,
+                  "marks_defaulted": false,
+                  "math_mark_type": null,
+                  "is_alternative": false,
+                  "is_optional": true,
+                  "owtte": false,
+                  "avp": false,
+                  "accept": [],
+                  "required_with": null,
+                  "underlined_required": [],
+                  "tolerance": null,
+                  "condition": null,
+                  "is_correct": null,
+                  "calculated_answer": null
+                },
+                {
+                  "id": "p3",
+                  "point": "material the containers are made from",
+                  "marks": 1,
+                  "marks_defaulted": false,
+                  "math_mark_type": null,
+                  "is_alternative": false,
+                  "is_optional": true,
+                  "owtte": false,
+                  "avp": false,
+                  "accept": [],
+                  "required_with": null,
+                  "underlined_required": [],
+                  "tolerance": null,
+                  "condition": null,
+                  "is_correct": null,
+                  "calculated_answer": null
+                },
+                {
+                  "id": "p4",
+                  "point": "total time / 5 minutes",
+                  "marks": 1,
+                  "marks_defaulted": false,
+                  "math_mark_type": null,
+                  "is_alternative": false,
+                  "is_optional": true,
+                  "owtte": false,
+                  "avp": false,
+                  "accept": [],
+                  "required_with": null,
+                  "underlined_required": [],
+                  "tolerance": null,
+                  "condition": null,
+                  "is_correct": null,
+                  "calculated_answer": null
+                },
+                {
+                  "id": "p5",
+                  "point": "sampling time / measure every minute",
+                  "marks": 1,
+                  "marks_defaulted": false,
+                  "math_mark_type": null,
+                  "is_alternative": false,
+                  "is_optional": true,
+                  "owtte": false,
+                  "avp": false,
+                  "accept": [],
+                  "required_with": null,
+                  "underlined_required": [],
+                  "tolerance": null,
+                  "condition": null,
+                  "is_correct": null,
+                  "calculated_answer": null
+                },
+                {
+                  "id": "p6",
+                  "point": "height of water / 5 cm height on each container",
+                  "marks": 1,
+                  "marks_defaulted": false,
+                  "math_mark_type": null,
+                  "is_alternative": false,
+                  "is_optional": true,
+                  "owtte": false,
+                  "avp": false,
+                  "accept": [],
+                  "required_with": null,
+                  "underlined_required": [],
+                  "tolerance": null,
+                  "condition": null,
+                  "is_correct": null,
+                  "calculated_answer": null
+                },
+                {
+                  "id": "p7",
+                  "point": "AVP",
+                  "marks": 1,
+                  "marks_defaulted": false,
+                  "math_mark_type": null,
+                  "is_alternative": false,
+                  "is_optional": true,
+                  "owtte": false,
+                  "avp": true,
+                  "accept": [],
+                  "required_with": null,
+                  "underlined_required": [],
+                  "tolerance": null,
+                  "condition": null,
+                  "is_correct": null,
+                  "calculated_answer": null
                 }
               ],
+              "scoring_rule": {
+                "version": 1,
+                "root": {
+                  "kind": "sum",
+                  "children": [
+                    {
+                      "kind": "point",
+                      "point_id": "p1"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p2"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p3"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p4"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p5"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p6"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p7"
+                    }
+                  ],
+                  "cap": 1
+                }
+              },
               "select_count": null,
               "penalty_rules": null,
               "mcq_answer": null,
@@ -518,7 +698,7 @@
               "plot_requirements": null,
               "rejected_answers": [],
               "ignored_answers": [],
-              "notes": null,
+              "notes": "Verifier fix: the printed alternatives (one ';' each) were held as one point; now one optional point per alternative, capped at 1, so any one of them earns the mark.",
               "parts": []
             }
           ]

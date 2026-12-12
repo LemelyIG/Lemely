@@ -25,6 +25,7 @@
      {
       "point": "appropriate column / row headings in the correct positions, with units for temperature (temperature °C and number of bubbles (in 3 minutes))",
       "marks": 1,
+      "condition": "'and' is printed in bold in 'temperature °C and number of bubbles': headings for both are required",
       "id": "p2"
      },
      {
@@ -60,10 +61,11 @@
         "kind": "point",
         "point_id": "p4"
        }
-      ]
+      ],
+      "cap": null
      }
     },
-    "notes": "The line 'temperature °C and number of bubbles (in 3 minutes)' is printed under point 2 and gives the expected headings; the parser had attached it to point 3. Point numbers 1-4 dropped from the texts."
+    "notes": "The line 'temperature °C and number of bubbles (in 3 minutes)' is printed under point 2 and gives the expected headings; the parser had attached it to point 3. Point numbers 1-4 dropped from the texts.\nVerifier fix: bold 'and' carried as a condition on p2."
    },
    "doubts": [],
    "status": "ok",
@@ -78,11 +80,188 @@
      "expect": 4
     },
     {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "1a_v",
+   "class": "verifier_fix",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_s23_ms_51.json",
+   "base_leaf_sha256": "62d9948008be31ee7a64503261d059d8346364c202a98ff2b4d30779d939b306",
+   "base_state": "det refusal: det leaf defect: verifier_fix",
+   "parent_id": "1a",
+   "leaf_marks": 1,
+   "pdf_page": 5,
+   "printed_text": "1(a)(v) any one from: volume of yeast ; concentration of yeast ; type / batch / sample, of yeast ; time for counting bubbles ; time for, equilibration / waiting / AW ; (total) time, yeast (suspension)/syringe, was in the water / for the experiment ; [1]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "volume of yeast",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p1"
+     },
+     {
+      "point": "concentration of yeast",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p2"
+     },
+     {
+      "point": "type / batch / sample, of yeast",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p3"
+     },
+     {
+      "point": "time for counting bubbles",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p4"
+     },
+     {
+      "point": "time for, equilibration / waiting / AW",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p5"
+     },
+     {
+      "point": "(total) time, yeast (suspension)/syringe, was in the water / for the experiment",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p6"
+     }
+    ],
+    "marks": 1,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       }
+      ],
+      "cap": 1
+     }
+    },
+    "notes": "Verifier fix: the printed alternatives (one ';' each) were held as one point; now one optional point per alternative, capped at 1, so any one of them earns the mark."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
      "awarded": [
       "p1",
-      "p3"
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6"
      ],
-     "expect": 2
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p6"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "1a_vii",
+   "class": "verifier_fix",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_s23_ms_51.json",
+   "base_leaf_sha256": "7a5f0af6ec0c74596942c079af2a8f911e84e6d99f5591eb5a72a72d3747db27",
+   "base_state": "det refusal: det leaf defect: verifier_fix",
+   "parent_id": "1a",
+   "leaf_marks": 1,
+   "pdf_page": 5,
+   "printed_text": "1(a)(vii) any one from: bubbles are different, sizes / volumes / AW ; idea that easy to miscount ; [1]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "bubbles are different, sizes / volumes / AW",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p1"
+     },
+     {
+      "point": "idea that easy to miscount",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p2"
+     }
+    ],
+    "marks": 1,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ],
+      "cap": 1
+     }
+    },
+    "notes": "Verifier fix: the printed alternatives (one ';' each) were held as one point; now one optional point per alternative, capped at 1, so any one of them earns the mark."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
     }
    ]
   },

@@ -156,9 +156,24 @@
       "id": "p4"
      },
      {
-      "point": "an additional line (more than four lines drawn)",
+      "point": "an additional / wrong line (first)",
       "marks": 0,
       "id": "p5"
+     },
+     {
+      "point": "an additional / wrong line (second)",
+      "marks": 0,
+      "id": "p6"
+     },
+     {
+      "point": "an additional / wrong line (third)",
+      "marks": 0,
+      "id": "p7"
+     },
+     {
+      "point": "an additional / wrong line (fourth)",
+      "marks": 0,
+      "id": "p8"
      }
     ],
     "marks": 4,
@@ -191,13 +206,25 @@
        {
         "kind": "point",
         "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       },
+       {
+        "kind": "point",
+        "point_id": "p7"
+       },
+       {
+        "kind": "point",
+        "point_id": "p8"
        }
       ],
       "allowed": 4,
       "per": 1
      }
     },
-    "notes": "Matching lines printed as a picture; every line is unambiguous on the image (A-enamel, B-pulp, C-gum, D-bone; 'dentine' is not linked). ';;;;' = one mark per correct line. Question: 'Draw four lines.' Guidance: R each additional line."
+    "notes": "Matching lines printed as a picture; every line is unambiguous on the image (A-enamel, B-pulp, C-gum, D-bone; 'dentine' is not linked). ';;;;' = one mark per correct line. Question: 'Draw four lines.' Guidance: R each additional line.\nPenalty structure: one zero-mark extras point per possible additional / wrong line beyond the 4 allowed, as in 0610_m23_ms_32 6b. Four boxes A-D can each be linked to any of five boxes, so up to 16 wrong lines are possible; four extras reach 0 from full marks. With 4 extras every reachable score is represented (each additional line past 4 costs 1 mark, never below 0)."
    },
    "doubts": [],
    "status": "ok",
@@ -214,10 +241,125 @@
     {
      "awarded": [
       "p1",
-      "p3"
+      "p2",
+      "p3",
+      "p4",
+      "p5"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6"
      ],
      "expect": 2
     },
+    {
+     "awarded": [
+      "p1",
+      "p5"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p5",
+      "p6",
+      "p7",
+      "p8"
+     ],
+     "expect": 0
+    },
+    {
+     "awarded": [
+      "p5",
+      "p6",
+      "p7",
+      "p8"
+     ],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "2b",
+   "class": "verifier_fix",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_s23_ms_31.json",
+   "base_leaf_sha256": "7990a50f3f72b1824b30c59ee79121e9d49acb6d7da95917271decddb3116b08",
+   "base_state": "det refusal: det leaf defect: verifier_fix",
+   "parent_id": "2",
+   "leaf_marks": 5,
+   "pdf_page": 6,
+   "printed_text": "2(b) physical / mechanical ; pieces / AW ; surface ; enzymes ; chemical ; [5]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "blank 'The teeth are needed for ____ digestion': physical / mechanical",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "blank 'They break down food into smaller ____': pieces / AW",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "blank 'This increases the ____ area of the food': surface",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "blank 'for the action of biological catalysts called ____': enzymes",
+      "marks": 1,
+      "id": "p4"
+     },
+     {
+      "point": "blank 'These biological catalysts are needed for ____ digestion': chemical",
+      "marks": 1,
+      "id": "p5"
+     }
+    ],
+    "marks": 5,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       }
+      ]
+     }
+    },
+    "notes": "Verifier fix: each point names the blank it fills (wording from the question paper), so an answer is credited only in its own blank; two answers written in each other's blanks score 0 for both."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
     {
      "awarded": [
       "p1",
@@ -226,7 +368,17 @@
       "p4",
       "p5"
      ],
-     "expect": 3
+     "expect": 5
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
     }
    ]
   },
@@ -254,9 +406,14 @@
       "id": "p2"
      },
      {
-      "point": "an additional circle (more than two names circled)",
+      "point": "an additional / wrong circle (first)",
       "marks": 0,
       "id": "p3"
+     },
+     {
+      "point": "an additional / wrong circle (second)",
+      "marks": 0,
+      "id": "p4"
      }
     ],
     "marks": 2,
@@ -281,13 +438,17 @@
        {
         "kind": "point",
         "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
        }
       ],
       "allowed": 2,
       "per": 1
      }
     },
-    "notes": "Question: 'Circle the names of two excretory products in humans.' Guidance: R each additional circle."
+    "notes": "Question: 'Circle the names of two excretory products in humans.' Guidance: R each additional circle.\nPenalty structure: one zero-mark extras point per possible additional / wrong circle beyond the 2 allowed, as in 0610_m23_ms_32 6b. Seven names are printed (two correct), so up to five wrong circles; two extras reach 0. With 2 extras every reachable score is represented (each additional circle past 2 costs 1 mark, never below 0)."
    },
    "doubts": [],
    "status": "ok",
@@ -301,7 +462,9 @@
     },
     {
      "awarded": [
-      "p1"
+      "p1",
+      "p2",
+      "p3"
      ],
      "expect": 1
     },
@@ -309,9 +472,32 @@
      "awarded": [
       "p1",
       "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 0
+    },
+    {
+     "awarded": [
+      "p1",
       "p3"
      ],
      "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p3",
+      "p4"
+     ],
+     "expect": 0
+    },
+    {
+     "awarded": [
+      "p3",
+      "p4"
+     ],
+     "expect": 0
     }
    ]
   },
@@ -339,9 +525,14 @@
       "id": "p2"
      },
      {
-      "point": "an additional circle (more than two substances circled)",
+      "point": "an additional / wrong circle (first)",
       "marks": 0,
       "id": "p3"
+     },
+     {
+      "point": "an additional / wrong circle (second)",
+      "marks": 0,
+      "id": "p4"
      }
     ],
     "marks": 2,
@@ -366,13 +557,17 @@
        {
         "kind": "point",
         "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
        }
       ],
       "allowed": 2,
       "per": 1
      }
     },
-    "notes": "Question: 'Circle two substances transported by the part labelled X in Fig. 4.1.' Guidance: R each additional circle."
+    "notes": "Question: 'Circle two substances transported by the part labelled X in Fig. 4.1.' Guidance: R each additional circle.\nPenalty structure: one zero-mark extras point per possible additional / wrong circle beyond the 2 allowed, as in 0610_m23_ms_32 6b. Seven substances are printed (two correct), so up to five wrong circles; two extras reach 0. With 2 extras every reachable score is represented (each additional circle past 2 costs 1 mark, never below 0)."
    },
    "doubts": [],
    "status": "ok",
@@ -386,7 +581,9 @@
     },
     {
      "awarded": [
-      "p2"
+      "p1",
+      "p2",
+      "p3"
      ],
      "expect": 1
     },
@@ -394,9 +591,32 @@
      "awarded": [
       "p1",
       "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 0
+    },
+    {
+     "awarded": [
+      "p1",
       "p3"
      ],
      "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p3",
+      "p4"
+     ],
+     "expect": 0
+    },
+    {
+     "awarded": [
+      "p3",
+      "p4"
+     ],
+     "expect": 0
     }
    ]
   },
@@ -881,9 +1101,14 @@
       "id": "p2"
      },
      {
-      "point": "an additional tick (more than two boxes ticked)",
+      "point": "an additional / wrong tick (first)",
       "marks": 0,
       "id": "p3"
+     },
+     {
+      "point": "an additional / wrong tick (second)",
+      "marks": 0,
+      "id": "p4"
      }
     ],
     "marks": 2,
@@ -908,13 +1133,17 @@
        {
         "kind": "point",
         "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
        }
       ],
       "allowed": 2,
       "per": 1
      }
     },
-    "notes": "Question: 'Place ticks in two boxes to show other characteristics of all living organisms.' Guidance: R each additional tick."
+    "notes": "Question: 'Place ticks in two boxes to show other characteristics of all living organisms.' Guidance: R each additional tick.\nPenalty structure: one zero-mark extras point per possible additional / wrong tick beyond the 2 allowed, as in 0610_m23_ms_32 6b. Six boxes (two correct), so up to four wrong ticks; two extras reach 0. With 2 extras every reachable score is represented (each additional tick past 2 costs 1 mark, never below 0)."
    },
    "doubts": [],
    "status": "ok",
@@ -928,7 +1157,9 @@
     },
     {
      "awarded": [
-      "p1"
+      "p1",
+      "p2",
+      "p3"
      ],
      "expect": 1
     },
@@ -936,9 +1167,32 @@
      "awarded": [
       "p1",
       "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 0
+    },
+    {
+     "awarded": [
+      "p1",
       "p3"
      ],
      "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p3",
+      "p4"
+     ],
+     "expect": 0
+    },
+    {
+     "awarded": [
+      "p3",
+      "p4"
+     ],
+     "expect": 0
     }
    ]
   },

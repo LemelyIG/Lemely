@@ -487,12 +487,66 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "any one from:\n1 (initial height of dry ingredients is 1 cm so) the initial\namount / mass / volume, of dough is different in each cup ;\n2 proportion of water to flour and yeast differs between cups ;\n3 there are two independent variables ;\n4 idea that the same increase in dough volume (during the\ninvestigation) will result in a different increase in height in the\n(3) cups / AW ;",
+                  "point": "1 (initial height of dry ingredients is 1 cm so) the initial amount / mass / volume, of dough is different in each cup",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
                   "is_alternative": false,
-                  "is_optional": false,
+                  "is_optional": true,
+                  "owtte": false,
+                  "avp": false,
+                  "accept": [],
+                  "required_with": null,
+                  "underlined_required": [],
+                  "tolerance": null,
+                  "condition": null,
+                  "is_correct": null,
+                  "calculated_answer": null
+                },
+                {
+                  "id": "p2",
+                  "point": "2 proportion of water to flour and yeast differs between cups",
+                  "marks": 1,
+                  "marks_defaulted": false,
+                  "math_mark_type": null,
+                  "is_alternative": false,
+                  "is_optional": true,
+                  "owtte": false,
+                  "avp": false,
+                  "accept": [],
+                  "required_with": null,
+                  "underlined_required": [],
+                  "tolerance": null,
+                  "condition": null,
+                  "is_correct": null,
+                  "calculated_answer": null
+                },
+                {
+                  "id": "p3",
+                  "point": "3 there are two independent variables",
+                  "marks": 1,
+                  "marks_defaulted": false,
+                  "math_mark_type": null,
+                  "is_alternative": false,
+                  "is_optional": true,
+                  "owtte": false,
+                  "avp": false,
+                  "accept": [],
+                  "required_with": null,
+                  "underlined_required": [],
+                  "tolerance": null,
+                  "condition": null,
+                  "is_correct": null,
+                  "calculated_answer": null
+                },
+                {
+                  "id": "p4",
+                  "point": "4 idea that the same increase in dough volume (during the investigation) will result in a different increase in height in the (3) cups / AW",
+                  "marks": 1,
+                  "marks_defaulted": false,
+                  "math_mark_type": null,
+                  "is_alternative": false,
+                  "is_optional": true,
                   "owtte": false,
                   "avp": false,
                   "accept": [],
@@ -504,6 +558,31 @@
                   "calculated_answer": null
                 }
               ],
+              "scoring_rule": {
+                "version": 1,
+                "root": {
+                  "kind": "sum",
+                  "children": [
+                    {
+                      "kind": "point",
+                      "point_id": "p1"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p2"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p3"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p4"
+                    }
+                  ],
+                  "cap": 1
+                }
+              },
               "select_count": null,
               "penalty_rules": null,
               "mcq_answer": null,
@@ -522,7 +601,7 @@
               "plot_requirements": null,
               "rejected_answers": [],
               "ignored_answers": [],
-              "notes": null,
+              "notes": "Verifier fix: the printed alternatives (one ';' each) were held as one point; now one optional point per alternative, capped at 1, so any one of them earns the mark.",
               "parts": []
             }
           ]
@@ -619,12 +698,30 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "any one from:\nheating (the reagent, risk described) ;\nBenedict’s reagent is, toxic / harmful / irritant / corrosive ;",
+                  "point": "heating (the reagent, risk described)",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
                   "is_alternative": false,
-                  "is_optional": false,
+                  "is_optional": true,
+                  "owtte": false,
+                  "avp": false,
+                  "accept": [],
+                  "required_with": null,
+                  "underlined_required": [],
+                  "tolerance": null,
+                  "condition": null,
+                  "is_correct": null,
+                  "calculated_answer": null
+                },
+                {
+                  "id": "p2",
+                  "point": "Benedict’s reagent is, toxic / harmful / irritant / corrosive",
+                  "marks": 1,
+                  "marks_defaulted": false,
+                  "math_mark_type": null,
+                  "is_alternative": false,
+                  "is_optional": true,
                   "owtte": false,
                   "avp": false,
                   "accept": [],
@@ -636,6 +733,23 @@
                   "calculated_answer": null
                 }
               ],
+              "scoring_rule": {
+                "version": 1,
+                "root": {
+                  "kind": "sum",
+                  "children": [
+                    {
+                      "kind": "point",
+                      "point_id": "p1"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p2"
+                    }
+                  ],
+                  "cap": 1
+                }
+              },
               "select_count": null,
               "penalty_rules": null,
               "mcq_answer": null,
@@ -654,7 +768,7 @@
               "plot_requirements": null,
               "rejected_answers": [],
               "ignored_answers": [],
-              "notes": null,
+              "notes": "Verifier fix: the printed alternatives (one ';' each) were held as one point; now one optional point per alternative, capped at 1, so any one of them earns the mark.",
               "parts": []
             },
             {

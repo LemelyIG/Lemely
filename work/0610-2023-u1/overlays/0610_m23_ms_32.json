@@ -5,6 +5,91 @@
  "ms_pdf_sha256": "7532c40d588e7322d31159a2157135b523b948716fd1aad99449120bf575145a",
  "entries": [
   {
+   "question_id": "2a_ii",
+   "class": "verifier_fix",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_m23_ms_32.json",
+   "base_leaf_sha256": "48f4ef904d1f73b0f184c9e864490366014b469ca8bda78da05b20aa762bbb00",
+   "base_state": "det refusal: det leaf defect: verifier_fix",
+   "parent_id": "2a",
+   "leaf_marks": 4,
+   "pdf_page": 6,
+   "printed_text": "2(a)(ii) (spongy) mesophyll ; air ; stoma(ta) ; transpiration ; [4]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "blank 'Water evaporates from the surfaces of the ____ cells in the leaf': (spongy) mesophyll",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "blank 'The water evaporates into the ____ spaces': air",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "blank 'Water vapour moves out of the leaf through the ____ by diffusion': stoma(ta)",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "blank 'This process is called ____': transpiration",
+      "marks": 1,
+      "id": "p4"
+     }
+    ],
+    "marks": 4,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       }
+      ]
+     }
+    },
+    "notes": "Verifier fix: each point names the blank it fills (wording from the question paper), so an answer is credited only in its own blank; two answers written in each other's blanks score 0 for both."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
    "question_id": "3b",
    "class": "refused_cell",
    "mode": "replace_leaf",

@@ -193,6 +193,7 @@
       "point": "iodine solution remains yellow-brown in the absence of starch / the white part does not contain starch / negative result for starch / AW",
       "marks": 1,
       "owtte": true,
+      "condition": "'starch' is underlined in each worded alternative: when one of those alternatives is used, the word 'starch' must be written (the AW alternative has no underline)",
       "id": "p4"
      }
     ],
@@ -222,7 +223,7 @@
       "cap": 3
      }
     },
-    "notes": "any three from (cap 3). Underlined in the print: 'photosynthesis' (in photosynthesise), 'glucose' in rows 2 and 3, and 'starch' in each of the three worded alternatives of row 4 (not in the AW alternative, so not stored as required for the whole point)."
+    "notes": "any three from (cap 3). Underlined in the print: 'photosynthesis' (in photosynthesise), 'glucose' in rows 2 and 3, and 'starch' in each of the three worded alternatives of row 4 (not in the AW alternative, so not stored as required for the whole point).\nVerifier fix: underlined 'starch' carried as a condition on p4."
    },
    "doubts": [],
    "status": "ok",
@@ -237,11 +238,8 @@
      "expect": 3
     },
     {
-     "awarded": [
-      "p2",
-      "p4"
-     ],
-     "expect": 2
+     "awarded": [],
+     "expect": 0
     }
    ]
   },
@@ -1053,6 +1051,187 @@
       "p5"
      ],
      "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "7b",
+   "class": "verifier_fix",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_w23_ms_32.json",
+   "base_leaf_sha256": "5d81a5e145df8ca9cda9aa7a1e0e113137b7a75065ae0eba8f3d1fc0c4d2b960",
+   "base_state": "det refusal: det leaf defect: verifier_fix",
+   "parent_id": "7",
+   "leaf_marks": 4,
+   "pdf_page": 12,
+   "printed_text": "7(b) guard (cell) ; palisade (mesophyll cell) ; red blood (cell) ; ciliated (cell) ; [4] Guidance: MP1 and MP2 can be in either order",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "either blank for 'two specialised plant cells': guard (cell)",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "either blank for 'two specialised plant cells': palisade (mesophyll cell)",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "blank 'the cell that transports oxygen': red blood (cell)",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "blank 'the cell found in the trachea that moves mucus': ciliated (cell)",
+      "marks": 1,
+      "id": "p4"
+     }
+    ],
+    "marks": 4,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       }
+      ]
+     }
+    },
+    "notes": "MP1 and MP2 can be in either order\nVerifier fix: each point names the blank it fills (wording from the question paper), so an answer is credited only in its own blank; two answers written in each other's blanks score 0 for both."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "8a_i",
+   "class": "verifier_fix",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_w23_ms_32.json",
+   "base_leaf_sha256": "18fffb6ce1cc528300f03c326e11dec0910ac059a99130c7312b1deedf09c307",
+   "base_state": "det refusal: det leaf defect: verifier_fix",
+   "parent_id": "8a",
+   "leaf_marks": 5,
+   "pdf_page": 13,
+   "printed_text": "8(a)(i) fertile ; binomial ; birds ; animal ; backbone / AW ; [5]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "blank 'reproduce to produce ____ offspring': fertile",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "blank 'an internationally agreed system called the ____ system': binomial",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "blank 'The other vertebrate group is ____': birds",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "blank 'All vertebrates belong to the ____ kingdom': animal",
+      "marks": 1,
+      "id": "p4"
+     },
+     {
+      "point": "blank 'One feature that is used to identify vertebrates is a ____': backbone / AW",
+      "marks": 1,
+      "owtte": true,
+      "id": "p5"
+     }
+    ],
+    "marks": 5,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       }
+      ]
+     }
+    },
+    "notes": "Verifier fix: each point names the blank it fills (wording from the question paper), so an answer is credited only in its own blank; two answers written in each other's blanks score 0 for both."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5"
+     ],
+     "expect": 5
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
     }
    ]
   },

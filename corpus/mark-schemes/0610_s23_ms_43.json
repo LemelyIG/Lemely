@@ -623,14 +623,14 @@
             },
             {
               "id": "p6",
-              "point": "AVP",
+              "point": "AVP (e.g. adhesion between water molecules and, wall of xylem / AW)",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
               "is_alternative": false,
               "is_optional": true,
               "owtte": false,
-              "avp": false,
+              "avp": true,
               "accept": [],
               "required_with": null,
               "underlined_required": [],
@@ -640,6 +640,39 @@
               "calculated_answer": null
             }
           ],
+          "scoring_rule": {
+            "version": 1,
+            "root": {
+              "kind": "sum",
+              "children": [
+                {
+                  "kind": "point",
+                  "point_id": "p1"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p2"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p3"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p4"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p5"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p6"
+                }
+              ],
+              "cap": 3
+            }
+          },
           "select_count": null,
           "penalty_rules": null,
           "mcq_answer": null,
@@ -658,7 +691,7 @@
           "plot_requirements": null,
           "rejected_answers": [],
           "ignored_answers": [],
-          "notes": "e.g. adhesion between water molecules and, wall\nof xylem / AW",
+          "notes": "e.g. adhesion between water molecules and, wall\nof xylem / AW\nVerifier fix: AVP flagged; the printed example is tied to the AVP row.",
           "parts": []
         },
         {
@@ -3055,7 +3088,7 @@
               "is_alternative": false,
               "is_optional": true,
               "owtte": false,
-              "avp": false,
+              "avp": true,
               "accept": [],
               "required_with": null,
               "underlined_required": [],
@@ -3065,6 +3098,43 @@
               "calculated_answer": null
             }
           ],
+          "scoring_rule": {
+            "version": 1,
+            "root": {
+              "kind": "sum",
+              "children": [
+                {
+                  "kind": "point",
+                  "point_id": "p1"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p2"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p3"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p4"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p5"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p6"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p7"
+                }
+              ],
+              "cap": 3
+            }
+          },
           "select_count": null,
           "penalty_rules": null,
           "mcq_answer": null,
@@ -3083,7 +3153,7 @@
           "plot_requirements": null,
           "rejected_answers": [],
           "ignored_answers": [],
-          "notes": null,
+          "notes": "Verifier fix: AVP flagged.",
           "parts": []
         },
         {

@@ -602,12 +602,48 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "any one from:\nidea that colour change might take place between sampling\ntimes ;\ntime intervals were too long ;\ndifficult to judge end point / colour change is subjective / it is\nqualitative ;",
+                  "point": "idea that colour change might take place between sampling times",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
                   "is_alternative": false,
-                  "is_optional": false,
+                  "is_optional": true,
+                  "owtte": false,
+                  "avp": false,
+                  "accept": [],
+                  "required_with": null,
+                  "underlined_required": [],
+                  "tolerance": null,
+                  "condition": null,
+                  "is_correct": null,
+                  "calculated_answer": null
+                },
+                {
+                  "id": "p2",
+                  "point": "time intervals were too long",
+                  "marks": 1,
+                  "marks_defaulted": false,
+                  "math_mark_type": null,
+                  "is_alternative": false,
+                  "is_optional": true,
+                  "owtte": false,
+                  "avp": false,
+                  "accept": [],
+                  "required_with": null,
+                  "underlined_required": [],
+                  "tolerance": null,
+                  "condition": null,
+                  "is_correct": null,
+                  "calculated_answer": null
+                },
+                {
+                  "id": "p3",
+                  "point": "difficult to judge end point / colour change is subjective / it is qualitative",
+                  "marks": 1,
+                  "marks_defaulted": false,
+                  "math_mark_type": null,
+                  "is_alternative": false,
+                  "is_optional": true,
                   "owtte": false,
                   "avp": false,
                   "accept": [],
@@ -619,6 +655,27 @@
                   "calculated_answer": null
                 }
               ],
+              "scoring_rule": {
+                "version": 1,
+                "root": {
+                  "kind": "sum",
+                  "children": [
+                    {
+                      "kind": "point",
+                      "point_id": "p1"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p2"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p3"
+                    }
+                  ],
+                  "cap": 1
+                }
+              },
               "select_count": null,
               "penalty_rules": null,
               "mcq_answer": null,
@@ -637,7 +694,7 @@
               "plot_requirements": null,
               "rejected_answers": [],
               "ignored_answers": [],
-              "notes": null,
+              "notes": "Verifier fix: the printed alternatives (one ';' each) were held as one point; now one optional point per alternative, capped at 1, so any one of them earns the mark.",
               "parts": []
             },
             {
@@ -652,12 +709,48 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "any one from:\ninsulate the beaker / AW ;\nuse a thermostatically controlled water-bath ;\ndescription of using a Bunsen burner and a thermometer to\ncontrol the temperature ;",
+                  "point": "insulate the beaker / AW",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
                   "is_alternative": false,
-                  "is_optional": false,
+                  "is_optional": true,
+                  "owtte": false,
+                  "avp": false,
+                  "accept": [],
+                  "required_with": null,
+                  "underlined_required": [],
+                  "tolerance": null,
+                  "condition": null,
+                  "is_correct": null,
+                  "calculated_answer": null
+                },
+                {
+                  "id": "p2",
+                  "point": "use a thermostatically controlled water-bath",
+                  "marks": 1,
+                  "marks_defaulted": false,
+                  "math_mark_type": null,
+                  "is_alternative": false,
+                  "is_optional": true,
+                  "owtte": false,
+                  "avp": false,
+                  "accept": [],
+                  "required_with": null,
+                  "underlined_required": [],
+                  "tolerance": null,
+                  "condition": null,
+                  "is_correct": null,
+                  "calculated_answer": null
+                },
+                {
+                  "id": "p3",
+                  "point": "description of using a Bunsen burner and a thermometer to control the temperature",
+                  "marks": 1,
+                  "marks_defaulted": false,
+                  "math_mark_type": null,
+                  "is_alternative": false,
+                  "is_optional": true,
                   "owtte": false,
                   "avp": false,
                   "accept": [],
@@ -669,6 +762,27 @@
                   "calculated_answer": null
                 }
               ],
+              "scoring_rule": {
+                "version": 1,
+                "root": {
+                  "kind": "sum",
+                  "children": [
+                    {
+                      "kind": "point",
+                      "point_id": "p1"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p2"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p3"
+                    }
+                  ],
+                  "cap": 1
+                }
+              },
               "select_count": null,
               "penalty_rules": null,
               "mcq_answer": null,
@@ -687,7 +801,7 @@
               "plot_requirements": null,
               "rejected_answers": [],
               "ignored_answers": [],
-              "notes": null,
+              "notes": "Verifier fix: the printed alternatives (one ';' each) were held as one point; now one optional point per alternative, capped at 1, so any one of them earns the mark.",
               "parts": []
             }
           ]
@@ -1314,7 +1428,7 @@
                   "required_with": null,
                   "underlined_required": [],
                   "tolerance": null,
-                  "condition": null,
+                  "condition": "R (MP2) if an incorrect unit is given with the answer: the accepted values earn MP2 only with no unit or a correct unit",
                   "is_correct": null,
                   "calculated_answer": null
                 },
@@ -1378,7 +1492,7 @@
               "plot_requirements": null,
               "rejected_answers": [],
               "ignored_answers": [],
-              "notes": "Guidance: MP1 correct measurement; MP2 dividing their measurement by 19, R (MP2) if incorrect unit given with the answer; MP3 correct rounding to two decimal places; A 0.58 / 0.68 if measured as 11 or 13 mm; ecf MP2 / MP3 from error in previous step.\n'0.63 ;;' is two marks (MP2 and MP3), split into two 1-mark points as in the corpus precedent 0610_m23_ms_62 2c_i. A correctly rounded answer for the candidate's measurement also shows the division by 19, so it is listed as accepted for MP2; an unrounded value earns MP2 only.",
+              "notes": "Guidance: MP1 correct measurement; MP2 dividing their measurement by 19, R (MP2) if incorrect unit given with the answer; MP3 correct rounding to two decimal places; A 0.58 / 0.68 if measured as 11 or 13 mm; ecf MP2 / MP3 from error in previous step.\n'0.63 ;;' is two marks (MP2 and MP3), split into two 1-mark points as in the corpus precedent 0610_m23_ms_62 2c_i. A correctly rounded answer for the candidate's measurement also shows the division by 19, so it is listed as accepted for MP2; an unrounded value earns MP2 only.\nVerifier fix: the printed 'R if incorrect unit given with the answer' is now a condition on p2, beside its accepts.",
               "parts": []
             },
             {
@@ -1429,7 +1543,7 @@
                 },
                 {
                   "id": "p3",
-                  "point": "bladder wrack, has bladders in pairs / either side of mid rib,\nor egg wrack has single bladders",
+                  "point": "bladder wrack, has bladders in pairs / either side of mid rib, or egg wrack has single bladders",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1580,7 +1694,7 @@
                   "is_alternative": false,
                   "is_optional": true,
                   "owtte": false,
-                  "avp": false,
+                  "avp": true,
                   "accept": [],
                   "required_with": null,
                   "underlined_required": [],
@@ -1590,6 +1704,59 @@
                   "calculated_answer": null
                 }
               ],
+              "scoring_rule": {
+                "version": 1,
+                "root": {
+                  "kind": "sum",
+                  "children": [
+                    {
+                      "kind": "point",
+                      "point_id": "p1"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p2"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p3"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p4"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p5"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p6"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p7"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p8"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p9"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p10"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p11"
+                    }
+                  ],
+                  "cap": 2
+                }
+              },
               "select_count": null,
               "penalty_rules": null,
               "mcq_answer": null,
@@ -1608,7 +1775,7 @@
               "plot_requirements": null,
               "rejected_answers": [],
               "ignored_answers": [],
-              "notes": null,
+              "notes": "Verifier fix: AVP flagged.",
               "parts": []
             }
           ]
@@ -2160,7 +2327,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "biuret",
+              "point": "answer line 'protein': biuret",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -2178,7 +2345,7 @@
             },
             {
               "id": "p2",
-              "point": "DCPIP",
+              "point": "answer line 'vitamin C': DCPIP",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -2195,6 +2362,23 @@
               "calculated_answer": null
             }
           ],
+          "scoring_rule": {
+            "version": 1,
+            "root": {
+              "kind": "sum",
+              "children": [
+                {
+                  "kind": "point",
+                  "point_id": "p1"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p2"
+                }
+              ],
+              "cap": null
+            }
+          },
           "select_count": null,
           "penalty_rules": null,
           "mcq_answer": null,
@@ -2213,7 +2397,7 @@
           "plot_requirements": null,
           "rejected_answers": [],
           "ignored_answers": [],
-          "notes": null,
+          "notes": "Verifier fix: each point names the blank it fills (wording from the question paper), so an answer is credited only in its own blank; two answers written in each other's blanks score 0 for both.",
           "parts": []
         }
       ]

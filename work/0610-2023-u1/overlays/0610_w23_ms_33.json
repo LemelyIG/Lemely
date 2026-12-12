@@ -324,6 +324,111 @@
    ]
   },
   {
+   "question_id": "6a",
+   "class": "verifier_fix",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_w23_ms_33.json",
+   "base_leaf_sha256": "5e7406b50600fed404232673b9645c78a21b0368d1e4026480b8936da122f4ef",
+   "base_state": "det refusal: det leaf defect: verifier_fix",
+   "parent_id": "6",
+   "leaf_marks": 6,
+   "pdf_page": 9,
+   "printed_text": "6(a) difference(s) ; continuous ; intermediates ; genes ; 61 ; 3:1 ; [6]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "blank 'Variation is the ____ between individuals of the same species': difference(s)",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "blank 'The other type of variation is known as ____ variation': continuous",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "blank 'a limited number of phenotypes with no ____': intermediates",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "blank 'Discontinuous variation is usually caused by ____ only': genes",
+      "marks": 1,
+      "id": "p4"
+     },
+     {
+      "point": "blank 'The difference between the number of pea plants that had purple flowers and the number ... that had white flowers is ____': 61",
+      "marks": 1,
+      "id": "p5"
+     },
+     {
+      "point": "blank 'The ratio of purple to white flowers in Fig. 6.1 is ____': 3:1",
+      "marks": 1,
+      "id": "p6"
+     }
+    ],
+    "marks": 6,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       }
+      ]
+     }
+    },
+    "notes": "Verifier fix: each point names the blank it fills (wording from the question paper), so an answer is credited only in its own blank; two answers written in each other's blanks score 0 for both."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6"
+     ],
+     "expect": 6
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
    "question_id": "6b",
    "class": "refused_cell",
    "mode": "replace_leaf",

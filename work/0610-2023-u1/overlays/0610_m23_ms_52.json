@@ -5,6 +5,311 @@
  "ms_pdf_sha256": "0251360c334cfb77b24db9baea48ec824229f172f8e26dd23aee297da72776c0",
  "entries": [
   {
+   "question_id": "1a_ii",
+   "class": "verifier_fix",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_m23_ms_52.json",
+   "base_leaf_sha256": "efd36d1ff5ad9c798350fb86618a5a1aed8288a2fc62f9643438fd47decc5478",
+   "base_state": "det refusal: det leaf defect: verifier_fix",
+   "parent_id": "1a",
+   "leaf_marks": 3,
+   "pdf_page": 5,
+   "printed_text": "1(a)(ii) table drawn with minimum of two columns and a header line ; appropriate, column / row, headings and correct data recorded in data cells ; data recorded with suitable trend [3]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "table drawn with minimum of two columns and a header line",
+      "marks": 1,
+      "underlined_required": [
+       "and"
+      ],
+      "condition": "'and' is underlined in the print: both parts are required",
+      "id": "p1"
+     },
+     {
+      "point": "appropriate, column / row, headings and correct data recorded in data cells",
+      "marks": 1,
+      "underlined_required": [
+       "and"
+      ],
+      "condition": "'and' is underlined in the print: both parts are required",
+      "id": "p2"
+     },
+     {
+      "point": "data recorded with suitable trend",
+      "marks": 1,
+      "id": "p3"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "notes": "MP3 check supervisor’s report\nVerifier fix: 'and' is solid-underlined in rows 1 and 2; now underlined_required ['and'] with a condition on each."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "1a_iv",
+   "class": "verifier_fix",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_m23_ms_52.json",
+   "base_leaf_sha256": "57f4339e082ad098df130c7814473120a9c200cde8bb78b9dff28540d43a5e39",
+   "base_state": "det refusal: det leaf defect: verifier_fix",
+   "parent_id": "1a",
+   "leaf_marks": 1,
+   "pdf_page": 5,
+   "printed_text": "1(a)(iv) differences in (the volume / concentration of) dye in the cylinders / differences in, rinsing / soaking / AW ; differences in, length / size, of the (potato) cylinders ; [1]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "differences in (the volume / concentration of) dye in the cylinders / differences in, rinsing / soaking / AW",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p1"
+     },
+     {
+      "point": "differences in, length / size, of the (potato) cylinders",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p2"
+     }
+    ],
+    "marks": 1,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ],
+      "cap": 1
+     }
+    },
+    "notes": "Verifier fix: the printed alternatives (one ';' each) were held as one point; now one optional point per alternative, capped at 1, so any one of them earns the mark."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "1a_v",
+   "class": "verifier_fix",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_m23_ms_52.json",
+   "base_leaf_sha256": "04599fdffa8f0a1878b862066c270d7fa858b2e787eb088926747f821311c0bd",
+   "base_state": "det refusal: det leaf defect: verifier_fix",
+   "parent_id": "1a",
+   "leaf_marks": 1,
+   "pdf_page": 5,
+   "printed_text": "1(a)(v) (use of a) scalpel / knife (to cut the cylinder) ; hot (water) ; AVP ; [1]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "(use of a) scalpel / knife (to cut the cylinder)",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p1"
+     },
+     {
+      "point": "hot (water)",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p2"
+     },
+     {
+      "point": "AVP (e.g. (use of) methylene blue / allergy from potato)",
+      "marks": 1,
+      "avp": true,
+      "is_optional": true,
+      "condition": "guidance examples of AVP; in 'allergy from potato' the word 'allergy' is underlined (required)",
+      "id": "p3"
+     }
+    ],
+    "marks": 1,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ],
+      "cap": 1
+     }
+    },
+    "notes": "(use of) methylene blue / allergy from potato\nVerifier fix: the printed alternatives (one ';' each) were held as one point; now one optional point per alternative, capped at 1, so any one of them earns the mark."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "1b_ii",
+   "class": "verifier_fix",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_m23_ms_52.json",
+   "base_leaf_sha256": "93514878fc9e38b7db326e462605e35e9a63ac433e0b39742b5806b7ea99f4ce",
+   "base_state": "det refusal: det leaf defect: verifier_fix",
+   "parent_id": "1b",
+   "leaf_marks": 1,
+   "pdf_page": 5,
+   "printed_text": "1(b)(ii) tissue / potato ; (length of) time (soaking in methylene blue / in water in test- tube) ; type of dye ; [1]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "tissue / potato",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p1"
+     },
+     {
+      "point": "(length of) time (soaking in methylene blue / in water in test-tube)",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p2"
+     },
+     {
+      "point": "type of dye",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p3"
+     }
+    ],
+    "marks": 1,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ],
+      "cap": 1
+     }
+    },
+    "notes": "Verifier fix: the printed alternatives (one ';' each) were held as one point; now one optional point per alternative, capped at 1, so any one of them earns the mark."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
    "question_id": "2b",
    "class": "refused_cell",
    "mode": "replace_leaf",
@@ -275,6 +580,97 @@
    ]
   },
   {
+   "question_id": "2c_ii",
+   "class": "verifier_fix",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_m23_ms_52.json",
+   "base_leaf_sha256": "6f4483cc5d33766f4a4c1fe30e69123b631bacb93f8447ac750bc20d72e86dc1",
+   "base_state": "det refusal: det leaf defect: verifier_fix",
+   "parent_id": "2c",
+   "leaf_marks": 1,
+   "pdf_page": 7,
+   "printed_text": "2(c)(ii) volume of juice ; sex of participant / all males ; time gap between blood pressure measurements ; AVP ; [1]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "volume of juice",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p1"
+     },
+     {
+      "point": "sex of participant / all males",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p2"
+     },
+     {
+      "point": "time gap between blood pressure measurements",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p3"
+     },
+     {
+      "point": "AVP",
+      "marks": 1,
+      "avp": true,
+      "is_optional": true,
+      "id": "p4"
+     }
+    ],
+    "marks": 1,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       }
+      ],
+      "cap": 1
+     }
+    },
+    "notes": "Verifier fix: the printed alternatives (one ';' each) were held as one point; now one optional point per alternative, capped at 1, so any one of them earns the mark."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p4"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
    "question_id": "2d_i",
    "class": "split_marks",
    "mode": "replace_leaf",
@@ -440,6 +836,86 @@
       "p1"
      ],
      "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "2e_ii",
+   "class": "verifier_fix",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_m23_ms_52.json",
+   "base_leaf_sha256": "04ebca4eb3e3b707b0cea2ba913ab90f11aa4a261149bad19f6dc94cad049f6e",
+   "base_state": "det refusal: det leaf defect: verifier_fix",
+   "parent_id": "2e",
+   "leaf_marks": 1,
+   "pdf_page": 7,
+   "printed_text": "2(e)(ii) as length of time of exercise / running, increases the (percentage increase in), breathing / heart, rate increases ; the percentage increase in breathing rate is higher than the percentage increase in heart rate, when, running / exercising ; AVP ; [1]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "as length of time of exercise / running, increases the (percentage increase in), breathing / heart, rate increases",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p1"
+     },
+     {
+      "point": "the percentage increase in breathing rate is higher than the percentage increase in heart rate, when, running / exercising",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p2"
+     },
+     {
+      "point": "AVP",
+      "marks": 1,
+      "avp": true,
+      "is_optional": true,
+      "id": "p3"
+     }
+    ],
+    "marks": 1,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ],
+      "cap": 1
+     }
+    },
+    "notes": "Verifier fix: the printed alternatives (one ';' each) were held as one point; now one optional point per alternative, capped at 1, so any one of them earns the mark."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
     }
    ]
   }

@@ -14,16 +14,16 @@
    "parent_id": "1",
    "leaf_marks": 6,
    "pdf_page": 6,
-   "printed_text": "kinetic ;\nsurface area / temperature / distance ;;\npartially ;\nrespiration ;\nactive transport ;\n[6]\nGuidance: any two for MP2 and MP3",
+   "printed_text": "1(a) kinetic ; surface area / temperature / distance ;; [any two for MP2 and MP3] partially ; respiration ; active transport ; [6]",
    "replace": {
     "answer_points": [
      {
-      "point": "kinetic",
+      "point": "blank 'The energy for diffusion comes from the ____ energy of random movement': kinetic",
       "marks": 1,
       "id": "p1"
      },
      {
-      "point": "surface area",
+      "point": "either blank in 'Factors that influence diffusion include concentration gradient, ____ , and ____': surface area",
       "marks": 1,
       "underlined_required": [
        "area"
@@ -31,27 +31,27 @@
       "id": "p2"
      },
      {
-      "point": "temperature",
+      "point": "either blank in 'Factors that influence diffusion include concentration gradient, ____ , and ____': temperature",
       "marks": 1,
       "id": "p3"
      },
      {
-      "point": "distance",
+      "point": "either blank in 'Factors that influence diffusion include concentration gradient, ____ , and ____': distance",
       "marks": 1,
       "id": "p4"
      },
      {
-      "point": "partially",
+      "point": "blank 'through a ____ permeable membrane': partially",
       "marks": 1,
       "id": "p5"
      },
      {
-      "point": "respiration",
+      "point": "blank 'against a concentration gradient using energy from ____': respiration",
       "marks": 1,
       "id": "p6"
      },
      {
-      "point": "active transport",
+      "point": "blank '... is called ____': active transport",
       "marks": 1,
       "id": "p7"
      }
@@ -99,7 +99,7 @@
       ]
      }
     },
-    "notes": "Guidance: any two for MP2 and MP3.\nThe ';;' row 'surface area / temperature / distance' fills the two blanks after 'concentration gradient,' in the question: each of the three factors is a 1-mark point, any two (cap 2). 'area' is underlined in the print."
+    "notes": "Guidance: any two for MP2 and MP3.\nThe ';;' row 'surface area / temperature / distance' fills the two blanks after 'concentration gradient,' in the question: each of the three factors is a 1-mark point, any two (cap 2). 'area' is underlined in the print.\nVerifier fix: each point names the blank it fills (wording from the question paper), so an answer is credited only in its own blank; two answers written in each other's blanks score 0 for both."
    },
    "doubts": [],
    "status": "ok",
@@ -127,9 +127,13 @@
     {
      "awarded": [
       "p1",
-      "p3"
+      "p5"
      ],
      "expect": 2
+    },
+    {
+     "awarded": [],
+     "expect": 0
     }
    ]
   },
@@ -231,6 +235,91 @@
       "p4"
      ],
      "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "1c",
+   "class": "verifier_fix",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_w23_ms_31.json",
+   "base_leaf_sha256": "90100e5d22cf6d709d26e7423cebd6ac941c2adffae95be536fd43afe3e31bf0",
+   "base_state": "det refusal: det leaf defect: verifier_fix",
+   "parent_id": "1",
+   "leaf_marks": 2,
+   "pdf_page": 6,
+   "printed_text": "1(c) digestion ; excretion ; transport / AW ; AVP [2]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "digestion",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p1"
+     },
+     {
+      "point": "excretion",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p2"
+     },
+     {
+      "point": "transport / AW",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p3"
+     },
+     {
+      "point": "AVP (e.g. ref. to metabolic reactions)",
+      "marks": 1,
+      "is_optional": true,
+      "avp": true,
+      "id": "p4"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       }
+      ],
+      "cap": 2
+     }
+    },
+    "notes": "e.g. ref. to metabolic reactions\nVerifier fix: AVP flagged; the printed example is tied to the AVP row."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [],
+     "expect": 0
     }
    ]
   },
@@ -469,6 +558,81 @@
    ]
   },
   {
+   "question_id": "3a",
+   "class": "verifier_fix",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_w23_ms_31.json",
+   "base_leaf_sha256": "f5f4c8df30ee538f4e09c5c5af7d27bba8473f8c7161a7baa007f5377f0e80df",
+   "base_state": "det refusal: det leaf defect: verifier_fix",
+   "parent_id": "3",
+   "leaf_marks": 3,
+   "pdf_page": 7,
+   "printed_text": "3(a) mesophyll ; evaporation ; stomata ; [3]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "blank 'Water moves from the surface of ____ cells into the air spaces': mesophyll",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "blank 'into the air spaces by ____': evaporation",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "blank 'the water vapour diffuses out of the leaf through the ____': stomata",
+      "marks": 1,
+      "id": "p3"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "notes": "Verifier fix: each point names the blank it fills (wording from the question paper), so an answer is credited only in its own blank; two answers written in each other's blanks score 0 for both."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
    "question_id": "3b_ii",
    "class": "split_marks",
    "mode": "replace_leaf",
@@ -612,6 +776,200 @@
     {
      "awarded": [
       "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "4a",
+   "class": "verifier_fix",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_w23_ms_31.json",
+   "base_leaf_sha256": "0fe984bbfb989f31f4705ba5afdaab08a6673bf8ff424ffd4b2009d778b0d6b3",
+   "base_state": "det refusal: det leaf defect: verifier_fix",
+   "parent_id": "4",
+   "leaf_marks": 4,
+   "pdf_page": 8,
+   "printed_text": "4(a) clean water supply ; (named) hygienic food preparation ; (examples of) general methods of cleaning ; (named) good personal hygiene ; (named) waste disposal ; correct storage of food ; prevention / removal, of pests ; AVP [4]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "clean water supply",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p1"
+     },
+     {
+      "point": "(named) hygienic food preparation",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p2"
+     },
+     {
+      "point": "(examples of) general methods of cleaning",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p3"
+     },
+     {
+      "point": "(named) good personal hygiene",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p4"
+     },
+     {
+      "point": "(named) waste disposal",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p5"
+     },
+     {
+      "point": "correct storage of food",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p6"
+     },
+     {
+      "point": "prevention / removal, of pests",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p7"
+     },
+     {
+      "point": "AVP (e.g. use of disinfectant / sewage disposal / keep animals away from food / using gloves / ventilation / washing clothes)",
+      "marks": 1,
+      "is_optional": true,
+      "avp": true,
+      "id": "p8"
+     }
+    ],
+    "marks": 4,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       },
+       {
+        "kind": "point",
+        "point_id": "p7"
+       },
+       {
+        "kind": "point",
+        "point_id": "p8"
+       }
+      ],
+      "cap": 4
+     }
+    },
+    "notes": "e.g. use of disinfectant / sewage disposal / keep animals\naway from food / using gloves / ventilation / washing clothes\nVerifier fix: AVP flagged; the printed examples are tied to the AVP row."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7",
+      "p8"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "5b_i",
+   "class": "verifier_fix",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_w23_ms_31.json",
+   "base_leaf_sha256": "40a491022ddfb2e2f0c8f8fa8f53d2f7e8858ad77dcfbc71e44d86bac933c506",
+   "base_state": "det refusal: det leaf defect: verifier_fix",
+   "parent_id": "5b",
+   "leaf_marks": 2,
+   "pdf_page": 9,
+   "printed_text": "5(b)(i) anther ; stigma ; [2]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "blank 'the transfer of pollen grains from the ____': anther",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "blank 'to the ____': stigma",
+      "marks": 1,
+      "id": "p2"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "notes": "Verifier fix: each point names the blank it fills (wording from the question paper), so an answer is credited only in its own blank; two answers written in each other's blanks score 0 for both."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
      ],
      "expect": 1
     },
@@ -1130,6 +1488,131 @@
       "p3",
       "p4"
      ],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "8a",
+   "class": "verifier_fix",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_w23_ms_31.json",
+   "base_leaf_sha256": "49bb90fb3e9efbd4e2801099b17542c16f62777abc63faa44b77a72cc9394155",
+   "base_state": "det refusal: det leaf defect: verifier_fix",
+   "parent_id": "8",
+   "leaf_marks": 4,
+   "pdf_page": 12,
+   "printed_text": "8(a) (both) increase yield ; kills, weeds / unwanted plants ; reduce competition with weeds / AW ; increases growth of plants ; adds mineral (ions) / prevents deficiency diseases ; nitrates required for making amino acids ; magnesium ions for chlorophyll [4]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "(both) increase yield",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "herbicides: kills, weeds / unwanted plants",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "herbicides: reduce competition with weeds / AW",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "chemical fertilisers (max three from): increases growth of plants",
+      "marks": 1,
+      "id": "p4"
+     },
+     {
+      "point": "chemical fertilisers (max three from): adds mineral (ions) / prevents deficiency diseases",
+      "marks": 1,
+      "id": "p5"
+     },
+     {
+      "point": "chemical fertilisers (max three from): nitrates required for making amino acids",
+      "marks": 1,
+      "id": "p6"
+     },
+     {
+      "point": "chemical fertilisers (max three from): magnesium ions for chlorophyll",
+      "marks": 1,
+      "id": "p7"
+     }
+    ],
+    "marks": 4,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p4"
+         },
+         {
+          "kind": "point",
+          "point_id": "p5"
+         },
+         {
+          "kind": "point",
+          "point_id": "p6"
+         },
+         {
+          "kind": "point",
+          "point_id": "p7"
+         }
+        ],
+        "cap": 3
+       }
+      ],
+      "cap": 4
+     }
+    },
+    "notes": "Verifier fix: the 'herbicides:' and 'chemical fertilisers (max three from):' lead-ins are repeated on every row they govern."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p4",
+      "p5",
+      "p6",
+      "p7"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [],
      "expect": 0
     }
    ]

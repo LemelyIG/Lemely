@@ -2655,7 +2655,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "difference(s)",
+              "point": "blank 'Variation is the ____ between individuals of the same species': difference(s)",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -2673,7 +2673,7 @@
             },
             {
               "id": "p2",
-              "point": "continuous",
+              "point": "blank 'The other type of variation is known as ____ variation': continuous",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -2691,7 +2691,7 @@
             },
             {
               "id": "p3",
-              "point": "intermediates",
+              "point": "blank 'a limited number of phenotypes with no ____': intermediates",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -2709,7 +2709,7 @@
             },
             {
               "id": "p4",
-              "point": "genes",
+              "point": "blank 'Discontinuous variation is usually caused by ____ only': genes",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -2727,7 +2727,7 @@
             },
             {
               "id": "p5",
-              "point": "61",
+              "point": "blank 'The difference between the number of pea plants that had purple flowers and the number ... that had white flowers is ____': 61",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -2745,7 +2745,7 @@
             },
             {
               "id": "p6",
-              "point": "3:1",
+              "point": "blank 'The ratio of purple to white flowers in Fig. 6.1 is ____': 3:1",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -2762,6 +2762,39 @@
               "calculated_answer": null
             }
           ],
+          "scoring_rule": {
+            "version": 1,
+            "root": {
+              "kind": "sum",
+              "children": [
+                {
+                  "kind": "point",
+                  "point_id": "p1"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p2"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p3"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p4"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p5"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p6"
+                }
+              ],
+              "cap": null
+            }
+          },
           "select_count": null,
           "penalty_rules": null,
           "mcq_answer": null,
@@ -2780,7 +2813,7 @@
           "plot_requirements": null,
           "rejected_answers": [],
           "ignored_answers": [],
-          "notes": null,
+          "notes": "Verifier fix: each point names the blank it fills (wording from the question paper), so an answer is credited only in its own blank; two answers written in each other's blanks score 0 for both.",
           "parts": []
         },
         {

@@ -85,7 +85,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "kinetic",
+              "point": "blank 'The energy for diffusion comes from the ____ energy of random movement': kinetic",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -103,7 +103,7 @@
             },
             {
               "id": "p2",
-              "point": "surface area",
+              "point": "either blank in 'Factors that influence diffusion include concentration gradient, ____ , and ____': surface area",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -123,7 +123,7 @@
             },
             {
               "id": "p3",
-              "point": "temperature",
+              "point": "either blank in 'Factors that influence diffusion include concentration gradient, ____ , and ____': temperature",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -141,7 +141,7 @@
             },
             {
               "id": "p4",
-              "point": "distance",
+              "point": "either blank in 'Factors that influence diffusion include concentration gradient, ____ , and ____': distance",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -159,7 +159,7 @@
             },
             {
               "id": "p5",
-              "point": "partially",
+              "point": "blank 'through a ____ permeable membrane': partially",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -177,7 +177,7 @@
             },
             {
               "id": "p6",
-              "point": "respiration",
+              "point": "blank 'against a concentration gradient using energy from ____': respiration",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -195,7 +195,7 @@
             },
             {
               "id": "p7",
-              "point": "active transport",
+              "point": "blank '... is called ____': active transport",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -273,7 +273,7 @@
           "plot_requirements": null,
           "rejected_answers": [],
           "ignored_answers": [],
-          "notes": "Guidance: any two for MP2 and MP3.\nThe ';;' row 'surface area / temperature / distance' fills the two blanks after 'concentration gradient,' in the question: each of the three factors is a 1-mark point, any two (cap 2). 'area' is underlined in the print.",
+          "notes": "Guidance: any two for MP2 and MP3.\nThe ';;' row 'surface area / temperature / distance' fills the two blanks after 'concentration gradient,' in the question: each of the three factors is a 1-mark point, any two (cap 2). 'area' is underlined in the print.\nVerifier fix: each point names the blank it fills (wording from the question paper), so an answer is credited only in its own blank; two answers written in each other's blanks score 0 for both.",
           "parts": []
         },
         {
@@ -479,14 +479,14 @@
             },
             {
               "id": "p4",
-              "point": "AVP",
+              "point": "AVP (e.g. ref. to metabolic reactions)",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
               "is_alternative": false,
               "is_optional": true,
               "owtte": false,
-              "avp": false,
+              "avp": true,
               "accept": [],
               "required_with": null,
               "underlined_required": [],
@@ -496,6 +496,31 @@
               "calculated_answer": null
             }
           ],
+          "scoring_rule": {
+            "version": 1,
+            "root": {
+              "kind": "sum",
+              "children": [
+                {
+                  "kind": "point",
+                  "point_id": "p1"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p2"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p3"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p4"
+                }
+              ],
+              "cap": 2
+            }
+          },
           "select_count": null,
           "penalty_rules": null,
           "mcq_answer": null,
@@ -514,7 +539,7 @@
           "plot_requirements": null,
           "rejected_answers": [],
           "ignored_answers": [],
-          "notes": "e.g. ref. to metabolic reactions",
+          "notes": "e.g. ref. to metabolic reactions\nVerifier fix: AVP flagged; the printed example is tied to the AVP row.",
           "parts": []
         }
       ]
@@ -1032,7 +1057,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "mesophyll",
+              "point": "blank 'Water moves from the surface of ____ cells into the air spaces': mesophyll",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -1050,7 +1075,7 @@
             },
             {
               "id": "p2",
-              "point": "evaporation",
+              "point": "blank 'into the air spaces by ____': evaporation",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -1068,7 +1093,7 @@
             },
             {
               "id": "p3",
-              "point": "stomata",
+              "point": "blank 'the water vapour diffuses out of the leaf through the ____': stomata",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -1085,6 +1110,27 @@
               "calculated_answer": null
             }
           ],
+          "scoring_rule": {
+            "version": 1,
+            "root": {
+              "kind": "sum",
+              "children": [
+                {
+                  "kind": "point",
+                  "point_id": "p1"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p2"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p3"
+                }
+              ],
+              "cap": null
+            }
+          },
           "select_count": null,
           "penalty_rules": null,
           "mcq_answer": null,
@@ -1103,7 +1149,7 @@
           "plot_requirements": null,
           "rejected_answers": [],
           "ignored_answers": [],
-          "notes": null,
+          "notes": "Verifier fix: each point names the blank it fills (wording from the question paper), so an answer is credited only in its own blank; two answers written in each other's blanks score 0 for both.",
           "parts": []
         },
         {
@@ -1624,14 +1670,14 @@
             },
             {
               "id": "p8",
-              "point": "AVP",
+              "point": "AVP (e.g. use of disinfectant / sewage disposal / keep animals away from food / using gloves / ventilation / washing clothes)",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
               "is_alternative": false,
               "is_optional": true,
               "owtte": false,
-              "avp": false,
+              "avp": true,
               "accept": [],
               "required_with": null,
               "underlined_required": [],
@@ -1641,6 +1687,47 @@
               "calculated_answer": null
             }
           ],
+          "scoring_rule": {
+            "version": 1,
+            "root": {
+              "kind": "sum",
+              "children": [
+                {
+                  "kind": "point",
+                  "point_id": "p1"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p2"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p3"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p4"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p5"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p6"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p7"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p8"
+                }
+              ],
+              "cap": 4
+            }
+          },
           "select_count": null,
           "penalty_rules": null,
           "mcq_answer": null,
@@ -1659,7 +1746,7 @@
           "plot_requirements": null,
           "rejected_answers": [],
           "ignored_answers": [],
-          "notes": "e.g. use of disinfectant / sewage disposal / keep animals\naway from food / using gloves / ventilation / washing clothes",
+          "notes": "e.g. use of disinfectant / sewage disposal / keep animals\naway from food / using gloves / ventilation / washing clothes\nVerifier fix: AVP flagged; the printed examples are tied to the AVP row.",
           "parts": []
         },
         {
@@ -2252,7 +2339,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "anther",
+                  "point": "blank 'the transfer of pollen grains from the ____': anther",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2270,7 +2357,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "stigma",
+                  "point": "blank 'to the ____': stigma",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2287,6 +2374,23 @@
                   "calculated_answer": null
                 }
               ],
+              "scoring_rule": {
+                "version": 1,
+                "root": {
+                  "kind": "sum",
+                  "children": [
+                    {
+                      "kind": "point",
+                      "point_id": "p1"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p2"
+                    }
+                  ],
+                  "cap": null
+                }
+              },
               "select_count": null,
               "penalty_rules": null,
               "mcq_answer": null,
@@ -2305,7 +2409,7 @@
               "plot_requirements": null,
               "rejected_answers": [],
               "ignored_answers": [],
-              "notes": null,
+              "notes": "Verifier fix: each point names the blank it fills (wording from the question paper), so an answer is credited only in its own blank; two answers written in each other's blanks score 0 for both.",
               "parts": []
             },
             {
@@ -3581,7 +3685,7 @@
             },
             {
               "id": "p2",
-              "point": "kills, weeds / unwanted plants",
+              "point": "herbicides: kills, weeds / unwanted plants",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -3599,7 +3703,7 @@
             },
             {
               "id": "p3",
-              "point": "reduce competition with weeds / AW",
+              "point": "herbicides: reduce competition with weeds / AW",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -3617,7 +3721,7 @@
             },
             {
               "id": "p4",
-              "point": "increases growth of plants",
+              "point": "chemical fertilisers (max three from): increases growth of plants",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -3635,7 +3739,7 @@
             },
             {
               "id": "p5",
-              "point": "adds mineral (ions) / prevents deficiency diseases",
+              "point": "chemical fertilisers (max three from): adds mineral (ions) / prevents deficiency diseases",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -3653,7 +3757,7 @@
             },
             {
               "id": "p6",
-              "point": "nitrates required for making amino acids",
+              "point": "chemical fertilisers (max three from): nitrates required for making amino acids",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -3671,7 +3775,7 @@
             },
             {
               "id": "p7",
-              "point": "magnesium ions for chlorophyll",
+              "point": "chemical fertilisers (max three from): magnesium ions for chlorophyll",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -3749,7 +3853,7 @@
           "plot_requirements": null,
           "rejected_answers": [],
           "ignored_answers": [],
-          "notes": null,
+          "notes": "Verifier fix: the 'herbicides:' and 'chemical fertilisers (max three from):' lead-ins are repeated on every row they govern.",
           "parts": []
         },
         {

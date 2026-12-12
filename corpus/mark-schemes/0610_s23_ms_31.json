@@ -824,7 +824,61 @@
             },
             {
               "id": "p5",
-              "point": "an additional line (more than four lines drawn)",
+              "point": "an additional / wrong line (first)",
+              "marks": 0,
+              "marks_defaulted": false,
+              "math_mark_type": null,
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p6",
+              "point": "an additional / wrong line (second)",
+              "marks": 0,
+              "marks_defaulted": false,
+              "math_mark_type": null,
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p7",
+              "point": "an additional / wrong line (third)",
+              "marks": 0,
+              "marks_defaulted": false,
+              "math_mark_type": null,
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p8",
+              "point": "an additional / wrong line (fourth)",
               "marks": 0,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -871,6 +925,18 @@
                 {
                   "kind": "point",
                   "point_id": "p5"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p6"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p7"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p8"
                 }
               ],
               "allowed": 4,
@@ -895,7 +961,7 @@
           "plot_requirements": null,
           "rejected_answers": [],
           "ignored_answers": [],
-          "notes": "Matching lines printed as a picture; every line is unambiguous on the image (A-enamel, B-pulp, C-gum, D-bone; 'dentine' is not linked). ';;;;' = one mark per correct line. Question: 'Draw four lines.' Guidance: R each additional line.",
+          "notes": "Matching lines printed as a picture; every line is unambiguous on the image (A-enamel, B-pulp, C-gum, D-bone; 'dentine' is not linked). ';;;;' = one mark per correct line. Question: 'Draw four lines.' Guidance: R each additional line.\nPenalty structure: one zero-mark extras point per possible additional / wrong line beyond the 4 allowed, as in 0610_m23_ms_32 6b. Four boxes A-D can each be linked to any of five boxes, so up to 16 wrong lines are possible; four extras reach 0 from full marks. With 4 extras every reachable score is represented (each additional line past 4 costs 1 mark, never below 0).",
           "parts": []
         },
         {
@@ -910,7 +976,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "physical / mechanical",
+              "point": "blank 'The teeth are needed for ____ digestion': physical / mechanical",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -928,7 +994,7 @@
             },
             {
               "id": "p2",
-              "point": "pieces / AW",
+              "point": "blank 'They break down food into smaller ____': pieces / AW",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -946,7 +1012,7 @@
             },
             {
               "id": "p3",
-              "point": "surface",
+              "point": "blank 'This increases the ____ area of the food': surface",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -964,7 +1030,7 @@
             },
             {
               "id": "p4",
-              "point": "enzymes",
+              "point": "blank 'for the action of biological catalysts called ____': enzymes",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -982,7 +1048,7 @@
             },
             {
               "id": "p5",
-              "point": "chemical",
+              "point": "blank 'These biological catalysts are needed for ____ digestion': chemical",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -999,6 +1065,35 @@
               "calculated_answer": null
             }
           ],
+          "scoring_rule": {
+            "version": 1,
+            "root": {
+              "kind": "sum",
+              "children": [
+                {
+                  "kind": "point",
+                  "point_id": "p1"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p2"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p3"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p4"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p5"
+                }
+              ],
+              "cap": null
+            }
+          },
           "select_count": null,
           "penalty_rules": null,
           "mcq_answer": null,
@@ -1017,7 +1112,7 @@
           "plot_requirements": null,
           "rejected_answers": [],
           "ignored_answers": [],
-          "notes": null,
+          "notes": "Verifier fix: each point names the blank it fills (wording from the question paper), so an answer is credited only in its own blank; two answers written in each other's blanks score 0 for both.",
           "parts": []
         },
         {
@@ -1406,7 +1501,25 @@
                 },
                 {
                   "id": "p3",
-                  "point": "an additional circle (more than two names circled)",
+                  "point": "an additional / wrong circle (first)",
+                  "marks": 0,
+                  "marks_defaulted": false,
+                  "math_mark_type": null,
+                  "is_alternative": false,
+                  "is_optional": false,
+                  "owtte": false,
+                  "avp": false,
+                  "accept": [],
+                  "required_with": null,
+                  "underlined_required": [],
+                  "tolerance": null,
+                  "condition": null,
+                  "is_correct": null,
+                  "calculated_answer": null
+                },
+                {
+                  "id": "p4",
+                  "point": "an additional / wrong circle (second)",
                   "marks": 0,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1445,6 +1558,10 @@
                     {
                       "kind": "point",
                       "point_id": "p3"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p4"
                     }
                   ],
                   "allowed": 2,
@@ -1469,7 +1586,7 @@
               "plot_requirements": null,
               "rejected_answers": [],
               "ignored_answers": [],
-              "notes": "Question: 'Circle the names of two excretory products in humans.' Guidance: R each additional circle.",
+              "notes": "Question: 'Circle the names of two excretory products in humans.' Guidance: R each additional circle.\nPenalty structure: one zero-mark extras point per possible additional / wrong circle beyond the 2 allowed, as in 0610_m23_ms_32 6b. Seven names are printed (two correct), so up to five wrong circles; two extras reach 0. With 2 extras every reachable score is represented (each additional circle past 2 costs 1 mark, never below 0).",
               "parts": []
             },
             {
@@ -1670,7 +1787,25 @@
                 },
                 {
                   "id": "p3",
-                  "point": "an additional circle (more than two substances circled)",
+                  "point": "an additional / wrong circle (first)",
+                  "marks": 0,
+                  "marks_defaulted": false,
+                  "math_mark_type": null,
+                  "is_alternative": false,
+                  "is_optional": false,
+                  "owtte": false,
+                  "avp": false,
+                  "accept": [],
+                  "required_with": null,
+                  "underlined_required": [],
+                  "tolerance": null,
+                  "condition": null,
+                  "is_correct": null,
+                  "calculated_answer": null
+                },
+                {
+                  "id": "p4",
+                  "point": "an additional / wrong circle (second)",
                   "marks": 0,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1709,6 +1844,10 @@
                     {
                       "kind": "point",
                       "point_id": "p3"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p4"
                     }
                   ],
                   "allowed": 2,
@@ -1733,7 +1872,7 @@
               "plot_requirements": null,
               "rejected_answers": [],
               "ignored_answers": [],
-              "notes": "Question: 'Circle two substances transported by the part labelled X in Fig. 4.1.' Guidance: R each additional circle.",
+              "notes": "Question: 'Circle two substances transported by the part labelled X in Fig. 4.1.' Guidance: R each additional circle.\nPenalty structure: one zero-mark extras point per possible additional / wrong circle beyond the 2 allowed, as in 0610_m23_ms_32 6b. Seven substances are printed (two correct), so up to five wrong circles; two extras reach 0. With 2 extras every reachable score is represented (each additional circle past 2 costs 1 mark, never below 0).",
               "parts": []
             },
             {
@@ -3481,7 +3620,25 @@
             },
             {
               "id": "p3",
-              "point": "an additional tick (more than two boxes ticked)",
+              "point": "an additional / wrong tick (first)",
+              "marks": 0,
+              "marks_defaulted": false,
+              "math_mark_type": null,
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p4",
+              "point": "an additional / wrong tick (second)",
               "marks": 0,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -3520,6 +3677,10 @@
                 {
                   "kind": "point",
                   "point_id": "p3"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p4"
                 }
               ],
               "allowed": 2,
@@ -3544,7 +3705,7 @@
           "plot_requirements": null,
           "rejected_answers": [],
           "ignored_answers": [],
-          "notes": "Question: 'Place ticks in two boxes to show other characteristics of all living organisms.' Guidance: R each additional tick.",
+          "notes": "Question: 'Place ticks in two boxes to show other characteristics of all living organisms.' Guidance: R each additional tick.\nPenalty structure: one zero-mark extras point per possible additional / wrong tick beyond the 2 allowed, as in 0610_m23_ms_32 6b. Six boxes (two correct), so up to four wrong ticks; two extras reach 0. With 2 extras every reachable score is represented (each additional tick past 2 costs 1 mark, never below 0).",
           "parts": []
         }
       ]
