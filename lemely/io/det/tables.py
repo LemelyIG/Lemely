@@ -1025,7 +1025,99 @@ def _render_text_grid(page: Any, bbox: Any, chars: list[_Char], glyphs: list[_Ch
     rows = [read(band) for band in bands[1:]]
     if not all(row[0] for row in rows):
         return None
+    if _first_band_is_data(header, rows):
+        # No heading row: the first band is the grid's first answer row, not its header. Its
+        # label may be blank (an empty corner); it then reads as its cells alone.
+        rows, header = [header, *rows], [""] * columns
+    if _first_column_is_data(header, rows):
+        # The first column is an answer column under its own heading, not the row labels: give
+        # every row an empty label so each cell, the first included, reads "<heading> <text>".
+        rows, header = [["", *row] for row in rows], ["", *header]
     return render_answer_grid(rows, header, empty_as_none=False)
+
+
+# --- text grids: is the first band a header, is the first column a label? ----------------------
+
+#: A scheme mark printed in a grid cell: the ";" that closes a point or a "(1)" marker.
+_GRID_MARK = re.compile(r";|\(\d\)")
+#: A mark label opening a cell: "M1 increases", "MP2 ...", "B1 ...".
+_GRID_MARK_LABEL = re.compile(r"(?:MP|M|B|A|C)\d+\b")
+#: A value: digits with the signs, spaces and brackets of a reading ("36 (35 to 37)", "(1 3) 4 5"):
+#: hyphen, minus sign, en dash, plus, plus-minus, multiplication sign.
+_GRID_NUMBER = re.compile(
+    r"[-\u2212\u2013+\u00b1.,/()\u00d7\s]*\d[\d\s.,/()\u00d7\u00b1+\-\u2212\u2013]*"
+)
+_GRID_LETTER = re.compile(r"[A-Z]")
+_GRID_KEY = re.compile(r"\d+\s*\(?[a-z]\)?")
+_GRID_GO_TO = re.compile(r"go to \d+", re.IGNORECASE)
+
+
+def _grid_kind(cell: str | None) -> str | None:
+    """The kind of value a grid cell holds, or None for ordinary words (a heading, a label).
+
+    "label" for a cell opened by a mark label, "number" for a number or reading, "letter" for
+    one capital letter, "key" for a key's step ("1(a)"), "go to" for its "go to 3". The
+    scheme's own marks (";", "(1)") are ignored, so "5 ;" is a number like "2".
+    """
+    text = _clean(cell)
+    if _GRID_MARK_LABEL.match(text):
+        return "label"
+    bare = _clean(_GRID_MARK.sub(" ", text))
+    if not bare:
+        return None
+    for kind, pattern in (
+        ("number", _GRID_NUMBER),
+        ("letter", _GRID_LETTER),
+        ("key", _GRID_KEY),
+        ("go to", _GRID_GO_TO),
+    ):
+        if pattern.fullmatch(bare):
+            return kind
+    return None
+
+
+def _first_band_is_data(header: Sequence[str | None], rows: Sequence[Sequence[str | None]]) -> bool:
+    """True when a text grid's first band is an answer row, not a row of column headings.
+
+    A heading never carries a scheme mark (";", "(1)"). Nor is it the same kind of value as
+    every cell under it: a band that reads "the number of producers | 2" over rows that read
+    "... | 5 ;" is the first row of a grid printed without headings (0610_w20_ms_43 p8), as is
+    "Orcinus orca | E" over "... | F" (0610_w22_ms_41 p5). An empty corner over row labels is a
+    heading row, so a column of numbers or letters under it ("| 2019 | 2020") stays headings,
+    unless the cells are opened by mark labels ("M1 ...").
+    """
+    if any(_GRID_MARK.search(cell or "") for cell in header):
+        return True
+    corner = not _clean(header[0]) and any(_clean(row[0]) for row in rows)
+    for col, head in enumerate(header):
+        kind = _grid_kind(head)
+        if kind is None or (corner and kind != "label"):
+            continue
+        below = [row[col] for row in rows if col < len(row) and _clean(row[col])]
+        if below and all(_grid_kind(cell) == kind for cell in below):
+            return True
+    return False
+
+
+def _first_column_is_data(
+    header: Sequence[str | None], rows: Sequence[Sequence[str | None]]
+) -> bool:
+    """True when a text grid's first column holds answers under a heading, not row labels.
+
+    A grid with headings and one answer row ("glucose | protein" over the elements of each,
+    0610_w22_ms_31 p16) has no row labels: each heading names the cell under it. Nor has a
+    grid whose first column holds numbers or mark-labelled answers ("electron | neutron |
+    proton" over "19 | 20 | 19", 0620_s25_ms_41 p8). Rendering either the usual way would drop
+    the first heading and read the first cell as a label for the others.
+    """
+    if not _clean(header[0]) or len(header) < 2:
+        return False
+    if len(rows) == 1:
+        return True
+    firsts = [_clean(row[0]) for row in rows]
+    return all(_GRID_NUMBER.fullmatch(_clean(_GRID_MARK.sub(" ", cell))) for cell in firsts) or any(
+        _GRID_MARK_LABEL.match(cell) or re.search(r"\(\d\)", cell) for cell in firsts
+    )
 
 
 # --- emphasis: underlined and bold words ------------------------------------------------------

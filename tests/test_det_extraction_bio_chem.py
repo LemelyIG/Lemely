@@ -913,3 +913,85 @@ def test_a_font_name_with_a_dash_or_comma_picks_the_same_cid_map_as_the_glyph_ta
     assert desymbolize_char("(cid:51)", "ABCDEF+Wingdings,2") == TICK
     assert desymbolize_char("(cid:57)", "ABCDEF+Wingdings") == TICK
     assert desymbolize_char("(cid:171)", "ABCDEF+Arial,Bold") == "\u2026"
+
+
+# --- T0.2: text grids with no heading row, or with headings over every column ----------------
+
+
+def _text_grid(cells: list[list[str]], xs: list[float] | None = None) -> str | None:
+    """Render a synthetic ruled text grid: one band per entry of ``cells``, 30 pt apart."""
+    xs = xs or [40.0, 200.0, 280.0, 360.0][: len(cells[0]) + 1]
+    page = _GridPage(xs, 90.0, 100.0 + 30.0 * len(cells))
+    bbox = (xs[0], 90.0, xs[-1], 100.0 + 30.0 * len(cells))
+    chars: list[dict] = []
+    for band, row in enumerate(cells):
+        for col, text in enumerate(row):
+            if text:
+                chars += _word_chars(text, xs[col] + 5.0, 100.0 + 30.0 * band)
+    glyphs = [c for c in chars if not c["text"].isspace()]
+    return det_tables._render_text_grid(page, bbox, chars, glyphs)
+
+
+def test_a_text_grid_with_headings_still_reads_its_first_column_as_row_labels() -> None:
+    out = _text_grid([["function", "name"], ["stores urine", "bladder ;"], ["filters", "kidney"]])
+    assert out == "stores urine: name bladder ;\nfilters: name kidney"
+
+
+def test_a_text_grid_without_a_heading_row_keeps_its_first_row() -> None:
+    # 0610_w20_ms_43 p8: the given row "producers | 2" was read as the header, so it vanished
+    # and its "2" was put in front of every answer below it.
+    out = _text_grid([["producers", "2"], ["consumers", "5 ;"], ["trophic levels", "4 ;"]])
+    assert out == "producers: 2\nconsumers: 5 ;\ntrophic levels: 4 ;"
+
+
+def test_a_text_grid_with_one_answer_row_keeps_its_first_heading() -> None:
+    # 0610_w22_ms_31 p16: "glucose | protein" over the elements in each; the first cell was
+    # read as a row label and "glucose" was lost.
+    out = _text_grid([["glucose", "protein"], ["C H O ;", "C H O N ;"]])
+    assert out == "glucose C H O ;, protein C H O N ;"
+
+
+def test_a_text_grid_with_numbers_under_every_heading_keeps_its_first_heading() -> None:
+    # 0620_s25_ms_41 p8: "electron | neutron | proton" over the numbers of each particle.
+    out = _text_grid([["electron", "neutron", "proton"], ["19", "20", "19"], ["18", "22", "19"]])
+    assert out == "electron 19, neutron 20, proton 19\nelectron 18, neutron 22, proton 19"
+
+
+def test_a_heading_row_with_numbers_over_an_empty_corner_stays_a_heading_row() -> None:
+    out = _text_grid([["", "2019", "2020"], ["sales", "5", "6"], ["costs", "3", "4"]])
+    assert out == "sales: 2019 5, 2020 6\ncosts: 2019 3, 2020 4"
+
+
+def test_a_first_band_with_mark_labels_like_the_rows_below_is_an_answer_row() -> None:
+    header = ["M1 increases", "M3 no change"]
+    rows = [["M2 increases", "M4 increases"]]
+    assert det_tables._first_band_is_data(header, rows)
+    assert det_tables._first_band_is_data(["M1 increase (1)", ""], [["M2 decrease (1)", ""]])
+    # A heading opened by a mark label over a value is still a heading.
+    assert not det_tables._first_band_is_data(["M1 relative charge", "M2 mass"], [["0", "1"]])
+    reading = [["cool", "36 (35 \u2013 37)"]]
+    assert not det_tables._first_band_is_data(["cup", "start / mm"], reading)
+
+
+def test_a_first_column_of_words_under_headings_stays_the_row_labels() -> None:
+    header = ["type of food", "protein test"]
+    rows = [["X", "purple"], ["Y", "blue-black"]]
+    assert not det_tables._first_column_is_data(header, rows)
+    assert not det_tables._first_column_is_data(["", "6Li"], [["protons", "3"], ["e", "3"]])
+
+
+def test_real_pdf_text_grids_keep_every_row_and_heading() -> None:
+    cases = {
+        "0610_w20_ms_43": [
+            "the number of different producers: 2",
+            "the number of different secondary consumers: 5 ;",
+        ],
+        "0610_w22_ms_41": ["Orcinus orca: E", "Myrmecophaga tridactyla: F"],
+        "0610_w22_ms_31": [
+            "glucose carbon hydrogen oxygen ;, protein carbon hydrogen oxygen nitrogen ;"
+        ],
+    }
+    for stem, wanted in cases.items():
+        joined = "\n".join(text for _, text in _cells(stem))
+        for line in wanted:
+            assert line in joined, (stem, line)
