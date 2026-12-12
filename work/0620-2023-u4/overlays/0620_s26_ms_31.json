@@ -1,0 +1,984 @@
+{
+ "format": "l8r-overlay-1",
+ "stem": "0620_s26_ms_31",
+ "ms_pdf": "0620_s26_ms_31.pdf",
+ "ms_pdf_sha256": "cd8494146a00d35366751b6aee0e3a0f9e98400dac74a4963daa0997d5468ec3",
+ "entries": [
+  {
+   "question_id": "2a_iii",
+   "class": "unmarked_rows",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal (parse_with_refusals: unmarked_rows); overlay creates the refused leaf",
+   "parent_id": "2a",
+   "leaf_marks": 2,
+   "pdf_page": 6,
+   "printed_text": "liquid (1)\n–1 °C is lower than the boiling point but higher than the melting point / –1 °C is between the melting point and boiling point / –1 °C is more than –7 °C AND less than +59 °C (1)\nGuidance: Mark independently. ALLOW molten. IGNORE melted. ALLOW: it is between the melting and boiling points. ALLOW: melted but not boiled yet. IGNORE: values quoted but not used",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "liquid",
+      "marks": 1,
+      "accept": [
+       "molten"
+      ]
+     },
+     {
+      "id": "p2",
+      "point": "–1 °C is lower than the boiling point but higher than the melting point / –1 °C is between the melting point and boiling point / –1 °C is more than –7 °C AND less than +59 °C",
+      "marks": 1,
+      "accept": [
+       "it is between the melting and boiling points",
+       "melted but not boiled yet"
+      ]
+     }
+    ],
+    "marks": 2,
+    "notes": "Mark independently: 1 mark for liquid (ALLOW molten; IGNORE melted), 1 mark for the reason (ALLOW it is between the melting and boiling points / melted but not boiled yet; IGNORE values quoted but not used).",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "3b_v",
+   "class": "unmarked_rows",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal (parse_with_refusals: unmarked_rows); overlay creates the refused leaf",
+   "parent_id": "3b",
+   "leaf_marks": 2,
+   "pdf_page": 7,
+   "printed_text": "steeper gradient with line starting at (0,0) (1)\nline levels off at 35 cm3 AND not hitting original line before it's reached 35 cm3 AND before 35 s (1)\nGuidance: Starts at (0,0) away from y-axis by (1,5) (within half a small square). No more than 2 squares high following the original line. ALLOW: overshoot 1 small square at 35 cm3 AND return ½ small square. ALLOW splitting and rejoining lines if either line could be ok.",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "steeper gradient with line starting at (0,0)",
+      "marks": 1,
+      "tolerance": "starts at (0,0) away from y-axis by (1,5) (within half a small square)"
+     },
+     {
+      "id": "p2",
+      "point": "line levels off at 35 cm3 AND not hitting original line before it's reached 35 cm3 AND before 35 s",
+      "marks": 1,
+      "accept": [
+       "overshoot 1 small square at 35 cm3 AND return ½ small square"
+      ]
+     }
+    ],
+    "marks": 2,
+    "notes": "Line drawn on the Figure 3.1 grid for the repeat at a higher temperature; the printed scheme states both marking points in words. 1 mark: steeper gradient with line starting at (0,0). 1 mark: line levels off at 35 cm3, not hitting the original line before 35 cm3, and before 35 s. Guidance (whole part): starts at (0,0) away from y-axis by (1,5) (within half a small square); no more than 2 squares high following the original line; ALLOW overshoot 1 small square at 35 cm3 AND return ½ small square; ALLOW splitting and rejoining lines if either line could be ok. The 'No more than 2 squares high' line is a drawing tolerance, not a deduction for extra answers, so no penalty node is used.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "marking_guidance": "Starts at (0,0) away from y-axis by (1,5) (within half a small square). No more than 2 squares high following the original line. ALLOW: overshoot 1 small square at 35 cm3 AND return ½ small square. ALLOW splitting and rejoining lines if either line could be ok."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "4b_i",
+   "class": "unmarked_rows",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal (parse_with_refusals: unmarked_rows); overlay creates the refused leaf",
+   "parent_id": "4b",
+   "leaf_marks": 4,
+   "pdf_page": 9,
+   "printed_text": "property: have different boiling points (1)\nhow it works: (any 3 points)\n• heat / vaporise / use high temp / temp over 200 °C\n• temperature gradient (in column) OR (column) cooler at top ora OR low bp at top OR high bp at bottom (of column)\n• condensing (of gas) [condensing underlined]\n• (collection as) liquids\nGuidance: IGNORE melting points. ALLOW chamber(s) for column",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "property: have different boiling points",
+      "marks": 1
+     },
+     {
+      "id": "h1",
+      "point": "how it works: heat / vaporise / use high temp / temp over 200 °C (high in bold)",
+      "marks": 1
+     },
+     {
+      "id": "h2",
+      "point": "how it works: temperature gradient (in column) OR (column) cooler at top ora OR low bp at top OR high bp at bottom (of column)",
+      "marks": 1,
+      "accept": [
+       "chamber(s) for column"
+      ]
+     },
+     {
+      "id": "h3",
+      "point": "how it works: condensing (of gas) (condensing underlined)",
+      "marks": 1,
+      "underlined_required": [
+       "condensing"
+      ]
+     },
+     {
+      "id": "h4",
+      "point": "how it works: (collection as) liquids",
+      "marks": 1
+     }
+    ],
+    "marks": 4,
+    "notes": "Property: 1 mark for different boiling points (IGNORE melting points). How it works: any 3 of the four points, 1 mark each. 'high' is bold in the first point; 'condensing' is underlined in the third point. ALLOW chamber(s) for column.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "h1"
+         },
+         {
+          "kind": "point",
+          "point_id": "h2"
+         },
+         {
+          "kind": "point",
+          "point_id": "h3"
+         },
+         {
+          "kind": "point",
+          "point_id": "h4"
+         }
+        ],
+        "cap": 3
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "h1",
+      "h2",
+      "h3"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p1",
+      "h1",
+      "h2",
+      "h3",
+      "h4"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "h1",
+      "h2",
+      "h3",
+      "h4"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p1",
+      "h4"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "5a",
+   "class": "unmarked_rows",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal (parse_with_refusals: unmarked_rows); overlay creates the refused leaf",
+   "parent_id": "5",
+   "leaf_marks": 2,
+   "pdf_page": 10,
+   "printed_text": "1 mark each for any two of:\n• has a definite shape / does not take the shape of the container\n• has a definite volume / fixed volume\n• does not spread over surface / does not flow\n• cannot be compressed\nGuidance: Read across the lines for the two marking points. ALLOW: has a fixed shape / rigid shape / fixed form. IGNORE: hardness and strength. IGNORE: references to particle arrangement",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "has a definite shape / does not take the shape of the container",
+      "marks": 1,
+      "accept": [
+       "has a fixed shape",
+       "rigid shape",
+       "fixed form"
+      ]
+     },
+     {
+      "id": "p2",
+      "point": "has a definite volume / fixed volume",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "does not spread over surface / does not flow",
+      "marks": 1
+     },
+     {
+      "id": "p4",
+      "point": "cannot be compressed",
+      "marks": 1
+     }
+    ],
+    "marks": 2,
+    "notes": "1 mark each for any two of the four. Read across the lines for the two marking points. IGNORE hardness and strength; IGNORE references to particle arrangement.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       }
+      ],
+      "cap": 2
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p4"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "5c",
+   "class": "unmarked_rows",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal (parse_with_refusals: unmarked_rows); overlay creates the refused leaf",
+   "parent_id": "5",
+   "leaf_marks": 2,
+   "pdf_page": 12,
+   "printed_text": "all three correct = 2 marks\none correct = 1 mark\ncarbon dioxide gas turns into liquid carbon dioxide: condensing\nice turns into water: melting\nliquid nitrogen changes into nitrogen gas: boiling",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "all three correct: carbon dioxide gas turns into liquid carbon dioxide → condensing; ice turns into water → melting; liquid nitrogen changes into nitrogen gas → boiling",
+      "marks": 2
+     },
+     {
+      "id": "p2a",
+      "point": "carbon dioxide gas turns into liquid carbon dioxide: condensing",
+      "marks": 1
+     },
+     {
+      "id": "p2b",
+      "point": "ice turns into water: melting",
+      "marks": 1
+     },
+     {
+      "id": "p2c",
+      "point": "liquid nitrogen changes into nitrogen gas: boiling",
+      "marks": 1
+     }
+    ],
+    "marks": 2,
+    "notes": "Line-matching (QP 5(c)). All three correct = 2 marks; one correct = 1 mark. The print gives no separate tariff for two correct, so one or two correct score 1.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p2a"
+         },
+         {
+          "kind": "point",
+          "point_id": "p2b"
+         },
+         {
+          "kind": "point",
+          "point_id": "p2c"
+         }
+        ],
+        "cap": 1
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2a"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2a",
+      "p2b"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2a"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "6b",
+   "class": "unmarked_rows",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal (parse_with_refusals: unmarked_rows); overlay creates the refused leaf",
+   "parent_id": "6",
+   "leaf_marks": 2,
+   "pdf_page": 13,
+   "printed_text": "one mark each for any two of:\n• high densities\n• high melting point / high boiling point\n• act as catalysts\nGuidance: ALLOW solid at room temperature. ALLOW as additional marking points: • variable oxidation number / ions • malleable • ductile • sonorous • (good) conductor of heat / electricity • shiny • hard • strong",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "high densities",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "high melting point / high boiling point",
+      "marks": 1,
+      "accept": [
+       "solid at room temperature"
+      ]
+     },
+     {
+      "id": "p3",
+      "point": "act as catalysts",
+      "marks": 1
+     },
+     {
+      "id": "x1",
+      "point": "variable oxidation number / ions (additional marking point)",
+      "marks": 1
+     },
+     {
+      "id": "x2",
+      "point": "malleable (additional marking point)",
+      "marks": 1
+     },
+     {
+      "id": "x3",
+      "point": "ductile (additional marking point)",
+      "marks": 1
+     },
+     {
+      "id": "x4",
+      "point": "sonorous (additional marking point)",
+      "marks": 1
+     },
+     {
+      "id": "x5",
+      "point": "(good) conductor of heat / electricity (additional marking point; heat / electricity in bold)",
+      "marks": 1
+     },
+     {
+      "id": "x6",
+      "point": "shiny (additional marking point)",
+      "marks": 1
+     },
+     {
+      "id": "x7",
+      "point": "hard (additional marking point)",
+      "marks": 1
+     },
+     {
+      "id": "x8",
+      "point": "strong (additional marking point)",
+      "marks": 1
+     }
+    ],
+    "marks": 2,
+    "notes": "One mark each for any two of the three printed answers or the eight points the guidance allows as additional marking points. ALLOW solid at room temperature (beside the high melting / boiling point line).",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "x1"
+       },
+       {
+        "kind": "point",
+        "point_id": "x2"
+       },
+       {
+        "kind": "point",
+        "point_id": "x3"
+       },
+       {
+        "kind": "point",
+        "point_id": "x4"
+       },
+       {
+        "kind": "point",
+        "point_id": "x5"
+       },
+       {
+        "kind": "point",
+        "point_id": "x6"
+       },
+       {
+        "kind": "point",
+        "point_id": "x7"
+       },
+       {
+        "kind": "point",
+        "point_id": "x8"
+       }
+      ],
+      "cap": 2
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1",
+      "x2",
+      "x5"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "x8"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "6e",
+   "class": "unmarked_rows",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal (parse_with_refusals: unmarked_rows); overlay creates the refused leaf",
+   "parent_id": "6",
+   "leaf_marks": 2,
+   "pdf_page": 14,
+   "printed_text": "183 (2 marks)\nIF 2 marks not scored allow 1 mark for:\nN = 28 OR\nO = 96",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "183",
+      "marks": 2
+     },
+     {
+      "id": "p2a",
+      "point": "N = 28",
+      "marks": 1
+     },
+     {
+      "id": "p2b",
+      "point": "O = 96",
+      "marks": 1
+     }
+    ],
+    "marks": 2,
+    "notes": "183 scores 2. If 2 marks not scored, 1 mark for N = 28 OR O = 96.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p2a"
+         },
+         {
+          "kind": "point",
+          "point_id": "p2b"
+         }
+        ],
+        "cap": 1
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2a"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2a",
+      "p2b"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2b"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "4a_ii",
+   "class": "det_text_fix",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": "432db87f7e21c689e7737b1aef94d73c2c953fb344cd3f9f7b697c70faedd092",
+   "base_state": "det leaf: subscripts split onto a second line ('C H O\\n7 10 3')",
+   "parent_id": "4a",
+   "leaf_marks": 1,
+   "pdf_page": 8,
+   "printed_text": "C7H10O3 | 1 | ALLOW: any order\nREJECT: 'C⁷H¹⁰O³' 'C7 , H10 , O3'",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "C7H10O3",
+      "marks": 1
+     }
+    ],
+    "marks": 1,
+    "notes": "Molecular formula. ALLOW: any order. REJECT: 'C⁷H¹⁰O³' (superscripts) and 'C7 , H10 , O3'.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "5b",
+   "class": "det_text_fix",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": "2b3ef47d36c1b6a56aa8ad8ef43de94d1745cee4886b99225b3da7f09a503229",
+   "base_state": "det leaf: state lead-in (solid: / liquid: / gas:) printed once, on the first row it governs; repeated on every row",
+   "parent_id": "5",
+   "leaf_marks": 4,
+   "pdf_page": 11,
+   "printed_text": "solid:\nseparation of particles: touching / close together (1)\narrangement: regular / fixed pattern (1)\ngas:\nseparation of particles: far apart / long way from each other (1)\narrangement: irregular / no (particular) arrangement / random (1)",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "solid: separation of particles: touching / close together",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "solid: arrangement: regular / fixed pattern",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "gas: separation of particles: far apart / long way from each other",
+      "marks": 1
+     },
+     {
+      "id": "p4",
+      "point": "gas: arrangement: irregular / no (particular) arrangement / random",
+      "marks": 1
+     }
+    ],
+    "marks": 4,
+    "notes": "Answers within the correct box only, not read across. ALLOW particle diagrams (do not need to be labelled). If a diagram and written answer given, both must be correct. ALLOW: packed / no spaces / no separation. ALLOW: lattice / uniform (pattern) in lines / rows / layers. IGNORE: distance between particles / near each other / fixed arrangement / fixed positions / fixed / very arranged. If diagram drawn, two rows of three minimum. ALLOW: apart / distant / spread out / lots of space / particles away from each other / widely separated / large gaps. IGNORE separate (unqualified). ALLOW: not ordered. Ignore 'move randomly'.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p1",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p4"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "3b_iii",
+   "class": "det_text_fix",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": "e6a8f13ae46ac2c1686517801c02fafb005954af78db712e9cc2991094009283",
+   "base_state": "det leaf: the printed mark tag '(1)' was kept in the answer text",
+   "parent_id": "3b",
+   "leaf_marks": 1,
+   "pdf_page": 7,
+   "printed_text": "40 (seconds) (1) | 1 | ALLOW 39–40",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "40 (seconds)",
+      "marks": 1
+     }
+    ],
+    "marks": 1,
+    "notes": "ALLOW 39–40.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "6c_i",
+   "class": "det_text_fix",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": "08da1f9a7da66bc7e7b299f35fabd1824b56611abadba3928705668de9697748",
+   "base_state": "det leaf: the printed mark tag '(1)' was kept in the answer text",
+   "parent_id": "6c",
+   "leaf_marks": 1,
+   "pdf_page": 13,
+   "printed_text": "4 (Co) and 3 (O2) (1) | 1",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "4 (Co) and 3 (O2)",
+      "marks": 1
+     }
+    ],
+    "marks": 1,
+    "notes": "Both numbers needed for the mark.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  }
+ ]
+}

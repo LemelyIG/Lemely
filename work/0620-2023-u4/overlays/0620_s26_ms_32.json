@@ -1,0 +1,1015 @@
+{
+ "format": "l8r-overlay-1",
+ "stem": "0620_s26_ms_32",
+ "ms_pdf": "0620_s26_ms_32.pdf",
+ "ms_pdf_sha256": "7814b931740e2b8ac4ef53f91e2457a4fa428cd703fa2cfe38cea0dc4e2f4ec5",
+ "entries": [
+  {
+   "question_id": "3b_iii",
+   "class": "unmarked_rows",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal (parse_with_refusals: unmarked_rows); overlay creates the refused leaf",
+   "parent_id": "3b",
+   "leaf_marks": 2,
+   "pdf_page": 10,
+   "printed_text": "steeper gradient with line starting at (0,0) (1)\nline levels off at 40 cm3 AND not hitting original line before it's reached 40 cm3 and before 40s (1)\nGuidance: NOTE: starts at (0,0) away from y-axis by (1,5) (within half a small square). No more than 2 squares high following the original line. ALLOW: overshoot 1 small square at 40 cm3 AND return ½ small square. ALLOW: splitting and rejoining lines if either line could be ok.",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "steeper gradient with line starting at (0,0)",
+      "marks": 1,
+      "tolerance": "starts at (0,0) away from y-axis by (1,5) (within half a small square)"
+     },
+     {
+      "id": "p2",
+      "point": "line levels off at 40 cm3 AND not hitting original line before it's reached 40 cm3 and before 40 s",
+      "marks": 1,
+      "accept": [
+       "overshoot 1 small square at 40 cm3 AND return ½ small square"
+      ]
+     }
+    ],
+    "marks": 2,
+    "notes": "Line drawn on the grid; the printed scheme states both marking points in words. 1 mark: steeper gradient with line starting at (0,0). 1 mark: line levels off at 40 cm3, not hitting the original line before 40 cm3, and before 40 s. Guidance (whole part): starts at (0,0) away from y-axis by (1,5) (within half a small square); no more than 2 squares high following the original line; ALLOW overshoot 1 small square at 40 cm3 AND return ½ small square; ALLOW splitting and rejoining lines if either line could be ok. The 'No more than 2 squares high' line is a drawing tolerance, not a deduction for extra answers, so no penalty node is used.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "marking_guidance": "NOTE: starts at (0,0) away from y-axis by (1,5) (within half a small square). No more than 2 squares high following the original line. ALLOW: overshoot 1 small square at 40 cm3 AND return ½ small square. ALLOW: splitting and rejoining lines if either line could be ok."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "4b_i",
+   "class": "unmarked_rows",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal (parse_with_refusals: unmarked_rows); overlay creates the refused leaf",
+   "parent_id": "4b",
+   "leaf_marks": 3,
+   "pdf_page": 12,
+   "printed_text": "fermentation (1)\n1 mark each for any two of:\n• 25–35 °C (inclusive of these values)\n• yeast\n• absence of oxygen / anaerobic\nGuidance: NOTE: independent marks. ALLOW: 25–40 °C / room temperature. IGNORE: warm temperature. REJECT: if range given but one of the figures is outside the range. ALLOW: zymase. IGNORE: catalyst / enzymes. ALLOW: no air / no oxygen. REJECT: presence of oxygen (this marking point only). ALLOW: pH 7 / neutral pH (extra marking point)",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "fermentation",
+      "marks": 1
+     },
+     {
+      "id": "c1",
+      "point": "25–35 °C (inclusive of these values)",
+      "marks": 1,
+      "accept": [
+       "25–40 °C",
+       "room temperature"
+      ]
+     },
+     {
+      "id": "c2",
+      "point": "yeast",
+      "marks": 1,
+      "accept": [
+       "zymase"
+      ]
+     },
+     {
+      "id": "c3",
+      "point": "absence of oxygen / anaerobic",
+      "marks": 1,
+      "accept": [
+       "no air",
+       "no oxygen"
+      ]
+     },
+     {
+      "id": "c4",
+      "point": "pH 7 / neutral pH (extra marking point, from the guidance)",
+      "marks": 1
+     }
+    ],
+    "marks": 3,
+    "notes": "Independent marks. 1 mark for fermentation, then any two of the conditions, 1 mark each; the guidance allows pH 7 / neutral pH as an extra marking point in that pool. Temperature: IGNORE warm temperature; REJECT if a range is given but one of the figures is outside the range. Yeast: IGNORE catalyst / enzymes. Oxygen: REJECT presence of oxygen (this marking point only).",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "c1"
+         },
+         {
+          "kind": "point",
+          "point_id": "c2"
+         },
+         {
+          "kind": "point",
+          "point_id": "c3"
+         },
+         {
+          "kind": "point",
+          "point_id": "c4"
+         }
+        ],
+        "cap": 2
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "c1",
+      "c2"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p1",
+      "c1",
+      "c2",
+      "c3",
+      "c4"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "c1",
+      "c2",
+      "c3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1",
+      "c4"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "5a",
+   "class": "unmarked_rows",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal (parse_with_refusals: unmarked_rows); overlay creates the refused leaf",
+   "parent_id": "5",
+   "leaf_marks": 2,
+   "pdf_page": 13,
+   "printed_text": "1 mark each for any two of:\n• has a definite volume / fixed volume\n• takes the shape of its container / no fixed shape\n• flows over a surface / can be poured over a surface\n• cannot be compressed\nGuidance: ALLOW: volume does not change. ALLOW: shape changes. ALLOW: can flow. IGNORE: references to particle arrangement",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "has a definite volume / fixed volume",
+      "marks": 1,
+      "accept": [
+       "volume does not change"
+      ]
+     },
+     {
+      "id": "p2",
+      "point": "takes the shape of its container / no fixed shape",
+      "marks": 1,
+      "accept": [
+       "shape changes"
+      ]
+     },
+     {
+      "id": "p3",
+      "point": "flows over a surface / can be poured over a surface",
+      "marks": 1,
+      "accept": [
+       "can flow"
+      ]
+     },
+     {
+      "id": "p4",
+      "point": "cannot be compressed",
+      "marks": 1
+     }
+    ],
+    "marks": 2,
+    "notes": "1 mark each for any two of the four. IGNORE references to particle arrangement.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       }
+      ],
+      "cap": 2
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p4"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "5c",
+   "class": "unmarked_rows",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal (parse_with_refusals: unmarked_rows); overlay creates the refused leaf",
+   "parent_id": "5",
+   "leaf_marks": 2,
+   "pdf_page": 14,
+   "printed_text": "all three correct = 2 marks\none correct = 1 mark\nliquid nitrogen turns into solid nitrogen: freezing\nliquid cobalt changes into cobalt gas: evaporating\nsteam changes into liquid water: condensing",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "all three correct: liquid nitrogen turns into solid nitrogen → freezing; liquid cobalt changes into cobalt gas → evaporating; steam changes into liquid water → condensing",
+      "marks": 2
+     },
+     {
+      "id": "p2a",
+      "point": "liquid nitrogen turns into solid nitrogen: freezing",
+      "marks": 1
+     },
+     {
+      "id": "p2b",
+      "point": "liquid cobalt changes into cobalt gas: evaporating",
+      "marks": 1
+     },
+     {
+      "id": "p2c",
+      "point": "steam changes into liquid water: condensing",
+      "marks": 1
+     }
+    ],
+    "marks": 2,
+    "notes": "Matching statements to changes of state. All three correct = 2 marks; one correct = 1 mark. The print gives no separate tariff for two correct, so one or two correct score 1.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p2a"
+         },
+         {
+          "kind": "point",
+          "point_id": "p2b"
+         },
+         {
+          "kind": "point",
+          "point_id": "p2c"
+         }
+        ],
+        "cap": 1
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2a"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2a",
+      "p2b"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2c"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "6b_ii",
+   "class": "unmarked_rows",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal (parse_with_refusals: unmarked_rows); overlay creates the refused leaf",
+   "parent_id": "6b",
+   "leaf_marks": 2,
+   "pdf_page": 15,
+   "printed_text": "1 mark each for any two of:\nhigh melting point / high boiling point (1)\nconducts electricity when molten / conducts electricity when in aqueous solution (1)\nsoluble in water (1)\nGuidance: ALLOW: solid at rtp for first mark. IGNORE: does not conduct when solid. REJECT: conducts when solid. ALLOW: forms aqueous solution. IGNORE: conducts heat when molten or aqueous / reference to colour / brittle",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "high melting point / high boiling point",
+      "marks": 1,
+      "accept": [
+       "solid at rtp"
+      ]
+     },
+     {
+      "id": "p2",
+      "point": "conducts electricity when molten / conducts electricity when in aqueous solution",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "soluble in water",
+      "marks": 1,
+      "accept": [
+       "forms aqueous solution"
+      ]
+     }
+    ],
+    "marks": 2,
+    "notes": "1 mark each for any two of the three. ALLOW solid at rtp for the first mark. Conductivity: IGNORE does not conduct when solid; REJECT conducts when solid. IGNORE conducts heat when molten or aqueous / reference to colour / brittle.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ],
+      "cap": 2
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "6e",
+   "class": "unmarked_rows",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal (parse_with_refusals: unmarked_rows); overlay creates the refused leaf",
+   "parent_id": "6",
+   "leaf_marks": 2,
+   "pdf_page": 16,
+   "printed_text": "93 (2 marks)\nIF 2 marks not scored allow 1 mark for:\nO = 32 OR H = 2",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "93",
+      "marks": 2
+     },
+     {
+      "id": "p2a",
+      "point": "O = 32",
+      "marks": 1
+     },
+     {
+      "id": "p2b",
+      "point": "H = 2",
+      "marks": 1
+     }
+    ],
+    "marks": 2,
+    "notes": "93 scores 2. If 2 marks not scored, 1 mark for O = 32 OR H = 2.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p2a"
+         },
+         {
+          "kind": "point",
+          "point_id": "p2b"
+         }
+        ],
+        "cap": 1
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2a"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2a",
+      "p2b"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2b"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "6f_ii",
+   "class": "unmarked_rows",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal (parse_with_refusals: unmarked_rows); overlay creates the refused leaf",
+   "parent_id": "6f",
+   "leaf_marks": 2,
+   "pdf_page": 16,
+   "printed_text": "1 mark each for any two of:\n• chromium\n• iron\n• carbon",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "chromium",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "iron",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "carbon",
+      "marks": 1
+     }
+    ],
+    "marks": 2,
+    "notes": "1 mark each for any two of the three.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ],
+      "cap": 2
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "7d",
+   "class": "unmarked_rows",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal (parse_with_refusals: unmarked_rows); overlay creates the refused leaf",
+   "parent_id": "7",
+   "leaf_marks": 3,
+   "pdf_page": 17,
+   "printed_text": "sedimentation and filtration – to remove solids\naddition of carbon – to remove tastes / odours\nchlorination – to kill microbes [kill underlined]\nGuidance: ALLOW: insoluble substances. ALLOW: to remove colour. ALLOW: to kill bacteria [kill underlined]",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "sedimentation and filtration – to remove solids",
+      "marks": 1,
+      "accept": [
+       "insoluble substances"
+      ]
+     },
+     {
+      "id": "p2",
+      "point": "addition of carbon – to remove tastes / odours",
+      "marks": 1,
+      "accept": [
+       "to remove colour"
+      ]
+     },
+     {
+      "id": "p3",
+      "point": "chlorination – to kill microbes (kill underlined)",
+      "marks": 1,
+      "accept": [
+       "to kill bacteria"
+      ],
+      "underlined_required": [
+       "kill"
+      ]
+     }
+    ],
+    "marks": 3,
+    "notes": "One mark per stage (3 lines, 3 marks): what happens at each stage of water treatment (QP 7(d)). 'kill' is underlined in both the answer and the ALLOW (to kill bacteria).",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "4a_ii",
+   "class": "det_text_fix",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": "0d4a33d5bcae10ebed433f8744375eeb13a269019c4d51d09318ea73dadde2c3",
+   "base_state": "det leaf: subscripts split onto a second line ('C H O\\n5 10 3')",
+   "parent_id": "4a",
+   "leaf_marks": 1,
+   "pdf_page": 11,
+   "printed_text": "C5H10O3 | 1 | ALLOW: any order\nREJECT: C⁵H¹⁰O³",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "C5H10O3",
+      "marks": 1
+     }
+    ],
+    "marks": 1,
+    "notes": "Molecular formula. ALLOW: any order. REJECT: C⁵H¹⁰O³ (superscripts).",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "5b",
+   "class": "det_text_fix",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": "103f496b3a3df30b372cf2230bb21a5f42834b1ebcdbba8ef440dc12a8280de1",
+   "base_state": "det leaf: state lead-in (solid: / liquid: / gas:) printed once, on the first row it governs; repeated on every row",
+   "parent_id": "5",
+   "leaf_marks": 4,
+   "pdf_page": 13,
+   "printed_text": "solid:\nmotion: vibrating (1)\nseparation of particles: touching / (very) close (together) (1)\nliquid:\nmotion: motion: sliding / moving over each other (1)\nseparation of particles: touching / close (together) (1)",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "solid: motion: vibrating",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "solid: separation of particles: touching / (very) close (together)",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "liquid: motion: sliding / moving over each other",
+      "marks": 1
+     },
+     {
+      "id": "p4",
+      "point": "liquid: separation of particles: touching / close (together)",
+      "marks": 1
+     }
+    ],
+    "marks": 4,
+    "notes": "ALLOW: particle diagrams only for separation (do not need to be labelled). If a diagram and written answer given, both must be correct. If a diagram is drawn, two rows of three minimum. ALLOW: no motion / no movement / cannot move / do not move. ALLOW: not moving (from place to place). ALLOW: cannot move freely. ALLOW: no separation / no room between / (closely) packed / (tightly) packed / packed / together / no spaces. ALLOW: random / irregular. ALLOW: slide on each other / slide off each other / roll over each other. IGNORE: collide with each other / always moving / not much space to move / free to move / slight movement / slightly free to move / vibration / random directions / comments about arrangement and separation. IGNORE: move past each other / flow. IGNORE: references to speed e.g. slow / fast. ALLOW: packed together / together (unqualified) / only small spaces between / loosely packed / slightly touching / near / some are touching. ALLOW: a few / some spaces (between particles). NOTE: particle diagram – some particles must be touching. REJECT: apart (unqualified) / separated (unqualified). REJECT: small spaces (between all particles) / spaces (unqualified). REJECT: not closely packed. REJECT: together ideas about methods of separation e.g. distillation. The printed liquid motion row reads 'motion: motion: sliding / moving over each other'; the repeated label is dropped.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p1",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p4"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "7a_ii",
+   "class": "det_text_fix",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": "e868cb541058420d0abd294ed9f03774e129c69645f4bdbdfb2d0c47b972235f",
+   "base_state": "det leaf: the printed mark tag '(1)' was kept in the answer text",
+   "parent_id": "7a",
+   "leaf_marks": 1,
+   "pdf_page": 17,
+   "printed_text": "deoxygenation of water (1) | 1 | ALLOW: decrease oxygen levels / reduce oxygen / remove oxygen / deoxidise / eutrophication / lack of oxygen / decrease concentration of oxygen\nIGNORE: growth of algae / kills marine life",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "deoxygenation of water",
+      "marks": 1
+     }
+    ],
+    "marks": 1,
+    "notes": "ALLOW: decrease oxygen levels / reduce oxygen / remove oxygen / deoxidise / eutrophication / lack of oxygen / decrease concentration of oxygen. IGNORE: growth of algae / kills marine life.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "7a_iii",
+   "class": "det_text_fix",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": "d4c1eef4317ff27b1dfa2f4c478fb7abeab9f79db409a2cf082949268cb8bc5f",
+   "base_state": "det leaf: the printed mark tag '(1)' was kept in the answer text",
+   "parent_id": "7a",
+   "leaf_marks": 1,
+   "pdf_page": 17,
+   "printed_text": "toxic / poisonous (1) | 1 | NOTE: toxic / poisonous only",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "toxic / poisonous",
+      "marks": 1
+     }
+    ],
+    "marks": 1,
+    "notes": "NOTE: toxic / poisonous only.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,1971 @@
+{
+ "format": "l8r-overlay-1",
+ "stem": "0620_s26_ms_33",
+ "ms_pdf": "0620_s26_ms_33.pdf",
+ "ms_pdf_sha256": "df8bace79a392055ab2f1e78d1c7e82c937fb0f33bd5d79b158535c40e898a63",
+ "entries": [
+  {
+   "question_id": "4a_iv",
+   "class": "unmarked_rows",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal (parse_with_refusals: unmarked_rows); overlay creates the refused leaf",
+   "parent_id": "4a",
+   "leaf_marks": 2,
+   "pdf_page": 11,
+   "printed_text": "liquid (1)\n\n–1 °C is lower than the boiling point but higher than the melting point / –1 °C is between the melting point and boiling point / –1 °C is more than –130 °C AND less than +36 °C\n\nGuidance: Mark independently\nALLOW: molten\nIGNORE: melted\nALLOW: it is between the melting and boiling points\nALLOW: melted but not boiled yet\nIGNORE: values quoted but not used",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "physical state: liquid (ALLOW: molten; IGNORE: melted)",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "reason: –1 °C is lower than the boiling point but higher than the melting point / –1 °C is between the melting point and boiling point / –1 °C is more than –130 °C AND less than +36 °C (ALLOW: it is between the melting and boiling points; ALLOW: melted but not boiled yet; IGNORE: values quoted but not used)",
+      "marks": 1
+     }
+    ],
+    "marks": 2,
+    "notes": "Mark independently: liquid (1); reason (1). The printed scheme shows no '/' between alternatives (glyph missing in the PDF); ' / ' restored between them here.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "4c",
+   "class": "unmarked_rows",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal (parse_with_refusals: unmarked_rows); overlay creates the refused leaf",
+   "parent_id": "4",
+   "leaf_marks": 3,
+   "pdf_page": 12,
+   "printed_text": "(catalytic) addition (1)\n\n1 mark each for any two of:\n• 300 °C\n• 6000 kPa / 60 atm\n• acid (catalyst)\n\nGuidance: ALLOW: hydration\nALLOW: temperature in range 250 °C to 350 °C\nALLOW: pressure in range 50 to 70 atm or 5000 to 7000 kPa\nFor type of catalyst: ALLOW: phosphoric(V) acid as 'acid'; IGNORE: lack of oxidation state but must be correct if used; IGNORE: dilute / conc; IGNORE: H+; ALLOW: H3PO4 without term 'acid' but IGNORE incorrect formulae if name is used",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "n1",
+      "point": "name of reaction: (catalytic) addition (ALLOW: hydration)",
+      "marks": 1
+     },
+     {
+      "id": "c1",
+      "point": "condition: 300 °C (ALLOW: temperature in range 250 °C to 350 °C)",
+      "marks": 1
+     },
+     {
+      "id": "c2",
+      "point": "condition: 6000 kPa / 60 atm (ALLOW: pressure in range 50 to 70 atm or 5000 to 7000 kPa)",
+      "marks": 1
+     },
+     {
+      "id": "c3",
+      "point": "condition: acid (catalyst) (ALLOW: phosphoric(V) acid as 'acid'; IGNORE: lack of oxidation state but must be correct if used; IGNORE: dilute / conc; IGNORE: H+; ALLOW: H3PO4 without term 'acid' but IGNORE incorrect formulae if name is used)",
+      "marks": 1
+     }
+    ],
+    "marks": 3,
+    "notes": "(catalytic) addition (1); then 1 mark each for any two of the three conditions. The printed scheme shows no '/' between alternatives (glyph missing in the PDF); ' / ' restored between them here.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "n1"
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "c1"
+         },
+         {
+          "kind": "point",
+          "point_id": "c2"
+         },
+         {
+          "kind": "point",
+          "point_id": "c3"
+         }
+        ],
+        "cap": 2
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "n1",
+      "c1",
+      "c2"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "n1",
+      "c1",
+      "c2",
+      "c3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "c1",
+      "c2",
+      "c3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "n1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "n1",
+      "c3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "5a",
+   "class": "unmarked_rows",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal (parse_with_refusals: unmarked_rows); overlay creates the refused leaf",
+   "parent_id": "5",
+   "leaf_marks": 2,
+   "pdf_page": 13,
+   "printed_text": "1 mark each for any two of:\ndoes not have a definite shape / takes the shape of the container (1)\ndoes not have a definite volume / does not have a fixed volume (1)\nspreads everywhere / flows everywhere (1)\ncan be compressed (easily) (1)\n\nGuidance: Read across the lines for the two marking points.\nALLOW: does not have a fixed shape / does not have a rigid shape / fills the available space / fills the container\nIGNORE: no volume\nIGNORE: low density\nIGNORE: references to particle arrangement",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "does not have a definite shape / takes the shape of the container (ALLOW: does not have a fixed shape / does not have a rigid shape / fills the available space / fills the container)",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "does not have a definite volume / does not have a fixed volume (IGNORE: no volume)",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "spreads everywhere / flows everywhere",
+      "marks": 1
+     },
+     {
+      "id": "p4",
+      "point": "can be compressed (easily) (IGNORE: low density)",
+      "marks": 1
+     }
+    ],
+    "marks": 2,
+    "notes": "1 mark each for any two of the four. Read across the lines for the two marking points. IGNORE: references to particle arrangement. The printed scheme shows no '/' between alternatives (glyph missing in the PDF); ' / ' restored between them here.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       }
+      ],
+      "cap": 2
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p4"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p3",
+      "p4"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "5c",
+   "class": "unmarked_rows",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal (parse_with_refusals: unmarked_rows); overlay creates the refused leaf",
+   "parent_id": "5",
+   "leaf_marks": 2,
+   "pdf_page": 15,
+   "printed_text": "all three correct = 2 marks\none correct = 1 mark\nliquid oxygen changes into solid oxygen: freezing\nsolid copper changes into liquid copper: melting\nbromine gas changes into liquid bromine: condensing",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "all",
+      "point": "all three correct: liquid oxygen → solid oxygen: freezing; solid copper → liquid copper: melting; bromine gas → liquid bromine: condensing",
+      "marks": 2
+     },
+     {
+      "id": "r1",
+      "point": "liquid oxygen changes into solid oxygen: freezing",
+      "marks": 1
+     },
+     {
+      "id": "r2",
+      "point": "solid copper changes into liquid copper: melting",
+      "marks": 1
+     },
+     {
+      "id": "r3",
+      "point": "bromine gas changes into liquid bromine: condensing",
+      "marks": 1
+     }
+    ],
+    "marks": 2,
+    "notes": "All three lines correct scores 2; one correct scores 1 (two correct is not printed separately; it scores 1, as fewer than all three). The candidate draws lines from each statement to a change of state (QP 5(c)).",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "all"
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "r1"
+         },
+         {
+          "kind": "point",
+          "point_id": "r2"
+         },
+         {
+          "kind": "point",
+          "point_id": "r3"
+         }
+        ],
+        "cap": 1
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "all"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "r1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "r1",
+      "r2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "r1",
+      "r2",
+      "r3"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "all",
+      "r1"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "6b",
+   "class": "unmarked_rows",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal (parse_with_refusals: unmarked_rows); overlay creates the refused leaf",
+   "parent_id": "6",
+   "leaf_marks": 2,
+   "pdf_page": 16,
+   "printed_text": "one mark each for any two of:\n• form coloured compounds / form coloured ions\n• high melting point / high boiling point\n• act as catalysts\n• high density\n\nGuidance: NOTE: apply listing\nALLOW: have variable oxidation numbers / variable oxidation state / more than one ion / form ions of different charges / strong / hard\nALLOW: higher melting point / higher boiling point\nIGNORE: sonorous / shiny\nIGNORE: reactions of transition metals",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "form coloured compounds / form coloured ions",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "high melting point / high boiling point (ALLOW: higher melting point / higher boiling point)",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "act as catalysts",
+      "marks": 1
+     },
+     {
+      "id": "p4",
+      "point": "high density",
+      "marks": 1
+     },
+     {
+      "id": "p5",
+      "point": "[Guidance ALLOW] have variable oxidation numbers / variable oxidation state / more than one ion / form ions of different charges",
+      "marks": 1
+     },
+     {
+      "id": "p6",
+      "point": "[Guidance ALLOW] strong / hard",
+      "marks": 1
+     }
+    ],
+    "marks": 2,
+    "notes": "One mark each for any two. NOTE: apply listing. IGNORE: sonorous / shiny; IGNORE: reactions of transition metals. p5 and p6 are further creditworthy properties given only in the Guidance ALLOW line, not tied to a bullet; they count toward the two. QP 6(b) asks for properties different from Group I metals. The printed scheme shows no '/' between alternatives (glyph missing in the PDF); ' / ' restored between them here.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       }
+      ],
+      "cap": 2
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p5"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p4",
+      "p6"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "6e",
+   "class": "unmarked_rows",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal (parse_with_refusals: unmarked_rows); overlay creates the refused leaf",
+   "parent_id": "6",
+   "leaf_marks": 2,
+   "pdf_page": 17,
+   "printed_text": "172 (2 marks)\nIF 2 marks not scored allow 1 mark for:\nO = 96 OR N = 28",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "172",
+      "marks": 2
+     },
+     {
+      "id": "p2a",
+      "point": "O = 96",
+      "marks": 1
+     },
+     {
+      "id": "p2b",
+      "point": "N = 28",
+      "marks": 1
+     }
+    ],
+    "marks": 2,
+    "notes": "172 scores 2. If 2 marks not scored, 1 mark for O = 96 OR N = 28 (Ti(NO3)2, QP Table 6.1).",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p2a"
+         },
+         {
+          "kind": "point",
+          "point_id": "p2b"
+         }
+        ],
+        "cap": 1
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2a"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2a",
+      "p2b"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2b"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "8b",
+   "class": "unmarked_rows",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal (parse_with_refusals: unmarked_rows); overlay creates the refused leaf",
+   "parent_id": "8",
+   "leaf_marks": 2,
+   "pdf_page": 19,
+   "printed_text": "magnesium\nzinc\niron\ncopper\ngold (2)\nif 2 marks not obtained allow 1 mark for 1 pair reversed or complete reversal\n\nGuidance: NOTE: 1 mark for one metal in the wrong order",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "magnesium, zinc, iron, copper, gold (most reactive at the top, in this order top to bottom)",
+      "marks": 2
+     },
+     {
+      "id": "p2a",
+      "point": "the order magnesium, zinc, iron, copper, gold with 1 pair reversed",
+      "marks": 1
+     },
+     {
+      "id": "p2b",
+      "point": "complete reversal: gold, copper, iron, zinc, magnesium (top to bottom)",
+      "marks": 1
+     },
+     {
+      "id": "p2c",
+      "point": "[Guidance NOTE] the order magnesium, zinc, iron, copper, gold with one metal in the wrong order",
+      "marks": 1
+     }
+    ],
+    "marks": 2,
+    "notes": "Correct order (most reactive at the top) scores 2. If 2 marks not obtained, 1 mark for 1 pair reversed or complete reversal; the Guidance NOTE also gives 1 mark for one metal in the wrong order.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p2a"
+         },
+         {
+          "kind": "point",
+          "point_id": "p2b"
+         },
+         {
+          "kind": "point",
+          "point_id": "p2c"
+         }
+        ],
+        "cap": 1
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2a"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2b"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2c"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2a",
+      "p2c"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "4a_v",
+   "class": "det_text_fix",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": "4e7c0fee2b95f877e013ae2ef7e3c1d2ca1aa11d80b7b42243014c4118f2cc69",
+   "base_state": "det leaf: subscripts split onto a second line ('C H\\nn 2n+2')",
+   "parent_id": "4a",
+   "leaf_marks": 1,
+   "pdf_page": 11,
+   "printed_text": "CnH2n+2 | 1",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "CnH2n+2",
+      "marks": 1
+     }
+    ],
+    "marks": 1,
+    "notes": "General formula of the alkanes.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "5b",
+   "class": "det_text_fix",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": "cc255f150eae77037eb6b8792e6162235f4ab684b3d72b806a8f8f4822c9913f",
+   "base_state": "det leaf: state lead-in (solid: / liquid: / gas:) printed once, on the first row it governs; repeated on every row; '/' glyph missing in this print, restored",
+   "parent_id": "5",
+   "leaf_marks": 4,
+   "pdf_page": 14,
+   "printed_text": "solid:\narrangement: regular fixed pattern (1)\nmotion: vibrating (1)\nliquid:\narrangement: irregular no (particular) arrangement (1)\nmotion: sliding moving over each other (1)",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "solid: arrangement: regular / fixed pattern",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "solid: motion: vibrating",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "liquid: arrangement: irregular / no (particular) arrangement",
+      "marks": 1
+     },
+     {
+      "id": "p4",
+      "point": "liquid: motion: sliding / moving over each other",
+      "marks": 1
+     }
+    ],
+    "marks": 4,
+    "notes": "Answers within the correct box only, not read across. ALLOW: particle diagrams only for arrangement (do not need to be labelled). If a diagram and written answer given, both must be correct. If a diagram is drawn, two rows of three minimum. ALLOW: lattice / uniform (pattern) / (arranged) in lines / (arranged) in rows / layers / ordered. IGNORE: distance between particles / near each other / fixed arrangement / fixed positions / fixed / very arranged. ALLOW: no motion / no movement / cannot move / do not move. ALLOW: not moving (from place to place). ALLOW: cannot move freely. ALLOW: random / not ordered / no fixed arrangement. ALLOW: random / irregular. ALLOW: slide on / slide off / roll over each other. IGNORE: collide with each other / always moving / not much space to move / free to move / slight movement / slightly free to move / vibration / random directions / comments about arrangement and separation. IGNORE: move past each other / flow. IGNORE: references to speed e.g. slow / fast. This print has no '/' glyph; ' / ' is restored between alternatives, matching the parallel rows in 0620/31 and 0620/32.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p1",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p4"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "3a_i",
+   "class": "det_text_fix",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": "58b9bdd2a67625118ca4b599a8aaa22523d56c1bb17ac45253af22ceff29a714",
+   "base_state": "det leaf: the print drops the '/' between alternatives, so they ran together; ' / ' restored",
+   "parent_id": "3a",
+   "leaf_marks": 1,
+   "pdf_page": 8,
+   "printed_text": "aqueous | 1 | ALLOW: dissolved in water / in solution / solvent\nIGNORE: mixed with water soluble / can dissolve diluted in water\nREJECT: liquid has water in it presence of water",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "aqueous",
+      "marks": 1
+     }
+    ],
+    "marks": 1,
+    "notes": "ALLOW: dissolved in water / in solution / solvent. IGNORE: mixed with water / soluble / can dissolve / diluted in water. REJECT: liquid has water in it / presence of water. This print has no '/' between alternatives (glyph missing on the page); ' / ' restored.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "3b_i",
+   "class": "det_text_fix",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": "1b0c9acf93710454335da4bd6c43218680fd22569a8b7ff153cfd965adc951b1",
+   "base_state": "det leaf: the print drops the '/' between alternatives, so they ran together; ' / ' restored",
+   "parent_id": "3b",
+   "leaf_marks": 1,
+   "pdf_page": 8,
+   "printed_text": "gas released gas escapes gas lost | 1 | ALLOW: carbon dioxide instead of gas",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "gas released / gas escapes / gas lost",
+      "marks": 1
+     }
+    ],
+    "marks": 1,
+    "notes": "ALLOW: carbon dioxide instead of gas. This print has no '/' between alternatives (glyph missing on the page); ' / ' restored.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "3b_v",
+   "class": "det_text_fix",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": "3037575c6cf745a1f76f60f17580112bc7ec794cf4e7e416743018788a60e8b2",
+   "base_state": "det leaf: the print drops the '/' between alternatives, so they ran together; ' / ' restored",
+   "parent_id": "3b",
+   "leaf_marks": 1,
+   "pdf_page": 9,
+   "printed_text": "rate faster reaction speeds up increase | 1 | comparative answer\nALLOW: quicker\nIGNORE: reference to time\nIGNORE: reference to calcium carbonate mass",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "rate faster / reaction speeds up / increase",
+      "marks": 1
+     }
+    ],
+    "marks": 1,
+    "notes": "Comparative answer. ALLOW: quicker. IGNORE: reference to time. IGNORE: reference to calcium carbonate mass. This print has no '/' between alternatives (glyph missing on the page); ' / ' restored.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "3b_vi",
+   "class": "det_text_fix",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": "9426a976e60f783eb6a3d6468bcb1327cb2acea06d80408b4154ad93d1936737",
+   "base_state": "det leaf: the print drops the '/' between alternatives, so they ran together; ' / ' restored",
+   "parent_id": "3b",
+   "leaf_marks": 1,
+   "pdf_page": 9,
+   "printed_text": "rate faster reaction speeds up increase | 1 | comparative answer\nALLOW: quicker\nIGNORE: reference to time\nIGNORE: reference to calcium carbonate mass",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "rate faster / reaction speeds up / increase",
+      "marks": 1
+     }
+    ],
+    "marks": 1,
+    "notes": "Comparative answer. ALLOW: quicker. IGNORE: reference to time. IGNORE: reference to calcium carbonate mass. This print has no '/' between alternatives (glyph missing on the page); ' / ' restored.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "4a_ii",
+   "class": "det_text_fix",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": "25bee330401002889ab8f95eaddfbaba0569bb28c1a11ff26c93a0d22d076f75",
+   "base_state": "det leaf: the print drops the '/' between alternatives, so they ran together; ' / ' restored",
+   "parent_id": "4a",
+   "leaf_marks": 1,
+   "pdf_page": 11,
+   "printed_text": "no trend (in the melting point) the figures go up and down | 1 | ALLOW: no pattern random",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "no trend (in the melting point) / the figures go up and down",
+      "marks": 1
+     }
+    ],
+    "marks": 1,
+    "notes": "ALLOW: no pattern / random. This print has no '/' between alternatives (glyph missing on the page); ' / ' restored.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "4a_iii",
+   "class": "det_text_fix",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": "685b64d24eda4615a9dd3ec7583f221ab9f7391d443432564b2342ca81ce0802",
+   "base_state": "det leaf: the print drops the '/' between alternatives, so they ran together; ' / ' restored",
+   "parent_id": "4a",
+   "leaf_marks": 1,
+   "pdf_page": 11,
+   "printed_text": "increases (with the number of carbon atoms) increases (down the series) | 1",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "increases (with the number of carbon atoms) / increases (down the series)",
+      "marks": 1
+     }
+    ],
+    "marks": 1,
+    "notes": " This print has no '/' between alternatives (glyph missing on the page); ' / ' restored.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "4b_iii",
+   "class": "det_text_fix",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": "747fd3b5c3b75f984c43ef3de931add3c6a38ab4f1c13b14aaa8ef28a746a2ee",
+   "base_state": "det leaf: the print drops the '/' between alternatives, so they ran together; ' / ' restored",
+   "parent_id": "4b",
+   "leaf_marks": 1,
+   "pdf_page": 11,
+   "printed_text": "contains carbon-carbon double bond(s) contains C=C bond(s) | 1 | ALLOW: double bond between carbons carbon double bond\nIGNORE: reference to double bonds unqualified carbon bonds are not single\nIGNORE: reference to not maximum amount of hydrogen",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "contains carbon-carbon double bond(s) / contains C=C bond(s)",
+      "marks": 1
+     }
+    ],
+    "marks": 1,
+    "notes": "ALLOW: double bond between carbons / carbon double bond. IGNORE: reference to double bonds unqualified / carbon bonds are not single. IGNORE: reference to not maximum amount of hydrogen. This print has no '/' between alternatives (glyph missing on the page); ' / ' restored.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "6a_i",
+   "class": "det_text_fix",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": "d361981e971f17c208e53936cd56379bc5ca0962575f487e92b6354a222fbfab",
+   "base_state": "det leaf: the print drops the '/' between alternatives, so they ran together; ' / ' restored",
+   "parent_id": "6a",
+   "leaf_marks": 1,
+   "pdf_page": 16,
+   "printed_text": "IV 4 | 1",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "IV / 4",
+      "marks": 1
+     }
+    ],
+    "marks": 1,
+    "notes": " This print has no '/' between alternatives (glyph missing on the page); ' / ' restored.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "6c_i",
+   "class": "det_text_fix",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": "1b11d5348424bd1b0c7d696b616e9540927980a9bc1de4f423649a51517ac8dc",
+   "base_state": "det leaf: the printed mark tag '(1)' was kept in the answer text",
+   "parent_id": "6c",
+   "leaf_marks": 1,
+   "pdf_page": 16,
+   "printed_text": "4 (Ti) and 3 (O2) (1) | 1",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "4 (Ti) and 3 (O2)",
+      "marks": 1
+     }
+    ],
+    "marks": 1,
+    "notes": "Both numbers needed for the mark.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "6c_ii",
+   "class": "det_text_fix",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": "10f19cf5354bbb581091e154fe10ee667c022b209ffd4d665418c3bbfaeba7bb",
+   "base_state": "det leaf: the print drops the '/' between alternatives, so they ran together; ' / ' restored",
+   "parent_id": "6c",
+   "leaf_marks": 1,
+   "pdf_page": 16,
+   "printed_text": "basic because titanium is a metal | 1 | ALLOW: basic as titanium is on the left of the Periodic Table basic because it's a metal",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "basic because titanium is a metal",
+      "marks": 1
+     }
+    ],
+    "marks": 1,
+    "notes": "ALLOW: basic as titanium is on the left of the Periodic Table / basic because it's a metal. This print has no '/' between alternatives (glyph missing on the page); ' / ' restored.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "6d",
+   "class": "det_text_fix",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": "821d845be99eef0faac1014974a4793a71e5bcfcd445681d4bb5c00598db4c97",
+   "base_state": "det leaf: the 'correct products at wrong electrodes = 1 mark' rule was left in notes only; alternatives ran together",
+   "parent_id": "6",
+   "leaf_marks": 3,
+   "pdf_page": 17,
+   "printed_text": "negative electrode: titanium (1) | ALLOW: Ti\npositive electrode: chlorine (1) | ALLOW: Cl Cl2 REJECT: chloride\nobservations: (yellow-)green vapour (1) | ALLOW: green gas green bubbles green fumes IGNORE: yellow smell NOTE: No ECF if reversed\nNOTE: correct products at wrong electrodes = 1 mark\nREJECT: charges on products",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "negative electrode: titanium",
+      "marks": 1,
+      "accept": [
+       "Ti"
+      ]
+     },
+     {
+      "id": "p2",
+      "point": "positive electrode: chlorine",
+      "marks": 1,
+      "accept": [
+       "Cl / Cl2"
+      ],
+      "reject": [
+       "chloride"
+      ]
+     },
+     {
+      "id": "p4",
+      "point": "titanium and chlorine both given but at the wrong electrodes (reversed)",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "observations (at the positive electrode): (yellow-)green vapour",
+      "marks": 1,
+      "accept": [
+       "green gas / green bubbles / green fumes"
+      ]
+     }
+    ],
+    "marks": 3,
+    "notes": "Correct products at wrong electrodes = 1 mark (instead of 2 for the products). REJECT: charges on products. Negative electrode: ALLOW Ti. Positive electrode: ALLOW Cl / Cl2; REJECT chloride. Observations: ALLOW green gas / green bubbles / green fumes; IGNORE yellow / smell. NOTE: No ECF if reversed. This print has no '/' between alternatives (glyph missing on the page); ' / ' restored.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "best",
+        "children": [
+         {
+          "kind": "sum",
+          "children": [
+           {
+            "kind": "point",
+            "point_id": "p1"
+           },
+           {
+            "kind": "point",
+            "point_id": "p2"
+           }
+          ]
+         },
+         {
+          "kind": "point",
+          "point_id": "p4"
+         }
+        ]
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p4",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p4"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "7a",
+   "class": "det_text_fix",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": "935a32d3d9ce5e8fbb6225eaba49a55e5af3d43fc967f0cce318e2c332640195",
+   "base_state": "det leaf: the print drops the '/' between alternatives, so they ran together; ' / ' restored",
+   "parent_id": "7",
+   "leaf_marks": 2,
+   "pdf_page": 18,
+   "printed_text": "sewage: (contains microbes) which cause disease (1) | ALLOW: causes disease (unqualified) ALLOW: sickness for disease ALLOW: named water-borne disease e.g. cholera , typhoid\nnitrates: deoxygenation (of water) (1) | ALLOW: decrease oxygen levels reduce oxygen remove oxygen deoxidise eutrophication lack of oxygen decrease concentration of oxygen IGNORE: growth of algae kills marine life",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "sewage: (contains microbes) which cause disease",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "nitrates: deoxygenation (of water)",
+      "marks": 1
+     }
+    ],
+    "marks": 2,
+    "notes": "Sewage: 'disease' is in bold. ALLOW: causes disease (unqualified). ALLOW: sickness for disease. ALLOW: named water-borne disease e.g. cholera, typhoid. Nitrates: ALLOW: decrease oxygen levels / reduce oxygen / remove oxygen / deoxidise / eutrophication / lack of oxygen / decrease concentration of oxygen. IGNORE: growth of algae / kills marine life. This print has no '/' between alternatives (glyph missing on the page); ' / ' restored.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "7b",
+   "class": "det_text_fix",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": "f23f0e476518e8ece6f76eb47ad46ff8885952fdca454ede668574cd70637bb3",
+   "base_state": "det leaf: the print drops the '/' between alternatives, so they ran together; ' / ' restored",
+   "parent_id": "7",
+   "leaf_marks": 1,
+   "pdf_page": 18,
+   "printed_text": "improved plant growth | 1 | ALLOW: to make crops grow better to make crops grow fast(er) increase growth of plant increase yield (of crops) boosts growth of plants increase growth rate more crops healthy crops better crops plants improves plant growth improves yield improves growth good growth better growth\nIGNORE: helping of plant growth more nutrients kill pests kill bacteria",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "improved plant growth",
+      "marks": 1
+     }
+    ],
+    "marks": 1,
+    "notes": "ALLOW: to make crops grow better / to make crops grow fast(er) / increase growth of plant / increase yield (of crops) / boosts growth of plants / increase growth rate / more crops / healthy crops / better crops / plants (printed 'better crops plants', read as better crops / plants) / improves plant growth / improves yield / improves growth / good growth / better growth. IGNORE: helping of plant growth / more nutrients / kill pests / kill bacteria. This print has no '/' between alternatives (glyph missing on the page); ' / ' restored.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "7c",
+   "class": "det_text_fix",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": "82377039cbec7df9369fa786340dd14734ad46f6a920034c89aa927c0d351b4b",
+   "base_state": "det leaf: the print drops the '/' between alternatives, so they ran together; ' / ' restored",
+   "parent_id": "7",
+   "leaf_marks": 2,
+   "pdf_page": 18,
+   "printed_text": "test: flame test (1) | ALLOW: description of flame test flame\nobservations: yellow (flame) (1) | ALLOW: orange (flame) NOTE: must mention flame somewhere\nNOTE: marks are independent – even if it does not match the test",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "test: flame test",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "observations: yellow (flame)",
+      "marks": 1,
+      "accept": [
+       "orange (flame)"
+      ]
+     }
+    ],
+    "marks": 2,
+    "notes": "NOTE: marks are independent – even if it does not match the test. Test: ALLOW description of flame test / flame. Observation: ALLOW orange (flame). NOTE: must mention flame somewhere. This print has no '/' between alternatives (glyph missing on the page); ' / ' restored.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "7d_i",
+   "class": "det_text_fix",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": "3d44d8d67a0c433e6b423e5b91af8e8100e2f4512bf7be444c52e7d5b3c987cc",
+   "base_state": "det leaf: the print drops the '/' between alternatives, so they ran together; ' / ' restored",
+   "parent_id": "7d",
+   "leaf_marks": 1,
+   "pdf_page": 18,
+   "printed_text": "sedimentation filtration | 1",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "sedimentation / filtration",
+      "marks": 1
+     }
+    ],
+    "marks": 1,
+    "notes": " This print has no '/' between alternatives (glyph missing on the page); ' / ' restored.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "8a_i",
+   "class": "det_text_fix",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": "ef6f239043a73c525c403e2f67e4263916a525292f5c87a2cb28f543fb220be3",
+   "base_state": "det leaf: the print drops the '/' between alternatives, so they ran together; ' / ' restored",
+   "parent_id": "8a",
+   "leaf_marks": 1,
+   "pdf_page": 19,
+   "printed_text": "stronger harder (more) resistant to corrosion | 1 | ALLOW: does not corrode does not rust",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "stronger / harder / (more) resistant to corrosion",
+      "marks": 1
+     }
+    ],
+    "marks": 1,
+    "notes": "ALLOW: does not corrode / does not rust. This print has no '/' between alternatives (glyph missing on the page); ' / ' restored.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "8c_ii",
+   "class": "det_text_fix",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": "ee7c4ecb17d22b5a326b493d0e80e4a2dbbb4cbc650c9cd326be1300c5811fdd",
+   "base_state": "det leaf: the print drops the '/' between alternatives, so they ran together; ' / ' restored",
+   "parent_id": "8c",
+   "leaf_marks": 1,
+   "pdf_page": 19,
+   "printed_text": "provide heat produce carbon dioxide produce carbon monoxide | 1 | ALLOW: to reduce iron oxide",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "provide heat / produce carbon dioxide / produce carbon monoxide",
+      "marks": 1
+     }
+    ],
+    "marks": 1,
+    "notes": "ALLOW: to reduce iron oxide. This print has no '/' between alternatives (glyph missing on the page); ' / ' restored.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "3b_iv",
+   "class": "det_text_fix",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": "8048934bedb2cf43c2bc9ad0760294fa35dec5635bbd8ee8643aa295691e47db",
+   "base_state": "det leaf: the print drops the '/' between alternatives, so they ran together; ' / ' restored",
+   "parent_id": "3b",
+   "leaf_marks": 2,
+   "pdf_page": 9,
+   "printed_text": "curve steeper and starting at 150.0 g (1)\nline levels off at 148.8 g AND not hitting original line before it's reached 148.8 g AND before 90 seconds (1)\n| REJECT: curves which follow original curve for more than 5 small squares on vertical axis curves which follow the y-axis for more than 5 small squares crossing of original line\nNOTE: must be a curve\nALLOW: overshoot 1 small square at below 148.8 g AND return ½ small square.",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "curve steeper and starting at 150.0 g",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "line levels off at 148.8 g AND not hitting original line before it's reached 148.8 g AND before 90 seconds",
+      "marks": 1
+     }
+    ],
+    "marks": 2,
+    "notes": "REJECT: curves which follow original curve for more than 5 small squares on vertical axis / curves which follow the y-axis for more than 5 small squares / crossing of original line. NOTE: must be a curve. ALLOW: overshoot 1 small square at below 148.8 g AND return ½ small square. This print has no '/' between alternatives (glyph missing on the page); ' / ' restored.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "1a_ii",
+   "class": "det_text_fix",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": "fbb6ae78676e7cb00428b3ded02e0e3e0830ad1646b385a94e9d74c18af5f728",
+   "base_state": "det leaf: the next row is misprinted '1(a(iii)', so its answer D (ALLOW CH3OH) was merged into this leaf as a second mark",
+   "parent_id": "1a",
+   "leaf_marks": 1,
+   "pdf_page": 7,
+   "printed_text": "1(a)(ii) | A | 1 | ALLOW: O2\nIGNORE: name",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "A",
+      "marks": 1,
+      "accept": [
+       "O2"
+      ]
+     }
+    ],
+    "marks": 1,
+    "notes": "ALLOW: O2. IGNORE: name.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "1a_iii",
+   "class": "misprinted_label",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "no det leaf: the misprinted label '1(a(iii)' was not read as a question label; row merged into 1a_ii",
+   "parent_id": "1a",
+   "leaf_marks": 1,
+   "pdf_page": 7,
+   "printed_text": "1(a(iii) [sic] | D | 1 | ALLOW: CH3OH\nIGNORE: name",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "D",
+      "marks": 1,
+      "accept": [
+       "CH3OH"
+      ]
+     }
+    ],
+    "marks": 1,
+    "notes": "ALLOW: CH3OH. IGNORE: name. Printed label is '1(a(iii)' (bracket missing).",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  }
+ ]
+}

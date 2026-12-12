@@ -1,0 +1,259 @@
+{
+ "format": "l8r-overlay-1",
+ "stem": "0620_m26_ms_52",
+ "ms_pdf": "0620_m26_ms_52.pdf",
+ "ms_pdf_sha256": "be9dcf561d5dc7ba400435d004c9c258f2b654fb30715473b873a8b916777a0c",
+ "entries": [
+  {
+   "question_id": "3",
+   "class": "unmarked_rows",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal (parse_with_refusals: unmarked_rows); overlay creates the refused leaf",
+   "parent_id": null,
+   "leaf_marks": 6,
+   "pdf_page": 9,
+   "printed_text": "any 6 from:\nMP1 add chromium(III) oxide to (dilute) nitric acid in a suitable named container\nMP2 chromium(III) oxide is in excess\nMP3 the mixture is stirred\nMP4 the mixture is heated / warmed (to speed up reaction)\nMP5 filter the reaction mixture\nMP6 heat / warm solution to remove water\nMP7 description of drying crystals / salt OR cool AND filter out crystals / salt\nmax 6",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "MP1 add chromium(III) oxide to (dilute) nitric acid in a suitable named container",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "MP2 chromium(III) oxide is in excess",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "MP3 the mixture is stirred",
+      "marks": 1
+     },
+     {
+      "id": "p4",
+      "point": "MP4 the mixture is heated / warmed (to speed up reaction)",
+      "marks": 1
+     },
+     {
+      "id": "p5",
+      "point": "MP5 filter the reaction mixture",
+      "marks": 1
+     },
+     {
+      "id": "p6",
+      "point": "MP6 heat / warm solution to remove water",
+      "marks": 1
+     },
+     {
+      "id": "p7",
+      "point": "MP7 description of drying crystals / salt OR cool AND filter out crystals / salt",
+      "marks": 1
+     }
+    ],
+    "marks": 6,
+    "notes": "Any 6 from MP1-MP7 (1 mark each), max 6.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       },
+       {
+        "kind": "point",
+        "point_id": "p7"
+       }
+      ],
+      "cap": 6
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7"
+     ],
+     "expect": 6
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "1e_i",
+   "class": "det_text_fix",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": "13977454b9021335b7521c9df606da20fd7bf917ca5f3bc0608a31904ad7e9fa",
+   "base_state": "det leaf: the two OR alternatives were merged into one 1-mark point, so they could score only 1 of 2",
+   "parent_id": "1e",
+   "leaf_marks": 2,
+   "pdf_page": 7,
+   "printed_text": "M1 place one reagent in tube inside boiling tube/flask | 1\nM2 tip tube to start reaction | 1\nOR\nM1 use a divided / partitioned flask\nM2 tip flask to start reaction\nOR\nM1 suspend the solid (above the acid) in the flask\nM2 tip the flask",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "a1",
+      "point": "M1 place one reagent in tube inside boiling tube / flask",
+      "marks": 1
+     },
+     {
+      "id": "b1",
+      "point": "M1 (alternative) use a divided / partitioned flask",
+      "marks": 1
+     },
+     {
+      "id": "c1",
+      "point": "M1 (alternative) suspend the solid (above the acid) in the flask",
+      "marks": 1
+     },
+     {
+      "id": "a2",
+      "point": "M2 tip tube to start reaction",
+      "marks": 1
+     },
+     {
+      "id": "b2",
+      "point": "M2 (alternative) tip flask to start reaction",
+      "marks": 1
+     },
+     {
+      "id": "c2",
+      "point": "M2 (alternative) tip the flask",
+      "marks": 1
+     }
+    ],
+    "marks": 2,
+    "notes": "Three alternative ways to keep the reagents apart until timing starts, each with M1 (the arrangement) and M2 (tipping to start the reaction). M1 from any one alternative (1); M2 from any one alternative (1); max 2.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "best",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "a1"
+         },
+         {
+          "kind": "point",
+          "point_id": "b1"
+         },
+         {
+          "kind": "point",
+          "point_id": "c1"
+         }
+        ]
+       },
+       {
+        "kind": "best",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "a2"
+         },
+         {
+          "kind": "point",
+          "point_id": "b2"
+         },
+         {
+          "kind": "point",
+          "point_id": "c2"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "a1",
+      "a2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "b1",
+      "b2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "c1",
+      "c2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "c1",
+      "b2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "a1",
+      "b1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  }
+ ]
+}

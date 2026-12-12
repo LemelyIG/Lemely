@@ -1,0 +1,392 @@
+{
+ "format": "l8r-overlay-1",
+ "stem": "0620_s26_ms_52",
+ "ms_pdf": "0620_s26_ms_52.pdf",
+ "ms_pdf_sha256": "3029720b764b3f57747175399e0d3fa817ce9379b3a5d36e1fbf29ac804dd646",
+ "entries": [
+  {
+   "question_id": "3",
+   "class": "unmarked_rows",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal (parse_with_refusals: unmarked_rows); overlay creates the refused leaf",
+   "parent_id": null,
+   "leaf_marks": 6,
+   "pdf_page": 13,
+   "printed_text": "reduction of solid method\nAny 6 from:\nMP1 crush / grind ore / break into smaller pieces / powder\nMP2 using a suitable method e.g. pestle and / or mortar, hammer\nMP3 add more reactive element / reducing agent   [MP4 does not subsume MP3]\nMP4 carbon / coke / iron / zinc / aluminium / magnesium / CO / hydrogen specified   [Allow correct equation]\nMP5 heat\nMP6 in a suitable container (e.g. crucible, evaporating basin)\nMP7 tin displaced / reduced / displacement reaction to make tin   [Ignore replaced for displaced]\ndisplacement from solution method\nAny 6 from:\nMP1 crush / grind ore / break into smaller pieces / powder\nMP2 using a suitable method e.g. pestle and / or mortar, hammer\nMP3 add a (dilute) acid   [Allow MPs 3 and 4 for 'dil HCl' etc but reject concentrated acids]\nMP4 suitable strong acid named (e.g. HCl, H2SO4, HNO3)   [Ignore weak acids, e.g. ethanoic (MP3 awarded but not MP4)]\nMP5 add metal more reactive than tin   [A named more reactive metal does not subsume MP5]\nMP6 name of metal added specified (e.g. iron, zinc, magnesium)   [Reject Ca and above. Allow correct equation]\nMP7 tin displaced / tin reduced / displacement reaction to make tin   [Ignore replaced for displaced]\nelectrolysis of solution method\nAny 6 from:\nMP1 crush / grind ore / break into smaller pieces / powder\nMP2 using a suitable method e.g. pestle and / or mortar, hammer\nMP3 add a (dilute) acid   [Allow MPs 3 and 4 for 'dil HCl' etc but reject concentrated acids]\nMP4 suitable strong acid named (e.g. HCl, H2SO4, HNO3)   [Ignore weak acids, e.g. ethanoic (MP3 awarded but not MP4)]\nMP5 electrolysis (of solution)   [Allow description of electrolysis]\nMP6 specified inert material for electrodes (e.g. carbon, platinum)\nMP7 tin obtained at the negative electrode / cathode   [Allow correct cathode half equation. Allow correct equation]\nelectrolysis of molten ore / oxide\nAny 6 from:\nMP1 crush / grind ore / break into smaller pieces / powder\nMP2 using a suitable method e.g. pestle and / or mortar, hammer\nMP3 heat ore / oxide\nMP4 until molten\nMP5 electrolysis   [Allow description of electrolysis]\nMP6 specified inert material for electrodes (e.g. carbon, platinum)\nMP7 tin obtained at the negative electrode / cathode   [Allow correct cathode half equation]\nMax 6\nGuidance: Ignore irrelevant washings, dryings, weighing, crystallisation, evaporation, effervescence etc. Allow methods starting with tin oxide. Reject methods starting with tin. Ignore other tin compounds.",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "a1",
+      "point": "(reduction of solid method) MP1 crush / grind ore / break into smaller pieces / powder",
+      "marks": 1
+     },
+     {
+      "id": "a2",
+      "point": "(reduction of solid method) MP2 using a suitable method e.g. pestle and / or mortar, hammer",
+      "marks": 1
+     },
+     {
+      "id": "a3",
+      "point": "(reduction of solid method) MP3 add more reactive element / reducing agent",
+      "marks": 1,
+      "accept": [
+       "MP4 does not subsume MP3"
+      ]
+     },
+     {
+      "id": "a4",
+      "point": "(reduction of solid method) MP4 carbon / coke / iron / zinc / aluminium / magnesium / CO / hydrogen specified",
+      "marks": 1,
+      "accept": [
+       "Allow correct equation"
+      ]
+     },
+     {
+      "id": "a5",
+      "point": "(reduction of solid method) MP5 heat",
+      "marks": 1
+     },
+     {
+      "id": "a6",
+      "point": "(reduction of solid method) MP6 in a suitable container (e.g. crucible, evaporating basin)",
+      "marks": 1
+     },
+     {
+      "id": "a7",
+      "point": "(reduction of solid method) MP7 tin displaced / reduced / displacement reaction to make tin",
+      "marks": 1,
+      "accept": [
+       "Ignore replaced for displaced"
+      ]
+     },
+     {
+      "id": "b1",
+      "point": "(displacement from solution method) MP1 crush / grind ore / break into smaller pieces / powder",
+      "marks": 1
+     },
+     {
+      "id": "b2",
+      "point": "(displacement from solution method) MP2 using a suitable method e.g. pestle and / or mortar, hammer",
+      "marks": 1
+     },
+     {
+      "id": "b3",
+      "point": "(displacement from solution method) MP3 add a (dilute) acid",
+      "marks": 1,
+      "accept": [
+       "Allow MPs 3 and 4 for 'dil HCl' etc but reject concentrated acids"
+      ]
+     },
+     {
+      "id": "b4",
+      "point": "(displacement from solution method) MP4 suitable strong acid named (e.g. HCl, H2SO4, HNO3)",
+      "marks": 1,
+      "accept": [
+       "Ignore weak acids, e.g. ethanoic (MP3 awarded but not MP4)"
+      ]
+     },
+     {
+      "id": "b5",
+      "point": "(displacement from solution method) MP5 add metal more reactive than tin",
+      "marks": 1,
+      "accept": [
+       "A named more reactive metal does not subsume MP5"
+      ]
+     },
+     {
+      "id": "b6",
+      "point": "(displacement from solution method) MP6 name of metal added specified (e.g. iron, zinc, magnesium)",
+      "marks": 1,
+      "accept": [
+       "Reject Ca and above. Allow correct equation"
+      ]
+     },
+     {
+      "id": "b7",
+      "point": "(displacement from solution method) MP7 tin displaced / tin reduced / displacement reaction to make tin",
+      "marks": 1,
+      "accept": [
+       "Ignore replaced for displaced"
+      ]
+     },
+     {
+      "id": "c1",
+      "point": "(electrolysis of solution method) MP1 crush / grind ore / break into smaller pieces / powder",
+      "marks": 1
+     },
+     {
+      "id": "c2",
+      "point": "(electrolysis of solution method) MP2 using a suitable method e.g. pestle and / or mortar, hammer",
+      "marks": 1
+     },
+     {
+      "id": "c3",
+      "point": "(electrolysis of solution method) MP3 add a (dilute) acid",
+      "marks": 1,
+      "accept": [
+       "Allow MPs 3 and 4 for 'dil HCl' etc but reject concentrated acids"
+      ]
+     },
+     {
+      "id": "c4",
+      "point": "(electrolysis of solution method) MP4 suitable strong acid named (e.g. HCl, H2SO4, HNO3)",
+      "marks": 1,
+      "accept": [
+       "Ignore weak acids, e.g. ethanoic (MP3 awarded but not MP4)"
+      ]
+     },
+     {
+      "id": "c5",
+      "point": "(electrolysis of solution method) MP5 electrolysis (of solution)",
+      "marks": 1,
+      "accept": [
+       "Allow description of electrolysis"
+      ]
+     },
+     {
+      "id": "c6",
+      "point": "(electrolysis of solution method) MP6 specified inert material for electrodes (e.g. carbon, platinum)",
+      "marks": 1
+     },
+     {
+      "id": "c7",
+      "point": "(electrolysis of solution method) MP7 tin obtained at the negative electrode / cathode",
+      "marks": 1,
+      "accept": [
+       "Allow correct cathode half equation. Allow correct equation"
+      ]
+     },
+     {
+      "id": "d1",
+      "point": "(electrolysis of molten ore / oxide) MP1 crush / grind ore / break into smaller pieces / powder",
+      "marks": 1
+     },
+     {
+      "id": "d2",
+      "point": "(electrolysis of molten ore / oxide) MP2 using a suitable method e.g. pestle and / or mortar, hammer",
+      "marks": 1
+     },
+     {
+      "id": "d3",
+      "point": "(electrolysis of molten ore / oxide) MP3 heat ore / oxide",
+      "marks": 1
+     },
+     {
+      "id": "d4",
+      "point": "(electrolysis of molten ore / oxide) MP4 until molten",
+      "marks": 1
+     },
+     {
+      "id": "d5",
+      "point": "(electrolysis of molten ore / oxide) MP5 electrolysis",
+      "marks": 1,
+      "accept": [
+       "Allow description of electrolysis"
+      ]
+     },
+     {
+      "id": "d6",
+      "point": "(electrolysis of molten ore / oxide) MP6 specified inert material for electrodes (e.g. carbon, platinum)",
+      "marks": 1
+     },
+     {
+      "id": "d7",
+      "point": "(electrolysis of molten ore / oxide) MP7 tin obtained at the negative electrode / cathode",
+      "marks": 1,
+      "accept": [
+       "Allow correct cathode half equation"
+      ]
+     }
+    ],
+    "marks": 6,
+    "notes": "Four alternative methods (reduction of solid; displacement from solution; electrolysis of solution; electrolysis of molten ore / oxide), each any 6 from its MP1-MP7, max 6; the best route scores. Ignore irrelevant washings, dryings, weighing, crystallisation, evaporation, effervescence etc. Allow methods starting with tin oxide; reject methods starting with tin; ignore other tin compounds.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "a1"
+         },
+         {
+          "kind": "point",
+          "point_id": "a2"
+         },
+         {
+          "kind": "point",
+          "point_id": "a3"
+         },
+         {
+          "kind": "point",
+          "point_id": "a4"
+         },
+         {
+          "kind": "point",
+          "point_id": "a5"
+         },
+         {
+          "kind": "point",
+          "point_id": "a6"
+         },
+         {
+          "kind": "point",
+          "point_id": "a7"
+         }
+        ],
+        "cap": 6
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "b1"
+         },
+         {
+          "kind": "point",
+          "point_id": "b2"
+         },
+         {
+          "kind": "point",
+          "point_id": "b3"
+         },
+         {
+          "kind": "point",
+          "point_id": "b4"
+         },
+         {
+          "kind": "point",
+          "point_id": "b5"
+         },
+         {
+          "kind": "point",
+          "point_id": "b6"
+         },
+         {
+          "kind": "point",
+          "point_id": "b7"
+         }
+        ],
+        "cap": 6
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "c1"
+         },
+         {
+          "kind": "point",
+          "point_id": "c2"
+         },
+         {
+          "kind": "point",
+          "point_id": "c3"
+         },
+         {
+          "kind": "point",
+          "point_id": "c4"
+         },
+         {
+          "kind": "point",
+          "point_id": "c5"
+         },
+         {
+          "kind": "point",
+          "point_id": "c6"
+         },
+         {
+          "kind": "point",
+          "point_id": "c7"
+         }
+        ],
+        "cap": 6
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "d1"
+         },
+         {
+          "kind": "point",
+          "point_id": "d2"
+         },
+         {
+          "kind": "point",
+          "point_id": "d3"
+         },
+         {
+          "kind": "point",
+          "point_id": "d4"
+         },
+         {
+          "kind": "point",
+          "point_id": "d5"
+         },
+         {
+          "kind": "point",
+          "point_id": "d6"
+         },
+         {
+          "kind": "point",
+          "point_id": "d7"
+         }
+        ],
+        "cap": 6
+       }
+      ]
+     }
+    },
+    "marking_guidance": "Mark the candidate on the method they describe: reduction of solid, displacement from solution, electrolysis of solution, or electrolysis of molten ore / oxide. Any 6 from that method's MP1-MP7, max 6. Ignore irrelevant washings, dryings, weighing, crystallisation, evaporation, effervescence etc. Allow methods starting with tin oxide. Reject methods starting with tin. Ignore other tin compounds."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "a1",
+      "a2",
+      "a3",
+      "a4",
+      "a5",
+      "a6",
+      "a7"
+     ],
+     "expect": 6
+    },
+    {
+     "awarded": [
+      "b1",
+      "b3",
+      "b4",
+      "b5"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "d3",
+      "d4",
+      "d5",
+      "d6",
+      "d7"
+     ],
+     "expect": 5
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,215 @@
+{
+ "format": "l8r-overlay-1",
+ "stem": "0620_s26_ms_51",
+ "ms_pdf": "0620_s26_ms_51.pdf",
+ "ms_pdf_sha256": "073cba9dfa58cc8f5b67c49ac3781c15592c4e270db7cea95ad7b148f5ac31fa",
+ "entries": [
+  {
+   "question_id": "3",
+   "class": "unmarked_rows",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal (parse_with_refusals: unmarked_rows); overlay creates the refused leaf",
+   "parent_id": null,
+   "leaf_marks": 6,
+   "pdf_page": 13,
+   "printed_text": "any 6 from\nMP1 known / stated / measured / same mass of nails\nMP2 (oiled / painted) nails placed in water in a suitable container\nMP3 leave for a stated suitable length of time\nMP4 filter (out the rust / hydrated iron(III) oxide)\nMP5 dry the rust / hydrated iron(III) oxide / residue\nMP6 find / measure mass of rust\nMP7 biggest mass of rust shows coating slows down rusting least / biggest mass shows most rust(ing) / least mass of rust shows slows rusting the most / least mass of rust shows least rusting / least mass of rust shows best coating\nmax 6\nGuidance: Ignore control with no oil / paint. Ignore additional steps such as cleaning the nails or additional experiments such as those used to find conditions required for rusting.\nSome candidates are timing to see when rust starts rather than use a fixed time. Max 5 marks:\nMP1 (timing method) known / stated / measured / same mass of nails, as above\nMP2 (timing method) (oiled / painted) nails placed in water in a suitable container, as above\nMP3 (timing method) observe until rust forms / rust falls from nail / orange or brown colour seen\nMP4 (timing method) record / measure time (requires an appropriate observation in MP3)\nMP5 (timing method) shorter time rusts fastest / shorter time is worse coating\n(So time until rust forms scores MP3 and MP4) Max 5",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "m1",
+      "point": "MP1 known / stated / measured / same mass of nails",
+      "marks": 1,
+      "accept": [
+       "Allow known / stated / same number / same amount of nails / 'a nail' as that suggests using 1 nail. Ignore volume of nails. Reject nails that are already rusty"
+      ]
+     },
+     {
+      "id": "m2",
+      "point": "MP2 (oiled / painted) nails placed in water in a suitable container",
+      "marks": 1,
+      "accept": [
+       "Allow flask / test-tube / boiling tube / beaker / evaporating basin. Allow 'expose the nails to water and oxygen' in a suitable container. Ignore how much water is used / 'leave nails outside'. Ignore addition of things such as salt or acid or alkali to the water. Reject addition of oil or paint to the water or adding water to a beaker containing oil or paint / placing a bung in the tube / sealing the tube"
+      ]
+     },
+     {
+      "id": "m3",
+      "point": "MP3 leave for a stated suitable length of time",
+      "marks": 1,
+      "accept": [
+       "any time ⩾ 1 hour. Allow statements such as 'a few days'"
+      ]
+     },
+     {
+      "id": "m4",
+      "point": "MP4 filter (out the rust / hydrated iron(III) oxide)",
+      "marks": 1,
+      "accept": [
+       "Allow filter out nails"
+      ]
+     },
+     {
+      "id": "m5",
+      "point": "MP5 dry the rust / hydrated iron(III) oxide / residue",
+      "marks": 1,
+      "accept": [
+       "If method based on change in mass of nail then allow dry the nails for MP5"
+      ]
+     },
+     {
+      "id": "m6",
+      "point": "MP6 find / measure mass of rust",
+      "marks": 1,
+      "accept": [
+       "If method based on change in mass of nail then allow find / measure mass of nails for MP6. Use of mass in MP7 (even if incorrectly used to find a mass increase) subsumes MP6 and so MP6 is awarded"
+      ]
+     },
+     {
+      "id": "m7",
+      "point": "MP7 biggest mass of rust shows coating slows down rusting least / biggest mass shows most rust(ing) / least mass of rust shows slows rusting the most / least mass of rust shows least rusting / least mass of rust shows best coating",
+      "marks": 1,
+      "accept": [
+       "Allow least rust means rusted slowest (no mass so no MP6). Allow biggest mass of nails has rusted least / smallest mass of nail has rusted most / biggest change in mass of nails means rusted most. If candidates think mass of nails increases (question states rust drops off) then MP7 cannot be awarded"
+      ]
+     },
+     {
+      "id": "t1",
+      "point": "MP1 (timing method) known / stated / measured / same mass of nails, as above",
+      "marks": 1
+     },
+     {
+      "id": "t2",
+      "point": "MP2 (timing method) (oiled / painted) nails placed in water in a suitable container, as above",
+      "marks": 1
+     },
+     {
+      "id": "t3",
+      "point": "MP3 (timing method) observe until rust forms / rust falls from nail / orange or brown colour seen",
+      "marks": 1
+     },
+     {
+      "id": "t4",
+      "point": "MP4 (timing method) record / measure time (requires an appropriate observation in MP3)",
+      "marks": 1
+     },
+     {
+      "id": "t5",
+      "point": "MP5 (timing method) shorter time rusts fastest / shorter time is worse coating",
+      "marks": 1
+     }
+    ],
+    "marks": 6,
+    "notes": "Mass-of-rust method: any 6 from MP1-MP7, max 6. A candidate who instead times until rust appears is marked on the timing method MP1-MP5, max 5; the better route scores. Use of mass in MP7 subsumes MP6 (award MP6 when MP7 uses a mass). Ignore a control with no oil / paint and additional steps or experiments.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "m1"
+         },
+         {
+          "kind": "point",
+          "point_id": "m2"
+         },
+         {
+          "kind": "point",
+          "point_id": "m3"
+         },
+         {
+          "kind": "point",
+          "point_id": "m4"
+         },
+         {
+          "kind": "point",
+          "point_id": "m5"
+         },
+         {
+          "kind": "point",
+          "point_id": "m6"
+         },
+         {
+          "kind": "point",
+          "point_id": "m7"
+         }
+        ],
+        "cap": 6
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "t1"
+         },
+         {
+          "kind": "point",
+          "point_id": "t2"
+         },
+         {
+          "kind": "point",
+          "point_id": "t3"
+         },
+         {
+          "kind": "point",
+          "point_id": "t4"
+         },
+         {
+          "kind": "point",
+          "point_id": "t5"
+         }
+        ],
+        "cap": 5
+       }
+      ]
+     }
+    },
+    "marking_guidance": "Ignore control with no oil / paint. Ignore additional steps such as cleaning the nails or additional experiments such as those used to find conditions required for rusting. Use of mass in MP7 (even if incorrectly used to find a mass increase) subsumes MP6 and so MP6 is awarded. Timing method (time until rust starts instead of a fixed time) is impractical: max 5 marks, MP1 and MP2 as above, MP3 observe until rust forms / rust falls from nail / orange or brown colour seen, MP4 record / measure time (requires an appropriate observation in MP3), MP5 shorter time rusts fastest / shorter time is worse coating."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "m1",
+      "m2",
+      "m3",
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+     ],
+     "expect": 6
+    },
+    {
+     "awarded": [
+      "t1",
+      "t2",
+      "t3",
+      "t4",
+      "t5"
+     ],
+     "expect": 5
+    },
+    {
+     "awarded": [
+      "m1",
+      "m2",
+      "t3",
+      "t4"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  }
+ ]
+}
