@@ -293,6 +293,41 @@ def _reset_structlog_config() -> Iterator[None]:
     structlog.reset_defaults()
 
 
+#: How long one test's teardown waits for the bounded computations it abandoned.
+_ABANDONED_COMPUTATION_WAIT = 60.0
+
+
+@pytest.fixture(autouse=True)
+def _wait_out_abandoned_bounded_computations() -> Iterator[None]:
+    """No test inherits the CPU-bound work another test abandoned (#467).
+
+    ``lemely.core.equivalence._run_bounded`` gives up on a ``simplify`` or numeric
+    fallback past its timeout but leaves the daemon thread running to finish on its
+    own, and several tests in ``tests/test_equivalence.py`` abandon multi-second
+    computations on purpose. Under xdist the next test in the worker is whatever the
+    scheduler sends, not the next one in the file, so a trivial proof could start
+    behind five of those threads, lose the GIL long enough to miss its 2 s bound and
+    come back ``equal_sampled`` instead of ``equal_proven``
+    (``test_bracketed_lost_base_log_is_one_grouped_term[a/log2 (8)]``, 3.12 shard 2).
+    Waiting here for the threads a test started keeps each test's timing its own.
+    Only threads running ``_run_bounded``'s worker are waited for, so other daemon
+    threads (servers, pools) are left alone, and the wait is capped.
+    """
+    yield
+    import threading
+    import time
+
+    deadline = time.monotonic() + _ABANDONED_COMPUTATION_WAIT
+    for thread in threading.enumerate():
+        target = getattr(thread, "_target", None)
+        if (
+            thread.is_alive()
+            and getattr(target, "__module__", None) == "lemely.core.equivalence"
+            and "_run_bounded" in getattr(target, "__qualname__", "")
+        ):
+            thread.join(max(0.0, deadline - time.monotonic()))
+
+
 @pytest.fixture(scope="session", autouse=True)
 def _shut_down_sandbox_workers() -> Iterator[None]:
     """Stop both scan-render children once the session ends (#260).

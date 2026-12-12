@@ -26,3 +26,8 @@ Removed before merge.
   model only KNOWN subjects. Filtered `want` to KNOWN, as #517 did in tests/test_timetable_pdf.py.
 - Merged develop (#514, #523, #527, #534, #535); test_migration_0081 conflict taken from develop.
 - Local: 42 targeted files, 1818 pass, 1 fail (the 0620 test). pre-commit --all-files clean.
+- CI on 335f4437: 3.12/2 failed test_equivalence::test_bracketed_lost_base_log_is_one_grouped_term[a/log2 (8)]
+  (equal_sampled, not equal_proven). Proof takes 8 ms alone; under xdist it ran behind simplify
+  threads that earlier tests abandon on purpose (_run_bounded) and missed its 2 s bound.
+  conftest autouse fixture now joins the _run_bounded threads a test started (capped at 60 s).
+  test_equivalence -n 4: 515 pass x2; all 27 equivalence-using files: 2188 pass.
