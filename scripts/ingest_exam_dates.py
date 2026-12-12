@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
+from lemely.core.exam_codes import PEARSON_SUBJECT_CODES
 from lemely.db.exam_calendar_repo import (
     ExamCalendarError,
     ExamCalendarService,
@@ -18,7 +19,6 @@ from lemely.db.exam_calendar_repo import (
     validate_zone,
 )
 from lemely.db.exam_zones import EXAM_ZONES
-from lemely.core.exam_codes import PEARSON_SUBJECT_CODES
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
