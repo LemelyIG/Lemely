@@ -26,6 +26,9 @@ MS bytes match corpus/question-papers/manifest.json ms sha256 for all 4 stems
 - Levels (B3/B2/B1, M2/M1) as best(); "B1 for each" split into separate points.
 - dep / If-0-scored conditions kept in point conditions and in the leaf notes.
 
+Builders (regenerate the overlays): `builders/build_<stem>.py` with `builders/ovhelp.py`;
+per-stem notes in `builders/notes-<stem>.md`.
+
 ## Steps
 - det parse: 4/4 PARSED, 130/130.
 - assemble (doubt=hold, no --release-held): complete 4, blocked 0, overlays applied 197, failed 0, held 0, S-f held 0.
@@ -34,3 +37,8 @@ MS bytes match corpus/question-papers/manifest.json ms sha256 for all 4 stems
   test_mark_scheme_subject_codes.py test_reference_mark_schemes.py: 325 passed, 63 skipped.
 
 Not in this unit: grade boundaries for s23/s24 (gb_series_missing) and shared manifests.
+
+## Fix after first verification (2026-12-12)
+Partial-credit points that only said "3 correct", "two correct values" or "one correct block" now name
+what has to be correct (m23_42 2c_ii, 7a; s23_41 9c_i, both levels; s23_42 4c_i). Scan of every point,
+accept and condition: no text split across lines. Re-assembled: 4 complete, 0 blocked.

@@ -2562,7 +2562,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "3 correct",
+                  "point": "3 of the 4 values 15, 39, 71, 80 correct",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": "B",

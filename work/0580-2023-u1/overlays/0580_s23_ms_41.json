@@ -4139,13 +4139,13 @@
      },
      {
       "id": "p2",
-      "point": "7, 6, or 5 sections correct",
+      "point": "7, 6, or 5 of the 8 sections of the fully correct Venn diagram correct",
       "marks": 2,
       "math_mark_type": "B"
      },
      {
       "id": "p3",
-      "point": "4, 3 or 2 sections correct",
+      "point": "4, 3 or 2 of the 8 sections of the fully correct Venn diagram correct",
       "marks": 1,
       "math_mark_type": "B"
      }

@@ -1045,7 +1045,7 @@
      },
      {
       "id": "p2",
-      "point": "one correct block",
+      "point": "one correct block (110 to 200 with height 1.1, or 200 to 300 with height 0.41)",
       "marks": 1,
       "math_mark_type": "B"
      },
@@ -2541,7 +2541,7 @@
      },
      {
       "id": "p2",
-      "point": "two correct values",
+      "point": "two of the values 8 (P only), 5 (C only), 2 (outside both) correct",
       "marks": 1,
       "math_mark_type": "B"
      }

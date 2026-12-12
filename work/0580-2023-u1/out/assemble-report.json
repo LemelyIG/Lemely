@@ -1,7 +1,7 @@
 {
  "args": {
   "stems": "0580_m23_ms_42,0580_s23_ms_41,0580_s23_ms_42,0580_s24_ms_41",
-  "out": "/tmp/w0580/work/0580-2023-u1/out",
+  "out": "/tmp/w0580/work/0580-2023-u1/out2",
   "det_run": "/tmp/w0580/work/0580-2023-u1/det-run",
   "pdf_dir": "/tmp/pdfs/xp",
   "ai_run": [],
@@ -13,7 +13,7 @@
   "allow_failed_overlays": false,
   "require_precheck_ok": false
  },
- "parser_head": "2a4618a37ff42d3c3f60fe778c389ff12db5f780",
+ "parser_head": "429357b73b8fcd18684a992158637898a80c2910",
  "ai_read_prompt": {
   "prompt_version": null,
   "prompt_sha256": null
