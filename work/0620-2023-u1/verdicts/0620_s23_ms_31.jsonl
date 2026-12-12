@@ -1,0 +1,55 @@
+{"stem": "0620_s23_ms_31", "question_id": "1a", "verdict": "ok", "reason": "p8 prints 1(a) \"N\" [1]; JSON p1 \"N\" 1 mk matches (crops only show p1-p3 principles; checked on p8 text).", "answer_misgraded": ""}
+{"stem": "0620_s23_ms_31", "question_id": "1b", "verdict": "ok", "reason": "p8 prints 1(b) \"He\" [1]; JSON matches.", "answer_misgraded": ""}
+{"stem": "0620_s23_ms_31", "question_id": "1c", "verdict": "ok", "reason": "p8 prints 1(c) \"I\" [1]; JSON matches.", "answer_misgraded": ""}
+{"stem": "0620_s23_ms_31", "question_id": "1d", "verdict": "ok", "reason": "p8 prints 1(d) \"O\" [1]; JSON matches.", "answer_misgraded": ""}
+{"stem": "0620_s23_ms_31", "question_id": "1e", "verdict": "ok", "reason": "p8 prints 1(e) \"Fe\" [1]; JSON matches.", "answer_misgraded": ""}
+{"stem": "0620_s23_ms_31", "question_id": "1f", "verdict": "ok", "reason": "p8 prints 1(f) \"Al\" [1]; JSON matches.", "answer_misgraded": ""}
+{"stem": "0620_s23_ms_31", "question_id": "2a_i", "verdict": "ok", "reason": "p8 prints \"values between –100 °C and +58 °C (inclusive of these values)\" [1]; JSON verbatim.", "answer_misgraded": ""}
+{"stem": "0620_s23_ms_31", "question_id": "2a_ii", "verdict": "ok", "reason": "p8 prints \"values between 3.20 and 10.0 (inclusive of these values\" (closing bracket missing in the PDF itself) [1]; JSON verbatim.", "answer_misgraded": ""}
+{"stem": "0620_s23_ms_31", "question_id": "2a_iii", "verdict": "ok", "reason": "p8 prints two 1-mark rows \"gas\" / \"–10 °C is above the boiling point\"; JSON p1/p2 match.", "answer_misgraded": ""}
+{"stem": "0620_s23_ms_31", "question_id": "2b_i", "verdict": "ok", "reason": "p8 prints \"displacement\" [1]; JSON matches.", "answer_misgraded": ""}
+{"stem": "0620_s23_ms_31", "question_id": "2b_ii", "verdict": "ok", "reason": "p8 prints \"chlorine is more reactive than iodine / iodine is less reactive than chlorine\" [1]; JSON verbatim.", "answer_misgraded": ""}
+{"stem": "0620_s23_ms_31", "question_id": "2c", "verdict": "ok", "reason": "p8 prints \"configuration as 2,8,7\" [1]; JSON matches; QP Fig 2.1 is a diagram to complete, text description is what MS prints.", "answer_misgraded": ""}
+{"stem": "0620_s23_ms_31", "question_id": "2d", "verdict": "ok", "reason": "p8 prints \"damp litmus paper (1)\" / \"bleaches (1)\"; JSON p1/p2 match.", "answer_misgraded": ""}
+{"stem": "0620_s23_ms_31", "question_id": "3a", "verdict": "ok", "reason": "p9 prints \"oxygen\" [1]; JSON matches.", "answer_misgraded": ""}
+{"stem": "0620_s23_ms_31", "question_id": "3b_i", "verdict": "ok", "reason": "p9 prints \"sewage / microbes\" [1]; JSON matches.", "answer_misgraded": ""}
+{"stem": "0620_s23_ms_31", "question_id": "3b_ii", "verdict": "ok", "reason": "p9 prints \"deoxygenate (the water) / remove oxygen (from the water)\" [1]; JSON matches.", "answer_misgraded": ""}
+{"stem": "0620_s23_ms_31", "question_id": "3c_i", "verdict": "ok", "reason": "p9 prints \"hydrogencarbonate\" [1]; JSON matches.", "answer_misgraded": ""}
+{"stem": "0620_s23_ms_31", "question_id": "3c_ii", "verdict": "ok", "reason": "p9 prints \"ammonium\" [1]; JSON matches.", "answer_misgraded": ""}
+{"stem": "0620_s23_ms_31", "question_id": "3c_iii", "verdict": "ok", "reason": "p9 prints \"0.44 (mg)\" [1]; JSON matches.", "answer_misgraded": ""}
+{"stem": "0620_s23_ms_31", "question_id": "3d_i", "verdict": "ok", "reason": "p9 prints \"(substance that is) chemically combined with water\" [1]; JSON matches.", "answer_misgraded": ""}
+{"stem": "0620_s23_ms_31", "question_id": "3d_ii", "verdict": "ok", "reason": "p9 prints \"heat\" [1]; JSON matches.", "answer_misgraded": ""}
+{"stem": "0620_s23_ms_31", "question_id": "3e", "verdict": "ok", "reason": "p9 prints \"2(H2O) (1)\" / \"H2 (1)\" with subscripts; JSON p1 \"2(H2O)\", p2 \"H2\" match.", "answer_misgraded": ""}
+{"stem": "0620_s23_ms_31", "question_id": "4a", "verdict": "should-fix", "reason": "p9 prints \"**atom**(s) with the same number of protons(1)\" with \"atom\" in bold; JSON p1 has no underlined_required/emphasis flag, so a grader may credit \"elements with the same number of protons\" for p1. Texts and marks otherwise match.", "answer_misgraded": ""}
+{"stem": "0620_s23_ms_31", "question_id": "4b", "verdict": "ok", "reason": "p9 prints \"protons: 16 (1)\" / \"neutrons: 20 (1)\" / \"electrons: 18 (1)\"; JSON matches with labels.", "answer_misgraded": ""}
+{"stem": "0620_s23_ms_31", "question_id": "4c_i", "verdict": "ok", "reason": "p9 prints \"S + O2 on left horizontal line AND SO2 on right horizontal line\" [1]; JSON matches.", "answer_misgraded": ""}
+{"stem": "0620_s23_ms_31", "question_id": "4c_ii", "verdict": "ok", "reason": "p10 prints \"the energy of the reactants is greater than the energy of the product / the energy of S + O2 is greater than the energy of SO2\" [1]; JSON matches.", "answer_misgraded": ""}
+{"stem": "0620_s23_ms_31", "question_id": "4c_iii", "verdict": "ok", "reason": "p10 prints \"surroundings\" [1]; JSON matches.", "answer_misgraded": ""}
+{"stem": "0620_s23_ms_31", "question_id": "4d_i", "verdict": "ok", "reason": "p10 prints \"right hand electrode labelled cathode (1)\" / \"electrolyte labelled (1)\"; JSON matches.", "answer_misgraded": ""}
+{"stem": "0620_s23_ms_31", "question_id": "4d_ii", "verdict": "ok", "reason": "p10 prints four labelled 1-mark rows (product/observations at positive: oxygen/bubbles; negative: hydrogen/bubbles); JSON keeps all four labels. Not a tick table.", "answer_misgraded": ""}
+{"stem": "0620_s23_ms_31", "question_id": "4e", "verdict": "ok", "reason": "p10 prints \"sodium sulfate (1)\" / \"carbon dioxide (1)\" / \"water (1)\"; JSON matches.", "answer_misgraded": ""}
+{"stem": "0620_s23_ms_31", "question_id": "4f", "verdict": "ok", "reason": "p10 prints \"colourless\" [1]; JSON matches.", "answer_misgraded": ""}
+{"stem": "0620_s23_ms_31", "question_id": "5a", "verdict": "ok", "reason": "p10 prints \"1 mark each for any two of:\" with 4 bullets; JSON 4 x 1-mark points, sum cap 2, no heading point. Matches.", "answer_misgraded": ""}
+{"stem": "0620_s23_ms_31", "question_id": "5b", "verdict": "ok", "reason": "p11 prints \"to provide heat / increase temperature (1)\" / \"to produce carbon dioxide (from the combustion of carbon) (1)\"; JSON matches.", "answer_misgraded": ""}
+{"stem": "0620_s23_ms_31", "question_id": "5c_i", "verdict": "ok", "reason": "p11 prints \"mixture of a metal with another element\" with \"mixture\" underlined; JSON underlined_required [\"mixture\"]. Matches.", "answer_misgraded": ""}
+{"stem": "0620_s23_ms_31", "question_id": "5c_ii", "verdict": "ok", "reason": "p11 prints \"harder / stronger / more resistant to corrosion\" [1]; JSON matches.", "answer_misgraded": ""}
+{"stem": "0620_s23_ms_31", "question_id": "5d", "verdict": "ok", "reason": "p11 prints \"lead<nickel<iron<magnesium (2)  if 2 marks not scored: 1 mark for 1 pair adjacent reversed OR magnesium<iron<nickel<lead\"; JSON best(p1 2mk, p2 1mk, p3 1mk). Matches.", "answer_misgraded": ""}
+{"stem": "0620_s23_ms_31", "question_id": "6a_i", "verdict": "nit", "reason": "p11 prints \"1.0 (mol / dm3) / 2.0 (mol / dm3) / 1.5 (mol / dm3)\" as one 1-mark answer in row order of Table 6.1 (200 s, 100 s, 150 s); JSON keeps the order in one point but does not say the values are per row (200/100/150 s). Marks correct.", "answer_misgraded": ""}
+{"stem": "0620_s23_ms_31", "question_id": "6a_ii", "verdict": "ok", "reason": "p11 prints \"takes longer time / time increases\" [1]; JSON matches.", "answer_misgraded": ""}
+{"stem": "0620_s23_ms_31", "question_id": "6a_iii", "verdict": "ok", "reason": "p11 prints \"takes shorter time / time decreases\" [1]; JSON matches.", "answer_misgraded": ""}
+{"stem": "0620_s23_ms_31", "question_id": "6b", "verdict": "ok", "reason": "p11 prints \"filtration\" [1]; JSON matches.", "answer_misgraded": ""}
+{"stem": "0620_s23_ms_31", "question_id": "6c", "verdict": "ok", "reason": "p11 prints \"4th box down ticked (sodium nitrate)\" [1]; QP p11 4th box is sodium nitrate. JSON matches, names the box.", "answer_misgraded": ""}
+{"stem": "0620_s23_ms_31", "question_id": "7a_i", "verdict": "ok", "reason": "p11 prints \"circle around one or both COOH groups\" [1]; JSON matches.", "answer_misgraded": ""}
+{"stem": "0620_s23_ms_31", "question_id": "7a_ii", "verdict": "ok", "reason": "p11 prints \"C5H6O4\" (subscripts) [1]; JSON matches.", "answer_misgraded": ""}
+{"stem": "0620_s23_ms_31", "question_id": "7a_iii", "verdict": "ok", "reason": "p12 prints \"orange (1)\" / \"to colourless (1)\"; JSON matches.", "answer_misgraded": ""}
+{"stem": "0620_s23_ms_31", "question_id": "7b", "verdict": "should-fix", "reason": "p12 prints \"(family / group of similar) **compounds** with similar chemical properties (1)\" with \"compounds\" in bold; JSON p1 has no underlined_required flag on \"compounds\" (e.g. \"substances/elements with similar chemical properties\" could be credited). Marks otherwise match.", "answer_misgraded": ""}
+{"stem": "0620_s23_ms_31", "question_id": "7c", "verdict": "ok", "reason": "p12 prints \"magnesium ethanoate (1)\" / \"hydrogen (1)\"; JSON matches.", "answer_misgraded": ""}
+{"stem": "0620_s23_ms_31", "question_id": "7d", "verdict": "ok", "reason": "p12 prints \"88 (2)  If 2 marks not scored 1 mark for 32 (for O) OR 8 (for H)\"; JSON best(p1 88 2mk, p2 1mk). Matches.", "answer_misgraded": ""}
+{"stem": "0620_s23_ms_31", "question_id": "7e", "verdict": "ok", "reason": "p12 prints \"ethene (1)\" / \"steam / water (1)\"; JSON matches.", "answer_misgraded": ""}
+{"stem": "0620_s23_ms_31", "question_id": "8a", "verdict": "ok", "reason": "p12 prints \"1 mark each for any 2 of:\" with 4 bullets; JSON 4 points sum cap 2, no heading point. Matches.", "answer_misgraded": ""}
+{"stem": "0620_s23_ms_31", "question_id": "8b_i", "verdict": "ok", "reason": "p12 prints \"car engines\" [1]; JSON matches.", "answer_misgraded": ""}
+{"stem": "0620_s23_ms_31", "question_id": "8b_ii", "verdict": "ok", "reason": "p12 prints \"respiratory problems / photochemical smog\" [1]; JSON matches.", "answer_misgraded": ""}
+{"stem": "0620_s23_ms_31", "question_id": "8c_i", "verdict": "should-fix", "reason": "p13 prints \"**pair** of electrons (1)\" / \"(electron(s) shared) between **two** atoms (1)\" with \"pair\" and \"two\" in bold; JSON has no underlined_required on either, so \"atoms share electrons\" could get p1/p2 although the key words are missing. Marks otherwise match.", "answer_misgraded": ""}
+{"stem": "0620_s23_ms_31", "question_id": "8c_ii", "verdict": "ok", "reason": "p13 prints \"3 dot-and-cross bonding pairs between each H and N and no extra electrons on H (1)\" / \"Two non-bonding electrons on N (1)\"; JSON matches.", "answer_misgraded": ""}
+{"stem": "0620_s23_ms_31", "question_id": "8c_iii", "verdict": "ok", "reason": "p13 prints \"pH 10\" [1]; JSON matches.", "answer_misgraded": ""}
+{"stem": "0620_s23_ms_31", "question_id": "8c_iv", "verdict": "ok", "reason": "p13 prints \"1 mark each for any 3 of:\" with 7 bullets; JSON 7 points sum cap 3, texts verbatim, no heading point. Matches.", "answer_misgraded": ""}
