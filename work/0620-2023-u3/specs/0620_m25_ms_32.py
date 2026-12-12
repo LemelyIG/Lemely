@@ -21,6 +21,6 @@ cell(st, "4b_ii", "4b", 1, 8,
      notes="The scheme prints only a drawing of the displayed formula of chloroethane (the substitution product of ethane and chlorine), every bond drawn; the point describes that drawing.")
 A = ["cobalt has a high melting point / boiling point / lithium has a low melting point / boiling point",
      "cobalt has a high density / lithium has a low density", "cobalt is strong/hard / lithium is weak/soft"]
-cell(st, "2b", "2", 2, 7, "any two of:\n• " + "\n• ".join(A), [P(a) for a in A],
+cell(st, "2b", "2", 2, 6, "any two of:\n• " + "\n• ".join(A), [P(a) for a in A],
      notes="any two of the three, 1 mark each (det gave the points with no cap).", tests=[(["p1", "p2", "p3"], 2)], base_leaf=True)
 write(st)

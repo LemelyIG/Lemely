@@ -23,3 +23,4 @@ Unverified: a separate verifier thread checks these.
 - 04:42Z 0620_w25_ms_33: complete; unblocked: 4h ethanoic acid and 5g dot-and-cross written as faithful descriptions with printed marks kept; 2a/2b/4e_i/5c tables recovered; 4e_ii-4h and 5d-5g plus 7f recreated (det refusals had swallowed them; group nodes 4f/5d/5e added by post/0620_w25_ms_33.py); 6c_i marks 2 -> 1 (question paper [1], Q6 = 11); 6b_iii capped; 4a formula inline
 - 06:41Z 0620_m25_ms_32: complete; unblocked: 4b_ii drawn chloroethane written as a faithful description; 4a_ii and 6e formulas inline with subscripts; 2b capped
 - 06:41Z 0620_s25_ms_31: complete; unblocked: 4c drawn ethane written as a faithful description; 4e_i formula inline with subscripts; 4d_i capped
+- 06:41Z 0620_m25_ms_32: complete; page fix for 2b overlay (p6)

@@ -303,7 +303,7 @@
    "base_state": "det refusal: unmarked_rows (a multi-mark point over printed rows with no mark beside any row)",
    "parent_id": "2",
    "leaf_marks": 2,
-   "pdf_page": 7,
+   "pdf_page": 6,
    "printed_text": "any two of:\n• cobalt has a high melting point / boiling point / lithium has a low melting point / boiling point\n• cobalt has a high density / lithium has a low density\n• cobalt is strong/hard / lithium is weak/soft",
    "replace": {
     "type": "recall",
