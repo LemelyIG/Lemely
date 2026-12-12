@@ -18,7 +18,6 @@ from lemely.reference_admin.anomalies import rules
 from lemely.reference_admin.anomalies.rules import clear_cache, evaluate
 from lemely.reference_admin.datasets import boundaries, corpus_files, exam_dates, mark_schemes
 from lemely.reference_admin.datasets.boundaries import (
-    BoundaryMonth,
     ComponentKind,
     ComponentPayload,
     Month,
@@ -62,10 +61,11 @@ def check(row: dict[str, Any]) -> list[tuple[str, str, str]]:
     return [(f.field, f.message, f.level) for f in findings]
 
 
-def test_the_shared_month_type_is_unchanged_and_mark_schemes_and_corpus_files_keep_it() -> None:
-    assert get_args(Month) == ("may_june", "oct_nov", "feb_mar", "specimen")
-    assert get_args(BoundaryMonth) == (*get_args(Month), "january")
-    for module in (mark_schemes, corpus_files):
+def test_every_dataset_that_names_a_paper_shares_one_month_type_with_january() -> None:
+    """Pearson's January (migration 0081) reaches mark schemes and corpus files too (T0.4a)."""
+    assert get_args(Month) == ("may_june", "oct_nov", "feb_mar", "specimen", "january")
+    assert {month.value for month in SessionMonth} == set(get_args(Month))
+    for module in (mark_schemes, corpus_files, exam_dates):
         assert module.Month is boundaries.Month
 
 
