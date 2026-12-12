@@ -111,7 +111,7 @@ RUNS_DIR = SCRATCH / "l6" / "runs"
 GATEWAY_URL = "http://127.0.0.1:3425"
 HAIKU = "claude-haiku-5-5"
 #: Subjects the AI read covers (4MA1 has no det path, so no refusals to read).
-SUBJECTS = ("0610", "5070")
+SUBJECTS = ("0610", "0620", "5070")
 BATCH = 10  # cells per Opus pre-check batch
 CALL_DEADLINE_SECONDS = 120.0
 

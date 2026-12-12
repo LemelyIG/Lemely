@@ -86,9 +86,29 @@ class PipelineStepDTO(ApiModel):
 class BatchTabDTO(ApiModel):
     """A grading batch filter tab with a live count (data-backed)."""
 
-    id: Literal["all", "review", "graded", "processing"]
+    id: Literal["all", "processing", "review", "waiting", "released"]
     label: str
     count: str
+
+
+PaperLifecycle = Literal["processing", "review", "waiting", "released", "failed"]
+
+
+class PaperLinkDTO(ApiModel):
+    """Which student a batch paper is linked to (``None`` ids until a student is named).
+
+    ``state`` is the batch link state: ``reading``, ``auto``, ``confirmed``, ``declined``,
+    ``weak``, ``read_failed`` and also ``no_match``, ``no_name``, ``no_roster``.
+    """
+
+    state: str
+    studentId: str | None = None
+    studentName: str | None = None
+
+
+class PaperProgressDTO(ApiModel):
+    done: int
+    total: int
 
 
 class PaperSummaryDTO(ApiModel):
@@ -124,6 +144,16 @@ class PaperSummaryDTO(ApiModel):
     pageCount: int | None = None
     error: str | None = None
     canDelete: bool = False
+    lifecycle: PaperLifecycle = "processing"
+    openReviewCount: int = 0
+    openReviewQuestionCount: int = 0
+    reviewItemId: str | None = None
+    batchId: str | None = None
+    link: PaperLinkDTO | None = None
+    stage: str | None = None
+    progress: PaperProgressDTO | None = None
+    uploadedAt: datetime | None = None
+    attemptId: str | None = None
 
 
 class PaperListDTO(ApiModel):

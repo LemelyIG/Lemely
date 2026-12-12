@@ -41,7 +41,7 @@ describe("progress-ring.tsx (source)", () => {
 })
 
 describe("MarkPapersConsole.tsx renders its grading ring through ProgressRing (source)", () => {
-  const source = sourceOf("src/portals/teacher/papers/MarkPapersConsole.tsx")
+  const source = sourceOf("src/portals/teacher/papers/LedgerSheet.tsx")
 
   it("uses the shared primitive", () => {
     expect(source).toContain("<ProgressRing")

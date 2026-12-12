@@ -53,7 +53,7 @@ and ``student_id`` as plain FK columns.
 from __future__ import annotations
 
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Protocol, cast
 
@@ -62,16 +62,17 @@ import structlog
 from sqlalchemy import and_, or_, select
 from sqlalchemy.exc import IntegrityError
 
+from lemely.core.analytics import summarize_weaknesses
 from lemely.core.cover_match import MatchOutcome, RosterCandidate, demoted_to_weak
 from lemely.core.loose_schemas import MarkScheme
-from lemely.core.schemas import AccuracyReport, ExamMetadata
+from lemely.core.schemas import AccuracyReport, CorrectionResult, ExamMetadata
 from lemely.db.models.attempts import Attempt
 from lemely.db.models.enums import (
     ReviewStatus,
     Role,
     UploadStatus,
 )
-from lemely.db.models.ops import ReviewQueueItem
+from lemely.db.models.ops import ConsoleQuestionOverride, ReviewQueueItem
 from lemely.db.models.orgs import ClassEnrollment, SchoolClass
 from lemely.db.models.teacher_papers import TeacherPaper
 from lemely.db.models.teacher_upload_batches import TeacherUploadBatch
@@ -92,7 +93,7 @@ from lemely.db.upload_batch_repo import BatchNotFoundError, BatchReleasedError
 from lemely.db.uploader_scope import uploader_visible
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Iterator
+    from collections.abc import Collection, Iterator, Sequence
 
     from sqlalchemy.orm import Session, sessionmaker
     from sqlalchemy.sql import ColumnElement
@@ -459,7 +460,7 @@ class TeacherPaperRepository:
         )
         with self._sm() as session:
             row = session.scalars(stmt).one_or_none()
-            return None if row is None else self._snapshot(row)
+            return None if row is None else self._snapshots_with_overrides(session, [row])[0]
 
     def list_visible(
         self, *, viewer_id: uuid.UUID, viewer_role: Role, limit: int | None = None
@@ -477,7 +478,7 @@ class TeacherPaperRepository:
         if limit is not None:
             stmt = stmt.limit(limit)
         with self._sm() as session:
-            return [self._snapshot(r) for r in session.scalars(stmt)]
+            return self._snapshots_with_overrides(session, list(session.scalars(stmt)))
 
     def open_review_counts(self, paper_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, int]:
         """Open review-queue items per paper, in one query.
@@ -490,12 +491,24 @@ class TeacherPaperRepository:
         There is no visibility filter: pass ids a visibility-scoped read such as
         :meth:`list_visible` returned.
         """
+        return self._count_open_reviews(paper_ids, distinct_questions=False)
+
+    def open_review_question_counts(self, paper_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, int]:
+        """Distinct questions with open items per paper. Pass visibility-scoped paper ids."""
+        return self._count_open_reviews(paper_ids, distinct_questions=True)
+
+    def _count_open_reviews(
+        self, paper_ids: Collection[uuid.UUID], *, distinct_questions: bool
+    ) -> dict[uuid.UUID, int]:
         if not paper_ids:
             return {}
+        counted = (
+            sa.distinct(ReviewQueueItem.question_id) if distinct_questions else ReviewQueueItem.id
+        )
         stmt = (
             select(
                 ReviewQueueItem.teacher_paper_id,
-                sa.func.count(ReviewQueueItem.id),
+                sa.func.count(counted),
             )
             .where(
                 ReviewQueueItem.teacher_paper_id.in_(paper_ids),
@@ -505,6 +518,45 @@ class TeacherPaperRepository:
         )
         with self._sm() as session:
             return {pid: n for pid, n in session.execute(stmt) if pid is not None}
+
+    def oldest_open_review_item_ids(
+        self, paper_ids: Collection[uuid.UUID]
+    ) -> dict[uuid.UUID, uuid.UUID]:
+        """Each paper's oldest open review-queue item id, in one query (none open: absent).
+
+        No visibility filter: pass ids a visibility-scoped read such as :meth:`list_visible`
+        returned.
+        """
+        if not paper_ids:
+            return {}
+        stmt = (
+            select(ReviewQueueItem.teacher_paper_id, ReviewQueueItem.id)
+            .where(
+                ReviewQueueItem.teacher_paper_id.in_(paper_ids),
+                ReviewQueueItem.status == ReviewStatus.open,
+            )
+            .distinct(ReviewQueueItem.teacher_paper_id)
+            .order_by(
+                ReviewQueueItem.teacher_paper_id,
+                ReviewQueueItem.created_at,
+                ReviewQueueItem.id,
+            )
+        )
+        with self._sm() as session:
+            return {pid: iid for pid, iid in session.execute(stmt) if pid is not None}
+
+    def released_batch_ids(self, batch_ids: Collection[uuid.UUID]) -> set[uuid.UUID]:
+        """Which of ``batch_ids`` are released, in one query.
+
+        No visibility filter: pass the ``batch_id`` of rows a visibility-scoped read returned.
+        """
+        if not batch_ids:
+            return set()
+        stmt = select(TeacherUploadBatch.id).where(
+            TeacherUploadBatch.id.in_(batch_ids), TeacherUploadBatch.released_at.is_not(None)
+        )
+        with self._sm() as session:
+            return set(session.scalars(stmt))
 
     def uploader_names(self, user_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, str]:
         """Display name (else email) per user, for attributing a colleague's paper.
@@ -537,7 +589,7 @@ class TeacherPaperRepository:
             .order_by(TeacherPaper.created_at, TeacherPaper.id)
         )
         with self._sm() as session:
-            return [self._snapshot(r) for r in session.scalars(stmt)]
+            return self._snapshots_with_overrides(session, list(session.scalars(stmt)))
 
     def recent_groups(
         self, *, viewer_id: uuid.UUID, viewer_role: Role, limit: int
@@ -1366,6 +1418,51 @@ class TeacherPaperRepository:
                 .where(TeacherPaper.id == paper_id, TeacherPaper.deleted_at.is_(None))
                 .values(**values)
             )
+
+    def _snapshots_with_overrides(
+        self, session: Session, rows: Sequence[TeacherPaper]
+    ) -> list[TeacherPaperRow]:
+        """Snapshots for authorized reads: teacher mark corrections applied over the AI report.
+
+        ``report_json`` is never changed; the overlay exists only on the returned
+        copies, so the worker's ``get`` and a regrade still see the AI marks. One
+        query loads the overrides of every paper.
+        """
+        marks: dict[uuid.UUID, dict[str, int]] = {}
+        if rows:
+            for paper_id, question_id, awarded in session.execute(
+                select(
+                    ConsoleQuestionOverride.teacher_paper_id,
+                    ConsoleQuestionOverride.question_id,
+                    ConsoleQuestionOverride.awarded_marks,
+                ).where(ConsoleQuestionOverride.teacher_paper_id.in_([r.id for r in rows]))
+            ):
+                marks.setdefault(paper_id, {})[question_id] = awarded
+        return [self._overlay(self._snapshot(r), marks.get(r.id)) for r in rows]
+
+    @staticmethod
+    def _overlay(snap: TeacherPaperRow, marks: dict[str, int] | None) -> TeacherPaperRow:
+        if snap.report is None or not marks:
+            return snap
+        correction = snap.report.correction
+        questions = [
+            q.model_copy(update={"awarded_marks": min(marks[q.question_id], q.maximum_marks)})
+            if q.question_id in marks
+            else q
+            for q in correction.questions
+        ]
+        if questions == correction.questions:
+            return snap
+        # Re-validate so totals, optional-question selection and review flags follow the rubric.
+        corrected = CorrectionResult.model_validate(
+            {**correction.model_dump(), "questions": [q.model_dump() for q in questions]}
+        )
+        return replace(
+            snap,
+            report=snap.report.model_copy(
+                update={"correction": corrected, "weaknesses": summarize_weaknesses(corrected)}
+            ),
+        )
 
     def _snapshot(self, row: TeacherPaper) -> TeacherPaperRow:
         progress = (

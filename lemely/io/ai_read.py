@@ -1133,6 +1133,7 @@ _CAP_LEAD = re.compile(r"\bmax(?:imum)?\.?(?:\s+of)?\s*$", re.IGNORECASE)
 _ANY_OTHER = re.compile(rf"any\s+other\s+{_N}\b", re.IGNORECASE)
 _MAX_N = re.compile(rf"\bmax(?:imum)?\.?(?:\s+of)?\s+{_N}\b", re.IGNORECASE)
 _ANY_N = re.compile(rf"\bany\s+{_N}\b", re.IGNORECASE)
+_PICK_N_EACH = re.compile(rf"\b1\s+mark\s+each\s+for\s+any\s+{_N}\s+(?:of|from)\b", re.IGNORECASE)
 _EITHER_LINE = re.compile(r"^\s*either\b", re.IGNORECASE | re.MULTILINE)
 _OR_LINE = re.compile(r"^\s*OR\b", re.MULTILINE)
 
@@ -1504,6 +1505,8 @@ def _check_unmarked_table(
     """
     banded = _BAND.search(source) is not None
     tariff = refusal.marks
+    if not banded and any(_number(m[1]) == tariff for m in _PICK_N_EACH.finditer(source)):
+        return  # "1 mark each for any two of:" is a pick-N list, not a table with no marker per row
     worth = {point.id: point.marks for point in reply.points if point.marks > 0}
     one_point = len(worth) == 1 and next(iter(worth.values())) == tariff
     if banded and (graded := _graded_band(source, tariff)) is not None:

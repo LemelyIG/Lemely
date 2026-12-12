@@ -6,7 +6,7 @@ import { getUnsubmittedScanSnapshot, setHasUnsubmittedScan } from "../../src/lib
 /**
  * `readSharedScan()` (`sharedScan.ts`) deletes its Cache Storage entry as
  * part of reading it, so once read, a shared scan lives only in
- * `CorrectPaper.tsx`'s (or `Grading.tsx`'s) React state. `UpdateToast.tsx`'s
+ * `CorrectPaper.tsx`'s (or `MarkPapers.tsx`'s) React state. `UpdateToast.tsx`'s
  * "Reload" action persists indefinitely (`duration: 0`) and, until this
  * guard, would call `applyUpdate()` unconditionally — reloading before the
  * reader submits loses the file with no recovery path. This module is the
@@ -35,8 +35,8 @@ describe("activeScanGuard wiring (source-text gate — component rendering is ou
     join(import.meta.dirname, "..", "..", "src", "portals", "student", "screens", "CorrectPaper.tsx"),
     "utf8",
   )
-  const gradingSource = readFileSync(
-    join(import.meta.dirname, "..", "..", "src", "portals", "teacher", "papers", "MarkPapersConsole.tsx"),
+  const uploadSource = readFileSync(
+    join(import.meta.dirname, "..", "..", "src", "portals", "teacher", "screens", "upload", "MarkPapers.tsx"),
     "utf8",
   )
   const updateToastSource = readFileSync(
@@ -53,12 +53,12 @@ describe("activeScanGuard wiring (source-text gate — component rendering is ou
     expect(correctPaperSource).toMatch(/setHasUnsubmittedScan\(unsent\)/)
   })
 
-  it("Grading reports its scan to the guard", () => {
-    expect(gradingSource).toMatch(/setHasUnsubmittedScan\(/)
+  it("Teacher Upload reports its scan to the guard", () => {
+    expect(uploadSource).toMatch(/setHasUnsubmittedScan\(/)
   })
 
-  it("Grading also picks up a shared/launched scan, same as CorrectPaper", () => {
-    expect(gradingSource).toMatch(/readSharedScan\(/)
+  it("Teacher Upload also picks up a shared/launched scan, same as CorrectPaper", () => {
+    expect(uploadSource).toMatch(/readSharedScan\(/)
   })
 
   it("UpdateToast checks the guard before applying the update", () => {

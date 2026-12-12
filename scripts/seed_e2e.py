@@ -376,19 +376,23 @@ from lemely.core.tutor_outcomes import (
     outcome_for_subject,
 )
 from lemely.db.attempt_repo import AttemptRepository
+from lemely.db.models import PlanTier, Subscription
 from lemely.db.models.academic import Subject
 from lemely.db.models.attempts import Upload
+from lemely.db.models.billing import PlanAudience
 from lemely.db.models.engagement import XpEvent
 from lemely.db.models.enums import (
     BookingParty,
     BookingState,
     DifficultySource,
+    PlanInterval,
     QuestionSource,
     QuizQuestionStatus,
     ReportReason,
     ReportResolution,
     ReportTargetType,
     Role,
+    SubscriptionStatus,
     TutorAccessAction,
     TutoringMode,
     UploadStatus,
@@ -605,7 +609,7 @@ def review_item_source_scan(variant: str = "a") -> bytes:
 def review_item_scheme() -> MarkScheme:
     """The point-based scheme behind the review-queue item's own question (T-08).
 
-    Three independent points, one mark each -- deliberately not the same
+    The reviewed question has three independent points, one mark each -- deliberately not the same
     scheme object as :func:`self_review_scheme` (a different question, a
     different student's attempt, and a different paper number): confusing
     the two would mean a Playwright spec against ``/teacher/review`` and one
@@ -621,7 +625,7 @@ def review_item_scheme() -> MarkScheme:
             session_month=LooseSessionMonth.MAY_JUNE,
             session_year=2024,
             paper_type=PaperType.THEORY_CORE,
-            maximum_mark=3,
+            maximum_mark=12,
             scheme_format=SchemeFormat.POINT_BASED,
         ),
         questions=[
@@ -635,7 +639,40 @@ def review_item_scheme() -> MarkScheme:
                     AnswerPoint(id="p3", point="Final answer to correct precision", marks=1),
                 ],
             ),
+            SchemeQuestion(
+                id="2",
+                marks=9,
+                type=SchemeQuestionType.RECALL,
+                answer_points=[
+                    AnswerPoint(id="p1", point="Correct working", marks=8),
+                    AnswerPoint(id="p2", point="Correct units", marks=1),
+                ],
+            ),
         ],
+    )
+
+
+def inactive_review_report() -> AccuracyReport:
+    """Three verdicts on question 1; question 2 keeps the paper at the roster's 75%."""
+    return accuracy_report_for_score(
+        INACTIVE_SCORE,
+        paper_number=1,
+        confidence=ConfidenceBand.LOW,
+        confidence_score=REVIEW_ITEM_CONFIDENCE_SCORE,
+        needs_teacher_review=True,
+        matched_point_ids=REVIEW_ITEM_MATCHED_POINT_IDS,
+        point_verdicts=review_item_point_verdicts(),
+        source_box=REVIEW_ITEM_SOURCE_BOX,
+        extra_question=CorrectedQuestion(
+            question_id="2",
+            awarded_marks=8,
+            maximum_marks=9,
+            confidence=ConfidenceBand.HIGH,
+            confidence_score=1.0,
+            needs_teacher_review=False,
+            marker_source="deterministic",
+            matched_point_ids=["p1"],
+        ),
     )
 
 
@@ -1139,6 +1176,7 @@ def accuracy_report_for_score(
     source_box: SourceBox | None = None,
     plagiarism_flagged: bool = False,
     boundary_source: Literal["exact", "subject_default", "global_default"] = "subject_default",
+    extra_question: CorrectedQuestion | None = None,
 ) -> AccuracyReport:
     """Build a minimal, valid :class:`AccuracyReport` carrying ``score``.
 
@@ -1194,10 +1232,14 @@ def accuracy_report_for_score(
     percentage, grade = score
     awarded = round(percentage)
     maximum = 100
+    # A question carrying per-point verdicts is marked out of its scheme's points, so the
+    # review screen's ticks can add up to Lemely's mark.
+    question_awarded = len(matched_point_ids or []) if point_verdicts else awarded
+    question_maximum = len(point_verdicts) if point_verdicts else maximum
     question = CorrectedQuestion(
         question_id="1",
-        awarded_marks=awarded,
-        maximum_marks=maximum,
+        awarded_marks=question_awarded,
+        maximum_marks=question_maximum,
         confidence=confidence,
         confidence_score=confidence_score,
         needs_teacher_review=needs_teacher_review,
@@ -1216,7 +1258,12 @@ def accuracy_report_for_score(
         source_box=source_box,
         plagiarism_flagged=plagiarism_flagged,
     )
-    correction = CorrectionResult(metadata=_exam_metadata(paper_number), questions=[question])
+    questions = [question] if extra_question is None else [question, extra_question]
+    correction = CorrectionResult(metadata=_exam_metadata(paper_number), questions=questions)
+    if point_verdicts or extra_question is not None:
+        awarded = correction.awarded_marks
+        maximum = correction.maximum_marks
+        percentage = round(100 * awarded / maximum, 2) if maximum else 0.0
     weaknesses = WeaknessReport(weak_areas=[])
     prediction = GradePrediction(
         awarded_marks=awarded,
@@ -1888,6 +1935,7 @@ def build_result_payload(
     study_plan: dict[str, Any],
     engagement: dict[str, Any],
     deletion: dict[str, Any],
+    mark_papers: dict[str, Any],
     tutoring: dict[str, Any],
 ) -> dict[str, Any]:
     """Assemble the documented output contract from already-computed pieces.
@@ -1929,6 +1977,7 @@ def build_result_payload(
         "studyPlan": study_plan,
         "engagement": engagement,
         "deletion": deletion,
+        "markPapers": mark_papers,
         "tutoring": tutoring,
     }
 
@@ -1947,6 +1996,40 @@ def _log(message: str) -> None:
 #: payer without one is refused at checkout with 422 ``phone_required``). Shared by every
 #: seeded account on purpose: phones are not unique, and the e2e suite never reads it back.
 SEED_PHONE = "+201012345678"
+
+
+SEED_TEACHER_SEATS = 50
+
+
+def _grant_seed_teacher_seats(teacher_id: uuid.UUID) -> None:
+    """Give a seed teacher a complimentary plan so class joins can claim seats."""
+    tier_id = uuid.uuid4()
+    with get_sessionmaker().begin() as session:
+        session.add(
+            PlanTier(
+                id=tier_id,
+                code=f"seed_{tier_id.hex[:8]}",
+                name="Seed",
+                price_minor=0,
+                interval=PlanInterval.monthly,
+                audience=PlanAudience.teacher,
+                allowance_units=0,
+                included_seats=SEED_TEACHER_SEATS,
+                seat_allowance_units=0,
+                extra_seat_price_minor=0,
+                is_active=True,
+            )
+        )
+        session.flush()
+        session.add(
+            Subscription(
+                user_id=teacher_id,
+                payer_user_id=None,
+                plan_tier_id=tier_id,
+                status=SubscriptionStatus.active,
+                extra_seats=0,
+            )
+        )
 
 
 def _signup_account(
@@ -1972,6 +2055,8 @@ def _signup_account(
         phone=SEED_PHONE,
         email_verified=email_verified,
     )
+    if role is Role.teacher:
+        _grant_seed_teacher_seats(result.user_id)
     return {
         "userId": str(result.user_id),
         "email": email,
@@ -2687,6 +2772,109 @@ def seed_tutoring_fixture(
     }
 
 
+def _seed_mark_papers(
+    teacher: dict[str, Any], class_service: ClassService, run_tag: str
+) -> dict[str, Any]:
+    """The seeded teacher's papers in every Mark papers lifecycle state.
+
+    ``processing`` (in a batch, cover not read yet, so its link reads ``reading``), ``review``
+    (graded, one open review item, link ``weak``), ``waiting`` (graded, nothing open, batch not
+    released) and ``released`` (batch released, linked to a dedicated student in a dedicated
+    class, so the student's attempt exists). The student and class are new on purpose: they
+    stay out of the roster class, whose figures ``teacher-journey.spec.ts`` pins.
+    """
+    teacher_uuid = uuid.UUID(teacher["userId"])
+    repo = deps.get_teacher_paper_repo()
+    student = _signup_account("mark-papers-student", Role.student, run_tag)
+    student_uuid = uuid.UUID(student["userId"])
+    klass = class_service.create_class(teacher_uuid, f"Zz Mark Papers Class {run_tag}")
+    assert klass.join_code is not None  # noqa: S101 - always generated, see create_class
+    class_service.join_by_code(student_uuid, klass.join_code)
+
+    def upload(name: str, *, batch_id: uuid.UUID | None = None) -> uuid.UUID:
+        paper_id = uuid.uuid4()
+        repo.create(
+            paper_id=paper_id,
+            uploaded_by=teacher_uuid,
+            storage_path=f"teacher/{teacher_uuid}/{paper_id.hex}/scan.pdf",
+            scheme_storage_path=None,
+            original_filename=name,
+            content_type="application/pdf",
+            byte_size=4096,
+            batch_id=batch_id,
+            own_batch=batch_id is None,
+        )
+        return paper_id
+
+    def batch_of(paper_id: uuid.UUID) -> uuid.UUID:
+        row = repo.get_visible(paper_id, viewer_id=teacher_uuid, viewer_role=Role.teacher)
+        assert row is not None and row.batch_id is not None  # noqa: S101 - own_batch above
+        return row.batch_id
+
+    def finish(paper_id: uuid.UUID, report: AccuracyReport) -> None:
+        assert repo.claim_run(paper_id)  # noqa: S101 - a fresh paper is always claimable
+        repo.finish(paper_id, report, run_token=repo.run_token(paper_id))
+
+    # Queued papers appear in the marking step too. Without a claimed run, this
+    # fixture cannot turn into a stale worker failure while the suite is running.
+    processing = upload("e2e-marking.pdf")
+
+    review = upload("e2e-needs-review.pdf")
+    finish(
+        review,
+        accuracy_report_for_score(
+            (60.0, "C"),
+            paper_number=1,
+            confidence=ConfidenceBand.LOW,
+            confidence_score=0.5,
+            needs_teacher_review=True,
+        ),
+    )
+    waiting = upload("e2e-waiting.pdf")
+    finish(waiting, accuracy_report_for_score((85.0, "A"), paper_number=2))
+    released = upload("e2e-released.pdf")
+    finish(released, accuracy_report_for_score((78.0, "B"), paper_number=3))
+
+    released_batch = batch_of(released)
+    with get_sessionmaker().begin() as session:
+        for paper_id, state in (
+            (review, "weak"),
+            (waiting, "declined"),
+        ):
+            session.execute(
+                sa.text("UPDATE teacher_papers SET link_state = :s WHERE id = :i"),
+                {"s": state, "i": paper_id},
+            )
+        session.execute(
+            sa.text(
+                "UPDATE teacher_papers SET link_state = 'confirmed', student_id = :st WHERE id = :i"
+            ),
+            {"st": student_uuid, "i": released},
+        )
+    deps.get_upload_batch_repo().release(released_batch, actor_id=teacher_uuid)
+    attempt_id = repo.sync_released_attempt(released)
+    if attempt_id is None:
+        raise RuntimeError("The released mark-papers paper did not get its student attempt")
+    with get_sessionmaker()() as session:
+        item_id = session.scalars(
+            sa.text(
+                "SELECT id FROM review_queue WHERE teacher_paper_id = :i AND status = 'open' "
+                "ORDER BY created_at, id LIMIT 1"
+            ),
+            {"i": review},
+        ).one()
+    return {
+        "student": student,
+        "processingPaperId": str(processing),
+        "reviewPaperId": str(review),
+        "reviewItemId": str(item_id),
+        "waitingPaperId": str(waiting),
+        "releasedPaperId": str(released),
+        "releasedBatchId": str(released_batch),
+        "releasedAttemptId": str(attempt_id),
+    }
+
+
 def seed(*, run_tag: str | None = None) -> dict[str, Any]:
     """Seed the live stack end to end and return the output-contract payload.
 
@@ -2814,19 +3002,9 @@ def seed(*, run_tag: str | None = None) -> dict[str, Any]:
         "application/pdf",
     )
 
-    inactive_report = accuracy_report_for_score(
-        INACTIVE_SCORE,
-        paper_number=1,
-        confidence=ConfidenceBand.LOW,
-        confidence_score=REVIEW_ITEM_CONFIDENCE_SCORE,
-        needs_teacher_review=True,
-        matched_point_ids=REVIEW_ITEM_MATCHED_POINT_IDS,
-        point_verdicts=review_item_point_verdicts(),
-        source_box=REVIEW_ITEM_SOURCE_BOX,
-    )
     inactive_attempt_id = attempt_repo.persist_correction(
         user_id=inactive["userId"],
-        report=inactive_report,
+        report=inactive_review_report(),
         upload_id=inactive_upload_id,
         recorded_at=inactive_recorded_at(now).isoformat(),
         mark_scheme=review_item_scheme(),
@@ -3916,6 +4094,8 @@ def seed(*, run_tag: str | None = None) -> dict[str, Any]:
         "consolePaperId": str(deletion_console_paper_id),
     }
 
+    mark_papers_dict = _seed_mark_papers(teacher, class_service, run_tag)
+
     _log("Creating the tutoring accounts and seeding the tutoring marketplace (T29)")
     tutoring_accounts = TutoringSeedAccounts(
         platform_admin=_signup_account(
@@ -3967,6 +4147,7 @@ def seed(*, run_tag: str | None = None) -> dict[str, Any]:
         study_plan=study_plan_dict,
         engagement=engagement_dict,
         deletion=deletion_dict,
+        mark_papers=mark_papers_dict,
         tutoring=tutoring_dict,
     )
 

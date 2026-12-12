@@ -32,105 +32,23 @@ function readSource(relativePath: string): string {
   return stripComments(readFileSync(join(ROOT, relativePath), "utf8"))
 }
 
-describe("MarkPapersConsole.tsx — the delete control is not trapped inside the open control", () => {
+describe("MarkPapersConsole.tsx — deleting a paper", () => {
   const source = readSource("src/portals/teacher/papers/MarkPapersConsole.tsx")
+  const sheet = readSource("src/portals/teacher/papers/LedgerSheet.tsx")
 
-  it("PaperCard's open target carries no onKeyDown of its own", () => {
-    // A real <button> needs none — native Enter/Space activation is exactly
-    // what made the old manual onKeyDown (and the bubbling it caused)
-    // unnecessary in the first place.
-    const body = functionBody(source, "PaperCard")
-    expect(body).not.toMatch(/onKeyDown/)
+  it("lives in the paper's sheet, never inside a card's open control", () => {
+    expect(sheet).toContain("onDelete ? (")
+    expect(readSource("src/portals/teacher/papers/LedgerCard.tsx")).not.toMatch(/Delete/)
   })
 
-  it("PaperCard's open target is a real <button>, not a role=\"button\" div", () => {
-    const body = functionBody(source, "PaperCard")
-    expect(body).toMatch(/<button\s/)
-    expect(body).not.toMatch(/role="button"/)
-  })
-
-  it("the visible focus ring lives on the container, as a box-shadow, not an outline", () => {
-    // Review finding, third pass: index.css's global `:focus-visible` rule
-    // (~:776) sits outside any `@layer`, so it overrides every Tailwind
-    // `focus-visible:outline-*` utility app-wide — an *inset* offset
-    // (second pass) lost to it exactly as the outset one (first pass) did,
-    // because the class string never controlled the computed outline to
-    // begin with. A `box-shadow` ring on the container sidesteps the
-    // global rule entirely (it sets `outline`, never `box-shadow`) without
-    // editing that pre-existing, app-wide rule. Source text alone cannot
-    // prove the ring is *visible* — see the "Fix 3" section of
-    // .superpowers/sdd-deletion/task-17-report.md for the computed-style
-    // proof (a real browser, tabbed via the keyboard, reading
-    // getComputedStyle) — but it can prove the outline approach is gone
-    // and the box-shadow approach is present.
-    const body = functionBody(source, "PaperCard")
-    expect(body).not.toMatch(/focus-visible:outline/)
-    expect(body).toMatch(/has-\[\[data-open-trigger\]:focus-visible\]:ring-2/)
-    expect(body).toMatch(/has-\[\[data-open-trigger\]:focus-visible\]:ring-primary/)
-  })
-
-  it("the ring selector names the open button specifically, not any focused descendant", () => {
-    // A bare `has-[:focus-visible]` would also fire when the delete
-    // button (a sibling, but still a direct child of the same container)
-    // is focused, stacking this ring on top of that button's own separate
-    // one. `data-open-trigger` on the open button, referenced from the
-    // container's selector, is what keeps the two rings from doubling up.
-    const body = functionBody(source, "PaperCard")
-    expect(body).toMatch(/data-open-trigger=""/)
-  })
-
-  it("carries a forced-colors outline for Windows High Contrast, where box-shadow does not render (WCAG 2.4.7)", () => {
-    const body = functionBody(source, "PaperCard")
-    expect(body).toMatch(/forced-colors:has-\[\[data-open-trigger\]:focus-visible\]:outline\b/)
-    expect(body).toMatch(/forced-colors:has-\[\[data-open-trigger\]:focus-visible\]:outline-2/)
-  })
-
-  it("the hover lift lives on the container, not the clipped button, and is guarded for touch", () => {
-    // Same review pass, Minor 1: `hover:-translate-y-0.5` on the button
-    // shifted only the button's own content inside the container's fixed
-    // frame — clipping the thumbnail's top edge and leaving a gap at the
-    // bottom. `has-[:hover]` on the container moves the whole card as one
-    // box instead, since a container's `overflow-hidden` clips its
-    // children, never its own transform. `[@media(hover:hover)]` guards
-    // it for touch — unlike the kit's own `hover:` utility, arbitrary
-    // `has-[:hover]` carries no such guard by default, so a tap could
-    // otherwise leave the card stuck lifted after the finger lifts.
-    const body = functionBody(source, "PaperCard")
-    expect(body).toMatch(/\[@media\(hover:hover\)\]:has-\[:hover\]:-translate-y-0\.5/)
-    expect(body).not.toMatch(/\bhover:-translate-y-0\.5/)
-  })
-
-  it("DeletePaperControl renders after the open button closes, as its sibling", () => {
-    // A crude but effective structural proof: if the delete control's own
-    // render were still nested inside the open button's JSX, the button's
-    // closing tag could not appear in the source before it.
-    const body = functionBody(source, "PaperCard")
-    const buttonCloseIndex = body.indexOf("</button>")
-    const deleteControlIndex = body.indexOf("<DeletePaperControl")
-    expect(buttonCloseIndex).toBeGreaterThan(-1)
-    expect(deleteControlIndex).toBeGreaterThan(buttonCloseIndex)
-  })
-
-  it("DeletePaperControl's own render carries no aria-hidden on an interactive control", () => {
-    const body = functionBody(source, "DeletePaperControl")
-    expect(body).not.toMatch(/aria-hidden/)
-  })
-
-  it("DeletePaperControl's trigger needs no stopPropagation — it has no ancestor onClick to escape", () => {
-    const body = functionBody(source, "DeletePaperControl")
-    expect(body).not.toMatch(/stopPropagation/)
-  })
-
-  it("the delete trigger's tap target meets the 44px floor (BUILD/REDESIGN-MISSION.md)", () => {
-    const body = functionBody(source, "DeletePaperControl")
-    expect(body).toMatch(/min-w-11/)
-    expect(body).toMatch(/min-h-11/)
+  it("offers delete only to the uploader with the role's permission", () => {
+    expect(source).toContain('useCan("manage_classes")')
+    expect(source).toContain("sheetPaper?.canDelete && canDeleteRole")
   })
 
   it("names the real retention window rather than a vague 'for a while'", () => {
-    const body = functionBody(source, "DeletePaperControl")
-    expect(body).toMatch(/RETENTION_DAYS/)
-    expect(body).not.toMatch(/for a while/)
+    expect(source).toMatch(/RETENTION_DAYS/)
+    expect(source).not.toMatch(/for a while/)
   })
 })
 

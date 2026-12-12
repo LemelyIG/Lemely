@@ -25,7 +25,7 @@ export function QueueRow({ item, focused, gone, selecting, picked, onOpen, onPic
       <button
         type="button"
         data-review-row={item.itemId}
-        data-gone={gone || undefined}
+        data-gone={gone ? "" : undefined}
         aria-current={!selecting && focused ? "true" : undefined}
         aria-pressed={selecting ? picked : undefined}
         aria-disabled={selecting && !canPick ? true : undefined}
