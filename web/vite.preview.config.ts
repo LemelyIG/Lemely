@@ -51,6 +51,7 @@ export default defineConfig({
         index: previewEntry("index"),
         directions: previewEntry("directions"),
         "redesign-kit": previewEntry("redesign-kit"),
+        "keep-your-place": previewEntry("keep-your-place"),
       },
     },
   },
