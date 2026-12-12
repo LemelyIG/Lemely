@@ -1,5 +1,23 @@
 # Verification: 0625 2023+ u2 (independent verifier thread, cloud, unsigned)
 
+## Re-check at 7e549e80 (fixes after b746a6e1): all 11 verified papers pass
+
+Leafdiff against b746a6e1: only the 17 leaves in the fixer's report changed (m25_62 1d_i; s24_32 3a, 4b_i, 9a, 9b_ii,
+11b; s24_42 3a, 3b, 5b_i, 5b_ii, 7b_ii; w24_51 2b_ii; w24_52 2d_ii, 2f, 3g; w24_61 2b, 3b). Every paper still sums
+to 40/80. Each changed leaf checked against the printed MS (and QP where it matters):
+- Defect (4) fixed: s24_32 3a (M0/A1 single point), 9b_ii and 11b (M1/A1 as best(M, M+A)); s24_42 5b_i and 5b_ii
+  (M1/A1 routes + B1); s24_42 3b (A3 or C1 C1 routes, QP says 'Show your working').
+- Underlines now required as printed: s24_32 4b_i 'water' (bullet 3 only, split out), 9a 'insulation'; s24_42 3a
+  'gravitational', 7b_ii 'increases'/'iron'/'copper'; w24_52 3g and w24_61 3b 'screen'.
+- Column labels: w24_51 2b_ii and w24_61 2b (t / theta), w24_52 2d_ii/2f (V_PQ / V_QR / I). m25_62 1d_i reads 'lX'.
+- w24_52 Q4 (should-fix kept): MP4 and MP6 are closed 'one from' lists with underlined words, so they can be split
+  like 3g. The fixer left them in notes; not blocking, because a marker reading the note still applies the underline.
+Defect sweep on all 11 papers: (1) no penalty or zero-point leaves; (2) no unlabelled ordered blanks; (4) every
+M/A and A/C row uses a best route or a single point. w24_62 stays blocked for the owner.
+For the owner: s24_42 3b scores a bare 5.9 m/s as 0 (no bare-answer mark printed; 'Show your working' in the QP);
+1b on the same paper gives full marks to a bare answer under principle 6. Please confirm 3b.
+
+
 Branch commit checked: 2698e8ea. All 22 PDFs (11 MS + 11 QP) re-fetched from the URLs in progress.md; every sha256
 matches. Packets from make_packets.py (tools/scheme-pipeline-import @ 9ba003a2) with --check-all: every leaf compared
 with the printed page image (QP where a leaf depends on a table, figure or "Show your working"). No model API used.

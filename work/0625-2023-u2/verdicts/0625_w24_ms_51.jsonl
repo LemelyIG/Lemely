@@ -7,7 +7,7 @@
 {"stem": "0625_w24_ms_51", "question_id": "1g", "verdict": "ok", "reason": "'At least 3 additional values' [1], 'All within distance x with a minimum value of 25 cm' [1] match.", "answer_misgraded": ""}
 {"stem": "0625_w24_ms_51", "question_id": "2a", "verdict": "ok", "reason": "'Realistic room temperature' [1] matches.", "answer_misgraded": ""}
 {"stem": "0625_w24_ms_51", "question_id": "2b_i", "verdict": "ok", "reason": "'Temperatures decreasing as time passes' [1], 'All temperatures to at least 1°C' [1] match.", "answer_misgraded": ""}
-{"stem": "0625_w24_ms_51", "question_id": "2b_ii", "verdict": "ok", "reason": "'°C, min' [1] matches.", "answer_misgraded": ""}
+{"stem": "0625_w24_ms_51", "question_id": "2b_ii", "verdict": "ok", "reason": "Re-verified at 7e549e80: Print '°C, min' [1]; QP Table 2.1 headings t / and θ /. Point now 't / min and θ / °C'.", "answer_misgraded": ""}
 {"stem": "0625_w24_ms_51", "question_id": "2c", "verdict": "ok", "reason": "Unmarked 'Graph:' lead-in repeated on four 1-mark rows, verbatim.", "answer_misgraded": ""}
 {"stem": "0625_w24_ms_51", "question_id": "2d", "verdict": "ok", "reason": "'Statement to match graph line' [1], 'Explanation to match statement and line.' [1] match.", "answer_misgraded": ""}
 {"stem": "0625_w24_ms_51", "question_id": "2e", "verdict": "ok", "reason": "'Avoids line-of-sight / parallax error' [1] matches.", "answer_misgraded": ""}
