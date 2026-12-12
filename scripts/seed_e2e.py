@@ -420,7 +420,10 @@ from lemely.runtime.supabase_env import ensure_supabase_env
 from lemely.web import deps
 
 if TYPE_CHECKING:
+    from collections.abc import Collection
+
     from sqlalchemy.orm import Session, sessionmaker
+    from sqlalchemy.sql.dml import ReturningDelete
 
     from lemely.auth.service import AuthResult
     from lemely.core.booking import BookingStateLit
@@ -1085,6 +1088,23 @@ def build_email(role_label: str, run_tag: str) -> str:
 def build_password(run_tag: str) -> str:
     """A deterministic, per-run-unique password (not a literal secret)."""
     return f"Seed-{run_tag}-Aa1!"
+
+
+def seeded_xp_purge_statement(user_ids: Collection[uuid.UUID]) -> ReturningDelete[tuple[uuid.UUID]]:
+    """The ``DELETE`` that clears XP for ``user_ids`` only, returning the deleted ids.
+
+    Scoped by user id so a seed run never removes another e2e session's XP on the
+    same stack (issue #251). An empty list is refused: ``IN ()`` would delete
+    nothing, and a caller that passes no ids has lost track of its own students.
+    """
+    if not user_ids:
+        raise ValueError("The XP purge needs at least one seeded user id.")
+    return sa_delete(XpEvent).where(XpEvent.user_id.in_(list(user_ids))).returning(XpEvent.id)
+
+
+def purge_seeded_xp(session: Session, user_ids: Collection[uuid.UUID]) -> int:
+    """Delete the XP rows of ``user_ids`` in ``session`` and return how many went."""
+    return len(session.execute(seeded_xp_purge_statement(user_ids)).all())
 
 
 def declining_recorded_ats(now: datetime) -> list[datetime]:
@@ -3804,10 +3824,16 @@ def seed(*, run_tag: str | None = None) -> dict[str, Any]:
     # EQUAL RANK (equal effort, equal standing), so the ordering assertion
     # would collapse into an all-tied board that looks like a considered
     # product decision rather than a seed defect.
+    #
+    # The purge is scoped to the board's own students (issue #251). An unscoped
+    # delete wiped every other e2e session's XP on the same stack mid-run, which
+    # surfaced as flaky leaderboard assertions in the OTHER session's specs.
+    leaderboard_xp = {"declining": 4, "inactive": 3, "control": 2}
+    board_user_ids = [uuid.UUID(students[key]["userId"]) for key in leaderboard_xp]
     with get_sessionmaker()() as xp_purge_session:
-        purged_xp = len(xp_purge_session.execute(sa_delete(XpEvent).returning(XpEvent.id)).all())
+        purged_xp = purge_seeded_xp(xp_purge_session, board_user_ids)
         xp_purge_session.commit()
-    _log(f"Purged {purged_xp} xp_event row(s) from previous seed runs")
+    _log(f"Purged {purged_xp} xp_event row(s) of this run's board students")
 
     # Every event lands on the seed run's own Cairo civil date, deliberately
     # with no spread across days. `LeaderboardService.board` filters
@@ -3823,7 +3849,6 @@ def seed(*, run_tag: str | None = None) -> dict[str, Any]:
     # the real award path could not have produced.
     _log("Awarding the class board's weekly XP — real XpService awards, all on today's Cairo date")
     xp_service = deps.get_xp_service()
-    leaderboard_xp = {"declining": 4, "inactive": 3, "control": 2}
     weekly_xp_by_student: dict[str, int] = {}
     for student_key, paper_count in leaderboard_xp.items():
         student_uuid = uuid.UUID(students[student_key]["userId"])
