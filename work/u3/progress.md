@@ -17,3 +17,11 @@ Notes branch only; work/ is never merged.
   head, and passes whole-tree pre-commit (local only, not pushed). None of them adds a
   migration file; their red migration-revisions/pre-commit CI is from their stale base.
 - Running #444's 34 changed test files against local Postgres (lemely_test_u3).
+
+## 2026-12-12 ~08:45 Cairo
+
+- #444 test run finished: 34 changed test files, 0 skipped (DB on local 54322), only the two
+  develop-red test_db_schema failures.
+- Merged origin/develop 886af751 into b8/integrate-rebuilt -> 830076c840dfa0a8527d83e055204d7a8dbdbd50
+  (clean, no migrations, one head). Whole-tree pre-commit clean. Pushed; PR marked ready.
+- Waiting on coordinator's independent review + merge go-ahead. Stacked PRs next.
