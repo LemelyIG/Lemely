@@ -71,7 +71,13 @@ Read what is left: `python3 -c "import json;d=json.load(open('run1/assemble-repo
 - `--stems`: `in-window`, `in-window-parsed`, `all` (from `det-run/results.jsonl`), `a,b,c` or `@file`. `--no-overlays` to see the det output alone.
 
 Blocked kinds in the report: `refused_not_accepted`, `precheck_flagged`, `precheck_pending`, `parent_missing`,
-`held_back_S-f`, `overlay_failed`, `overlay_doubt_held`, `reconcile_failed`, `assemble_error`.
+`held_back_S-f`, `overlay_failed`, `overlay_doubt_held`, `no_marking_points`, `reconcile_failed`, `assemble_error`.
+
+`no_marking_points`: a leaf with marks whose type is a written answer (anything but `mcq`, `levels_based`,
+`indicative_content`, `diagram`, `graph_draw`) and that has no answer points. It blocks the stem whatever the
+leaf's origin, det included, and is listed under `no_points` in the stem report. An overlay that writes such
+a leaf fails as `invalid`. A drawn answer described only in notes is still no marking point: write the
+printed marking points as answer points.
 
 ## Notes
 - The partial-tree cache is keyed on PDF sha and parser git head; a different parser head recomputes it (`prefetch.py` logs are noisy: `grep -E '^(done|FAIL)'`).

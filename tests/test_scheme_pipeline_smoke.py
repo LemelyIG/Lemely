@@ -342,3 +342,52 @@ def test_run_det_scope_and_workspace_defaults() -> None:
     )
     if not os.environ.get("SCHEME_PIPELINE_WORKSPACE"):
         assert REPO / "Sources" / "scheme_pipeline" == sl.WORKSPACE
+
+
+def test_written_answer_leaf_without_points_is_blocked(tmp_path: Path) -> None:
+    ws = _workspace(tmp_path, [STEM])
+    base = json.loads((ws / "det-run" / f"{STEM}.json").read_text())
+    leaf_1b = _leaf(base, "1b")
+    assert leaf_1b["answer_points"]
+    assert leaf_1b["type"] not in {"mcq", "levels_based", "indicative_content", "diagram"}
+
+    # an overlay that empties the points and only describes the answer in notes fails
+    drawn = {
+        "question_id": "1b",
+        "class": "C1",
+        "mode": "replace_leaf",
+        "status": "ok",
+        "base_source": None,
+        "base_leaf_sha256": _canon_sha(leaf_1b),
+        "replace": {"answer_points": [], "notes": "displayed formula drawn as printed"},
+        "tests": [],
+    }
+    _overlay(ws, STEM, [drawn])
+    reps, schemes = _assemble(ws, "--stems", STEM)
+    failed = reps[STEM]["overlay_failed"]
+    assert [(f["question_id"], f["why"]) for f in failed] == [("1b", "invalid")]
+    assert "has no answer points" in failed[0]["detail"]
+    assert _kinds(reps[STEM]) == {"overlay_failed"}
+    assert not (schemes / f"{STEM}.json").exists()
+
+    # the same leaf straight from the det run blocks the stem too
+    (ws / "overlays" / f"{STEM}.json").unlink()
+    leaf_1b["answer_points"] = []
+    (ws / "det-run" / f"{STEM}.json").write_text(json.dumps(base))
+    reps, schemes = _assemble(ws, "--stems", STEM)
+    assert _kinds(reps[STEM]) == {"no_marking_points"}
+    assert [n["question_id"] for n in reps[STEM]["no_points"]] == ["1b"]
+    assert reps[STEM]["no_points"][0]["origin"] == ["det"]
+    assert not (schemes / f"{STEM}.json").exists()
+
+
+def test_no_points_reason_exempts_types_that_need_no_points() -> None:
+    asm = _load("assemble", "assemble.py")
+    leaf = {"id": "1", "marks": 2, "type": "recall", "answer_points": [], "parts": []}
+    assert asm.no_points_reason(leaf) == "recall leaf with 2 marks has no answer points"
+    for kind in ("mcq", "levels_based", "indicative_content", "diagram", "graph_draw"):
+        assert asm.no_points_reason(dict(leaf, type=kind)) is None
+    assert asm.no_points_reason(dict(leaf, marks=0)) is None
+    assert asm.no_points_reason(dict(leaf, discounted=True)) is None
+    assert asm.no_points_reason(dict(leaf, parts=[{"id": "1a"}])) is None
+    assert asm.no_points_reason(dict(leaf, answer_points=[{"id": "p1"}])) is None
