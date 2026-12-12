@@ -14,7 +14,7 @@ import itertools
 import re
 import zlib
 from dataclasses import dataclass, field
-from typing import Literal, NamedTuple
+from typing import TYPE_CHECKING, Literal, NamedTuple
 
 import pymupdf
 import pymupdf.mupdf as _mupdf
@@ -40,6 +40,7 @@ from lemely.io._scan_common import (
     _WALK_FAILED_MESSAGE,
     _WHOLE_SCAN_MESSAGE,
     MAX_CROP_PAGES,
+    MAX_DECODE_PX_GREY,
     MAX_OBJECT_STREAM_BYTES,
     MAX_PAGE_CONTENT_BYTES,
     MAX_PDF_OBJECTS,
@@ -50,6 +51,9 @@ from lemely.io._scan_common import (
     ScanUnsupportedEncodingError,
     decode_pixel_cap,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 def _bounded_inflate_size(raw: bytes, *, budget: int, page_index: int) -> int:
@@ -140,6 +144,135 @@ def decoded_stream_size(doc: pymupdf.Document, xref: int, *, budget: int, page_i
     )
 
 
+def _inflated(raw: bytes, size: int) -> bytes:
+    """The first ``size`` decoded bytes of a Flate stream :func:`decoded_stream_size` measured.
+
+    Chunked as :func:`_bounded_inflate_size` is, and as tolerant: a corrupt
+    or truncated stream yields what it decoded before the error.
+    """
+    decompressor = zlib.decompressobj()
+    out = bytearray()
+    data = raw
+    try:
+        while data and len(out) < size:
+            out += decompressor.decompress(data, min(_INFLATE_CHUNK, size - len(out)))
+            data = decompressor.unconsumed_tail
+            if decompressor.eof:
+                break
+    except zlib.error:
+        pass
+    return bytes(out)
+
+
+def _stream_content(doc: pymupdf.Document, xref: int, *, budget: int, page_index: int) -> bytes:
+    """Stream ``xref``'s decoded bytes, measured first by :func:`decoded_stream_size`.
+
+    Its refusals are :func:`decoded_stream_size`'s, so nothing is decoded
+    past ``budget``. #288: the walk reads what it measured for inline images.
+    """
+    size = decoded_stream_size(doc, xref, budget=budget, page_index=page_index)
+    raw = doc.xref_stream_raw(xref) or b""  # type: ignore[no-untyped-call]
+    kind, value = doc.xref_get_key(xref, "Filter")  # type: ignore[no-untyped-call]
+    if _normalise_filter(doc, kind, value) is None:
+        return bytes(raw[:size])
+    return _inflated(raw, size)
+
+
+#: #285: the most every stream reached from one page's non-Type3 fonts may
+#: decode to, counted once per object per page. A font program is parsed by
+#: the font engine, not run as drawing operators, so it is not page content;
+#: but it is decoded whole, and review R2 measured a 100 MiB program
+#: rendering at a 266 MiB peak and a 700 MiB one (a 697 KB file) aborting the
+#: extraction worker. A full CJK font is about 20 MB, and a typed answer
+#: embeds subsets of a few kilobytes, so the budget is generous.
+MAX_PAGE_FONT_BYTES = 32_000_000
+_FONT_DATA_MESSAGE = (
+    "Page {page} of this PDF embeds far more font data than a scanned page needs "
+    "(over {mb} MB once decompressed). Re-export it as a plain scan."
+)
+#: How much :func:`_decoded_size_up_to` decodes per step.
+_DECODE_STEP = 1 << 20
+
+#: #290: the most widened pixels one page may decode, summed over its images
+#: over the colour cap (:func:`_charge_widened`): 20 images at the grey cap.
+#: Measured in extraction, 27 CCITT images of 159 Mpx on one page rendered and
+#: 28 ran out of memory; 20 grey Flate images of 159 Mpx reached 30% of the limit.
+MAX_PAGE_WIDENED_PX = 20 * MAX_DECODE_PX_GREY
+_WIDENED_TOTAL_MESSAGE = (
+    "Page {page} of this PDF holds more large images than can be processed safely "
+    "(over {mpx} megapixels in all). Rescan it at 600 dpi or lower."
+)
+
+#: #288: an inline image's ``BI`` operator, as a whole token of a content stream.
+_INLINE_BI_RE = re.compile(rb"(?<![^\s\x00\[\]<>(){}/%])BI(?=[\s\x00/])")
+#: Its ``ID`` operator, which ends the inline dictionary.
+_INLINE_ID_RE = re.compile(rb"(?<![^\s\x00\]>)])ID(?=[\s\x00])")
+#: How far past ``BI`` its dictionary is looked for.
+_INLINE_DICT_WINDOW = 4096
+#: A size key of an inline dictionary, abbreviated or not, and its number.
+_INLINE_SIZE_RE = re.compile(
+    rb"/(W|Width|H|Height|Columns|Rows)(?![^\s\x00/\[\]<>()%])\s*([-+]?\d*\.?\d+)"
+)
+_INLINE_KEYS = {b"W": "w", b"Width": "w", b"H": "h", b"Height": "h", b"Columns": "c", b"Rows": "r"}
+
+
+def _check_inline_images(content: bytes, *, page_index: int) -> None:
+    """Judge each inline image (``BI ... ID``) in a content stream by its declared size (#288).
+
+    An inline image is decoded at its dictionary's ``/W`` x ``/H``, widened
+    by any ``/DecodeParms /Columns`` and ``/Rows`` as an image object is
+    (#287), and ``get_images`` never lists one. Each is held to the colour
+    cap: its colour space and filters are not read, so none is widened. A
+    ``BI`` with no ``ID`` within :data:`_INLINE_DICT_WINDOW` bytes is not an
+    inline image a renderer would draw, and is skipped; a size that is not
+    a number counts as 0, as a renderer refuses it.
+    """
+    cap = decode_pixel_cap("RGB")
+    at = 0
+    while True:
+        begin = _INLINE_BI_RE.search(content, at)
+        if begin is None:
+            return
+        window = content[begin.end() : begin.end() + _INLINE_DICT_WINDOW]
+        end = _INLINE_ID_RE.search(window)
+        if end is None:
+            at = begin.end()
+            continue
+        sizes = {"w": 0, "h": 0, "c": 0, "r": 0}
+        for match in _INLINE_SIZE_RE.finditer(window[: end.start()]):
+            key = _INLINE_KEYS[match.group(1)]
+            try:
+                sizes[key] = max(sizes[key], int(float(match.group(2))))
+            except ValueError:
+                continue
+        pixels = max(sizes["w"], sizes["c"]) * max(sizes["h"], sizes["r"])
+        _refuse_over(pixels, cap, page_index=page_index)
+        at = begin.end() + end.end()
+
+
+def _decoded_size_up_to(doc: pymupdf.Document, xref: int, limit: int) -> int:
+    """Stream ``xref``'s size through every filter MuPDF applies, stopping past ``limit``.
+
+    Decoded a step at a time and discarded (``fz_skip``), so no more than a
+    step is held, whatever the filter or chain. A stream MuPDF cannot
+    decode counts what it decoded before failing, as a renderer reads it.
+    """
+    pdf = _mupdf.pdf_document_from_fz_document(doc.this)  # type: ignore[no-untyped-call]
+    size = 0
+    try:
+        stream = _mupdf.pdf_open_stream_number(pdf, xref)  # type: ignore[no-untyped-call]
+        while size <= limit:
+            step = int(_mupdf.fz_skip(stream, _DECODE_STEP))  # type: ignore[no-untyped-call]
+            if step <= 0:
+                break
+            size += step
+    except MemoryError:
+        raise
+    except Exception:  # a filter that fails: what it decoded first is what is read
+        return size
+    return size
+
+
 _REF_RE = re.compile(r"(\d+)\s+\d+\s+R")
 #: The resource categories a content stream can name (ISO 32000-1 Table 33),
 #: minus ``/Font`` (walked separately, see :func:`_resources_refs`) and
@@ -166,6 +299,21 @@ class _ContentBudget:
     page_total: int = 0
     objects: int = 0
     image_facts: dict[int, _ImageFacts] = field(default_factory=dict)
+    #: #285: the current page's font data, and each font stream's measured
+    #: size, kept for the document so a font shared by every page is decoded once.
+    font_total: int = 0
+    font_sizes: dict[int, int] = field(default_factory=dict)
+    #: #290: the current page's widened images (:func:`_charge_widened`).
+    widened_px: int = 0
+    widened: set[int] = field(default_factory=set)
+
+    def start_page(self) -> None:
+        """Zero the per-page totals; ``scan_total`` and the memos carry over."""
+        self.page_total = 0
+        self.objects = 0
+        self.font_total = 0
+        self.widened_px = 0
+        self.widened = set()
 
 
 @dataclass(frozen=True)
@@ -312,7 +460,7 @@ def _count_stream(doc: pymupdf.Document, xref: int, walk: _PageWalk) -> None:
     page_budget = MAX_PAGE_CONTENT_BYTES - budget.page_total
     scan_budget = MAX_SCAN_CONTENT_BYTES - budget.scan_total - budget.page_total
     try:
-        size = decoded_stream_size(
+        content = _stream_content(
             doc, xref, budget=min(page_budget, scan_budget), page_index=walk.page_index
         )
     except ScanTooLargeError:
@@ -320,7 +468,61 @@ def _count_stream(doc: pymupdf.Document, xref: int, walk: _PageWalk) -> None:
             # The scan cap bit, not the page cap: say so.
             raise ScanTooLargeError(_WHOLE_SCAN_MESSAGE, reason="scan_content") from None
         raise
-    budget.page_total += size
+    budget.page_total += len(content)
+    _check_inline_images(content, page_index=walk.page_index)
+
+
+def _count_font_stream(doc: pymupdf.Document, xref: int, walk: _PageWalk) -> None:
+    """Add font stream ``xref``'s decoded size to the page's font data, or refuse (#285)."""
+    budget = walk.budget
+    limit = MAX_PAGE_FONT_BYTES - budget.font_total
+    size = budget.font_sizes.get(xref)
+    if size is None:
+        size = _decoded_size_up_to(doc, xref, limit)
+        if size <= limit:
+            budget.font_sizes[xref] = size  # measured to its end
+    if size > limit:
+        raise ScanTooLargeError(
+            _FONT_DATA_MESSAGE.format(
+                page=walk.page_index + 1, mb=MAX_PAGE_FONT_BYTES // 1_000_000
+            ),
+            reason="font_data",
+        )
+    budget.font_total += size
+
+
+def _walk_font(doc: pymupdf.Document, font_xref: int, walk: _PageWalk) -> None:
+    """Measure everything a non-Type3 font met under ``/Font`` reaches (#285).
+
+    The font engine decodes the font's program (``/FontFile``,
+    ``/FontFile2``, ``/FontFile3``, through the descriptor or a Type0's
+    descendant fonts) and its other streams (``/ToUnicode``, an embedded
+    CMap, ``/CIDToGIDMap``), so every stream reachable from the font is
+    decoded, bounded, into the page's font data
+    (:func:`_count_font_stream`); none is page content, and none is run as
+    drawing. Each object once per page (``font_seen``), whatever key names
+    it; a page-tree node refuses the file, as in :func:`_walk_resource_graph`.
+    """
+    xref_length = doc.xref_length()  # type: ignore[no-untyped-call]
+    stack = [font_xref]
+    while stack:
+        ref = stack.pop()
+        if not 0 < ref < xref_length:
+            continue
+        if ref in walk.tree:
+            raise ScanRejectedError(
+                _MALFORMED_STRUCTURE_MESSAGE.format(page=walk.page_index + 1), reason="malformed"
+            )
+        if not _enter(ref, walk.font_seen, walk):
+            continue
+        is_stream = bool(doc.xref_is_stream(ref))  # type: ignore[no-untyped-call]
+        if is_stream:
+            _count_font_stream(doc, ref, walk)
+        if is_stream or doc.xref_get_keys(ref):  # type: ignore[no-untyped-call]
+            stack.extend(_dict_refs(doc, ref, drawn_form=False)[0])
+        else:
+            text = doc.xref_object(ref)  # type: ignore[no-untyped-call]
+            stack.extend(int(m.group(1)) for m in _REF_RE.finditer(text))
 
 
 def _parent(doc: pymupdf.Document, xref: int) -> int:
@@ -573,23 +775,27 @@ def _dict_refs(
     return follow, held
 
 
-def _resources_refs(doc: pymupdf.Document, container_xref: int) -> list[tuple[int, _Role]]:
+def _resources_refs(
+    doc: pymupdf.Document, container_xref: int, key: str = "Resources"
+) -> list[tuple[int, _Role]]:
     """Every ref in ``container_xref``'s ``/Resources``, tagged with its :data:`_Role`.
 
     Reads only the categories a content stream can name
     (:data:`_RESOURCE_CATEGORIES`, plus ``/Font``), each directly or through
     one indirect map. The role comes from the category the reference is
     filed under, never from the object's own ``/Type``. An object with no
-    ``/Resources`` key at all costs one read.
+    ``/Resources`` key at all costs one read. ``key`` is the path to the
+    resource dictionary: ``"AcroForm/DR"`` on the catalog reads the form's
+    default resources (#285).
     """
     refs: list[tuple[int, _Role]] = []
-    if _key(doc, container_xref, "Resources")[0] == "null":
+    if _key(doc, container_xref, key)[0] == "null":
         return refs
     for category in _RESOURCE_CATEGORIES:
         role: _Role = "xobject" if category == "XObject" else "any"
-        kind, value = _key(doc, container_xref, f"Resources/{category}")
+        kind, value = _key(doc, container_xref, f"{key}/{category}")
         refs.extend((ref, role) for ref in _collection_refs(doc, kind, value))
-    kind, value = _key(doc, container_xref, "Resources/Font")
+    kind, value = _key(doc, container_xref, f"{key}/Font")
     refs.extend((ref, "font") for ref in _collection_refs(doc, kind, value))
     return refs
 
@@ -662,13 +868,11 @@ def _walk_resource_graph(
         is_stream = bool(doc.xref_is_stream(ref))  # type: ignore[no-untyped-call]
         subtype = _name(doc, ref, "Subtype")
         if role == "font" and subtype != "/Type3":
-            _enter(ref, walk.font_seen, walk)
+            _walk_font(doc, ref, walk)
             continue
         if is_stream and subtype == "/Image":
             if _enter(ref, walk.image_seen, walk):
-                _check_image_xref(
-                    doc, ref, cache=walk.budget.image_facts, page_index=walk.page_index
-                )
+                _check_image_xref(doc, ref, budget=walk.budget, page_index=walk.page_index)
             if role == "xobject":
                 continue
         _enter(ref, walk.seen, walk)
@@ -764,8 +968,10 @@ _GREY_PROVEN_FILTERS = frozenset({"/FlateDecode", "/CCITTFaxDecode", "/DCTDecode
 #: array's first name. ``/ICCBased`` is read by its ``/N``; anything else
 #: (``/Indexed``, ``/Separation``, an inline-image abbreviation) is not.
 _ONE_COMPONENT_FAMILIES = frozenset({"/DeviceGray", "/CalGray"})
-#: How much of a DCT image's raw stream is read for its frame header.
-_JPEG_HEADER_PREFIX_BYTES = 64 * 1024
+#: How much of a DCT or JPX image's stream is read for its frame header,
+#: decoded through any filters before the image filter (#289: 64 KiB until
+#: then, which an EXIF, ICC or Photoshop block can fill before the frame).
+_JPEG_HEADER_PREFIX_BYTES = 256 * 1024
 #: The start-of-frame markers a sequential (non-progressive) JPEG opens with:
 #: SOF0 baseline and SOF1 extended sequential, both Huffman-coded.
 _SEQUENTIAL_SOF_MARKERS = frozenset({0xC0, 0xC1})
@@ -782,7 +988,54 @@ _JPEG_FILL_RE = re.compile(rb"\xff+")
 #: header. A real JPEG has a few dozen segments before its frame at most;
 #: the bound keeps a stream of tiny segments from costing a Python step
 #: per four bytes of the prefix.
-_MAX_JPEG_MARKERS = 256
+_MAX_JPEG_MARKERS = 1024
+
+
+def _open_flated(chain: object) -> object:
+    return _mupdf.fz_open_flated(chain, 15)  # type: ignore[no-untyped-call]
+
+
+def _open_lzwd(chain: object) -> object:
+    # The PDF defaults: /EarlyChange 1, 9-bit codes, MSB first, not old TIFF.
+    return _mupdf.fz_open_lzwd(chain, 1, 9, 0, 0)  # type: ignore[no-untyped-call]
+
+
+def _open_ahxd(chain: object) -> object:
+    return _mupdf.fz_open_ahxd(chain)  # type: ignore[no-untyped-call]
+
+
+def _open_a85d(chain: object) -> object:
+    return _mupdf.fz_open_a85d(chain)  # type: ignore[no-untyped-call]
+
+
+def _open_rld(chain: object) -> object:
+    return _mupdf.fz_open_rld(chain)  # type: ignore[no-untyped-call]
+
+
+#: #289: the filters :func:`_image_prefix` can undo, bounded, before an image
+#: filter, each as MuPDF opens it. A chain holding any other is not read, and
+#: a filter's ``/DecodeParms`` (a predictor) is not applied, so a prefix it
+#: changes shows no frame and the image keeps the colour cap.
+_PREFIX_FILTERS: dict[str, Callable[[object], object]] = {
+    "/FlateDecode": _open_flated,
+    "/Fl": _open_flated,
+    "/ASCIIHexDecode": _open_ahxd,
+    "/AHx": _open_ahxd,
+    "/ASCII85Decode": _open_a85d,
+    "/A85": _open_a85d,
+    "/LZWDecode": _open_lzwd,
+    "/LZW": _open_lzwd,
+    "/RunLengthDecode": _open_rld,
+    "/RL": _open_rld,
+}
+#: The image filters whose stream declares its own frame size (#289).
+_DCT_FILTERS = frozenset({"/DCTDecode", "/DCT"})
+_JPX_FILTERS = frozenset({"/JPXDecode"})
+#: ``/Columns`` or ``/Rows`` in a ``/DecodeParms`` dictionary, with its value
+#: as a number or an indirect reference (#287).
+_LINE_EXTENT_RE = re.compile(
+    r"/(Columns|Rows)(?![^\s/\[\]<>()%])\s*(?:(\d+)\s+\d+\s+R|([-+]?\d*\.?\d+))"
+)
 
 
 def _resolved_text(doc: pymupdf.Document, kind: str, value: str) -> tuple[str, str]:
@@ -857,6 +1110,17 @@ class _ImageFacts:
 
     mode: str
     frame_px: int
+    #: #287: the largest ``/DecodeParms /Columns`` and ``/Rows``, 0 for none.
+    columns: int = 0
+    rows: int = 0
+
+    def judged_pixels(self, width: int, height: int) -> int:
+        """The pixels a renderer allocates for this image.
+
+        The dictionary's ``width x height`` widened by ``/DecodeParms``
+        (#287), or the frame header's, whichever is larger.
+        """
+        return max(max(width, self.columns) * max(height, self.rows), self.frame_px)
 
 
 def _jpeg_frame(prefix: bytes) -> _JpegFrame | None:
@@ -902,39 +1166,133 @@ def _jpeg_frame(prefix: bytes) -> _JpegFrame | None:
     return None
 
 
-def _jpeg_prefix(doc: pymupdf.Document, xref: int) -> bytes | None:
-    """At most :data:`_JPEG_HEADER_PREFIX_BYTES` of stream ``xref``'s raw data.
+def _image_prefix(doc: pymupdf.Document, xref: int, before: list[str]) -> bytes | None:
+    """At most :data:`_JPEG_HEADER_PREFIX_BYTES` of image ``xref``'s data, as its filter reads it.
 
-    The whole stream if shorter; nothing is decoded. ``None`` when MuPDF
-    cannot open it raw.
+    The raw stream, undone through ``before`` (the filters ahead of the image
+    filter, each in :data:`_PREFIX_FILTERS`, #289) and cut at the prefix, so
+    nothing past it is decoded. ``None`` when MuPDF cannot open it, or when a
+    filter in ``before`` is not one this undoes.
     """
     try:
+        openers = [_PREFIX_FILTERS[name] for name in before]
+    except KeyError:
+        return None
+    try:
         pdf = _mupdf.pdf_document_from_fz_document(doc.this)  # type: ignore[no-untyped-call]
-        raw = _mupdf.pdf_open_raw_stream_number(pdf, xref)  # type: ignore[no-untyped-call]
-        head = _mupdf.fz_open_null_filter(raw, _JPEG_HEADER_PREFIX_BYTES, 0)  # type: ignore[no-untyped-call]
+        chain = _mupdf.pdf_open_raw_stream_number(pdf, xref)  # type: ignore[no-untyped-call]
+        for opener in openers:
+            chain = opener(chain)
+        head = _mupdf.fz_open_null_filter(  # type: ignore[no-untyped-call]
+            chain, _JPEG_HEADER_PREFIX_BYTES, 0
+        )
         buffer = _mupdf.fz_read_all(head, 4096)  # type: ignore[no-untyped-call]
         return bytes(buffer.fz_buffer_extract())[:_JPEG_HEADER_PREFIX_BYTES]
+    except MemoryError:
+        raise
     except Exception:  # an unreadable stream keeps the colour cap, as before #273
         return None
+
+
+def _jpx_frame_px(prefix: bytes) -> int:
+    """The pixels a JPEG 2000 stream declares, from its header boxes or codestream (#289).
+
+    A raw codestream (``SOC``, ``SIZ``) is sized by its image area, ``Xsiz -
+    XOsiz`` by ``Ysiz - YOsiz``; a JP2 file by its ``ihdr`` box and by the
+    codestream of its ``jp2c`` box, the larger. 0 when neither is in ``prefix``.
+    """
+
+    def codestream(at: int) -> int:
+        if prefix[at : at + 4] != b"\xff\x4f\xff\x51" or at + 24 > len(prefix):
+            return 0
+        x, y, x0, y0 = (
+            int.from_bytes(prefix[at + 8 + 4 * i : at + 12 + 4 * i], "big") for i in range(4)
+        )
+        return max(0, x - x0) * max(0, y - y0)
+
+    if prefix.startswith(b"\xff\x4f"):
+        return codestream(0)
+    best = 0
+    at, end = 0, len(prefix)
+    while at + 8 <= end:
+        length = int.from_bytes(prefix[at : at + 4], "big")
+        kind = prefix[at + 4 : at + 8]
+        header = 8
+        if length == 1:
+            if at + 16 > end:
+                break
+            length, header = int.from_bytes(prefix[at + 8 : at + 16], "big"), 16
+        elif length == 0:
+            length = end - at
+        if length < header:
+            break
+        if kind == b"jp2h":  # a superbox: read its boxes in turn
+            at += header
+            continue
+        if kind == b"ihdr" and at + 16 <= end:
+            height = int.from_bytes(prefix[at + 8 : at + 12], "big")
+            width = int.from_bytes(prefix[at + 12 : at + 16], "big")
+            best = max(best, height * width)
+        elif kind == b"jp2c":
+            best = max(best, codestream(at + header))
+            break
+        at += length
+    return best
 
 
 def _is_sequential_grey(frame: _JpegFrame | None) -> bool:
     """Whether a DCT image's first frame header is sequential and one-component.
 
     True only for SOF0 or SOF1 declaring exactly one component; no frame
-    header read (:func:`_jpeg_frame`, :func:`_jpeg_prefix`) is not vouched for.
+    header read (:func:`_jpeg_frame`, :func:`_image_prefix`) is not vouched for.
     """
     return frame is not None and frame.marker in _SEQUENTIAL_SOF_MARKERS and frame.components == 1
+
+
+def _line_extent(doc: pymupdf.Document, xref: int) -> tuple[int, int]:
+    """The largest ``/Columns`` and ``/Rows`` in image ``xref``'s ``/DecodeParms`` (#287).
+
+    MuPDF sizes a CCITT decoder's lines, and a predictor's, by these, not by
+    the dictionary's ``/Width``: a 1 x 1 image declaring ``/Columns
+    1073741824`` cost 256 MiB to crop. Read from a dictionary, an array of
+    them, either behind one reference, and each entry of the array behind
+    one more; a value may itself be a reference. ``(0, 0)`` for none.
+    """
+    kind, value = _resolved_text(doc, *_key(doc, xref, "DecodeParms"))
+    if kind == "null":
+        return 0, 0
+    texts = [value]
+    if kind == "array":
+        texts.extend(
+            str(doc.xref_object(target))  # type: ignore[no-untyped-call]
+            for target in (
+                _ref_target(doc, "xref", f"{m.group(1)} 0 R") for m in _REF_RE.finditer(value)
+            )
+            if target
+        )
+    extent = {"Columns": 0, "Rows": 0}
+    for text in texts:
+        for match in _LINE_EXTENT_RE.finditer(text):
+            key, ref, number = match.groups()
+            if ref is not None:
+                found = _resolve_int(doc, "xref", f"{ref} 0 R")
+            else:
+                found = _resolve_int(doc, "float", number)
+            extent[key] = max(extent[key], found or 0)
+    return extent["Columns"], extent["Rows"]
 
 
 def _image_facts(doc: pymupdf.Document, xref: int, cache: dict[int, _ImageFacts]) -> _ImageFacts:
     """Image object ``xref``'s :class:`_ImageFacts`, from ``cache`` or read into it.
 
-    R2 I1: a lone ``/DCTDecode`` image has its raw stream's first
-    :data:`_JPEG_HEADER_PREFIX_BYTES` read for its frame header, whatever
-    its colour space -- for the mode of a grey one, and for the size of
-    every one. ``cache`` is the check's (:attr:`_ContentBudget.image_facts`),
-    so each image is read once per document, not once per page and path.
+    R2 I1: an image whose last filter is ``/DCTDecode`` has the first
+    :data:`_JPEG_HEADER_PREFIX_BYTES` its decoder would read searched for its
+    frame header, whatever its colour space -- for the mode of a lone grey
+    one, and for the size of every one; #289: through any filters before it
+    (:func:`_image_prefix`), and a ``/JPXDecode`` image's codestream size the
+    same way. #287: its ``/DecodeParms`` line extent. ``cache`` is the
+    check's (:attr:`_ContentBudget.image_facts`), so each image is read once
+    per document, not once per page and path.
     """
     facts = cache.get(xref)
     if facts is None:
@@ -942,12 +1300,20 @@ def _image_facts(doc: pymupdf.Document, xref: int, cache: dict[int, _ImageFacts]
         # []: no /Filter, unfiltered. None: one of no readable shape, or an empty array.
         filters = [] if kind == "null" else (_normalise_filter(doc, kind, value) or None)
         frame = None
-        if filters == ["/DCTDecode"]:
-            prefix = _jpeg_prefix(doc, xref)
-            frame = _jpeg_frame(prefix) if prefix is not None else None
+        frame_px = 0
+        if filters and filters[-1] in _DCT_FILTERS | _JPX_FILTERS:
+            prefix = _image_prefix(doc, xref, filters[:-1])
+            if prefix is not None and filters[-1] in _DCT_FILTERS:
+                frame = _jpeg_frame(prefix)
+                frame_px = frame.height * frame.width if frame is not None else 0
+            elif prefix is not None:
+                frame_px = _jpx_frame_px(prefix)
+        columns, rows = _line_extent(doc, xref)
         facts = _ImageFacts(
             mode=_image_mode(doc, xref, filters, frame),
-            frame_px=frame.height * frame.width if frame is not None else 0,
+            frame_px=frame_px,
+            columns=columns,
+            rows=rows,
         )
         cache[xref] = facts
     return facts
@@ -966,11 +1332,17 @@ def _image_mode(
 
     * ``"1"``: an image mask, or a one-component image at 1 bit;
     * ``"L"``: one component at 8 bits, or at a depth that cannot be read;
-    * ``"I;16"``: one component at 16 bits.
+    * ``"I;16"``: one component at 16 bits;
+    * ``"L"`` too for one component at 2 or 4 bits, unfiltered or Flate only
+      (#306: 24% of the extraction limit at 159 Mpx, 23% for 20 on a page).
 
     Everything else is ``"RGB"``, the flat colour cap: colour of any depth or
     component count, ``/Indexed``, an unknown or unreadable colour space,
-    2- or 4-bit grey, and any other filter, chain or unreadable ``/Filter``.
+    and any other filter, chain or unreadable ``/Filter``. The colour cap is
+    flat, not scaled by component count: #305 measured 39.6 Mpx images at
+    it in both workers (2026-12-12), all pixel-identical to an unlimited
+    render, the worst ``/Indexed /DeviceCMYK`` in preview at 43% of the
+    limit; ``/DeviceN`` with 8 components 20%, 16-bit RGB 20%, 8-bit RGB 20%.
     None of those was measured, so none is widened. An image with a mask is
     judged by :func:`_image_pixel_cap`, not here.
     """
@@ -989,6 +1361,8 @@ def _image_mode(
         return "L"
     if bits == 16:
         return "I;16"
+    if bits in (2, 4) and filters in ([], ["/FlateDecode"]):
+        return "L"  # #306: measured, unfiltered and Flate only
     return "RGB"
 
 
@@ -1052,21 +1426,22 @@ def _check_declared_pixels(
     cap: int,
     cache: dict[int, _ImageFacts],
     page_index: int,
-) -> None:
-    """Image object ``xref``'s own declared size against ``cap``.
+) -> int:
+    """Image object ``xref``'s own declared size against ``cap``; returns the size judged.
 
     ``/Width`` and ``/Height`` may be integers or reals, direct or
     indirect (:func:`_resolve_int`). The size judged is the larger of the
     dictionary's and the JPEG frame header's (:attr:`_ImageFacts.frame_px`),
-    so a dictionary declaring 1 x 1 over a large JPEG does not pass. Used
+    so a dictionary declaring 1 x 1 over a large JPEG does not pass, widened
+    by its ``/DecodeParms`` line extent (#287). Used
     for images the walk reaches and for every image's ``/SMask`` and stream
     ``/Mask``.
     """
-    width = _resolve_int(doc, *_key(doc, xref, "Width"))
-    height = _resolve_int(doc, *_key(doc, xref, "Height"))
-    declared = width * height if width is not None and height is not None else 0
-    pixels = max(declared, _image_facts(doc, xref, cache).frame_px)
+    width = _resolve_int(doc, *_key(doc, xref, "Width")) or 0
+    height = _resolve_int(doc, *_key(doc, xref, "Height")) or 0
+    pixels = _image_facts(doc, xref, cache).judged_pixels(width, height)
     _refuse_over(pixels, cap, page_index=page_index)
+    return pixels
 
 
 def _check_masks(
@@ -1079,8 +1454,31 @@ def _check_masks(
         )
 
 
+def _charge_widened(xref: int, pixels: int, budget: _ContentBudget, *, page_index: int) -> None:
+    """Add a widened image to its page's total, once per image object (#290).
+
+    Only an image over the colour cap counts: one the grey cap let through
+    (:data:`MAX_DECODE_PX_GREY`). Each was measured alone, and many on one
+    page add up -- 28 CCITT images of 159 Mpx ended in ``SandboxMemory`` in
+    extraction where 27 rendered. Over :data:`MAX_PAGE_WIDENED_PX` the page
+    is refused, as one image over its cap is. An image drawn many times is
+    decoded once per page, so it is charged once.
+    """
+    if pixels <= decode_pixel_cap("RGB") or xref in budget.widened:
+        return
+    budget.widened.add(xref)
+    budget.widened_px += pixels
+    if budget.widened_px > MAX_PAGE_WIDENED_PX:
+        raise ScanTooLargeError(
+            _WIDENED_TOTAL_MESSAGE.format(
+                page=page_index + 1, mpx=MAX_PAGE_WIDENED_PX // 1_000_000
+            ),
+            reason="image_px",
+        )
+
+
 def _check_image_xref(
-    doc: pymupdf.Document, xref: int, *, cache: dict[int, _ImageFacts], page_index: int
+    doc: pymupdf.Document, xref: int, *, budget: _ContentBudget, page_index: int
 ) -> None:
     """An image the walk reached: its declared size, then its masks'.
 
@@ -1090,9 +1488,11 @@ def _check_image_xref(
     image checked both here and via ``get_images`` is judged the same way
     twice, from the same :class:`_ImageFacts` in ``cache``.
     """
+    cache = budget.image_facts
     masks, masked = _image_masks(doc, xref)
     cap = _image_pixel_cap(_image_facts(doc, xref, cache), masked=masked)
-    _check_declared_pixels(doc, xref, cap=cap, cache=cache, page_index=page_index)
+    pixels = _check_declared_pixels(doc, xref, cap=cap, cache=cache, page_index=page_index)
+    _charge_widened(xref, pixels, budget, page_index=page_index)
     _check_masks(doc, masks, cache=cache, page_index=page_index)
 
 
@@ -1110,7 +1510,7 @@ def _check_image_and_masks(
     doc: pymupdf.Document,
     image: tuple[object, ...],
     *,
-    cache: dict[int, _ImageFacts],
+    budget: _ContentBudget,
     page_index: int,
 ) -> None:
     """Reject an image or its mask whose declared pixels exceed its cap.
@@ -1129,13 +1529,12 @@ def _check_image_and_masks(
         _tuple_int(image[2]),
         _tuple_int(image[3]),
     )
+    cache = budget.image_facts
     masks, masked = _image_masks(doc, xref, smask_xref)
     facts = _image_facts(doc, xref, cache)
-    _refuse_over(
-        max(width * height, facts.frame_px),
-        _image_pixel_cap(facts, masked=masked),
-        page_index=page_index,
-    )
+    pixels = facts.judged_pixels(width, height)
+    _refuse_over(pixels, _image_pixel_cap(facts, masked=masked), page_index=page_index)
+    _charge_widened(xref, pixels, budget, page_index=page_index)
     _check_masks(doc, masks, cache=cache, page_index=page_index)
 
 
@@ -1182,6 +1581,32 @@ def _check_object_streams(doc: pymupdf.Document) -> None:
             ) from exc
         except ScanTooLargeError as exc:
             raise ScanTooLargeError(_OBJECT_STREAMS_MESSAGE, reason="objstm_bomb") from exc
+
+
+def _check_form_resources(doc: pymupdf.Document, tree: _PageTree, budget: _ContentBudget) -> None:
+    """The catalog's ``/AcroForm /DR``, walked as one more page would be (#285).
+
+    A form's default resources are not on any page, but pdfium loads their
+    fonts to draw a field under ``/NeedAppearances``: review R2 measured an
+    ``/AcroForm /DR`` font bomb aborting pdfium, with or without
+    ``init_forms``. They are walked with page 1's number, into a budget of
+    their own that then counts toward the scan's total, as a page's does.
+    """
+    try:
+        start = _resources_refs(doc, int(doc.pdf_catalog()), key="AcroForm/DR")  # type: ignore[no-untyped-call]
+    except Exception as exc:
+        raise ScanRejectedError(_WALK_FAILED_MESSAGE.format(page=1), reason="uncheckable") from exc
+    if not start:
+        return
+    budget.start_page()
+    walk = _PageWalk(page_index=0, tree=tree.xrefs, budget=budget)
+    try:
+        _walk_resource_graph(doc, start, walk)
+    except ScanRejectedError:
+        raise
+    except Exception as exc:
+        raise ScanRejectedError(_WALK_FAILED_MESSAGE.format(page=1), reason="uncheckable") from exc
+    budget.scan_total += budget.page_total
 
 
 def check_pdf_content(
@@ -1242,11 +1667,15 @@ def check_pdf_content(
     is not a stream, or whose ``/Contents``, ``/Annots`` or drawing
     resources name a page-tree node, or a ``/Count`` past the real pages.
 
-    Known gap: an inline image (``BI ... ID ... EI``) is not checked for
-    its declared size. Its bytes count toward the page's content budget
-    (they live in the content stream), but a large *declared* size on a
-    small inline image is left to the render-sandbox follow-up the brief's
-    decision 4 recommends.
+    An inline image (``BI ... ID ... EI``) lives in the content it is drawn
+    from, so its bytes count toward the page's content budget, and its
+    declared size is read from the decoded content and judged against the
+    colour cap (#288, :func:`_check_inline_images`). A non-Type3 font's
+    streams are decoded, bounded, into a per-page font-data budget
+    (:data:`MAX_PAGE_FONT_BYTES`, #285), and so are the fonts of the
+    catalog's ``/AcroForm /DR`` (:func:`_check_form_resources`). The images
+    a page draws above the colour cap share one budget
+    (:data:`MAX_PAGE_WIDENED_PX`, #290).
     """
     if not doc.is_pdf:
         return
@@ -1279,6 +1708,7 @@ def check_pdf_content(
     except Exception as exc:
         raise ScanRejectedError(_WALK_FAILED_MESSAGE.format(page=1), reason="uncheckable") from exc
     budget = _ContentBudget()
+    _check_form_resources(doc, tree, budget)
     for page_index in range(page_count):
         _check_page(doc, tree, budget, page_index)
 
@@ -1309,12 +1739,11 @@ def _check_page(
         raise ScanRejectedError(
             _MALFORMED_STRUCTURE_MESSAGE.format(page=page_index + 1), reason="malformed"
         )
-    budget.page_total = 0
-    budget.objects = 0
+    budget.start_page()
     walk = _PageWalk(page_index=page_index, tree=tree.xrefs, budget=budget)
     try:
         for image in page.get_images(full=True):
-            _check_image_and_masks(doc, image, cache=budget.image_facts, page_index=page_index)
+            _check_image_and_masks(doc, image, budget=budget, page_index=page_index)
         start: list[tuple[int, _Role]] = []
         for xref in page.get_contents():
             xref = int(xref)
@@ -1378,4 +1807,6 @@ def check_pdf_page_content(doc: pymupdf.Document, page_index: int) -> None:
         raise
     except Exception as exc:
         raise ScanRejectedError(_WALK_FAILED_MESSAGE.format(page=1), reason="uncheckable") from exc
-    _check_page(doc, tree, _ContentBudget(), page_index)
+    budget = _ContentBudget()
+    _check_form_resources(doc, tree, budget)
+    _check_page(doc, tree, budget, page_index)
