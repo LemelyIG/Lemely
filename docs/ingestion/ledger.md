@@ -160,8 +160,8 @@ holes go to the subject's GB unit. Phantom suspects are left out of the stem lis
 | P1.0610.MS.2023+.u2 (m24, s24, w24) | — | queued | 15 MS / 7 QP to do | — | T0.1, T0.3b (P5) |
 | P1.0610.MS.2023+.u3 (m25, s25, w25) | — | queued | 17 MS / 7 QP to do | — | T0.1, T0.3b (P5) |
 | P1.0610.MS.2023+.u4 (m26, s26) | — | queued | 14 MS / 6 QP to do | — | T0.1, T0.3b (P5) |
-| P1.0625.MS.2023+.u1 (m23, w23, m24) | CAT+DATES thread (cmsg_01AK4ZcSS8bSsSZxRJUKBQVWDzL2QzwcJYSAm8M39fiazF) | verifying | 7/8 MS done, 1 blocked; 8 QP fetched | branch ingest/w/0625-m23-w23-m24 @ 8fdd91a7 | 0625_w23_ms_31: printed scheme totals 79/80 (7(c)) |
-| P1.0625.MS.2023+.u2 (s24, w24, m25) | — | queued | 12 MS / 12 QP to do | — | T0.1, T0.3b (P5) |
+| P1.0625.MS.2023+.u1 (m23, w23, m24) | CAT+DATES thread (cmsg_01AK4ZcSS8bSsSZxRJUKBQVWDzL2QzwcJYSAm8M39fiazF) | verifying | 7/8 MS done, 1 blocked; 8 QP fetched | branch ingest/w/0625-m23-w23-m24 @ 8fdd91a7 | 0625_w23_ms_31: printed scheme totals 79/80 (7(c)); no public erratum (checked 12 Dec) |
+| P1.0625.MS.2023+.u2 (s24, w24, m25) | CAT+DATES thread (cmsg_01AK4ZcSS8bSsSZxRJUKBQVWDzL2QzwcJYSAm8M39fiazF) | verifying | 11/12 MS done, 1 blocked; 12 QP fetched | branch ingest/w/0625-s24-w24-m25 @ 2698e8ea | 0625_w24_ms_62: printed scheme totals 39/40 (Q4 MP2+MP3 row marked 1; same row is 2 in w24_ms_52) |
 | P1.0625.MS.2023+.u3 (s25, w25, m26) | — | queued | 13 MS / 10 QP to do | — | T0.1, T0.3b (P5) |
 | P1.0625.MS.2023+.u4 (s26) | — | queued | 9 MS / 9 QP to do | — | T0.1, T0.3b (P5) |
 | P1.0620.MS.2019-22.u1 (m19, s19, w19) | — | queued | 13 MS / 13 QP to do | — | T0.1, T0.2, T0.3b (P5) |
