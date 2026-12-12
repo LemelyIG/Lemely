@@ -33,6 +33,14 @@ def _parent() -> str:
     return rev.down_revision
 
 
+def _head() -> str:
+    """The script head. Later revisions stack on this one, so a refused or round-tripped
+    downgrade ends at the head, which is this revision only while nothing follows it."""
+    head = ScriptDirectory.from_config(Config("alembic.ini")).get_current_head()
+    assert head is not None
+    return head
+
+
 def _enum_labels(session: Session) -> list[str]:
     rows = session.execute(sa.text("SELECT unnest(enum_range(NULL::sessionmonth))::text")).all()
     return [row[0] for row in rows]
@@ -87,10 +95,11 @@ def test_downgrade_refuses_while_a_january_row_exists(
         s.execute(_PAPER, {"month": "january", "year": 2021})
     with pytest.raises(RuntimeError, match=r"papers\.session_month"):
         downgrade_to(_parent())
-    # Nothing moved: still at this revision, row intact, value still in the type.
+    # Nothing moved: still at the head (the whole downgrade rolled back), row intact, value
+    # still in the type.
     with sm() as s:
         assert s.execute(sa.text("SELECT version_num FROM alembic_version")).scalar_one() == (
-            REVISION
+            _head()
         )
         assert s.execute(sa.text("SELECT count(*) FROM papers")).scalar_one() == 1
         assert "january" in _enum_labels(s)
@@ -108,7 +117,7 @@ def test_upgrade_downgrade_upgrade_round_trips(migrated_sessionmaker_with_downgr
     command.upgrade(Config("alembic.ini"), "head")
     with sm.begin() as s:
         assert s.execute(sa.text("SELECT version_num FROM alembic_version")).scalar_one() == (
-            REVISION
+            _head()
         )
         assert _enum_labels(s).count("january") == 1
         _seed_subject(s)
