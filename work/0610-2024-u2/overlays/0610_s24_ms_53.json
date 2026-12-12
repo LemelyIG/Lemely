@@ -73,6 +73,108 @@
    ]
   },
   {
+   "question_id": "1a_vi",
+   "class": "integrator_fix",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_s24_ms_53.json",
+   "base_leaf_sha256": "92d9615cc2cf952d38996b801f623b018918f0fc4ecd60d9c517fdfdbfb3545c",
+   "base_state": "det refusal: det leaf defect: integrator_fix",
+   "parent_id": "1a",
+   "leaf_marks": 2,
+   "pdf_page": 6,
+   "printed_text": "1(a)(vi) hazard: cutting ;\nmethod of reducing risk: cut, on a hard surface / away from self ;\nOR\nhazard: hydrogen peroxide ;\nmethod of reducing risk: (wear) gloves / goggles ;\n[2]\nGuidance: hazard and method of reducing risk must match",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "answer line 'safety hazard': cutting",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "answer line 'method of reducing risk' for the cutting hazard: cut, on a hard surface / away from self",
+      "marks": 1,
+      "condition": "hazard and method of reducing risk must match: credited only when the hazard given on the 'safety hazard' line is cutting",
+      "id": "p2"
+     },
+     {
+      "point": "answer line 'safety hazard': hydrogen peroxide",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "answer line 'method of reducing risk' for the hydrogen peroxide hazard: (wear) gloves / goggles",
+      "marks": 1,
+      "condition": "hazard and method of reducing risk must match: credited only when the hazard given on the 'safety hazard' line is hydrogen peroxide",
+      "id": "p4"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p1"
+         },
+         {
+          "kind": "point",
+          "point_id": "p2"
+         }
+        ]
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p3"
+         },
+         {
+          "kind": "point",
+          "point_id": "p4"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    "notes": "hazard and method of reducing risk must match. Two routes, best counts: cutting with its method, or hydrogen peroxide with its method. A method scores only with its own hazard, so an unlisted hazard with a listed method, or a mismatched pair, does not earn the method mark."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p3",
+      "p4"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
    "question_id": "1b",
    "class": "lost_accept",
    "mode": "replace_leaf",

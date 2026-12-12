@@ -53,3 +53,12 @@ kept verbatim.
 | 0610_w24_ms_51 | complete | 2 | 2 | 8 | 0 | 18 |
 | 0610_w24_ms_52 | complete | 2 | 2 | 6 | 0 | 17 |
 | 0610_w24_ms_53 | complete | 1 | 1 | 8 | 0 | 18 |
+
+## Integrator gate-scan fixes (Dec 12, after verifier 774f5b9f)
+
+Two leaves changed from the printed pages (overlay class integrator_fix); ids, metadata and paper totals unchanged.
+
+- s24_32 1a_i: word equation points tied to the side of the arrow: p1 left (carbon dioxide + water), p2 right (glucose + oxygen).
+- s24_53 1a_vi: printed "must match" (defect class 5): method points are credited only with their own hazard on the 'safety hazard' line; best of (cutting + its method) or (hydrogen peroxide + gloves/goggles). An unlisted hazard with a correct method scores 0.
+- Must-match scan found no other printed matching rule in this unit.
+- Re-assemble: 15/15 complete, 226 overlays applied, 0 failed. Defect scan: same 3 false positives as before.

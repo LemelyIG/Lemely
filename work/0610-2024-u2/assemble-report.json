@@ -1,7 +1,7 @@
 {
  "args": {
   "stems": "all",
-  "out": "/tmp/u3/final",
+  "out": "/tmp/u3/final-new",
   "det_run": "/tmp/u3/det-run",
   "pdf_dir": "/tmp/u3/pdfs",
   "ai_run": [],
@@ -25,7 +25,7 @@
   "complete_det": 0,
   "complete_ai_read": 15,
   "blocked_by_kind (cells/entries counted once per stem and kind)": {},
-  "overlay_applied": 224,
+  "overlay_applied": 226,
   "overlay_failed": 0,
   "overlay_held_doubt": 0,
   "held_back_S-f_leaves": 18
@@ -590,6 +590,13 @@
    "ai_cells_unused": [],
    "overlay_applied": [
     {
+     "question_id": "1a_i",
+     "class": "integrator_fix",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
      "question_id": "1b_iii",
      "class": "lost_bold_and",
      "mode": "replace_leaf",
@@ -759,6 +766,7 @@
    "leaf_origins": {
     "ai_read": [],
     "overlay": [
+     "1a_i",
      "1b_iii",
      "1c_ii",
      "2a_i",
@@ -1328,6 +1336,13 @@
      "rebased": false
     },
     {
+     "question_id": "1a_vi",
+     "class": "integrator_fix",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
      "question_id": "1b",
      "class": "lost_accept",
      "mode": "replace_leaf",
@@ -1385,6 +1400,7 @@
     "ai_read": [],
     "overlay": [
      "1a_v",
+     "1a_vi",
      "1b",
      "1c",
      "2a_ii",

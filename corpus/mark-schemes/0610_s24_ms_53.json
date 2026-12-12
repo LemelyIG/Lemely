@@ -510,7 +510,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "hazard: cutting",
+                  "point": "answer line 'safety hazard': cutting",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -528,7 +528,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "method of reducing risk: cut, on a hard surface / away from\nself",
+                  "point": "answer line 'method of reducing risk' for the cutting hazard: cut, on a hard surface / away from self",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -540,13 +540,13 @@
                   "required_with": null,
                   "underlined_required": [],
                   "tolerance": null,
-                  "condition": null,
+                  "condition": "hazard and method of reducing risk must match: credited only when the hazard given on the 'safety hazard' line is cutting",
                   "is_correct": null,
                   "calculated_answer": null
                 },
                 {
                   "id": "p3",
-                  "point": "hazard: hydrogen peroxide",
+                  "point": "answer line 'safety hazard': hydrogen peroxide",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -564,7 +564,7 @@
                 },
                 {
                   "id": "p4",
-                  "point": "method of reducing risk: (wear) gloves / goggles",
+                  "point": "answer line 'method of reducing risk' for the hydrogen peroxide hazard: (wear) gloves / goggles",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -576,7 +576,7 @@
                   "required_with": null,
                   "underlined_required": [],
                   "tolerance": null,
-                  "condition": null,
+                  "condition": "hazard and method of reducing risk must match: credited only when the hazard given on the 'safety hazard' line is hydrogen peroxide",
                   "is_correct": null,
                   "calculated_answer": null
                 }
@@ -635,7 +635,7 @@
               "plot_requirements": null,
               "rejected_answers": [],
               "ignored_answers": [],
-              "notes": "hazard and method of reducing risk must match",
+              "notes": "hazard and method of reducing risk must match. Two routes, best counts: cutting with its method, or hydrogen peroxide with its method. A method scores only with its own hazard, so an unlisted hazard with a listed method, or a mismatched pair, does not earn the method mark.",
               "parts": []
             }
           ]
