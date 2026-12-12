@@ -1,0 +1,17 @@
+from ovl import P, S, B, cell, write
+st = "0620_w25_ms_52"
+C = ["MP1 specified / set / measured volume water", "MP2 measure (start/initial) temperature (of water)",
+     "MP3 volume of water measured using a measuring cylinder or burette or (volumetric) pipette"]
+A = ["MP4 start timing when heating started / burner put under tube", "MP5 heat to set temperature / set temperature rise",
+     "MP6 record/measure time taken to heat water", "MP7 shortest time is fuel that heats fastest"]
+Bt = ["MP4 heat water for a specified time", "MP5 measure final temp of water", "MP6 calculate temperature rise",
+      "MP7 highest temperature (rise) is fuel that heats fastest"]
+printed = ("There are two valid approaches, either measuring time for a set temperature increase OR measuring temperature increase in a set time.\n"
+           "any 6 from:\n" + "\n".join(C) + "\nHEAT TO SET TEMPERATURE (change)\n" + "\n".join(A) +
+           "\nOR\nHEAT FOR A SET TIME\n" + "\n".join(Bt))
+pts = [P(c) for c in C] + [P("heat to set temperature (change): " + a) for a in A] + [P("heat for a set time: " + b) for b in Bt]
+cell(st, "3", None, 6, 9, printed, pts, qtype="explanation",
+     rule=S(1, 2, 3, B(S(4, 5, 6, 7), S(8, 9, 10, 11)), cap=6),
+     notes="Plan: any 6 from MP1-MP3 plus MP4-MP7 of one approach. Two OR routes (heat to a set temperature, p4-p7; heat for a set time, p8-p11), MP1-MP3 plus the better route, max 6.",
+     tests=[(["p1", "p2", "p3", "p4", "p5", "p6", "p7"], 6), (["p4", "p9"], 1), (["p1", "p8", "p9", "p10", "p11"], 5)])
+write(st)
