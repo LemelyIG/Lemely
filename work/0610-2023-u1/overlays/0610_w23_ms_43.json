@@ -1,0 +1,1385 @@
+{
+ "format": "l8r-overlay-1",
+ "stem": "0610_w23_ms_43",
+ "ms_pdf": "0610_w23_ms_43.pdf",
+ "ms_pdf_sha256": "74b80ce7b163b1112dec9422c1f58841e0db0ccc4bd16cb5647f31c2c40baf48",
+ "entries": [
+  {
+   "question_id": "1a_i",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: table_cells",
+   "parent_id": "1a",
+   "leaf_marks": 3,
+   "pdf_page": 6,
+   "printed_text": "structure in Fig. 1.1. | name | function\nA | stigma | trap / stick to / AW, pollen\nB | petal | attracts, insects / pollinators OR protects reproductive organs\nF | sepal | protect (flower) bud\n;;;\n[3]\nGuidance: one mark per correct row",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "A: name stigma and function trap / stick to / AW, pollen",
+      "marks": 1,
+      "owtte": true,
+      "id": "p1"
+     },
+     {
+      "point": "B: name petal and function attracts, insects / pollinators OR protects reproductive organs",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "F: name sepal and function protect (flower) bud",
+      "marks": 1,
+      "id": "p3"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "notes": "Guidance: one mark per correct row (Table 1.1: structure in Fig. 1.1 / name / function; the candidate writes name and function for A, B and F). Each row needs both its name and its function."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p1",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "1b_i",
+   "class": "lost_underline",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_w23_ms_43.json",
+   "base_leaf_sha256": "081428d59540bdd7ef3ac25d53dd985ae0fb6654b1cdb8d73324662b06ca8092",
+   "base_state": "det refusal: det leaf defect: lost_underline",
+   "parent_id": "1b",
+   "leaf_marks": 5,
+   "pdf_page": 6,
+   "printed_text": "any five from:\nself-pollination occurs in the same, plant / flower ;\npollen (grain) transferred from, anther / C, to, stigma / A (on same plant / flower) ;\npollen grain grows into a pollen tube ; [grain, tube underlined]\npollen / male, nucleus travels down the pollen tube ; [nucleus, tube underlined]\n(pollen) tube grows / pollen nucleus or male nucleus moves, through the, style / G / ovary ;\npollen (tube / grain) releases enzymes ;\npollen tube, grows / pollen nucleus or male nucleus moves, through the micropyle / (in)to the, ovule / E ; [ovule underlined]\npollen / male, nucleus fuses with, female / ovule, nucleus ; [nucleus underlined twice]\ncorrect description of haploid to diploid ;\nzygote is formed ;\nfertilisation / described, occurs in the, ovary / ovule / E ; [ovary, ovule underlined]\nAVP ;\n[5]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "self-pollination occurs in the same, plant / flower",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "pollen (grain) transferred from, anther / C, to, stigma / A (on same plant / flower)",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "pollen grain grows into a pollen tube",
+      "marks": 1,
+      "underlined_required": [
+       "grain",
+       "tube"
+      ],
+      "id": "p3"
+     },
+     {
+      "point": "pollen / male, nucleus travels down the pollen tube",
+      "marks": 1,
+      "underlined_required": [
+       "nucleus",
+       "tube"
+      ],
+      "id": "p4"
+     },
+     {
+      "point": "(pollen) tube grows / pollen nucleus or male nucleus moves, through the, style / G / ovary",
+      "marks": 1,
+      "id": "p5"
+     },
+     {
+      "point": "pollen (tube / grain) releases enzymes",
+      "marks": 1,
+      "id": "p6"
+     },
+     {
+      "point": "pollen tube, grows / pollen nucleus or male nucleus moves, through the micropyle / (in)to the, ovule / E",
+      "marks": 1,
+      "id": "p7"
+     },
+     {
+      "point": "pollen / male, nucleus fuses with, female / ovule, nucleus",
+      "marks": 1,
+      "underlined_required": [
+       "nucleus"
+      ],
+      "id": "p8"
+     },
+     {
+      "point": "correct description of haploid to diploid",
+      "marks": 1,
+      "id": "p9"
+     },
+     {
+      "point": "zygote is formed",
+      "marks": 1,
+      "id": "p10"
+     },
+     {
+      "point": "fertilisation / described, occurs in the, ovary / ovule / E",
+      "marks": 1,
+      "id": "p11"
+     },
+     {
+      "point": "AVP",
+      "marks": 1,
+      "avp": true,
+      "id": "p12"
+     }
+    ],
+    "marks": 5,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       },
+       {
+        "kind": "point",
+        "point_id": "p7"
+       },
+       {
+        "kind": "point",
+        "point_id": "p8"
+       },
+       {
+        "kind": "point",
+        "point_id": "p9"
+       },
+       {
+        "kind": "point",
+        "point_id": "p10"
+       },
+       {
+        "kind": "point",
+        "point_id": "p11"
+       },
+       {
+        "kind": "point",
+        "point_id": "p12"
+       }
+      ],
+      "cap": 5
+     }
+    },
+    "notes": "any five from. Underlined in print: 'grain' and 'tube' (MP3), 'nucleus' and 'tube' (MP4), 'nucleus' (both occurrences, MP8); also 'ovule' in MP7 and 'ovary' / 'ovule' in MP11, which are alternatives (the underlined word is required when that alternative is used)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7"
+     ],
+     "expect": 5
+    },
+    {
+     "awarded": [
+      "p3",
+      "p8"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p12"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "1b_ii",
+   "class": "lead_in",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_w23_ms_43.json",
+   "base_leaf_sha256": "c7ff3e27043b5ed0c95d4edcfd31600dc3515670a3f1b52f92347de5257c5d9c",
+   "base_state": "det refusal: det leaf defect: lead_in",
+   "parent_id": "1b",
+   "leaf_marks": 4,
+   "pdf_page": 7,
+   "printed_text": "any four from:\nadvantages of self-pollination\n1 more (chance of successful) pollination / fertilisation ;\n2 less pollen wasted ;\n3 less / no, need for, (named) pollinators / (named) pollinating agents ;\n4 (pollination / fertilisation) can (still) occur in plants that become isolated (as occurs within same plant) ;\n5 advantage to, farmers / plants, in maintaining (named) selected varieties / limiting variation (from one generation to the next) ;\ndisadvantages of self-pollination\n6 less, variation / (genetic) diversity ;\n7 limited ability to, adapt / evolve, more slowly to (named) change in environment ;\n8 more chance of, genetic / inherited, disease ;\n9 fewer individuals survive (new infectious) diseases ;\n10 more competition between plants (as have similar adaptations) ;\n11 AVP ;\n[4]\nGuidance: Assume answers are about self-pollination unless stated otherwise\nora throughout\nMP4 A one, plant / parent, only needed\nMP7 A fewer individuals likely to survive (named) changes in environment\nMP8 A ref. to inbreeding / increased risk of harmful recessive alleles being passed on",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "advantages of self-pollination: 1 more (chance of successful) pollination / fertilisation",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "advantages of self-pollination: 2 less pollen wasted",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "advantages of self-pollination: 3 less / no, need for, (named) pollinators / (named) pollinating agents",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "advantages of self-pollination: 4 (pollination / fertilisation) can (still) occur in plants that become isolated (as occurs within same plant)",
+      "marks": 1,
+      "accept": [
+       "one, plant / parent, only needed"
+      ],
+      "id": "p4"
+     },
+     {
+      "point": "advantages of self-pollination: 5 advantage to, farmers / plants, in maintaining (named) selected varieties / limiting variation (from one generation to the next)",
+      "marks": 1,
+      "id": "p5"
+     },
+     {
+      "point": "disadvantages of self-pollination: 6 less, variation / (genetic) diversity",
+      "marks": 1,
+      "id": "p6"
+     },
+     {
+      "point": "disadvantages of self-pollination: 7 limited ability to, adapt / evolve, more slowly to (named) change in environment",
+      "marks": 1,
+      "accept": [
+       "fewer individuals likely to survive (named) changes in environment"
+      ],
+      "id": "p7"
+     },
+     {
+      "point": "disadvantages of self-pollination: 8 more chance of, genetic / inherited, disease",
+      "marks": 1,
+      "accept": [
+       "ref. to inbreeding / increased risk of harmful recessive alleles being passed on"
+      ],
+      "id": "p8"
+     },
+     {
+      "point": "disadvantages of self-pollination: 9 fewer individuals survive (new infectious) diseases",
+      "marks": 1,
+      "id": "p9"
+     },
+     {
+      "point": "disadvantages of self-pollination: 10 more competition between plants (as have similar adaptations)",
+      "marks": 1,
+      "id": "p10"
+     },
+     {
+      "point": "disadvantages of self-pollination: 11 AVP",
+      "marks": 1,
+      "avp": true,
+      "id": "p11"
+     }
+    ],
+    "marks": 4,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       },
+       {
+        "kind": "point",
+        "point_id": "p7"
+       },
+       {
+        "kind": "point",
+        "point_id": "p8"
+       },
+       {
+        "kind": "point",
+        "point_id": "p9"
+       },
+       {
+        "kind": "point",
+        "point_id": "p10"
+       },
+       {
+        "kind": "point",
+        "point_id": "p11"
+       }
+      ],
+      "cap": 4
+     }
+    },
+    "notes": "any four from. Guidance: Assume answers are about self-pollination unless stated otherwise; ora throughout. MP4 A one, plant / parent, only needed; MP7 A fewer individuals likely to survive (named) changes in environment; MP8 A ref. to inbreeding / increased risk of harmful recessive alleles being passed on (in accept of those points). The printed sub-headings 'advantages of self-pollination' (MP1-5) and 'disadvantages of self-pollination' (MP6-11) are repeated on each row they govern."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p1",
+      "p6"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p11"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "3a_i",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: table_cells",
+   "parent_id": "3a",
+   "leaf_marks": 2,
+   "pdf_page": 9,
+   "printed_text": "component | percentage in inspired air | percentage in expired air\ncarbon dioxide | 0.04 ; A 0.03–0.08 | 4 ; A 3–6\noxygen | 21 ; A 19.5–23 | 16 ; A 13.5–18\n[2]\nGuidance: MP1 for 2 correct numbers\nMP2 for 4 correct numbers",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "MP1: 2 correct numbers in the table (carbon dioxide inspired 0.04 (A 0.03–0.08); carbon dioxide expired 4 (A 3–6); oxygen inspired 21 (A 19.5–23); oxygen expired 16 (A 13.5–18))",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "MP2: 4 correct numbers in the table (carbon dioxide inspired 0.04 (A 0.03–0.08); carbon dioxide expired 4 (A 3–6); oxygen inspired 21 (A 19.5–23); oxygen expired 16 (A 13.5–18))",
+      "marks": 1,
+      "id": "p2"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "notes": "Guidance: MP1 for 2 correct numbers; MP2 for 4 correct numbers. Four cells each marked ';' with printed accept ranges: carbon dioxide inspired 0.04, A 0.03–0.08; carbon dioxide expired 4, A 3–6; oxygen inspired 21, A 19.5–23; oxygen expired 16, A 13.5–18. 2 or 3 correct numbers = 1 mark (MP1), all 4 correct = 2 marks (MP1 + MP2)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "3a_ii",
+   "class": "split_marks",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_w23_ms_43.json",
+   "base_leaf_sha256": "c781243fea63727546d3e8253b086b9a16dd3ed33cf2a8a25d69c15bc8a3f54f",
+   "base_state": "det refusal: det leaf defect: split_marks",
+   "parent_id": "3a",
+   "leaf_marks": 1,
+   "pdf_page": 9,
+   "printed_text": "any one from:\ntrapped in nose hairs ;\ntrapped in mucus ;\n[1]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "trapped in nose hairs",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "trapped in mucus",
+      "marks": 1,
+      "id": "p2"
+     }
+    ],
+    "marks": 1,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ],
+      "cap": 1
+     }
+    },
+    "notes": "any one from (two ';' rows, cap 1)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "3c_iii",
+   "class": "lost_underline",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_w23_ms_43.json",
+   "base_leaf_sha256": "ba5eddbbd8b3b208ebfd67a5a746f4fdb166778e09c0a414a25fe3b6ca2f602a",
+   "base_state": "det refusal: det leaf defect: lost_underline",
+   "parent_id": "3c",
+   "leaf_marks": 4,
+   "pdf_page": 10,
+   "printed_text": "any four from:\n1 more oxygen needed, for (aerobic) respiration / to release energy ; [more underlined]\n2 (exercise uses) muscles (which need more energy) ;\n3 ref. to muscle contraction ; ['contract' of contraction underlined]\n4 (exercise causes an) increased carbon dioxide concentration / lower pH, in the blood ;\n5 (change in carbon dioxide / pH) detected by the brain ;\n6 brain sends impulses to the, diaphragm / intercostal muscles (to stimulate, faster / larger, contractions) ;\n7 to remove more carbon dioxide ;\n8 ref. to adrenaline release (during exercise increasing breathing rate) ;\n[4]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "1 more oxygen needed, for (aerobic) respiration / to release energy",
+      "marks": 1,
+      "underlined_required": [
+       "more"
+      ],
+      "id": "p1"
+     },
+     {
+      "point": "2 (exercise uses) muscles (which need more energy)",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "3 ref. to muscle contraction",
+      "marks": 1,
+      "underlined_required": [
+       "contract"
+      ],
+      "id": "p3"
+     },
+     {
+      "point": "4 (exercise causes an) increased carbon dioxide concentration / lower pH, in the blood",
+      "marks": 1,
+      "id": "p4"
+     },
+     {
+      "point": "5 (change in carbon dioxide / pH) detected by the brain",
+      "marks": 1,
+      "id": "p5"
+     },
+     {
+      "point": "6 brain sends impulses to the, diaphragm / intercostal muscles (to stimulate, faster / larger, contractions)",
+      "marks": 1,
+      "id": "p6"
+     },
+     {
+      "point": "7 to remove more carbon dioxide",
+      "marks": 1,
+      "id": "p7"
+     },
+     {
+      "point": "8 ref. to adrenaline release (during exercise increasing breathing rate)",
+      "marks": 1,
+      "id": "p8"
+     }
+    ],
+    "marks": 4,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       },
+       {
+        "kind": "point",
+        "point_id": "p7"
+       },
+       {
+        "kind": "point",
+        "point_id": "p8"
+       }
+      ],
+      "cap": 4
+     }
+    },
+    "notes": "any four from. Underlined in print: 'more' (MP1) and 'contract' (the first part of 'contraction', MP3)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p1",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p8"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "4b_ii",
+   "class": "lost_underline",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_w23_ms_43.json",
+   "base_leaf_sha256": "c02a5c59cc54b2113d325e998903523a2282150956214e563f0e26d4a1e0832f",
+   "base_state": "det refusal: det leaf defect: lost_underline",
+   "parent_id": "4b",
+   "leaf_marks": 6,
+   "pdf_page": 11,
+   "printed_text": "any six from:\n1 (temperature / thermo) receptor / sensory neurone / O, detects, stimulus / decrease (in temperature) / external temperature ;\n2 (nerve) impulse sent along sensory neurone to, brain / hypothalamus ;\n3 impulses from the brain, travel along motor neurone / cause response ;\n4 (hair) erector muscles / J, contract OR hairs / K, stand up ;\n5 (hairs) trap layer of air as insulation ;\n6 fatty tissue / M, acts as insulation ;\n7 (skeletal) muscles contract and relax fast / shivering, to release heat / gain warmth / keep warm ;\n8 (constriction of) N / arteriole ;\n9 ref. to (arterioles / blood vessels / vaso)constriction ; ['constrict' underlined]\n10 (vasoconstriction) decreases blood flow to the surface ;\n11 sweat gland / L, reduces / stops, production of sweat ;\n12 (decreased blood flow / less sweat) decreases heat loss (from skin) ;\n13 AVP ; e.g. described behavioural change\n[6]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "1 (temperature / thermo) receptor / sensory neurone / O, detects, stimulus / decrease (in temperature) / external temperature",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "2 (nerve) impulse sent along sensory neurone to, brain / hypothalamus",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "3 impulses from the brain, travel along motor neurone / cause response",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "4 (hair) erector muscles / J, contract OR hairs / K, stand up",
+      "marks": 1,
+      "id": "p4"
+     },
+     {
+      "point": "5 (hairs) trap layer of air as insulation",
+      "marks": 1,
+      "id": "p5"
+     },
+     {
+      "point": "6 fatty tissue / M, acts as insulation",
+      "marks": 1,
+      "id": "p6"
+     },
+     {
+      "point": "7 (skeletal) muscles contract and relax fast / shivering, to release heat / gain warmth / keep warm",
+      "marks": 1,
+      "id": "p7"
+     },
+     {
+      "point": "8 (constriction of) N / arteriole",
+      "marks": 1,
+      "id": "p8"
+     },
+     {
+      "point": "9 ref. to (arterioles / blood vessels / vaso)constriction",
+      "marks": 1,
+      "underlined_required": [
+       "constrict"
+      ],
+      "id": "p9"
+     },
+     {
+      "point": "10 (vasoconstriction) decreases blood flow to the surface",
+      "marks": 1,
+      "id": "p10"
+     },
+     {
+      "point": "11 sweat gland / L, reduces / stops, production of sweat",
+      "marks": 1,
+      "id": "p11"
+     },
+     {
+      "point": "12 (decreased blood flow / less sweat) decreases heat loss (from skin)",
+      "marks": 1,
+      "id": "p12"
+     },
+     {
+      "point": "13 AVP",
+      "marks": 1,
+      "avp": true,
+      "id": "p13"
+     }
+    ],
+    "marks": 6,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       },
+       {
+        "kind": "point",
+        "point_id": "p7"
+       },
+       {
+        "kind": "point",
+        "point_id": "p8"
+       },
+       {
+        "kind": "point",
+        "point_id": "p9"
+       },
+       {
+        "kind": "point",
+        "point_id": "p10"
+       },
+       {
+        "kind": "point",
+        "point_id": "p11"
+       },
+       {
+        "kind": "point",
+        "point_id": "p12"
+       },
+       {
+        "kind": "point",
+        "point_id": "p13"
+       }
+      ],
+      "cap": 6
+     }
+    },
+    "notes": "any six from. Underlined in print: 'constrict' (first part of 'constriction', MP9). Guidance (MP13 AVP): e.g. described behavioural change."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7",
+      "p8"
+     ],
+     "expect": 6
+    },
+    {
+     "awarded": [
+      "p9",
+      "p13"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "4c_ii",
+   "class": "split_marks",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_w23_ms_43.json",
+   "base_leaf_sha256": "2279f48890892a2e1a150c87c8d61e78c446839db4ebf2232687a543e523f9c1",
+   "base_state": "det refusal: det leaf defect: split_marks",
+   "parent_id": "4c",
+   "leaf_marks": 1,
+   "pdf_page": 11,
+   "printed_text": "any one from:\n(stimulates) the breakdown of glycogen (to glucose) ; [glycogen underlined]\nincreases (blood) glucose (concentration) ; [increases, glucose underlined]\n[1]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "(stimulates) the breakdown of glycogen (to glucose)",
+      "marks": 1,
+      "underlined_required": [
+       "glycogen"
+      ],
+      "id": "p1"
+     },
+     {
+      "point": "increases (blood) glucose (concentration)",
+      "marks": 1,
+      "underlined_required": [
+       "increases",
+       "glucose"
+      ],
+      "id": "p2"
+     }
+    ],
+    "marks": 1,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ],
+      "cap": 1
+     }
+    },
+    "notes": "any one from (two ';' rows, cap 1). Underlined in print: 'glycogen' (row 1); 'increases' and 'glucose' (row 2)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "5c_v",
+   "class": "lost_underline",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_w23_ms_43.json",
+   "base_leaf_sha256": "0c77dc1d463fee4945c903ca30d8df224a24643f606002557cf46c3e9c6bfc2f",
+   "base_state": "det refusal: det leaf defect: lost_underline",
+   "parent_id": "5c",
+   "leaf_marks": 3,
+   "pdf_page": 13,
+   "printed_text": "any three from:\n1 sufficient kinetic energy (at optimum temperature) ; [kinetic underlined]\n2 for many collisions between enzyme and substrate / many enzyme-substrate complexes form ;\n3 to maximise, rate of reaction / enzyme activity (at optimum temperature) ;\n4 to prevent, enzymes / active site, from denaturing (at higher temperatures) ;\n5 so that the active site does not change shape (at optimum temperature) ; [active site, shape underlined]\n6 active site fits / is complementary to, substrate / reactants (at optimum temperature) ; [active site underlined]\n[3]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "1 sufficient kinetic energy (at optimum temperature)",
+      "marks": 1,
+      "underlined_required": [
+       "kinetic"
+      ],
+      "id": "p1"
+     },
+     {
+      "point": "2 for many collisions between enzyme and substrate / many enzyme-substrate complexes form",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "3 to maximise, rate of reaction / enzyme activity (at optimum temperature)",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "4 to prevent, enzymes / active site, from denaturing (at higher temperatures)",
+      "marks": 1,
+      "id": "p4"
+     },
+     {
+      "point": "5 so that the active site does not change shape (at optimum temperature)",
+      "marks": 1,
+      "underlined_required": [
+       "active site",
+       "shape"
+      ],
+      "id": "p5"
+     },
+     {
+      "point": "6 active site fits / is complementary to, substrate / reactants (at optimum temperature)",
+      "marks": 1,
+      "underlined_required": [
+       "active site"
+      ],
+      "id": "p6"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       }
+      ],
+      "cap": 3
+     }
+    },
+    "notes": "any three from. Underlined in print: 'kinetic' (MP1), 'active site' and 'shape' (MP5), 'active site' (MP6)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p5",
+      "p6"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "5c_vi",
+   "class": "split_marks",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_w23_ms_43.json",
+   "base_leaf_sha256": "b3064b4ebe81775e4aec8adb5f4acfb522e2c55c71553ac253608bc129488296",
+   "base_state": "det refusal: det leaf defect: split_marks",
+   "parent_id": "5c",
+   "leaf_marks": 1,
+   "pdf_page": 13,
+   "printed_text": "any one from:\n(amino acids are used) to make, proteins / enzymes / nucleic acids / AW ;\nquicker / efficient, absorption ;\namino acids are, soluble / dissolved ;\n[1]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "(amino acids are used) to make, proteins / enzymes / nucleic acids / AW",
+      "marks": 1,
+      "owtte": true,
+      "id": "p1"
+     },
+     {
+      "point": "quicker / efficient, absorption",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "amino acids are, soluble / dissolved",
+      "marks": 1,
+      "id": "p3"
+     }
+    ],
+    "marks": 1,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ],
+      "cap": 1
+     }
+    },
+    "notes": "any one from (three ';' rows, cap 1)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p3"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "6b",
+   "class": "cap",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_w23_ms_43.json",
+   "base_leaf_sha256": "054d37c6f81a2e6abb553959845ca044124d93cc9cb38bfcc8a445b92e05a11b",
+   "base_state": "det refusal: det leaf defect: cap",
+   "parent_id": "6",
+   "leaf_marks": 4,
+   "pdf_page": 14,
+   "printed_text": "total of four from:\nfeature: spines / needles / thorns / spikes / AW ;\nexplanation: reduced surface area for, transpiration / water loss or defence against, herbivores / animals killing plant / AW ;\nfeature: fleshy / thick / wide / swollen / AW, stem / stalk / trunk ;\nexplanation: store water ;\nfeature: corrugated / AW, stem / stalk / trunk ;\nexplanation: increased shading / increased surface area for photosynthesis (of stem) / reduces, evaporation / transpiration ;\n[4]\nGuidance: two correct features with two matching explanations",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "feature: spines / needles / thorns / spikes / AW",
+      "marks": 1,
+      "owtte": true,
+      "id": "p1"
+     },
+     {
+      "point": "explanation: reduced surface area for, transpiration / water loss or defence against, herbivores / animals killing plant / AW",
+      "marks": 1,
+      "owtte": true,
+      "id": "p2"
+     },
+     {
+      "point": "feature: fleshy / thick / wide / swollen / AW, stem / stalk / trunk",
+      "marks": 1,
+      "owtte": true,
+      "id": "p3"
+     },
+     {
+      "point": "explanation: store water",
+      "marks": 1,
+      "id": "p4"
+     },
+     {
+      "point": "feature: corrugated / AW, stem / stalk / trunk",
+      "marks": 1,
+      "owtte": true,
+      "id": "p5"
+     },
+     {
+      "point": "explanation: increased shading / increased surface area for photosynthesis (of stem) / reduces, evaporation / transpiration",
+      "marks": 1,
+      "id": "p6"
+     }
+    ],
+    "marks": 4,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p1"
+         },
+         {
+          "kind": "point",
+          "point_id": "p3"
+         },
+         {
+          "kind": "point",
+          "point_id": "p5"
+         }
+        ],
+        "cap": 2
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p2"
+         },
+         {
+          "kind": "point",
+          "point_id": "p4"
+         },
+         {
+          "kind": "point",
+          "point_id": "p6"
+         }
+        ],
+        "cap": 2
+       }
+      ]
+     }
+    },
+    "notes": "total of four from. Guidance: two correct features with two matching explanations. Question asks for two visible adaptive features (feature 1 / feature 2), each with an explanation: features capped at 2 and explanations capped at 2; an explanation must match the feature it is given for (spines etc. -> reduced surface area for transpiration or defence; fleshy stem -> store water; corrugated stem -> shading / surface area / reduces evaporation). The explanation rows follow their feature row in the print."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p1",
+      "p3",
+      "p5"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p4"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "6d",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: multi_mark_pool",
+   "parent_id": "6",
+   "leaf_marks": 2,
+   "pdf_page": 15,
+   "printed_text": "any two from:\nto maintain / increase, biodiversity / genetic diversity ; [biodiversity underlined]\nreduce extinction ;\nto ensure stability of, food chains / food webs / interdependence of organisms ;\nto protect vulnerable, ecosystems ;\nto maintain, nutrient cycling / soil structure / climate stability ;\nto provide (named) resources ;;\nAVP ;\n[2]\nGuidance (beside AVP row): e.g. economics reasons such as ecotourism / aesthetic reasons / ethical duty or moral responsibility / future research / carbon sinks",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "to maintain / increase, biodiversity / genetic diversity",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "reduce extinction",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "to ensure stability of, food chains / food webs / interdependence of organisms",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "to protect vulnerable, ecosystems",
+      "marks": 1,
+      "id": "p4"
+     },
+     {
+      "point": "to maintain, nutrient cycling / soil structure / climate stability",
+      "marks": 1,
+      "id": "p5"
+     },
+     {
+      "point": "to provide (named) resources (first)",
+      "marks": 1,
+      "id": "p6"
+     },
+     {
+      "point": "to provide (named) resources (second, a different named resource)",
+      "marks": 1,
+      "id": "p7"
+     },
+     {
+      "point": "AVP",
+      "marks": 1,
+      "avp": true,
+      "id": "p8"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       },
+       {
+        "kind": "point",
+        "point_id": "p7"
+       },
+       {
+        "kind": "point",
+        "point_id": "p8"
+       }
+      ],
+      "cap": 2
+     }
+    },
+    "notes": "any two from. 'to provide (named) resources ;;' = up to two marks, encoded as two 1-mark points (a second mark for a second, different named resource). 'biodiversity' is underlined in print but is one alternative of 'biodiversity / genetic diversity' (the underlined word is required when that alternative is used). Guidance (AVP): e.g. economics reasons such as ecotourism / aesthetic reasons / ethical duty or moral responsibility / future research / carbon sinks."
+   },
+   "doubts": [
+    "RESOLVED by the unit lead from the page image: ';;' on one row of an 'any two from' list credits two different named resources (precedent: verified 0610_m24_ms_42 6a_iv '3,4 named effect ;;').",
+    "'to provide (named) resources ;;' - the print does not say how the second mark is earned; read as two different named resources."
+   ],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p6",
+      "p7"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p8"
+     ],
+     "expect": 1
+    }
+   ]
+  }
+ ]
+}

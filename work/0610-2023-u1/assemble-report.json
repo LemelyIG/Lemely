@@ -1,0 +1,1612 @@
+{
+ "args": {
+  "stems": "all",
+  "out": "/tmp/u2/final",
+  "det_run": "/tmp/u2/det-run",
+  "pdf_dir": "/tmp/u2/pdfs",
+  "ai_run": [],
+  "overlays": "/tmp/u2/overlays",
+  "no_overlays": false,
+  "doubt": "hold",
+  "release_held": true,
+  "accept_changed_base": false,
+  "allow_failed_overlays": false,
+  "require_precheck_ok": false
+ },
+ "parser_head": "27aa5a4d899ead500774f86227758c13faacdc0a",
+ "ai_read_prompt": {
+  "prompt_version": null,
+  "prompt_sha256": null
+ },
+ "summary": {
+  "stems": 16,
+  "complete": 16,
+  "blocked": 0,
+  "complete_det": 0,
+  "complete_ai_read": 16,
+  "blocked_by_kind (cells/entries counted once per stem and kind)": {},
+  "overlay_applied": 132,
+  "overlay_failed": 0,
+  "overlay_held_doubt": 0,
+  "held_back_S-f_leaves": 23
+ },
+ "stems": [
+  {
+   "stem": "0610_m23_ms_32",
+   "in_window": true,
+   "status": "complete",
+   "method": "ai_read",
+   "refused_cells": 6,
+   "ai_cells_used": [],
+   "ai_cells_unused": [],
+   "overlay_applied": [
+    {
+     "question_id": "3b",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "4d",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "6b",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "6e",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "6f_ii",
+     "class": "subscript_lost",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "7a",
+     "class": "labels_lost",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "7b_ii",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "7c",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    }
+   ],
+   "overlay_failed": [],
+   "overlay_held_doubt": [],
+   "held_back": [
+    {
+     "question_id": "6b",
+     "origin": [
+      "overlay"
+     ],
+     "why": "scoring_rule has a penalty node"
+    },
+    {
+     "question_id": "7c",
+     "origin": [
+      "overlay"
+     ],
+     "why": "scoring_rule has a penalty node"
+    }
+   ],
+   "blocked": [],
+   "leaf_origins": {
+    "ai_read": [],
+    "overlay": [
+     "3b",
+     "4d",
+     "6b",
+     "6e",
+     "6f_ii",
+     "7a",
+     "7b_ii",
+     "7c"
+    ]
+   },
+   "leaves": 45,
+   "released_held": true
+  },
+  {
+   "stem": "0610_m23_ms_52",
+   "in_window": true,
+   "status": "complete",
+   "method": "ai_read",
+   "refused_cells": 2,
+   "ai_cells_used": [],
+   "ai_cells_unused": [],
+   "overlay_applied": [
+    {
+     "question_id": "2b",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "2c_i",
+     "class": "split_marks",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "2d_i",
+     "class": "split_marks",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "2d_ii",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    }
+   ],
+   "overlay_failed": [],
+   "overlay_held_doubt": [],
+   "held_back": [],
+   "blocked": [],
+   "leaf_origins": {
+    "ai_read": [],
+    "overlay": [
+     "2b",
+     "2c_i",
+     "2d_i",
+     "2d_ii"
+    ]
+   },
+   "leaves": 19,
+   "released_held": false
+  },
+  {
+   "stem": "0610_s23_ms_31",
+   "in_window": true,
+   "status": "complete",
+   "method": "ai_read",
+   "refused_cells": 7,
+   "ai_cells_used": [],
+   "ai_cells_unused": [],
+   "overlay_applied": [
+    {
+     "question_id": "1b_ii",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "2a",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "3c_i",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "4a_i",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "5a",
+     "class": "split_marks",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "5c",
+     "class": "lead_in",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "6b",
+     "class": "list_as_one_point",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "6c",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "7a",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "7c",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "8b",
+     "class": "split_marks",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    }
+   ],
+   "overlay_failed": [],
+   "overlay_held_doubt": [],
+   "held_back": [
+    {
+     "question_id": "2a",
+     "origin": [
+      "overlay"
+     ],
+     "why": "scoring_rule has a penalty node"
+    },
+    {
+     "question_id": "3c_i",
+     "origin": [
+      "overlay"
+     ],
+     "why": "scoring_rule has a penalty node"
+    },
+    {
+     "question_id": "4a_i",
+     "origin": [
+      "overlay"
+     ],
+     "why": "scoring_rule has a penalty node"
+    },
+    {
+     "question_id": "7c",
+     "origin": [
+      "overlay"
+     ],
+     "why": "scoring_rule has a penalty node"
+    }
+   ],
+   "blocked": [],
+   "leaf_origins": {
+    "ai_read": [],
+    "overlay": [
+     "1b_ii",
+     "2a",
+     "3c_i",
+     "4a_i",
+     "5a",
+     "5c",
+     "6b",
+     "6c",
+     "7a",
+     "7c",
+     "8b"
+    ]
+   },
+   "leaves": 37,
+   "released_held": true
+  },
+  {
+   "stem": "0610_s23_ms_32",
+   "in_window": true,
+   "status": "complete",
+   "method": "ai_read",
+   "refused_cells": 8,
+   "ai_cells_used": [],
+   "ai_cells_unused": [],
+   "overlay_applied": [
+    {
+     "question_id": "1b_ii",
+     "class": "list_as_one_point",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "2a",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "2b_i",
+     "class": "list_as_one_point",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "2b_ii",
+     "class": "list_as_one_point",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "3c_i",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "4a_i",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "4a_ii",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "4b",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "6b_i",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "8a",
+     "class": "lead_in",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "8b",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "8c",
+     "class": "split_marks",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "8d_iii",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    }
+   ],
+   "overlay_failed": [],
+   "overlay_held_doubt": [],
+   "held_back": [
+    {
+     "question_id": "3c_i",
+     "origin": [
+      "overlay"
+     ],
+     "why": "scoring_rule has a penalty node"
+    },
+    {
+     "question_id": "4a_i",
+     "origin": [
+      "overlay"
+     ],
+     "why": "scoring_rule has a penalty node"
+    },
+    {
+     "question_id": "4a_ii",
+     "origin": [
+      "overlay"
+     ],
+     "why": "scoring_rule has a penalty node"
+    },
+    {
+     "question_id": "4b",
+     "origin": [
+      "overlay"
+     ],
+     "why": "scoring_rule has a penalty node"
+    }
+   ],
+   "blocked": [],
+   "leaf_origins": {
+    "ai_read": [],
+    "overlay": [
+     "1b_ii",
+     "2a",
+     "2b_i",
+     "2b_ii",
+     "3c_i",
+     "4a_i",
+     "4a_ii",
+     "4b",
+     "6b_i",
+     "8a",
+     "8b",
+     "8c",
+     "8d_iii"
+    ]
+   },
+   "leaves": 38,
+   "released_held": true
+  },
+  {
+   "stem": "0610_s23_ms_33",
+   "in_window": true,
+   "status": "complete",
+   "method": "ai_read",
+   "refused_cells": 5,
+   "ai_cells_used": [],
+   "ai_cells_unused": [],
+   "overlay_applied": [
+    {
+     "question_id": "1a_iii",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "2a_i",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "3b_i",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "5b",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "7a",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    }
+   ],
+   "overlay_failed": [],
+   "overlay_held_doubt": [],
+   "held_back": [
+    {
+     "question_id": "2a_i",
+     "origin": [
+      "overlay"
+     ],
+     "why": "scoring_rule has a penalty node"
+    }
+   ],
+   "blocked": [],
+   "leaf_origins": {
+    "ai_read": [],
+    "overlay": [
+     "1a_iii",
+     "2a_i",
+     "3b_i",
+     "5b",
+     "7a"
+    ]
+   },
+   "leaves": 36,
+   "released_held": true
+  },
+  {
+   "stem": "0610_s23_ms_43",
+   "in_window": true,
+   "status": "complete",
+   "method": "ai_read",
+   "refused_cells": 7,
+   "ai_cells_used": [],
+   "ai_cells_unused": [],
+   "overlay_applied": [
+    {
+     "question_id": "1a",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "2c_i",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "2c_iii",
+     "class": "lead_in",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "3c",
+     "class": "lead_in",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "3d_ii",
+     "class": "split_marks",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "3d_iii",
+     "class": "subscript",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "4b",
+     "class": "underline",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "4d",
+     "class": "misattached_text",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "5b_i",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "5b_ii",
+     "class": "missing_leaf",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "5c",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "6a_ii",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "6b_iii",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "7b",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    }
+   ],
+   "overlay_failed": [],
+   "overlay_held_doubt": [],
+   "held_back": [
+    {
+     "question_id": "1a",
+     "origin": [
+      "overlay"
+     ],
+     "why": "scoring_rule has a penalty node"
+    }
+   ],
+   "blocked": [],
+   "leaf_origins": {
+    "ai_read": [],
+    "overlay": [
+     "1a",
+     "2c_i",
+     "2c_iii",
+     "3c",
+     "3d_ii",
+     "3d_iii",
+     "4b",
+     "4d",
+     "5b_i",
+     "5b_ii",
+     "5c",
+     "6a_ii",
+     "6b_iii",
+     "7b"
+    ]
+   },
+   "leaves": 32,
+   "released_held": true
+  },
+  {
+   "stem": "0610_s23_ms_51",
+   "in_window": true,
+   "status": "complete",
+   "method": "ai_read",
+   "refused_cells": 0,
+   "ai_cells_used": [],
+   "ai_cells_unused": [],
+   "overlay_applied": [
+    {
+     "question_id": "1a_i",
+     "class": "misplaced_text",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "1d",
+     "class": "lead_in",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "2a_ii",
+     "class": "split_marks",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "2b_vi",
+     "class": "split_marks",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    }
+   ],
+   "overlay_failed": [],
+   "overlay_held_doubt": [],
+   "held_back": [],
+   "blocked": [],
+   "leaf_origins": {
+    "ai_read": [],
+    "overlay": [
+     "1a_i",
+     "1d",
+     "2a_ii",
+     "2b_vi"
+    ]
+   },
+   "leaves": 19,
+   "released_held": false
+  },
+  {
+   "stem": "0610_s23_ms_52",
+   "in_window": true,
+   "status": "complete",
+   "method": "ai_read",
+   "refused_cells": 5,
+   "ai_cells_used": [],
+   "ai_cells_unused": [],
+   "overlay_applied": [
+    {
+     "question_id": "1a_iii",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "1a_iv",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "1a_v",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "1b",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "2a_iii",
+     "class": "split_marks",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "2c",
+     "class": "lead_in",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "2e",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    }
+   ],
+   "overlay_failed": [],
+   "overlay_held_doubt": [],
+   "held_back": [],
+   "blocked": [],
+   "leaf_origins": {
+    "ai_read": [],
+    "overlay": [
+     "1a_iii",
+     "1a_iv",
+     "1a_v",
+     "1b",
+     "2a_iii",
+     "2c",
+     "2e"
+    ]
+   },
+   "leaves": 15,
+   "released_held": false
+  },
+  {
+   "stem": "0610_s23_ms_53",
+   "in_window": true,
+   "status": "complete",
+   "method": "ai_read",
+   "refused_cells": 4,
+   "ai_cells_used": [],
+   "ai_cells_unused": [],
+   "overlay_applied": [
+    {
+     "question_id": "1c",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "2a_ii",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "2a_iv",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "2b_ii",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    }
+   ],
+   "overlay_failed": [],
+   "overlay_held_doubt": [],
+   "held_back": [],
+   "blocked": [],
+   "leaf_origins": {
+    "ai_read": [],
+    "overlay": [
+     "1c",
+     "2a_ii",
+     "2a_iv",
+     "2b_ii"
+    ]
+   },
+   "leaves": 17,
+   "released_held": false
+  },
+  {
+   "stem": "0610_w23_ms_31",
+   "in_window": true,
+   "status": "complete",
+   "method": "ai_read",
+   "refused_cells": 4,
+   "ai_cells_used": [],
+   "ai_cells_unused": [],
+   "overlay_applied": [
+    {
+     "question_id": "1a",
+     "class": "split_marks",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "1b",
+     "class": "cap_not_carried",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "2a",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "2c",
+     "class": "empty_leaf",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "3b_ii",
+     "class": "split_marks",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "3c",
+     "class": "merged_points",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "5b_ii",
+     "class": "lead_in",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "6a",
+     "class": "empty_leaf",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "6b_i",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "6b_ii",
+     "class": "labels_lost",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "7b_i",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "8d_i",
+     "class": "lost_accept",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "8d_iii",
+     "class": "merged_points",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "8e",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    }
+   ],
+   "overlay_failed": [],
+   "overlay_held_doubt": [],
+   "held_back": [
+    {
+     "question_id": "2c",
+     "origin": [
+      "overlay"
+     ],
+     "why": "scoring_rule has a penalty node"
+    },
+    {
+     "question_id": "6a",
+     "origin": [
+      "overlay"
+     ],
+     "why": "scoring_rule has a penalty node"
+    },
+    {
+     "question_id": "7b_i",
+     "origin": [
+      "overlay"
+     ],
+     "why": "scoring_rule has a penalty node"
+    },
+    {
+     "question_id": "8e",
+     "origin": [
+      "overlay"
+     ],
+     "why": "scoring_rule has a penalty node"
+    }
+   ],
+   "blocked": [],
+   "leaf_origins": {
+    "ai_read": [],
+    "overlay": [
+     "1a",
+     "1b",
+     "2a",
+     "2c",
+     "3b_ii",
+     "3c",
+     "5b_ii",
+     "6a",
+     "6b_i",
+     "6b_ii",
+     "7b_i",
+     "8d_i",
+     "8d_iii",
+     "8e"
+    ]
+   },
+   "leaves": 33,
+   "released_held": true
+  },
+  {
+   "stem": "0610_w23_ms_32",
+   "in_window": true,
+   "status": "complete",
+   "method": "ai_read",
+   "refused_cells": 8,
+   "ai_cells_used": [],
+   "ai_cells_unused": [],
+   "overlay_applied": [
+    {
+     "question_id": "1a_i",
+     "class": "labels_lost",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "1a_ii",
+     "class": "merged_points",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "2b",
+     "class": "lost_underline",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "2c",
+     "class": "labels_lost",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "2d_i",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "2d_ii",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "3a_ii",
+     "class": "lost_underline",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "3b_i",
+     "class": "lead_in",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "4a_i",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "4a_ii",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "5a",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "7a",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "8a_ii",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "8c",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    }
+   ],
+   "overlay_failed": [],
+   "overlay_held_doubt": [],
+   "held_back": [
+    {
+     "question_id": "2d_i",
+     "origin": [
+      "overlay"
+     ],
+     "why": "scoring_rule has a penalty node"
+    },
+    {
+     "question_id": "2d_ii",
+     "origin": [
+      "overlay"
+     ],
+     "why": "scoring_rule has a penalty node"
+    },
+    {
+     "question_id": "4a_i",
+     "origin": [
+      "overlay"
+     ],
+     "why": "notes carry a mark rule ('each additional')"
+    },
+    {
+     "question_id": "5a",
+     "origin": [
+      "overlay"
+     ],
+     "why": "scoring_rule has a penalty node"
+    },
+    {
+     "question_id": "8a_ii",
+     "origin": [
+      "overlay"
+     ],
+     "why": "scoring_rule has a penalty node"
+    },
+    {
+     "question_id": "8c",
+     "origin": [
+      "overlay"
+     ],
+     "why": "scoring_rule has a penalty node"
+    }
+   ],
+   "blocked": [],
+   "leaf_origins": {
+    "ai_read": [],
+    "overlay": [
+     "1a_i",
+     "1a_ii",
+     "2b",
+     "2c",
+     "2d_i",
+     "2d_ii",
+     "3a_ii",
+     "3b_i",
+     "4a_i",
+     "4a_ii",
+     "5a",
+     "7a",
+     "8a_ii",
+     "8c"
+    ]
+   },
+   "leaves": 41,
+   "released_held": true
+  },
+  {
+   "stem": "0610_w23_ms_33",
+   "in_window": true,
+   "status": "complete",
+   "method": "ai_read",
+   "refused_cells": 7,
+   "ai_cells_used": [],
+   "ai_cells_unused": [],
+   "overlay_applied": [
+    {
+     "question_id": "2b_i",
+     "class": "split_marks",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "4a",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "5d_ii",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "6b",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "6c_ii",
+     "class": "split_marks",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "6d_ii",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "7b",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "7d",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "8b",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    }
+   ],
+   "overlay_failed": [],
+   "overlay_held_doubt": [],
+   "held_back": [
+    {
+     "question_id": "6b",
+     "origin": [
+      "overlay"
+     ],
+     "why": "scoring_rule has a penalty node"
+    }
+   ],
+   "blocked": [],
+   "leaf_origins": {
+    "ai_read": [],
+    "overlay": [
+     "2b_i",
+     "4a",
+     "5d_ii",
+     "6b",
+     "6c_ii",
+     "6d_ii",
+     "7b",
+     "7d",
+     "8b"
+    ]
+   },
+   "leaves": 41,
+   "released_held": true
+  },
+  {
+   "stem": "0610_w23_ms_43",
+   "in_window": true,
+   "status": "complete",
+   "method": "ai_read",
+   "refused_cells": 3,
+   "ai_cells_used": [],
+   "ai_cells_unused": [],
+   "overlay_applied": [
+    {
+     "question_id": "1a_i",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "1b_i",
+     "class": "lost_underline",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "1b_ii",
+     "class": "lead_in",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "3a_i",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "3a_ii",
+     "class": "split_marks",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "3c_iii",
+     "class": "lost_underline",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "4b_ii",
+     "class": "lost_underline",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "4c_ii",
+     "class": "split_marks",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "5c_v",
+     "class": "lost_underline",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "5c_vi",
+     "class": "split_marks",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "6b",
+     "class": "cap",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "6d",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    }
+   ],
+   "overlay_failed": [],
+   "overlay_held_doubt": [],
+   "held_back": [],
+   "blocked": [],
+   "leaf_origins": {
+    "ai_read": [],
+    "overlay": [
+     "1a_i",
+     "1b_i",
+     "1b_ii",
+     "3a_i",
+     "3a_ii",
+     "3c_iii",
+     "4b_ii",
+     "4c_ii",
+     "5c_v",
+     "5c_vi",
+     "6b",
+     "6d"
+    ]
+   },
+   "leaves": 33,
+   "released_held": false
+  },
+  {
+   "stem": "0610_w23_ms_51",
+   "in_window": true,
+   "status": "complete",
+   "method": "ai_read",
+   "refused_cells": 0,
+   "ai_cells_used": [],
+   "ai_cells_unused": [],
+   "overlay_applied": [
+    {
+     "question_id": "1a_i",
+     "class": "lost_superscript",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "1a_ii",
+     "class": "lost_superscript",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "1c_i",
+     "class": "lead_in",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "1c_ii",
+     "class": "lost_underline",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "2a",
+     "class": "split_marks",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    }
+   ],
+   "overlay_failed": [],
+   "overlay_held_doubt": [],
+   "held_back": [],
+   "blocked": [],
+   "leaf_origins": {
+    "ai_read": [],
+    "overlay": [
+     "1a_i",
+     "1a_ii",
+     "1c_i",
+     "1c_ii",
+     "2a"
+    ]
+   },
+   "leaves": 17,
+   "released_held": false
+  },
+  {
+   "stem": "0610_w23_ms_52",
+   "in_window": true,
+   "status": "complete",
+   "method": "ai_read",
+   "refused_cells": 1,
+   "ai_cells_used": [],
+   "ai_cells_unused": [],
+   "overlay_applied": [
+    {
+     "question_id": "1a_i",
+     "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "2a",
+     "class": "lead_in",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "3a_ii",
+     "class": "split_marks",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "3b_iv",
+     "class": "split_marks",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    }
+   ],
+   "overlay_failed": [],
+   "overlay_held_doubt": [],
+   "held_back": [],
+   "blocked": [],
+   "leaf_origins": {
+    "ai_read": [],
+    "overlay": [
+     "1a_i",
+     "2a",
+     "3a_ii",
+     "3b_iv"
+    ]
+   },
+   "leaves": 18,
+   "released_held": false
+  },
+  {
+   "stem": "0610_w23_ms_53",
+   "in_window": true,
+   "status": "complete",
+   "method": "ai_read",
+   "refused_cells": 0,
+   "ai_cells_used": [],
+   "ai_cells_unused": [],
+   "overlay_applied": [
+    {
+     "question_id": "1b_iv",
+     "class": "split_marks",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "1c",
+     "class": "lead_in",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "2a_i",
+     "class": "lost_underline",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "2a_ii",
+     "class": "split_marks",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    }
+   ],
+   "overlay_failed": [],
+   "overlay_held_doubt": [],
+   "held_back": [],
+   "blocked": [],
+   "leaf_origins": {
+    "ai_read": [],
+    "overlay": [
+     "1b_iv",
+     "1c",
+     "2a_i",
+     "2a_ii"
+    ]
+   },
+   "leaves": 19,
+   "released_held": false
+  }
+ ]
+}

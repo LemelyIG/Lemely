@@ -1,0 +1,1017 @@
+{
+ "format": "l8r-overlay-1",
+ "stem": "0610_s23_ms_31",
+ "ms_pdf": "0610_s23_ms_31.pdf",
+ "ms_pdf_sha256": "f5fec10be9e72c83c86b0f9f9e735afc865bae70b3f3e4fcf59f1e5355f4307b",
+ "entries": [
+  {
+   "question_id": "1b_ii",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: local_max",
+   "parent_id": "1b",
+   "leaf_marks": 2,
+   "pdf_page": 5,
+   "printed_text": "myriapod:any one from:\nmany pairs of legs / more than 16 legs / more than 8 pairs of legs ;\none or two pairs of legs on each segment ;\n\narthropod: any one from:\nsegmented body ;\nexoskeleton ;\njointed legs ;\n[2]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "myriapod: many pairs of legs / more than 16 legs / more than 8 pairs of legs",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "myriapod: one or two pairs of legs on each segment",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "arthropod: segmented body",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "arthropod: exoskeleton",
+      "marks": 1,
+      "id": "p4"
+     },
+     {
+      "point": "arthropod: jointed legs",
+      "marks": 1,
+      "id": "p5"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p1"
+         },
+         {
+          "kind": "point",
+          "point_id": "p2"
+         }
+        ],
+        "cap": 1
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p3"
+         },
+         {
+          "kind": "point",
+          "point_id": "p4"
+         },
+         {
+          "kind": "point",
+          "point_id": "p5"
+         }
+        ],
+        "cap": 1
+       }
+      ]
+     }
+    },
+    "notes": "Question: one feature visible in Fig. 1.1 that identifies the organism as a myriapod, and one as an arthropod. Printed 'myriapod: any one from:' (p1-p2, max 1) and 'arthropod: any one from:' (p3-p5, max 1); lead-ins repeated on every row."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p4",
+      "p5"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "2a",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: unmarked_rows",
+   "parent_id": "2",
+   "leaf_marks": 4,
+   "pdf_page": 6,
+   "printed_text": "[matching lines drawn between letter boxes A-D and name boxes bone / dentine / enamel / gum / pulp] ;;;;\n[4]\nGuidance: R each additional line",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "box 'A' linked to box 'enamel'",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "box 'B' linked to box 'pulp'",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "box 'C' linked to box 'gum'",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "box 'D' linked to box 'bone'",
+      "marks": 1,
+      "id": "p4"
+     },
+     {
+      "point": "an additional line (more than four lines drawn)",
+      "marks": 0,
+      "id": "p5"
+     }
+    ],
+    "marks": 4,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "penalty",
+      "base": {
+       "kind": "sum",
+       "children": [
+        {
+         "kind": "point",
+         "point_id": "p1"
+        },
+        {
+         "kind": "point",
+         "point_id": "p2"
+        },
+        {
+         "kind": "point",
+         "point_id": "p3"
+        },
+        {
+         "kind": "point",
+         "point_id": "p4"
+        }
+       ]
+      },
+      "extras": [
+       {
+        "kind": "point",
+        "point_id": "p5"
+       }
+      ],
+      "allowed": 4,
+      "per": 1
+     }
+    },
+    "notes": "Matching lines printed as a picture; every line is unambiguous on the image (A-enamel, B-pulp, C-gum, D-bone; 'dentine' is not linked). ';;;;' = one mark per correct line. Question: 'Draw four lines.' Guidance: R each additional line."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p1",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5"
+     ],
+     "expect": 3
+    }
+   ]
+  },
+  {
+   "question_id": "3c_i",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: guidance_rule",
+   "parent_id": "3c",
+   "leaf_marks": 2,
+   "pdf_page": 7,
+   "printed_text": "carbon dioxide circled ;\nurea circled ;\n[2]\nGuidance: R each additional circle",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "carbon dioxide circled",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "urea circled",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "an additional circle (more than two names circled)",
+      "marks": 0,
+      "id": "p3"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "penalty",
+      "base": {
+       "kind": "sum",
+       "children": [
+        {
+         "kind": "point",
+         "point_id": "p1"
+        },
+        {
+         "kind": "point",
+         "point_id": "p2"
+        }
+       ]
+      },
+      "extras": [
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ],
+      "allowed": 2,
+      "per": 1
+     }
+    },
+    "notes": "Question: 'Circle the names of two excretory products in humans.' Guidance: R each additional circle."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "4a_i",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: guidance_rule",
+   "parent_id": "4a",
+   "leaf_marks": 2,
+   "pdf_page": 7,
+   "printed_text": "amino acids circled ;\nsucrose circled ;\n[2]\nGuidance: R each additional circle",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "amino acids circled",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "sucrose circled",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "an additional circle (more than two substances circled)",
+      "marks": 0,
+      "id": "p3"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "penalty",
+      "base": {
+       "kind": "sum",
+       "children": [
+        {
+         "kind": "point",
+         "point_id": "p1"
+        },
+        {
+         "kind": "point",
+         "point_id": "p2"
+        }
+       ]
+      },
+      "extras": [
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ],
+      "allowed": 2,
+      "per": 1
+     }
+    },
+    "notes": "Question: 'Circle two substances transported by the part labelled X in Fig. 4.1.' Guidance: R each additional circle."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "5a",
+   "class": "split_marks",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_s23_ms_31.json",
+   "base_leaf_sha256": "ebaea8bff982cdec5d7279e6a463a2de6d6e22dbb81f15d1611bd609fcdc9adc",
+   "base_state": "det refusal: det leaf defect: split_marks",
+   "parent_id": "5",
+   "leaf_marks": 2,
+   "pdf_page": 8,
+   "printed_text": "banana / plant → (banana) weevil → (tree) frog → snake ;;\n[2]\nGuidance: MP1 for organisms in correct order\nMP2 for arrows in the correct direction",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "organisms in correct order: banana / plant, (banana) weevil, (tree) frog, snake (MP1)",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "arrows in the correct direction: banana / plant → (banana) weevil → (tree) frog → snake (MP2)",
+      "marks": 1,
+      "id": "p2"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "notes": "Printed answer: banana / plant → (banana) weevil → (tree) frog → snake ;; Guidance: MP1 for organisms in correct order; MP2 for arrows in the correct direction. The ';;' row is two separate 1-mark points."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "5c",
+   "class": "lead_in",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_s23_ms_31.json",
+   "base_leaf_sha256": "f89771516569e4e3cf5aef0227712682e8165618189b7d3d02362db65e9f5b79",
+   "base_state": "det refusal: det leaf defect: lead_in",
+   "parent_id": "5",
+   "leaf_marks": 3,
+   "pdf_page": 8,
+   "printed_text": "banana tree: producer ;\n\ntree frog:\nconsumer ;\ncarnivore ;\n[3]\nGuidance: in either order",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "banana tree: producer",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "tree frog: consumer",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "tree frog: carnivore",
+      "marks": 1,
+      "id": "p3"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "notes": "Guidance (tree frog): in either order. Lead-in 'tree frog:' repeated on both rows it governs."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "6b",
+   "class": "list_as_one_point",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_s23_ms_31.json",
+   "base_leaf_sha256": "c04702cc5b6351f061b7ae27f08d51dd0d08293ebf6a417733f239dc901704b3",
+   "base_state": "det refusal: det leaf defect: list_as_one_point",
+   "parent_id": "6",
+   "leaf_marks": 1,
+   "pdf_page": 9,
+   "printed_text": "any one from:\nto control / prevent, the spread of disease / AW ;\nremoves, harmful organisms / pathogens / AW ;\nuntreated sewage can cause bacterial infections / AW ;\nmake water safe to drink ;\nAVP ; e.g. contaminate / kill, fish we eat\n[1]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "to control / prevent, the spread of disease / AW",
+      "marks": 1,
+      "owtte": true,
+      "id": "p1"
+     },
+     {
+      "point": "removes, harmful organisms / pathogens / AW",
+      "marks": 1,
+      "owtte": true,
+      "id": "p2"
+     },
+     {
+      "point": "untreated sewage can cause bacterial infections / AW",
+      "marks": 1,
+      "owtte": true,
+      "id": "p3"
+     },
+     {
+      "point": "make water safe to drink",
+      "marks": 1,
+      "id": "p4"
+     },
+     {
+      "point": "AVP e.g. contaminate / kill, fish we eat",
+      "marks": 1,
+      "avp": true,
+      "id": "p5"
+     }
+    ],
+    "marks": 1,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       }
+      ],
+      "cap": 1
+     }
+    },
+    "notes": "'any one from:' -> five 1-mark points capped at 1 (the det leaf kept the whole ';'-separated list as one point). AVP example: e.g. contaminate / kill, fish we eat."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p5"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "6c",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: multi_mark_pool",
+   "parent_id": "6",
+   "leaf_marks": 3,
+   "pdf_page": 9,
+   "printed_text": "any three from:\nclimate change / global warming / drought / enhanced greenhouse effect ;\nhabitat destruction / deforestation ;\npoaching / (over)hunting / (over)fishing ;\noverharvesting ;\nintroduced species / new predators ;\nAVP ;; e.g., disease / lack of food / lack of mates / (named) natural disaster\n[3]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "climate change / global warming / drought / enhanced greenhouse effect",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "habitat destruction / deforestation",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "poaching / (over)hunting / (over)fishing",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "overharvesting",
+      "marks": 1,
+      "id": "p4"
+     },
+     {
+      "point": "introduced species / new predators",
+      "marks": 1,
+      "id": "p5"
+     },
+     {
+      "point": "AVP (first) e.g., disease / lack of food / lack of mates / (named) natural disaster",
+      "marks": 1,
+      "avp": true,
+      "id": "p6"
+     },
+     {
+      "point": "AVP (second, a different valid point) e.g., disease / lack of food / lack of mates / (named) natural disaster",
+      "marks": 1,
+      "avp": true,
+      "id": "p7"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       },
+       {
+        "kind": "point",
+        "point_id": "p7"
+       }
+      ],
+      "cap": 3
+     }
+    },
+    "notes": "'any three from:' -> capped at 3. The printed 'AVP ;;' allows up to two separate valid points not listed (p6, p7), each 1 mark. Examples printed: e.g., disease / lack of food / lack of mates / (named) natural disaster."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p6",
+      "p7"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "7a",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: table_cells",
+   "parent_id": "7",
+   "leaf_marks": 6,
+   "pdf_page": 10,
+   "printed_text": "name | letter | function\nlungs ; | E ; | excretes carbon dioxide from the body\nheart | B | pumps blood ;\n(urinary) bladder ; | F | stores urine\nkidney ; | A ; | excretes urea, excess water and ions\n[6]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "row 'excretes carbon dioxide from the body': name: lungs",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "row 'excretes carbon dioxide from the body' (lungs): letter: E",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "row 'heart' (letter B): function: pumps blood",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "row 'stores urine' (letter F): name: (urinary) bladder",
+      "marks": 1,
+      "id": "p4"
+     },
+     {
+      "point": "row 'excretes urea, excess water and ions': name: kidney",
+      "marks": 1,
+      "id": "p5"
+     },
+     {
+      "point": "row 'excretes urea, excess water and ions' (kidney): letter: A",
+      "marks": 1,
+      "id": "p6"
+     }
+    ],
+    "marks": 6,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       }
+      ]
+     }
+    },
+    "notes": "Table 7.1 (complete the table); the grey cells (heart, B, F, stores urine, and the two function cells for rows 1 and 4) are given in the question. Six ';' marked cells, one mark each."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6"
+     ],
+     "expect": 6
+    },
+    {
+     "awarded": [
+      "p1",
+      "p5"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "7c",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: guidance_rule",
+   "parent_id": "7",
+   "leaf_marks": 2,
+   "pdf_page": 10,
+   "printed_text": "growing ticked ;\nmoving ticked ;\n[2]\nGuidance: R each additional tick",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "growing ticked",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "moving ticked",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "an additional tick (more than two boxes ticked)",
+      "marks": 0,
+      "id": "p3"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "penalty",
+      "base": {
+       "kind": "sum",
+       "children": [
+        {
+         "kind": "point",
+         "point_id": "p1"
+        },
+        {
+         "kind": "point",
+         "point_id": "p2"
+        }
+       ]
+      },
+      "extras": [
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ],
+      "allowed": 2,
+      "per": 1
+     }
+    },
+    "notes": "Question: 'Place ticks in two boxes to show other characteristics of all living organisms.' Guidance: R each additional tick."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "8b",
+   "class": "split_marks",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_s23_ms_31.json",
+   "base_leaf_sha256": "b2ebab74b74ef734f6896de9643cc6240441489f32c887c3d1559bc69336e45f",
+   "base_state": "det refusal: det leaf defect: split_marks",
+   "parent_id": "8",
+   "leaf_marks": 2,
+   "pdf_page": 11,
+   "printed_text": "3 750 000 (times) / 3.75 × 10⁶ ;;\n[2]\nGuidance: MP1 conversion of both values to the same unit e.g. 1.5 m = 1500 mm or 0.0004 mm = 0.0000004 m\nMP2 correct calculation e.g. 1500 ÷ 0.0004 or 1.5÷0.0000004 = 3 750 000\necf MP2 no conversion (MP1) i.e. 3750 = 1 mark",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "conversion of both values to the same unit e.g. 1.5 m = 1500 mm or 0.0004 mm = 0.0000004 m (MP1)",
+      "marks": 1,
+      "accept": [
+       "3 750 000 (times)",
+       "3750000",
+       "3.75 × 10⁶"
+      ],
+      "id": "p1"
+     },
+     {
+      "point": "correct calculation e.g. 1500 ÷ 0.0004 or 1.5 ÷ 0.0000004 = 3 750 000 (times) / 3.75 × 10⁶ (MP2; ecf MP2 with no conversion (MP1) i.e. 3750 = 1 mark)",
+      "marks": 1,
+      "accept": [
+       "3 750 000 (times)",
+       "3750000",
+       "3.75 × 10⁶"
+      ],
+      "id": "p2"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "notes": "Answer 3 750 000 (times) / 3.75 × 10⁶ ;; = two 1-mark points. MP1 conversion of both values to the same unit (both is bold); MP2 correct calculation. A correct final answer earns both marks, so it is listed in accept of MP1 and MP2. ecf MP2 no conversion (MP1) i.e. 3750 = 1 mark (MP2 only)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  }
+ ]
+}

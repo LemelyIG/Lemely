@@ -1,0 +1,502 @@
+{
+ "format": "l8r-overlay-1",
+ "stem": "0610_w23_ms_51",
+ "ms_pdf": "0610_w23_ms_51.pdf",
+ "ms_pdf_sha256": "1aa6fab556d967a3cb334da85464b3996d1e77751a6e662b3bb68e75225a1004",
+ "entries": [
+  {
+   "question_id": "1a_i",
+   "class": "lost_superscript",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_w23_ms_51.json",
+   "base_leaf_sha256": "ce0e9776a84ae8a299c8b325b98f29323d997fdfa16bc013293d2a3c252a43c3",
+   "base_state": "det refusal: det leaf defect: lost_superscript",
+   "parent_id": "1a",
+   "leaf_marks": 4,
+   "pdf_page": 6,
+   "printed_text": "1 table drawn with at least three, columns with a line separating the\nheadings from the body of the table ;\n\n2 suitable headings with units for temperature (in) °C and time (in)\nminutes / s ;\n\n3 six times and temperatures recorded for both A and B ;\n\n4 values show a suitable trend, i.e. temperature decreases with\ntime ;\n[4]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "1 table drawn with at least three, columns with a line separating the headings from the body of the table",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "2 suitable headings with units for temperature (in) °C and time (in) minutes / s",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "3 six times and temperatures recorded for both A and B",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "4 values show a suitable trend, i.e. temperature decreases with time",
+      "marks": 1,
+      "id": "p4"
+     }
+    ],
+    "marks": 4,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       }
+      ]
+     }
+    },
+    "notes": "Four 1-mark points. The degree sign of °C (printed as a superscript o) was lost in the parsed text."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p2",
+      "p4"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "1a_ii",
+   "class": "lost_superscript",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_w23_ms_51.json",
+   "base_leaf_sha256": "c10f47626bd1b4de9fc6ccb8ed6f8a34716deaf8734b66df983e1af1c6ce4d53",
+   "base_state": "det refusal: det leaf defect: lost_superscript",
+   "parent_id": "1a",
+   "leaf_marks": 3,
+   "pdf_page": 6,
+   "printed_text": "rate of heat loss for A = value correctly calculated from candidate's\ndata ;\nrate of heat loss for B = value correctly calculated from candidate's\ndata ;\ncorrect unit stated i.e. °C per minute ;\n[3]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "rate of heat loss for A = value correctly calculated from candidate's data",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "rate of heat loss for B = value correctly calculated from candidate's data",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "correct unit stated i.e. °C per minute",
+      "marks": 1,
+      "id": "p3"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "notes": "Three 1-mark points. The degree sign of °C (printed as a superscript o) was lost in the parsed text."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "1c_i",
+   "class": "lead_in",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_w23_ms_51.json",
+   "base_leaf_sha256": "d450b4ef57c2d7e747ed37440a8e0e6109e44247c05d959e1414e29d8fe9477e",
+   "base_state": "det refusal: det leaf defect: lead_in",
+   "parent_id": "1c",
+   "leaf_marks": 6,
+   "pdf_page": 7,
+   "printed_text": "independent variable:\n1 at least two different temperatures ;\n\ndetail of method:\n2 method of maintaining different temperatures ;\n3 method of cutting agar cubes ;\n4 enough acid to cover cubes / AW ;\n\n5 & 6 & 7 variables kept constant – max three from: ;;;\n• same, size agar cubes / shape of agar (cubes)\n• type of agar\n• concentration / pH, of acid\n• volume of acid\n• type of acid / named acid\n• same type of indicator / named indicator\n\ndependent variable:\n8 time taken for cube to become (completely) colourless\nor\nidea of after a set period of time how much of the cube has\nbecome colourless ;\n\n9 ref. to at least two further replications / repeat investigation two\nmore times ;\n10 relevant safety precaution e.g. goggles / gloves / cut agar on a\nsolid surface / cut away from hands / AW ;\n[6]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "independent variable: 1 at least two different temperatures",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "detail of method: 2 method of maintaining different temperatures",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "detail of method: 3 method of cutting agar cubes",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "detail of method: 4 enough acid to cover cubes / AW",
+      "marks": 1,
+      "owtte": true,
+      "id": "p4"
+     },
+     {
+      "point": "5 & 6 & 7 variables kept constant – max three from: same, size agar cubes / shape of agar (cubes)",
+      "marks": 1,
+      "id": "p5"
+     },
+     {
+      "point": "5 & 6 & 7 variables kept constant – max three from: type of agar",
+      "marks": 1,
+      "id": "p6"
+     },
+     {
+      "point": "5 & 6 & 7 variables kept constant – max three from: concentration / pH, of acid",
+      "marks": 1,
+      "id": "p7"
+     },
+     {
+      "point": "5 & 6 & 7 variables kept constant – max three from: volume of acid",
+      "marks": 1,
+      "id": "p8"
+     },
+     {
+      "point": "5 & 6 & 7 variables kept constant – max three from: type of acid / named acid",
+      "marks": 1,
+      "id": "p9"
+     },
+     {
+      "point": "5 & 6 & 7 variables kept constant – max three from: same type of indicator / named indicator",
+      "marks": 1,
+      "id": "p10"
+     },
+     {
+      "point": "dependent variable: 8 time taken for cube to become (completely) colourless or idea of after a set period of time how much of the cube has become colourless",
+      "marks": 1,
+      "id": "p11"
+     },
+     {
+      "point": "9 ref. to at least two further replications / repeat investigation two more times",
+      "marks": 1,
+      "id": "p12"
+     },
+     {
+      "point": "10 relevant safety precaution e.g. goggles / gloves / cut agar on a solid surface / cut away from hands / AW",
+      "marks": 1,
+      "owtte": true,
+      "id": "p13"
+     }
+    ],
+    "marks": 6,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p5"
+         },
+         {
+          "kind": "point",
+          "point_id": "p6"
+         },
+         {
+          "kind": "point",
+          "point_id": "p7"
+         },
+         {
+          "kind": "point",
+          "point_id": "p8"
+         },
+         {
+          "kind": "point",
+          "point_id": "p9"
+         },
+         {
+          "kind": "point",
+          "point_id": "p10"
+         }
+        ],
+        "cap": 3
+       },
+       {
+        "kind": "point",
+        "point_id": "p11"
+       },
+       {
+        "kind": "point",
+        "point_id": "p12"
+       },
+       {
+        "kind": "point",
+        "point_id": "p13"
+       }
+      ],
+      "cap": 6
+     }
+    },
+    "notes": "Planning question, 6 marks from 10 numbered marking points. The headings 'independent variable:', 'detail of method:', 'variables kept constant – max three from:' and 'dependent variable:' are repeated on every point they govern. 5 & 6 & 7 variables kept constant ;;; = max three of the six listed constants (cap 3). Total capped at 6."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7",
+      "p8",
+      "p11",
+      "p12",
+      "p13"
+     ],
+     "expect": 6
+    },
+    {
+     "awarded": [
+      "p5",
+      "p6",
+      "p7",
+      "p8",
+      "p9",
+      "p10"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p1",
+      "p5",
+      "p6",
+      "p11"
+     ],
+     "expect": 4
+    }
+   ]
+  },
+  {
+   "question_id": "1c_ii",
+   "class": "lost_underline",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_w23_ms_51.json",
+   "base_leaf_sha256": "1dd14095459d7c3302bc4b832f79c1302f648c3ba4f6b5ace7e5390f82da32be",
+   "base_state": "det refusal: det leaf defect: lost_underline",
+   "parent_id": "1c",
+   "leaf_marks": 2,
+   "pdf_page": 7,
+   "printed_text": "(surface area) 6 ; (: volume) 1 ;  [6 and 1 underlined]\n[2]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "(surface area) 6",
+      "marks": 1,
+      "underlined_required": [
+       "6"
+      ],
+      "id": "p1"
+     },
+     {
+      "point": "(: volume) 1",
+      "marks": 1,
+      "underlined_required": [
+       "1"
+      ],
+      "id": "p2"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "notes": "Two 1-mark points: the ratio surface area 6 : volume 1. The numbers 6 and 1 are underlined in the print (each is the required part of its point)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "2a",
+   "class": "split_marks",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_w23_ms_51.json",
+   "base_leaf_sha256": "c02e5d58e73c0252e67f8109cd04dd89c32cb114291ba5ceb59d10928d076553",
+   "base_state": "det refusal: det leaf defect: split_marks",
+   "parent_id": "2",
+   "leaf_marks": 3,
+   "pdf_page": 8,
+   "printed_text": "length of line CD = 100 ±1(mm) ;\n167 ;;\n[3]\nGuidance: MP1 correct measurement\nMP2 correct calculation\nMP3 correct rounding to three significant figures\n\nline CD of 99 mm = 165\nline CD of 101 mm = 168\n\necf from previous step",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "length of line CD = 100 ±1(mm) (MP1 correct measurement)",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "correct calculation (MP2, ecf from previous step)",
+      "marks": 1,
+      "accept": [
+       "167"
+      ],
+      "id": "p2"
+     },
+     {
+      "point": "167: correct rounding to three significant figures (MP3, ecf from previous step)",
+      "marks": 1,
+      "id": "p3"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "notes": "MP1 correct measurement: length of line CD = 100 ±1 (mm) (written on its own answer line). The printed '167 ;;' is MP2 correct calculation + MP3 correct rounding to three significant figures; line CD of 99 mm = 165; line CD of 101 mm = 168; ecf from previous step. A correctly rounded final answer earns MP2 as well, so 167 is listed as accepted for p2; an unrounded answer such as 166.67 earns MP2 only."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    }
+   ]
+  }
+ ]
+}

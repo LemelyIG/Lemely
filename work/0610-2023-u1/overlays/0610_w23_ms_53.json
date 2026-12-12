@@ -1,0 +1,453 @@
+{
+ "format": "l8r-overlay-1",
+ "stem": "0610_w23_ms_53",
+ "ms_pdf": "0610_w23_ms_53.pdf",
+ "ms_pdf_sha256": "dd65bbc5705888d6ba96659185f901320221dce1b88a50ad2d7eb8ce7588e3b1",
+ "entries": [
+  {
+   "question_id": "1b_iv",
+   "class": "split_marks",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_w23_ms_53.json",
+   "base_leaf_sha256": "d5d29e9b059727d590c15fba139d4cfb8ad56df218a8e70df384f3db91debb67",
+   "base_state": "det refusal: det leaf defect: split_marks",
+   "parent_id": "1b",
+   "leaf_marks": 3,
+   "pdf_page": 6,
+   "printed_text": "(–)94.3(%) ;;;\n[3]\nGuidance: MP1 selection of correct values from table i.e. 5.3\nand 0.3 only [only underlined]\nMP2 correct calculation for percentage decrease\n(5.3–0.3) ÷ 5.3 *100 or\n100–((0.3 / 5.3)×100)\n=-94.339622641509\nMP3 correct rounding to one decimal place\n\necf from previous step",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "correct data selected i.e. 5.3 and 0.3 only (MP1)",
+      "marks": 1,
+      "accept": [
+       "(–)94.3(%)",
+       "–94.3",
+       "-94.3",
+       "94.3"
+      ],
+      "id": "p1"
+     },
+     {
+      "point": "correct calculation for percentage decrease (5.3–0.3) ÷ 5.3 *100 or 100–((0.3 / 5.3)×100) =-94.339622641509 (MP2, ecf from previous step)",
+      "marks": 1,
+      "accept": [
+       "(–)94.3(%)",
+       "–94.3",
+       "-94.3",
+       "94.3"
+      ],
+      "id": "p2"
+     },
+     {
+      "point": "(–)94.3 (%): correct rounding to one decimal place (MP3, ecf from previous step)",
+      "marks": 1,
+      "id": "p3"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "notes": "Marks cell '(–)94.3(%) ;;;' is three marks: MP1 selection of correct values from table i.e. 5.3 and 0.3 only ('only' underlined in the guidance); MP2 correct calculation for percentage decrease (5.3–0.3) ÷ 5.3 *100 or 100–((0.3 / 5.3)×100) =-94.339622641509; MP3 correct rounding to one decimal place; ecf from previous step. The correct final answer (–)94.3 (%) earns all three marks, so it is also listed as accepted for p1 and p2; an unrounded answer such as –94.34 earns MP1 and MP2 only."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "1c",
+   "class": "lead_in",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_w23_ms_53.json",
+   "base_leaf_sha256": "d38b0fa0eaf20297c75a89e9519cf68e50039344e36bf92cdb1227abe10af3dc",
+   "base_state": "det refusal: det leaf defect: lead_in",
+   "parent_id": "1",
+   "leaf_marks": 6,
+   "pdf_page": 6,
+   "printed_text": "independent variable:\n1 at least two different exercise intensities ;\n\ndependent variable:\n2 breathing rate (immediately) after /during exercising ;\n\ndetail of the method:\n3 method of changing intensity of one type of exercise ;\n4 measurement of initial / resting breathing rate ;\n5 describing type of exercise / equipment used ;\n\n6 & 7 from variables kept constant – max two from: ;;\n• same age participants\n• same sex participants\n• same fitness of participants\n• same duration of exercise / pace / speed of exercise\n• same person\n• same named environmental conditions e.g.\n  temperature / humidity / gradient\n\n8 two or more replicates / repeat investigation two or more times ;\n9 safety precaution e.g. checking participants are\nhealthy / checking for trip hazards / suitable footwear ;\n[6]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "independent variable: 1 at least two different exercise intensities",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "dependent variable: 2 breathing rate (immediately) after /during exercising",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "detail of the method: 3 method of changing intensity of one type of exercise",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "detail of the method: 4 measurement of initial / resting breathing rate",
+      "marks": 1,
+      "id": "p4"
+     },
+     {
+      "point": "detail of the method: 5 describing type of exercise / equipment used",
+      "marks": 1,
+      "id": "p5"
+     },
+     {
+      "point": "6 & 7 from variables kept constant – max two from: same age participants",
+      "marks": 1,
+      "id": "p6"
+     },
+     {
+      "point": "6 & 7 from variables kept constant – max two from: same sex participants",
+      "marks": 1,
+      "id": "p7"
+     },
+     {
+      "point": "6 & 7 from variables kept constant – max two from: same fitness of participants",
+      "marks": 1,
+      "id": "p8"
+     },
+     {
+      "point": "6 & 7 from variables kept constant – max two from: same duration of exercise / pace / speed of exercise",
+      "marks": 1,
+      "id": "p9"
+     },
+     {
+      "point": "6 & 7 from variables kept constant – max two from: same person",
+      "marks": 1,
+      "id": "p10"
+     },
+     {
+      "point": "6 & 7 from variables kept constant – max two from: same named environmental conditions e.g. temperature / humidity / gradient",
+      "marks": 1,
+      "id": "p11"
+     },
+     {
+      "point": "8 two or more replicates / repeat investigation two or more times",
+      "marks": 1,
+      "id": "p12"
+     },
+     {
+      "point": "9 safety precaution e.g. checking participants are healthy / checking for trip hazards / suitable footwear",
+      "marks": 1,
+      "id": "p13"
+     }
+    ],
+    "marks": 6,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p6"
+         },
+         {
+          "kind": "point",
+          "point_id": "p7"
+         },
+         {
+          "kind": "point",
+          "point_id": "p8"
+         },
+         {
+          "kind": "point",
+          "point_id": "p9"
+         },
+         {
+          "kind": "point",
+          "point_id": "p10"
+         },
+         {
+          "kind": "point",
+          "point_id": "p11"
+         }
+        ],
+        "cap": 2
+       },
+       {
+        "kind": "point",
+        "point_id": "p12"
+       },
+       {
+        "kind": "point",
+        "point_id": "p13"
+       }
+      ],
+      "cap": 6
+     }
+    },
+    "notes": "Planning question, 6 marks from 9 numbered marking points. The headings 'independent variable:', 'dependent variable:', 'detail of the method:' and 'from variables kept constant – max two from:' are repeated on every point they govern. 6 & 7 variables kept constant ;; = max two of the six listed constants (cap 2). Total capped at 6."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7",
+      "p12",
+      "p13"
+     ],
+     "expect": 6
+    },
+    {
+     "awarded": [
+      "p6",
+      "p7",
+      "p8",
+      "p9",
+      "p10",
+      "p11"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1",
+      "p6",
+      "p7",
+      "p8",
+      "p13"
+     ],
+     "expect": 4
+    }
+   ]
+  },
+  {
+   "question_id": "2a_i",
+   "class": "lost_underline",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_w23_ms_53.json",
+   "base_leaf_sha256": "e06af017bc6b182c510ea9b2f76cf985259d4cff8f03613dacb51848d4b94132",
+   "base_state": "det refusal: det leaf defect: lost_underline",
+   "parent_id": "2a",
+   "leaf_marks": 4,
+   "pdf_page": 7,
+   "printed_text": "outline us a single clear line with no shading ;\nsize of the guard cell width is at least 31 mm ;\ndetail 1: at least four nuclei, 2 roughly circular (epidermal) and 2\nlonger than wide (guard cells) ;\ndetail 2: only two epidermal cells touching each other and touching\ntwo guard cells ;  ['only' underlined]\n[4]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "outline us a single clear line with no shading",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "size of the guard cell width is at least 31 mm",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "detail 1: at least four nuclei, 2 roughly circular (epidermal) and 2 longer than wide (guard cells)",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "detail 2: only two epidermal cells touching each other and touching two guard cells",
+      "marks": 1,
+      "underlined_required": [
+       "only"
+      ],
+      "id": "p4"
+     }
+    ],
+    "marks": 4,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       }
+      ]
+     }
+    },
+    "notes": "Four 1-mark points. 'only' is underlined in detail 2. 'outline us' is the printed typo for 'outline is', kept verbatim."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p4"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "2a_ii",
+   "class": "split_marks",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_w23_ms_53.json",
+   "base_leaf_sha256": "c03c7d21f25fec7763f40edb464946621478c9f3e892b8794e14aac652ddccc3",
+   "base_state": "det refusal: det leaf defect: split_marks",
+   "parent_id": "2a",
+   "leaf_marks": 3,
+   "pdf_page": 7,
+   "printed_text": "line PQ length: 31 ±1(mm) ;\n0 019 (mm) ;;\n[3]\nGuidance: MP1 correct measurement of line PQ\nMP2 correct calculation\nMP3 correct rounding of answer to two significant\nfigures\n\nline PQ of 30 mm = 0.018\nline PQ of 32 mm = 0.019\n\necf from previous step",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "line PQ length: 31 ±1(mm) (MP1 correct measurement of line PQ)",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "correct calculation (MP2, ecf from previous step)",
+      "marks": 1,
+      "accept": [
+       "0.019 (mm)"
+      ],
+      "id": "p2"
+     },
+     {
+      "point": "0.019 (mm): correct rounding of answer to two significant figures (MP3, ecf from previous step)",
+      "marks": 1,
+      "id": "p3"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "notes": "MP1 correct measurement of line PQ: 31 ±1 (mm) (written on its own answer line). The printed '0 019 (mm) ;;' is MP2 correct calculation + MP3 correct rounding of answer to two significant figures; line PQ of 30 mm = 0.018; line PQ of 32 mm = 0.019; ecf from previous step. The answer cell prints '0 019' with no decimal point (the page image shows a space, not a point); the guidance values 0.018 / 0.019 and the two-significant-figure rule make 0.019 certain. A correctly rounded final answer earns MP2 as well, so 0.019 is listed as accepted for p2; an unrounded answer earns MP2 only."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    }
+   ]
+  }
+ ]
+}

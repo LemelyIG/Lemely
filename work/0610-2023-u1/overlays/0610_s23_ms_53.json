@@ -1,0 +1,508 @@
+{
+ "format": "l8r-overlay-1",
+ "stem": "0610_s23_ms_53",
+ "ms_pdf": "0610_s23_ms_53.pdf",
+ "ms_pdf_sha256": "55c882f28011b84fdd2e57f3289f1dcc02a17e621ca7fb9a9346ac2821d9b3d9",
+ "entries": [
+  {
+   "question_id": "1c",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: planning_routes",
+   "parent_id": "1",
+   "leaf_marks": 6,
+   "pdf_page": 6,
+   "printed_text": "1 (dependent variable is) the volume of gas ;\n\nmethod\n2 preparation of food samples e.g. cutting / grinding ;\n3 apparatus to measure food e.g. balance / scales ;\n4 mixing / stirring, of food and hydrogen peroxide ;\n5 method of collecting gas (gas syringe / displacement\n  method described / count bubbles) ;\n\n6, 7, 8 constant variables ;;;\n  volume / mass, of food\n  surface area of food\n  temperature\n  time\n  pH\n  volume of hydrogen peroxide\n  concentration of hydrogen peroxide,\n\n9 repeat at least two times (three trials) ;\n10 safety ;\n[6]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "(dependent variable is) the volume of gas",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "method: preparation of food samples e.g. cutting / grinding",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "method: apparatus to measure food e.g. balance / scales",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "method: mixing / stirring, of food and hydrogen peroxide",
+      "marks": 1,
+      "id": "p4"
+     },
+     {
+      "point": "method: method of collecting gas (gas syringe / displacement method described / count bubbles)",
+      "marks": 1,
+      "id": "p5"
+     },
+     {
+      "point": "constant variables: volume / mass, of food",
+      "marks": 1,
+      "id": "p6"
+     },
+     {
+      "point": "constant variables: surface area of food",
+      "marks": 1,
+      "id": "p7"
+     },
+     {
+      "point": "constant variables: temperature",
+      "marks": 1,
+      "id": "p8"
+     },
+     {
+      "point": "constant variables: time",
+      "marks": 1,
+      "id": "p9"
+     },
+     {
+      "point": "constant variables: pH",
+      "marks": 1,
+      "id": "p10"
+     },
+     {
+      "point": "constant variables: volume of hydrogen peroxide",
+      "marks": 1,
+      "id": "p11"
+     },
+     {
+      "point": "constant variables: concentration of hydrogen peroxide",
+      "marks": 1,
+      "id": "p12"
+     },
+     {
+      "point": "repeat at least two times (three trials)",
+      "marks": 1,
+      "id": "p13"
+     },
+     {
+      "point": "safety",
+      "marks": 1,
+      "id": "p14"
+     }
+    ],
+    "marks": 6,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p6"
+         },
+         {
+          "kind": "point",
+          "point_id": "p7"
+         },
+         {
+          "kind": "point",
+          "point_id": "p8"
+         },
+         {
+          "kind": "point",
+          "point_id": "p9"
+         },
+         {
+          "kind": "point",
+          "point_id": "p10"
+         },
+         {
+          "kind": "point",
+          "point_id": "p11"
+         },
+         {
+          "kind": "point",
+          "point_id": "p12"
+         }
+        ],
+        "cap": 3
+       },
+       {
+        "kind": "point",
+        "point_id": "p13"
+       },
+       {
+        "kind": "point",
+        "point_id": "p14"
+       }
+      ],
+      "cap": 6
+     }
+    },
+    "notes": "Planning question, 6 marks from 10 numbered marking points: 1 dependent variable; 2-5 method (heading 'method' repeated on each); 6, 7, 8 constant variables ;;; = any three of the seven listed constants (capped at 3); 9 repeat; 10 safety. Total capped at the 6-mark tariff."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7",
+      "p8",
+      "p9",
+      "p13",
+      "p14"
+     ],
+     "expect": 6
+    },
+    {
+     "awarded": [
+      "p6",
+      "p7",
+      "p8",
+      "p9",
+      "p10",
+      "p11",
+      "p12"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p1",
+      "p6",
+      "p7",
+      "p8",
+      "p9",
+      "p14"
+     ],
+     "expect": 5
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "2a_ii",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: bare_or",
+   "parent_id": "2a",
+   "leaf_marks": 2,
+   "pdf_page": 7,
+   "printed_text": "1 increasing calcium intake increases bone density\n  / ora ;\nOR\n1 when calcium intake is low bone density decreases\n  / when calcium intake is high bone density increases ;\n\n2 ref. to calcium intake, at which no change in bone\n  density occurs from candidate's graph / minimum\n  needed to maintain bone density ;\n[2]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "1 increasing calcium intake increases bone density / ora",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "1 when calcium intake is low bone density decreases / when calcium intake is high bone density increases",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "2 ref. to calcium intake, at which no change in bone density occurs from candidate's graph / minimum needed to maintain bone density",
+      "marks": 1,
+      "id": "p3"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "best",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p1"
+         },
+         {
+          "kind": "point",
+          "point_id": "p2"
+         }
+        ]
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "notes": "Marking point 1 is printed in two alternative forms joined by OR (p1: ora; p2); either earns MP1 once (best). Marking point 2 is p3."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "2a_iv",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: multi_mark_pool",
+   "parent_id": "2a",
+   "leaf_marks": 2,
+   "pdf_page": 7,
+   "printed_text": "any two from:\nage of women ;\nhealth status / medication / ref. to osteoporosis ;\nother aspects of diet ;\nethnicity ;\ngenetic factors ;\nAVP ;; e.g. pregnancy / menopause / height / mass\n[2]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "age of women",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "health status / medication / ref. to osteoporosis",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "other aspects of diet",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "ethnicity",
+      "marks": 1,
+      "id": "p4"
+     },
+     {
+      "point": "genetic factors",
+      "marks": 1,
+      "id": "p5"
+     },
+     {
+      "point": "AVP",
+      "marks": 1,
+      "avp": true,
+      "id": "p6"
+     },
+     {
+      "point": "AVP",
+      "marks": 1,
+      "avp": true,
+      "id": "p7"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       },
+       {
+        "kind": "point",
+        "point_id": "p7"
+       }
+      ],
+      "cap": 2
+     }
+    },
+    "notes": "any two from: 1-mark points summed, capped at 2.\nAVP ;; e.g. pregnancy / menopause / height / mass (printed 'AVP ;;' = up to two AVP marks, encoded as two 1-mark AVP points)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1",
+      "p3",
+      "p6",
+      "p7"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p6"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "2b_ii",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: planning_routes",
+   "parent_id": "2b",
+   "leaf_marks": 3,
+   "pdf_page": 8,
+   "printed_text": "140 ± 1 (mm) ;\n467/ 463 / 470 (mm) ;;\n[3]\nGuidance: MP1 correct measurement\nMP2 measured value ÷ 0.3 (ecf from wrong value)\nMP3 calculation correctly rounded to 3 significant figures\n\nif MP1 measurement is 139 mm, actual length is 463 mm\nif MP1 measurement is 141 mm, actual length is 470 mm\n\necf for MP2 and MP3 from wrong measurement / calculation",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "140 ± 1 (mm): correct measurement of line PQ (MP1)",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "measured value ÷ 0.3 (MP2, ecf from wrong value)",
+      "marks": 1,
+      "accept": [
+       "467 (mm)",
+       "463 (mm)",
+       "470 (mm)"
+      ],
+      "id": "p2"
+     },
+     {
+      "point": "467 / 463 / 470 (mm): calculation correctly rounded to 3 significant figures (MP3, ecf from wrong measurement / calculation)",
+      "marks": 1,
+      "id": "p3"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "notes": "MP1 correct measurement 140 ± 1 (mm) (the measurement is written on its own answer line). The printed '467/ 463 / 470 (mm) ;;' is MP2 + MP3: MP2 measured value ÷ 0.3 (ecf from wrong value); MP3 calculation correctly rounded to 3 significant figures. If MP1 measurement is 139 mm, actual length is 463 mm; if MP1 measurement is 141 mm, actual length is 470 mm. ecf for MP2 and MP3 from wrong measurement / calculation. A correctly rounded final answer earns MP2 as well, so 467 / 463 / 470 (mm) are listed as accepted for p2; an unrounded answer such as 466.67 earns MP2 only."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,935 @@
+{
+ "format": "l8r-overlay-1",
+ "stem": "0610_w23_ms_33",
+ "ms_pdf": "0610_w23_ms_33.pdf",
+ "ms_pdf_sha256": "a863e3b3536890626757af4a291fee9e782e7223f2e009f7419470ba1605a3b4",
+ "entries": [
+  {
+   "question_id": "2b_i",
+   "class": "split_marks",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_w23_ms_33.json",
+   "base_leaf_sha256": "92c6e85b9b793ba43b61ede23a7c878f8e3a6e1cf2a537a0ffb661009e8cc47d",
+   "base_state": "det refusal: det leaf defect: split_marks",
+   "parent_id": "2b",
+   "leaf_marks": 3,
+   "pdf_page": 5,
+   "printed_text": "(–)3.91(%) ;;;\n[3]\nGuidance: MP1 correct selection of numbers (0.09 and 2.30)\nMP2 correct answer unrounded (–)3.913\nMP3 answer given to two decimal places\necf from the previous step",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "correct selection of numbers (0.09 and 2.30) (MP1)",
+      "marks": 1,
+      "accept": [
+       "(–)3.91",
+       "–3.91",
+       "-3.91",
+       "3.91"
+      ],
+      "id": "p1"
+     },
+     {
+      "point": "correct answer unrounded (–)3.913 (MP2, ecf from the previous step)",
+      "marks": 1,
+      "accept": [
+       "(–)3.91",
+       "–3.91",
+       "-3.91",
+       "3.91"
+      ],
+      "id": "p2"
+     },
+     {
+      "point": "(–)3.91 (%): answer given to two decimal places (MP3, ecf from the previous step)",
+      "marks": 1,
+      "id": "p3"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "notes": "Marks cell '(–)3.91(%) ;;;' is three marks: MP1 correct selection of numbers (0.09 and 2.30); MP2 correct answer unrounded (–)3.913; MP3 answer given to two decimal places; ecf from the previous step. Follows corpus precedent 0610_m23_ms_62 2c_i: the correct final answer (–)3.91 (%) earns all three marks, so it is also listed as accepted for p1 and p2; an unrounded answer such as –3.913 earns MP1 and MP2 only."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "4a",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: table_cells",
+   "parent_id": "4",
+   "leaf_marks": 3,
+   "pdf_page": 7,
+   "printed_text": "E D F B C A ;;;\n[3]\nGuidance: all correct = three marks\nE before D or E at the start and A at the end = one mark\nB before C = one mark",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "all correct: E D F B C A (boxes in order; F given)",
+      "marks": 3,
+      "id": "p1"
+     },
+     {
+      "point": "E before D or E at the start and A at the end",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "B before C",
+      "marks": 1,
+      "id": "p3"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p2"
+         },
+         {
+          "kind": "point",
+          "point_id": "p3"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    "notes": "Guidance: all correct = three marks; E before D or E at the start and A at the end = one mark; B before C = one mark. Question: write letters of Table 4.1 (A alveoli, B bronchi, C bronchioles, D larynx, E nose, F trachea) in boxes in the order air passes during inspiration; F (third box) is printed in the question. Encoded as best of: all correct (3) or the two partial-credit marks (max 2)."
+   },
+   "doubts": [
+    "RESOLVED by the unit lead from the page image: the ambiguity is in the printed guidance itself; the point keeps the printed wording verbatim so the marker applies it as printed, and the structure (all correct 3, else two 1-mark partials) is exactly as printed.",
+    "The printed partial-credit wording 'E before D or E at the start and A at the end' is ambiguous ((E before D) or (E at start and A at end), vs (E before D or E at start) and A at end); kept verbatim as one 1-mark point."
+   ],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "5d_ii",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: multi_mark_pool",
+   "parent_id": "5d",
+   "leaf_marks": 3,
+   "pdf_page": 8,
+   "printed_text": "any three from:\nhabitat loss / AW ;\nreduced biodiversity / migration ;\ndisruption to food chains / webs ;\nextinction / species endangerment ;\nloss of soil ;\nflooding ;\nincrease in carbon dioxide in the atmosphere ;\nAVP ;;\n[3]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "habitat loss / AW",
+      "marks": 1,
+      "owtte": true,
+      "id": "p1"
+     },
+     {
+      "point": "reduced biodiversity / migration",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "disruption to food chains / webs",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "extinction / species endangerment",
+      "marks": 1,
+      "id": "p4"
+     },
+     {
+      "point": "loss of soil",
+      "marks": 1,
+      "id": "p5"
+     },
+     {
+      "point": "flooding",
+      "marks": 1,
+      "id": "p6"
+     },
+     {
+      "point": "increase in carbon dioxide in the atmosphere",
+      "marks": 1,
+      "id": "p7"
+     },
+     {
+      "point": "AVP (first)",
+      "marks": 1,
+      "avp": true,
+      "id": "p8"
+     },
+     {
+      "point": "AVP (second)",
+      "marks": 1,
+      "avp": true,
+      "id": "p9"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       },
+       {
+        "kind": "point",
+        "point_id": "p7"
+       },
+       {
+        "kind": "point",
+        "point_id": "p8"
+       },
+       {
+        "kind": "point",
+        "point_id": "p9"
+       }
+      ],
+      "cap": 3
+     }
+    },
+    "notes": "any three from; 'AVP ;;' = up to two separate AVP marks, encoded as two 1-mark AVP points."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p8",
+      "p9"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p5"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "6b",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: unmarked_rows",
+   "parent_id": "6",
+   "leaf_marks": 2,
+   "pdf_page": 9,
+   "printed_text": "[matching lines] discontinuous variation -> blood group in humans; discontinuous variation -> pea seed shape ;;\n(boxes: blood group in humans / body length in reptiles / height in humans / mass of pea seeds / pea seed shape)\n[2]\nGuidance: R each additional line",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "line from 'discontinuous variation' to 'blood group in humans'",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "line from 'discontinuous variation' to 'pea seed shape'",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "an additional line: to 'body length in reptiles'",
+      "marks": 0,
+      "id": "p3"
+     },
+     {
+      "point": "an additional line: to 'height in humans'",
+      "marks": 0,
+      "id": "p4"
+     },
+     {
+      "point": "an additional line: to 'mass of pea seeds'",
+      "marks": 0,
+      "id": "p5"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "penalty",
+      "base": {
+       "kind": "sum",
+       "children": [
+        {
+         "kind": "point",
+         "point_id": "p1"
+        },
+        {
+         "kind": "point",
+         "point_id": "p2"
+        }
+       ]
+      },
+      "extras": [
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       }
+      ],
+      "allowed": 2,
+      "per": 1
+     }
+    },
+    "notes": "Printed answer: two lines from 'discontinuous variation' to 'blood group in humans' and to 'pea seed shape' (;;). Guidance: R each additional line. Question asks for two lines; each line beyond two loses a mark (penalty node, allowed 2)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p4"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p3",
+      "p4"
+     ],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "6c_ii",
+   "class": "split_marks",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_w23_ms_33.json",
+   "base_leaf_sha256": "c96a331db7a19ecbe5ef1889531236ac02c0526fb03bd0e60721f16dbf2f9ef1",
+   "base_state": "det refusal: det leaf defect: split_marks",
+   "parent_id": "6c",
+   "leaf_marks": 1,
+   "pdf_page": 9,
+   "printed_text": "any one from:\nionising radiation ;\n(some) chemicals ;\nAVP ;\n[1]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "ionising radiation",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "(some) chemicals",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "AVP",
+      "marks": 1,
+      "avp": true,
+      "id": "p3"
+     }
+    ],
+    "marks": 1,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ],
+      "cap": 1
+     }
+    },
+    "notes": "any one from (three ';' rows, cap 1)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "6d_ii",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: multi_mark_pool",
+   "parent_id": "6d",
+   "leaf_marks": 2,
+   "pdf_page": 10,
+   "printed_text": "any two from:\nmake crops resistant to herbicides ;\nimprove nutritional qualities of crops / AW ;\nAVP ;;\n[2]\nGuidance (beside AVP row): A named examples e.g. improve taste / more attractive crop / larger size / ripening / drought resistance",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "make crops resistant to herbicides",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "improve nutritional qualities of crops / AW",
+      "marks": 1,
+      "owtte": true,
+      "id": "p2"
+     },
+     {
+      "point": "AVP (first)",
+      "marks": 1,
+      "avp": true,
+      "accept": [
+       "named examples e.g. improve taste / more attractive crop / larger size / ripening / drought resistance"
+      ],
+      "id": "p3"
+     },
+     {
+      "point": "AVP (second)",
+      "marks": 1,
+      "avp": true,
+      "accept": [
+       "named examples e.g. improve taste / more attractive crop / larger size / ripening / drought resistance"
+      ],
+      "id": "p4"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       }
+      ],
+      "cap": 2
+     }
+    },
+    "notes": "any two from; 'AVP ;;' = up to two separate AVP marks. Guidance printed beside the AVP row: A named examples e.g. improve taste / more attractive crop / larger size / ripening / drought resistance (put in accept of both AVP points)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p3",
+      "p4"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "7b",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: table_cells",
+   "parent_id": "7",
+   "leaf_marks": 3,
+   "pdf_page": 10,
+   "printed_text": "features | birds | fish | insects\ncompound eyes | | | ✓\nfeathers | ✓ | |\ninternal skeleton | ✓ | ✓ |\n;;;\n[3]\nGuidance: one mark per correct row",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "compound eyes: ✓ insects only (birds and fish not ticked)",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "feathers: ✓ birds only (fish and insects not ticked)",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "internal skeleton: ✓ birds and ✓ fish (insects not ticked)",
+      "marks": 1,
+      "id": "p3"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "notes": "Guidance: one mark per correct row. Table 7.1 (columns birds / fish / insects); each row must match the printed ticks exactly."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p1",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "7d",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: multi_mark_pool",
+   "parent_id": "7",
+   "leaf_marks": 3,
+   "pdf_page": 11,
+   "printed_text": "any three from:\nmonitoring / protecting habitats ;\nzoos / nature reserves / wildlife parks / AW ;\nmonitoring / protecting species ;\neducation ;\ncaptive breeding ;\nseed banks ;\nban, hunting / poaching ;\nAVP ;;\n[3]\nGuidance (beside AVP row): e.g. fishing quotas",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "monitoring / protecting habitats",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "zoos / nature reserves / wildlife parks / AW",
+      "marks": 1,
+      "owtte": true,
+      "id": "p2"
+     },
+     {
+      "point": "monitoring / protecting species",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "education",
+      "marks": 1,
+      "id": "p4"
+     },
+     {
+      "point": "captive breeding",
+      "marks": 1,
+      "id": "p5"
+     },
+     {
+      "point": "seed banks",
+      "marks": 1,
+      "id": "p6"
+     },
+     {
+      "point": "ban, hunting / poaching",
+      "marks": 1,
+      "id": "p7"
+     },
+     {
+      "point": "AVP (first)",
+      "marks": 1,
+      "avp": true,
+      "id": "p8"
+     },
+     {
+      "point": "AVP (second)",
+      "marks": 1,
+      "avp": true,
+      "id": "p9"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       },
+       {
+        "kind": "point",
+        "point_id": "p7"
+       },
+       {
+        "kind": "point",
+        "point_id": "p8"
+       },
+       {
+        "kind": "point",
+        "point_id": "p9"
+       }
+      ],
+      "cap": 3
+     }
+    },
+    "notes": "any three from; 'AVP ;;' = up to two separate AVP marks. Guidance (AVP): e.g. fishing quotas."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p8",
+      "p9"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p6"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "8b",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: multi_mark_pool",
+   "parent_id": "8",
+   "leaf_marks": 2,
+   "pdf_page": 11,
+   "printed_text": "any two from:\n(named) proteins ;\n(named) carbohydrates ;\n(named) fats ;\nDNA ;\nAVP ;;\n[2]\nGuidance (beside AVP row): e.g. named molecules / hormones / enzymes",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "(named) proteins",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "(named) carbohydrates",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "(named) fats",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "DNA",
+      "marks": 1,
+      "id": "p4"
+     },
+     {
+      "point": "AVP (first)",
+      "marks": 1,
+      "avp": true,
+      "id": "p5"
+     },
+     {
+      "point": "AVP (second)",
+      "marks": 1,
+      "avp": true,
+      "id": "p6"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       }
+      ],
+      "cap": 2
+     }
+    },
+    "notes": "any two from; 'AVP ;;' = up to two separate AVP marks. Guidance (AVP): e.g. named molecules / hormones / enzymes."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p5",
+      "p6"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p4"
+     ],
+     "expect": 1
+    }
+   ]
+  }
+ ]
+}

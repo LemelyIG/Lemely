@@ -1,0 +1,1642 @@
+{
+ "format": "l8r-overlay-1",
+ "stem": "0610_s23_ms_43",
+ "ms_pdf": "0610_s23_ms_43.pdf",
+ "ms_pdf_sha256": "904e674be1f325f6cc9512ddfe9bce5933a591f8e023538b3cf917fae7419061",
+ "entries": [
+  {
+   "question_id": "1a",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: table_cells",
+   "parent_id": "1",
+   "leaf_marks": 4,
+   "pdf_page": 5,
+   "printed_text": "feature | active transport | diffusion\nmovement of particles always occurs across a cell membrane | ✓ ; |\nmolecules moving during gas exchange | | ✓ ;\nrate of movement of particles is higher when the concentration gradient is larger | | ✓ ;\nrequires energy from respiration | ✓ ; |\n[4]\nGuidance: one mark per correct row\nR each additional tick",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "movement of particles always occurs across a cell membrane: ✓ (tick) in the active transport column",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "molecules moving during gas exchange: ✓ (tick) in the diffusion column",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "rate of movement of particles is higher when the concentration gradient is larger: ✓ (tick) in the diffusion column",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "requires energy from respiration: ✓ (tick) in the active transport column",
+      "marks": 1,
+      "id": "p4"
+     },
+     {
+      "point": "an additional tick (any tick other than the four correct ticks)",
+      "marks": 0,
+      "id": "p5"
+     },
+     {
+      "point": "a second additional tick",
+      "marks": 0,
+      "id": "p6"
+     },
+     {
+      "point": "a third additional tick",
+      "marks": 0,
+      "id": "p7"
+     },
+     {
+      "point": "a fourth additional tick",
+      "marks": 0,
+      "id": "p8"
+     }
+    ],
+    "marks": 4,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "penalty",
+      "base": {
+       "kind": "sum",
+       "children": [
+        {
+         "kind": "point",
+         "point_id": "p1"
+        },
+        {
+         "kind": "point",
+         "point_id": "p2"
+        },
+        {
+         "kind": "point",
+         "point_id": "p3"
+        },
+        {
+         "kind": "point",
+         "point_id": "p4"
+        }
+       ]
+      },
+      "extras": [
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       },
+       {
+        "kind": "point",
+        "point_id": "p7"
+       },
+       {
+        "kind": "point",
+        "point_id": "p8"
+       }
+      ],
+      "allowed": 4,
+      "per": 1
+     }
+    },
+    "notes": "Guidance: one mark per correct row; R each additional tick. The ticks are Wingdings glyphs in the PDF (✓ ;) in the cells shown. Penalty node: each tick beyond the four (correct ticks + wrong ticks) costs one mark, so a row ticked in both columns earns nothing."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p5"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p5",
+      "p6",
+      "p7"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p4"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "2c_i",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: local_max",
+   "parent_id": "2c",
+   "leaf_marks": 4,
+   "pdf_page": 6,
+   "printed_text": "describe (max three from):\nas wind speed increases the rate of transpiration increases (in both light and dark) / ora ;\n(the rate of) transpiration is higher in the light (than the dark) / ora ;\nthe rate of increase in transpiration rate is higher in the light than the dark / ora ;\nref change of gradient at wind speeds above 4 m per s (to 10 m per s) ;\ncomparative correct data quote including units ;\nexplain:\n(transpiration rate) increases because the water vapour is removed from outside the leaf faster / AW / ora ;\nmaintaining the concentration gradient for diffusion ;\n(in the light) (more) stomata are open / stomata are open wider / ora ;\nto allow, gas exchange / carbon dioxide to diffuse in / oxygen to diffuse out, for photosynthesis ;\nenergy from light increases the, kinetic energy of the water molecules / rate of evaporation of water ;\n[4]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "describe: as wind speed increases the rate of transpiration increases (in both light and dark) / ora",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "describe: (the rate of) transpiration is higher in the light (than the dark) / ora",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "describe: the rate of increase in transpiration rate is higher in the light than the dark / ora",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "describe: ref change of gradient at wind speeds above 4 m per s (to 10 m per s)",
+      "marks": 1,
+      "id": "p4"
+     },
+     {
+      "point": "describe: comparative correct data quote including units",
+      "marks": 1,
+      "id": "p5"
+     },
+     {
+      "point": "explain: (transpiration rate) increases because the water vapour is removed from outside the leaf faster / AW / ora",
+      "marks": 1,
+      "owtte": true,
+      "id": "p6"
+     },
+     {
+      "point": "explain: maintaining the concentration gradient for diffusion",
+      "marks": 1,
+      "id": "p7"
+     },
+     {
+      "point": "explain: (in the light) (more) stomata are open / stomata are open wider / ora",
+      "marks": 1,
+      "id": "p8"
+     },
+     {
+      "point": "explain: to allow, gas exchange / carbon dioxide to diffuse in / oxygen to diffuse out, for photosynthesis",
+      "marks": 1,
+      "id": "p9"
+     },
+     {
+      "point": "explain: energy from light increases the, kinetic energy of the water molecules / rate of evaporation of water",
+      "marks": 1,
+      "id": "p10"
+     }
+    ],
+    "marks": 4,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p1"
+         },
+         {
+          "kind": "point",
+          "point_id": "p2"
+         },
+         {
+          "kind": "point",
+          "point_id": "p3"
+         },
+         {
+          "kind": "point",
+          "point_id": "p4"
+         },
+         {
+          "kind": "point",
+          "point_id": "p5"
+         }
+        ],
+        "cap": 3
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       },
+       {
+        "kind": "point",
+        "point_id": "p7"
+       },
+       {
+        "kind": "point",
+        "point_id": "p8"
+       },
+       {
+        "kind": "point",
+        "point_id": "p9"
+       },
+       {
+        "kind": "point",
+        "point_id": "p10"
+       }
+      ],
+      "cap": 4
+     }
+    },
+    "notes": "'describe (max three from)': p1-p5 capped at 3; 'explain:' p6-p10 have no printed sub-max; leaf total 4. ora (or reverse argument) is printed on p1, p2, p3, p6 and p8. 'transpiration rate' in p3 has a faint wavy/dotted underline that looks like a word-processor grammar mark, not Cambridge's solid underline for a required word, so it is not encoded as underlined_required."
+   },
+   "doubts": [
+    "RESOLVED by the unit lead from the page image: the wavy line is the spell-check squiggle seen elsewhere in these PDFs (e.g. 'diffus' in 0610_m23_ms_52), not Cambridge's solid underline; no required word.",
+    "p3: 'transpiration rate' carries a wavy/dotted underline (likely a grammar-check artefact, not a required-word underline); not encoded as underlined_required."
+   ],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p6",
+      "p7"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p6",
+      "p7",
+      "p8",
+      "p9"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p2",
+      "p8"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "2c_iii",
+   "class": "lead_in",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_s23_ms_43.json",
+   "base_leaf_sha256": "11042bf8760f9ea0acd26e85799e52830c8bf514aae050172c089cb689f16847",
+   "base_state": "det refusal: det leaf defect: lead_in",
+   "parent_id": "2c",
+   "leaf_marks": 4,
+   "pdf_page": 7,
+   "printed_text": "any four from:\nprediction:\nlower rate of / less, transpiration (in the light) ;\nat all wind speeds ;\nlittle change in the dark ;\nexplanation - max three from:\nless water absorbed by the roots ;\nwater moves from the cells ;\nby osmosis ;\n(guard) cells, lose their turgidity / become flaccid ;\n(in the light) stomata close ;\nplant / leaves / tree, wilts ;\n(little change in dark because) stomata already closed ;\n[4]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "prediction: lower rate of / less, transpiration (in the light)",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "prediction: at all wind speeds",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "prediction: little change in the dark",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "explanation: less water absorbed by the roots",
+      "marks": 1,
+      "id": "p4"
+     },
+     {
+      "point": "explanation: water moves from the cells",
+      "marks": 1,
+      "id": "p5"
+     },
+     {
+      "point": "explanation: by osmosis",
+      "marks": 1,
+      "id": "p6"
+     },
+     {
+      "point": "explanation: (guard) cells, lose their turgidity / become flaccid",
+      "marks": 1,
+      "id": "p7"
+     },
+     {
+      "point": "explanation: (in the light) stomata close",
+      "marks": 1,
+      "id": "p8"
+     },
+     {
+      "point": "explanation: plant / leaves / tree, wilts",
+      "marks": 1,
+      "id": "p9"
+     },
+     {
+      "point": "explanation: (little change in dark because) stomata already closed",
+      "marks": 1,
+      "id": "p10"
+     }
+    ],
+    "marks": 4,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p4"
+         },
+         {
+          "kind": "point",
+          "point_id": "p5"
+         },
+         {
+          "kind": "point",
+          "point_id": "p6"
+         },
+         {
+          "kind": "point",
+          "point_id": "p7"
+         },
+         {
+          "kind": "point",
+          "point_id": "p8"
+         },
+         {
+          "kind": "point",
+          "point_id": "p9"
+         },
+         {
+          "kind": "point",
+          "point_id": "p10"
+         }
+        ],
+        "cap": 3
+       }
+      ],
+      "cap": 4
+     }
+    },
+    "notes": "'any four from' (cap 4); 'explanation - max three from' (p4-p10 capped at 3). The det leaf had the same structure but had lost the 'prediction:' / 'explanation:' lead-ins; they are repeated on every row."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p4",
+      "p5",
+      "p6",
+      "p7"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p1",
+      "p8"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "3c",
+   "class": "lead_in",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_s23_ms_43.json",
+   "base_leaf_sha256": "3dd9e50bbd13b4562911a5d73ff407f26e57de4025eaa87505970534c740bd36",
+   "base_state": "det refusal: det leaf defect: lead_in",
+   "parent_id": "3",
+   "leaf_marks": 6,
+   "pdf_page": 8,
+   "printed_text": "(the red blood cell moves)\ncarried in the (flowing) blood ;\nfrom the vena cava / A, into the right atrium ;\nfrom the right atrium to the right ventricle as the right atrium, contracts / pumps ;\nout of the right ventricle into the pulmonary artery as the right ventricle contracts ;\nthrough the lungs / pulmonary circulation / into the pulmonary veins ;\nfrom pulmonary vein to the left atrium ;\nfrom the left atrium to the left ventricle as the left atrium contracts ;\nout of the left ventricle into the aorta as the left ventricle contracts ;\n(correct atria to correct ventricle) through the atrioventricular valve / atrioventricular valves close to prevent backflow ;\n(correct ventricle to (correct) artery) through the semilunar valve / semilunar valves close to prevent backflow ;\n[6]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "(the red blood cell moves) carried in the (flowing) blood",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "(the red blood cell moves) from the vena cava / A, into the right atrium",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "(the red blood cell moves) from the right atrium to the right ventricle as the right atrium, contracts / pumps",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "(the red blood cell moves) out of the right ventricle into the pulmonary artery as the right ventricle contracts",
+      "marks": 1,
+      "id": "p4"
+     },
+     {
+      "point": "(the red blood cell moves) through the lungs / pulmonary circulation / into the pulmonary veins",
+      "marks": 1,
+      "id": "p5"
+     },
+     {
+      "point": "(the red blood cell moves) from pulmonary vein to the left atrium",
+      "marks": 1,
+      "id": "p6"
+     },
+     {
+      "point": "(the red blood cell moves) from the left atrium to the left ventricle as the left atrium contracts",
+      "marks": 1,
+      "id": "p7"
+     },
+     {
+      "point": "(the red blood cell moves) out of the left ventricle into the aorta as the left ventricle contracts",
+      "marks": 1,
+      "id": "p8"
+     },
+     {
+      "point": "(the red blood cell moves) (correct atria to correct ventricle) through the atrioventricular valve / atrioventricular valves close to prevent backflow",
+      "marks": 1,
+      "id": "p9"
+     },
+     {
+      "point": "(the red blood cell moves) (correct ventricle to (correct) artery) through the semilunar valve / semilunar valves close to prevent backflow",
+      "marks": 1,
+      "id": "p10"
+     }
+    ],
+    "marks": 6,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       },
+       {
+        "kind": "point",
+        "point_id": "p7"
+       },
+       {
+        "kind": "point",
+        "point_id": "p8"
+       },
+       {
+        "kind": "point",
+        "point_id": "p9"
+       },
+       {
+        "kind": "point",
+        "point_id": "p10"
+       }
+      ],
+      "cap": 6
+     }
+    },
+    "notes": "Ten 1-mark points for a 6-mark tariff (cap 6). The lead-in '(the red blood cell moves)' governs every row and is repeated on each (the det leaf had it on the first row only)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7",
+      "p8",
+      "p9",
+      "p10"
+     ],
+     "expect": 6
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    }
+   ]
+  },
+  {
+   "question_id": "3d_ii",
+   "class": "split_marks",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_s23_ms_43.json",
+   "base_leaf_sha256": "ffd1065e91d158e3ceb3ed6545cfbf54cf7adbb2898b233c2836ee149bb351b1",
+   "base_state": "det refusal: det leaf defect: split_marks",
+   "parent_id": "3d",
+   "leaf_marks": 3,
+   "pdf_page": 8,
+   "printed_text": "–48.9(%) ;;;\n[3]\nGuidance: MP1 correct readings from graph of 180 and 92\nMP2 correct answer calculated as a negative value to any number of significant figures (92 – 180)/180\nMP3 correct rounding to three significant figures\necf from previous step",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "correct data selected i.e. correct readings from graph of 180 and 92 (MP1)",
+      "marks": 1,
+      "accept": [
+       "–48.9(%)"
+      ],
+      "id": "p1"
+     },
+     {
+      "point": "correct calculation: correct answer calculated as a negative value to any number of significant figures (92 – 180)/180 (MP2, ecf from MP1)",
+      "marks": 1,
+      "accept": [
+       "–48.9(%)"
+      ],
+      "id": "p2"
+     },
+     {
+      "point": "–48.9(%): correct rounding to three significant figures (MP3, ecf from previous step)",
+      "marks": 1,
+      "id": "p3"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "notes": "'–48.9(%) ;;;' for 3 marks. Guidance: MP1 correct readings from graph of 180 and 92; MP2 correct answer calculated as a negative value to any number of significant figures (92 – 180)/180; MP3 correct rounding to three significant figures; ecf from previous step. Following the corpus precedent (0610_m23_ms_62 2c_i), the correct final answer –48.9(%) earns all three marks, so it is also listed as accepted for p1 and p2."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "3d_iii",
+   "class": "subscript",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_s23_ms_43.json",
+   "base_leaf_sha256": "a0518d11923bc5dd609dc369dcaa9b1943bcc5238deac7e96c6753bb4cab07b7",
+   "base_state": "det refusal: det leaf defect: subscript",
+   "parent_id": "3d",
+   "leaf_marks": 3,
+   "pdf_page": 8,
+   "printed_text": "any three from:\nto increase blood flow to muscles ;\nto provide more oxygen for (aerobic) respiration ;\nto provide more glucose for respiration ;\nto provide / release, more energy for contraction ;\nto remove (excess) CO₂ produced ;\nto transport / remove, lactic acid (to liver / from muscle) ;\nto remove heat from muscles / ref to maintain constant internal body temperature ;\n[3]\nGuidance: R produce energy",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "to increase blood flow to muscles",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "to provide more oxygen for (aerobic) respiration",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "to provide more glucose for respiration",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "to provide / release, more energy for contraction",
+      "marks": 1,
+      "id": "p4"
+     },
+     {
+      "point": "to remove (excess) CO₂ produced",
+      "marks": 1,
+      "id": "p5"
+     },
+     {
+      "point": "to transport / remove, lactic acid (to liver / from muscle)",
+      "marks": 1,
+      "id": "p6"
+     },
+     {
+      "point": "to remove heat from muscles / ref to maintain constant internal body temperature",
+      "marks": 1,
+      "id": "p7"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       },
+       {
+        "kind": "point",
+        "point_id": "p7"
+       }
+      ],
+      "cap": 3
+     }
+    },
+    "notes": "p4: R produce energy.\n'any three from' (cap 3). CO₂ subscript restored (det had 'CO2')."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p5"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "4b",
+   "class": "underline",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_s23_ms_43.json",
+   "base_leaf_sha256": "cc4f2939a317f53e9987397d11abfdc0116731e70417b83d07088960bf2ff579",
+   "base_state": "det refusal: det leaf defect: underline",
+   "parent_id": "4",
+   "leaf_marks": 4,
+   "pdf_page": 9,
+   "printed_text": "any four from:\nthe glomerulus / K, is where the blood is filtered ;\nwater / glucose / urea / ions, move into, nephron / L ;\nthe nephron / L, reabsorbs all glucose ;\nthe nephron / L, reabsorbs some of the, water / ions ;\ninto, the blood / M / capillary ;\nurine flows through N ;\nurine contains urea and excess water and excess ions ;\nAVP ;\n[4]\nGuidance (AVP): e.g. correct ref to, active transport / diffusion / selective reabsorption\n('all' in row 3 and 'ions' in row 7 are underlined)",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "the glomerulus / K, is where the blood is filtered",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "water / glucose / urea / ions, move into, nephron / L",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "the nephron / L, reabsorbs all glucose",
+      "marks": 1,
+      "underlined_required": [
+       "all"
+      ],
+      "id": "p3"
+     },
+     {
+      "point": "the nephron / L, reabsorbs some of the, water / ions",
+      "marks": 1,
+      "id": "p4"
+     },
+     {
+      "point": "into, the blood / M / capillary",
+      "marks": 1,
+      "id": "p5"
+     },
+     {
+      "point": "urine flows through N",
+      "marks": 1,
+      "id": "p6"
+     },
+     {
+      "point": "urine contains urea and excess water and excess ions",
+      "marks": 1,
+      "underlined_required": [
+       "ions"
+      ],
+      "id": "p7"
+     },
+     {
+      "point": "AVP",
+      "marks": 1,
+      "avp": true,
+      "id": "p8"
+     }
+    ],
+    "marks": 4,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       },
+       {
+        "kind": "point",
+        "point_id": "p7"
+       },
+       {
+        "kind": "point",
+        "point_id": "p8"
+       }
+      ],
+      "cap": 4
+     }
+    },
+    "notes": "AVP guidance: e.g. correct ref to, active transport / diffusion / selective reabsorption.\n'any four from' (cap 4). 'all' (p3) and 'ions' (p7) are underlined on the page; the det leaf had lost the underline on 'ions'."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p7",
+      "p8"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "4d",
+   "class": "misattached_text",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_s23_ms_43.json",
+   "base_leaf_sha256": "22ca300dae74fa88f03e7ac903e0524c3e11e18fcd1d3cf9346f823f0dcf29aa",
+   "base_state": "det refusal: det leaf defect: misattached_text",
+   "parent_id": "4",
+   "leaf_marks": 2,
+   "pdf_page": 9,
+   "printed_text": "any two from:\napply, less / suitable, amount ;\ndo not apply before rain / AW ;\ndo not apply too frequently ;\ndo not apply right next to the lake ;\ndo not apply onto bare soil ; (i.e. before crops are planted)\napply only when crops are actively growing ;\nAVP ;\n[2]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "apply, less / suitable, amount",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "do not apply before rain / AW",
+      "marks": 1,
+      "owtte": true,
+      "id": "p2"
+     },
+     {
+      "point": "do not apply too frequently",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "do not apply right next to the lake",
+      "marks": 1,
+      "id": "p4"
+     },
+     {
+      "point": "do not apply onto bare soil (i.e. before crops are planted)",
+      "marks": 1,
+      "id": "p5"
+     },
+     {
+      "point": "apply only when crops are actively growing",
+      "marks": 1,
+      "id": "p6"
+     },
+     {
+      "point": "AVP",
+      "marks": 1,
+      "avp": true,
+      "id": "p7"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       },
+       {
+        "kind": "point",
+        "point_id": "p7"
+       }
+      ],
+      "cap": 2
+     }
+    },
+    "notes": "'any two from' (cap 2). The bracket '(i.e. before crops are planted)' is printed after the ';' of 'do not apply onto bare soil' and explains that row; the det leaf had moved it onto the next row."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p5"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p6"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "5b_i",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: local_max",
+   "parent_id": "5b",
+   "leaf_marks": 2,
+   "pdf_page": 10,
+   "printed_text": "any two from:\noxygen / glucose / amino acids / named nutrient molecule / ions / water / (named) hormone / antibodies ;;\n[2]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "one useful substance from: oxygen / glucose / amino acids / named nutrient molecule / ions / water / (named) hormone / antibodies",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "a second, different useful substance from: oxygen / glucose / amino acids / named nutrient molecule / ions / water / (named) hormone / antibodies",
+      "marks": 1,
+      "id": "p2"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "notes": "'any two from:' one slash list with ';;' (2 marks): two separate 1-mark points, one for each different substance named from the list (question: two useful substances that move from the mother's blood to the fetus's blood)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "5b_ii",
+   "class": "missing_leaf",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: missing leaf: det parser dropped the cell printed '5b(ii)' (not a det leaf, not a refusal)",
+   "parent_id": "5b",
+   "leaf_marks": 3,
+   "pdf_page": 10,
+   "printed_text": "5b(ii)\nlarge surface area ;\nshort diffusion distance ;\nconcentration gradient is maintained / good blood supply ;\n[3]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "large surface area",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "short diffusion distance",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "concentration gradient is maintained / good blood supply",
+      "marks": 1,
+      "id": "p3"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "notes": "Three 1-mark points, tariff 3 (question: using Fig. 5.1, suggest how the placenta is adapted for efficient diffusion). The scheme prints the question number as '5b(ii)'; the det parser dropped this cell, so the leaf is created here."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "5c",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: table_cells",
+   "parent_id": "5",
+   "leaf_marks": 3,
+   "pdf_page": 10,
+   "printed_text": "gametes: mother's gametes d d and father's gametes D d ;\noffspring genotypes: Dd, Dd, dd and dd ;\nprobability: 0.5 / 50% / ½ / 1 in 2 ;\n[3]\nGuidance: ecf from previous step\nPunnett square: father's gametes D, d (columns); mother's gametes d, d (rows); row d: Dd dd; row d: Dd dd",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "gametes: mother's gametes d d and father's gametes D d",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "offspring genotypes: Dd, Dd, dd and dd",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "probability: 0.5 / 50% / ½ / 1 in 2",
+      "marks": 1,
+      "id": "p3"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "notes": "Guidance: ecf from previous step (offspring genotypes ecf from the gametes; probability ecf from the offspring genotypes). The guidance column prints the completed Punnett square: columns (father's gametes) D and d; rows (mother's gametes) d and d; each row reads Dd, dd."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "6a_ii",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: multi_mark_pool",
+   "parent_id": "6a",
+   "leaf_marks": 3,
+   "pdf_page": 11,
+   "printed_text": "any three from:\npollution ;\nclimate change ;\nland for housing / crop plantation / livestock / agriculture ;;\nlogging for, firewood / paper / timber / charcoal / fuel ;\nfor mining / extracting raw materials ;\nAVP ;\n[3]\nGuidance (AVP): e.g. forest fires",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "pollution",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "climate change",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "land for housing / crop plantation / livestock / agriculture",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "land for housing / crop plantation / livestock / agriculture (a second, different use of the land)",
+      "marks": 1,
+      "id": "p4"
+     },
+     {
+      "point": "logging for, firewood / paper / timber / charcoal / fuel",
+      "marks": 1,
+      "id": "p5"
+     },
+     {
+      "point": "for mining / extracting raw materials",
+      "marks": 1,
+      "id": "p6"
+     },
+     {
+      "point": "AVP",
+      "marks": 1,
+      "avp": true,
+      "id": "p7"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       },
+       {
+        "kind": "point",
+        "point_id": "p7"
+       }
+      ],
+      "cap": 3
+     }
+    },
+    "notes": "AVP guidance: e.g. forest fires.\n'any three from' (cap 3). The 'land for ...' row carries ';;' and is encoded as two 1-mark points (two different land uses)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p3",
+      "p4"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p7"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "6b_iii",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: multi_mark_pool",
+   "parent_id": "6b",
+   "leaf_marks": 5,
+   "pdf_page": 11,
+   "printed_text": "any five from:\nmaintaining / increasing biodiversity ;\nreduce (plant) extinction ;\npreventing loss of animal species that depend on plant species ;\n(moral) responsibility to save other species ;\nprotect / maintain, (vulnerable / AW) ecosystems ;\nby supporting recycling of nutrients ;\nby supporting flow of energy in, food chains / food webs ;\npossible fuels ;\npossible genes ;\npossible drug sources ;\npossible crop plants / selective breeding ;\nallows for future research ;\nAVP ;;\n[5]\nGuidance (AVP): e.g. prevent flooding / protect livelihood / ecotourism / named conservation project and advantage",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "maintaining / increasing biodiversity",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "reduce (plant) extinction",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "preventing loss of animal species that depend on plant species",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "(moral) responsibility to save other species",
+      "marks": 1,
+      "id": "p4"
+     },
+     {
+      "point": "protect / maintain, (vulnerable / AW) ecosystems",
+      "marks": 1,
+      "owtte": true,
+      "id": "p5"
+     },
+     {
+      "point": "by supporting recycling of nutrients",
+      "marks": 1,
+      "id": "p6"
+     },
+     {
+      "point": "by supporting flow of energy in, food chains / food webs",
+      "marks": 1,
+      "id": "p7"
+     },
+     {
+      "point": "possible fuels",
+      "marks": 1,
+      "id": "p8"
+     },
+     {
+      "point": "possible genes",
+      "marks": 1,
+      "id": "p9"
+     },
+     {
+      "point": "possible drug sources",
+      "marks": 1,
+      "id": "p10"
+     },
+     {
+      "point": "possible crop plants / selective breeding",
+      "marks": 1,
+      "id": "p11"
+     },
+     {
+      "point": "allows for future research",
+      "marks": 1,
+      "id": "p12"
+     },
+     {
+      "point": "AVP",
+      "marks": 1,
+      "avp": true,
+      "id": "p13"
+     },
+     {
+      "point": "AVP (a second, different AVP)",
+      "marks": 1,
+      "avp": true,
+      "id": "p14"
+     }
+    ],
+    "marks": 5,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       },
+       {
+        "kind": "point",
+        "point_id": "p7"
+       },
+       {
+        "kind": "point",
+        "point_id": "p8"
+       },
+       {
+        "kind": "point",
+        "point_id": "p9"
+       },
+       {
+        "kind": "point",
+        "point_id": "p10"
+       },
+       {
+        "kind": "point",
+        "point_id": "p11"
+       },
+       {
+        "kind": "point",
+        "point_id": "p12"
+       },
+       {
+        "kind": "point",
+        "point_id": "p13"
+       },
+       {
+        "kind": "point",
+        "point_id": "p14"
+       }
+      ],
+      "cap": 5
+     }
+    },
+    "notes": "AVP guidance: e.g. prevent flooding / protect livelihood / ecotourism / named conservation project and advantage.\n'any five from' (cap 5). 'AVP ;;' allows up to two AVP marks, encoded as two AVP points."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6"
+     ],
+     "expect": 5
+    },
+    {
+     "awarded": [
+      "p13",
+      "p14",
+      "p1"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p9"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "7b",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: table_cells",
+   "parent_id": "7",
+   "leaf_marks": 4,
+   "pdf_page": 12,
+   "printed_text": "large biological molecule | products of the breakdown of the large biological molecule | enzyme that catalyses the breakdown of the large biological molecule | organ that produces the enzyme\noil | fatty acids and glycerol | lipase | pancreas\nglycogen | glucose | glycogen phosphorylase | liver\nstarch | maltose | amylase | salivary gland / pancreas\nprotein | amino acid | pepsin / protease | stomach\n;;;;\n[4]\nGuidance: one mark per correct row",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "oil row: products of the breakdown: fatty acids and glycerol; enzyme: lipase",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "glycogen row: products of the breakdown: glucose",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "starch row: large biological molecule: starch; organ that produces the enzyme: salivary gland / pancreas",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "protein row: products of the breakdown: amino acid; enzyme: pepsin / protease",
+      "marks": 1,
+      "id": "p4"
+     }
+    ],
+    "marks": 4,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       }
+      ]
+     }
+    },
+    "notes": "Guidance: one mark per correct row (';;;;', 4 marks). Each row point needs every blank cell of that row correct. Cells given in the question's Table 7.1 (shaded in the scheme): oil / pancreas; glycogen / glycogen phosphorylase / liver; maltose / amylase; protein / stomach."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p2",
+      "p4"
+     ],
+     "expect": 2
+    }
+   ]
+  }
+ ]
+}

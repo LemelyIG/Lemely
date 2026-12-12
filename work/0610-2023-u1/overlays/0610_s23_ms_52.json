@@ -1,0 +1,1017 @@
+{
+ "format": "l8r-overlay-1",
+ "stem": "0610_s23_ms_52",
+ "ms_pdf": "0610_s23_ms_52.pdf",
+ "ms_pdf_sha256": "4a42173e480127a2612c91d7295adf4c5db9ef42fac46c878426e98bbcfa8f19",
+ "entries": [
+  {
+   "question_id": "1a_iii",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: multi_mark_pool",
+   "parent_id": "1a",
+   "leaf_marks": 2,
+   "pdf_page": 5,
+   "printed_text": "huddling, reduces heat loss / conserves more heat ; ora\n\nthe more test-tubes the slower, the temperature drops / heat\nloss ora\nOR\nas time increases, temperature falls / heat is lost ;\nAVP ;; i.e. suitable conclusions for the candidate's data\n[2]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "huddling, reduces heat loss / conserves more heat",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "the more test-tubes the slower, the temperature drops / heat loss ora OR as time increases, temperature falls / heat is lost",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "AVP",
+      "marks": 1,
+      "avp": true,
+      "id": "p3"
+     },
+     {
+      "point": "AVP",
+      "marks": 1,
+      "avp": true,
+      "id": "p4"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       }
+      ],
+      "cap": 2
+     }
+    },
+    "notes": "p1: ora. p2: 'the more test-tubes the slower, the temperature drops / heat loss' ora; OR (alternative for the same mark) 'as time increases, temperature falls / heat is lost'.\nAVP ;; i.e. suitable conclusions for the candidate's data (the printed 'AVP ;;' allows up to two marks for AVPs, encoded as two 1-mark AVP points).\nTariff 2: points summed, capped at 2."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p3",
+      "p4"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "1a_iv",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: multi_mark_pool",
+   "parent_id": "1a",
+   "leaf_marks": 2,
+   "pdf_page": 5,
+   "printed_text": "any two from:\n(same) size test-tubes ;\n(same) type / kind , of test-tubes ;\nall test-tubes placed in a beaker ;\n(same) total experimental time / described ;\n(same) time intervals (between sampling) ;\nAVP ;; e.g. kept in an insulated beaker\n[2]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "(same) size test-tubes",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "(same) type / kind , of test-tubes",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "all test-tubes placed in a beaker",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "(same) total experimental time / described",
+      "marks": 1,
+      "id": "p4"
+     },
+     {
+      "point": "(same) time intervals (between sampling)",
+      "marks": 1,
+      "id": "p5"
+     },
+     {
+      "point": "AVP",
+      "marks": 1,
+      "avp": true,
+      "id": "p6"
+     },
+     {
+      "point": "AVP",
+      "marks": 1,
+      "avp": true,
+      "id": "p7"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       },
+       {
+        "kind": "point",
+        "point_id": "p7"
+       }
+      ],
+      "cap": 2
+     }
+    },
+    "notes": "any two from: 1-mark points summed, capped at 2.\nAVP ;; e.g. kept in an insulated beaker (printed 'AVP ;;' = up to two AVP marks, encoded as two 1-mark AVP points)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1",
+      "p3",
+      "p5",
+      "p6"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p4"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "1a_v",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: multi_mark_pool",
+   "parent_id": "1a",
+   "leaf_marks": 2,
+   "pdf_page": 6,
+   "printed_text": "any two from:\nvolume of water, not the same / could vary / AW ;\ntemperature (of water) not measured at , start / 0 minutes ;\nstart temperature, not the same / could vary / AW ;\n\nno band around 1 test-tube/ bands only on 3 & 7 test-tubes\nOR no insulating effect in 1 test-tube / band on 3 & 7 test-\ntubes absorbs heat ;\n\nband tightness, not the same / could vary / AW ;\nroom / environmental / surrounding, temperature, not the\nsame / could vary / AW ;\nAVP ;; other suitable errors for this experiment\n[2]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "volume of water, not the same / could vary / AW",
+      "marks": 1,
+      "owtte": true,
+      "id": "p1"
+     },
+     {
+      "point": "temperature (of water) not measured at , start / 0 minutes",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "start temperature, not the same / could vary / AW",
+      "marks": 1,
+      "owtte": true,
+      "id": "p3"
+     },
+     {
+      "point": "no band around 1 test-tube / bands only on 3 & 7 test-tubes OR no insulating effect in 1 test-tube / band on 3 & 7 test-tubes absorbs heat",
+      "marks": 1,
+      "id": "p4"
+     },
+     {
+      "point": "band tightness, not the same / could vary / AW",
+      "marks": 1,
+      "owtte": true,
+      "id": "p5"
+     },
+     {
+      "point": "room / environmental / surrounding, temperature, not the same / could vary / AW",
+      "marks": 1,
+      "owtte": true,
+      "id": "p6"
+     },
+     {
+      "point": "AVP",
+      "marks": 1,
+      "avp": true,
+      "id": "p7"
+     },
+     {
+      "point": "AVP",
+      "marks": 1,
+      "avp": true,
+      "id": "p8"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       },
+       {
+        "kind": "point",
+        "point_id": "p7"
+       },
+       {
+        "kind": "point",
+        "point_id": "p8"
+       }
+      ],
+      "cap": 2
+     }
+    },
+    "notes": "any two from: 1-mark points summed, capped at 2.\np4 is one point with two printed alternatives joined by OR.\nAVP ;; other suitable errors for this experiment (printed 'AVP ;;' = up to two AVP marks, encoded as two 1-mark AVP points)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p4"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2",
+      "p3",
+      "p6",
+      "p7"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p8"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "1b",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: planning_routes",
+   "parent_id": "1",
+   "leaf_marks": 6,
+   "pdf_page": 7,
+   "printed_text": "either – reducing sugar method\nindependent variable\n1 at least three temperature values, tested / stated ;\ndependent variable\n2 time to (first) (correct) colour change (of Benedict's) / (correct) colour (of Benedict's) after a set period of time / mass of precipitate in a fixed time ;\n3, 4 and 5 variables kept constant ;;;\nconcentration of , amylase / enzyme (solution)\nvolume / mass, of, amylase / enzyme (solution)\npH\nvolume of starch (solution) / mass of starch / mass of plant material / size of plant material\nconcentration of starch (solution)\n6, 7 and 8 method ;;;\nequilibration (both solutions in water bath before mixing)\ntake (fixed volume of) samples\n(testing with) Benedict's (solution)\nuse of buffer\nuse of, colorimeter / colour chart\nuse of, balance / AW, to measure mass of precipitate\nmethod of maintaining temperature\n9 repeat investigation twice / at least two replicates ;\n10 relevant safety precaution – e.g. gloves / goggles / tongs / test-tube holder ;\n[6]\n\n[page 8]\nOR disappearance of starch method\nindependent variable\n1 at least three temperature values, tested / stated ;\ndependent variable\n2 time for iodine solution to stay yellow-brown / time for disappearance of starch / colour of iodine (solution) after a set period of time ;\n3, 4 and 5 variables kept constant ;;;\nconcentration of, amylase / enzyme (solution)\nvolume / mass, of, amylase / enzyme (solution)\npH\nvolume of starch (solution) / mass of starch / mass of plant material / size of plant material\nconcentration of starch (solution)\n6, 7 and 8 method ;;;\nequilibration (both solutions in the water bath before mixing)\ntake samples\n(testing with) iodine (solution)\nuse of, spotting / white, tile\nuse of buffer\nuse of, colorimeter / colour chart\nmethod of maintaining temperature\n9 repeat investigation twice / at least two replicates ;\n10 relevant safety precaution – gloves / goggles ;",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "independent variable (reducing sugar method): at least three temperature values, tested / stated",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "dependent variable (reducing sugar method): time to (first) (correct) colour change (of Benedict's) / (correct) colour (of Benedict's) after a set period of time / mass of precipitate in a fixed time",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "variables kept constant (reducing sugar method): concentration of, amylase / enzyme (solution)",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "variables kept constant (reducing sugar method): volume / mass, of, amylase / enzyme (solution)",
+      "marks": 1,
+      "id": "p4"
+     },
+     {
+      "point": "variables kept constant (reducing sugar method): pH",
+      "marks": 1,
+      "id": "p5"
+     },
+     {
+      "point": "variables kept constant (reducing sugar method): volume of starch (solution) / mass of starch / mass of plant material / size of plant material",
+      "marks": 1,
+      "id": "p6"
+     },
+     {
+      "point": "variables kept constant (reducing sugar method): concentration of starch (solution)",
+      "marks": 1,
+      "id": "p7"
+     },
+     {
+      "point": "method (reducing sugar method): equilibration (both solutions in water bath before mixing)",
+      "marks": 1,
+      "owtte": false,
+      "id": "p8"
+     },
+     {
+      "point": "method (reducing sugar method): take (fixed volume of) samples",
+      "marks": 1,
+      "owtte": false,
+      "id": "p9"
+     },
+     {
+      "point": "method (reducing sugar method): (testing with) Benedict's (solution)",
+      "marks": 1,
+      "owtte": false,
+      "id": "p10"
+     },
+     {
+      "point": "method (reducing sugar method): use of buffer",
+      "marks": 1,
+      "owtte": false,
+      "id": "p11"
+     },
+     {
+      "point": "method (reducing sugar method): use of, colorimeter / colour chart",
+      "marks": 1,
+      "owtte": false,
+      "id": "p12"
+     },
+     {
+      "point": "method (reducing sugar method): use of, balance / AW, to measure mass of precipitate",
+      "marks": 1,
+      "owtte": true,
+      "id": "p13"
+     },
+     {
+      "point": "method (reducing sugar method): method of maintaining temperature",
+      "marks": 1,
+      "owtte": false,
+      "id": "p14"
+     },
+     {
+      "point": "(reducing sugar method) repeat investigation twice / at least two replicates",
+      "marks": 1,
+      "id": "p15"
+     },
+     {
+      "point": "(reducing sugar method) relevant safety precaution – e.g. gloves / goggles / tongs / test-tube holder",
+      "marks": 1,
+      "id": "p16"
+     },
+     {
+      "point": "independent variable (disappearance of starch method): at least three temperature values, tested / stated",
+      "marks": 1,
+      "id": "p17"
+     },
+     {
+      "point": "dependent variable (disappearance of starch method): time for iodine solution to stay yellow-brown / time for disappearance of starch / colour of iodine (solution) after a set period of time",
+      "marks": 1,
+      "id": "p18"
+     },
+     {
+      "point": "variables kept constant (disappearance of starch method): concentration of, amylase / enzyme (solution)",
+      "marks": 1,
+      "id": "p19"
+     },
+     {
+      "point": "variables kept constant (disappearance of starch method): volume / mass, of, amylase / enzyme (solution)",
+      "marks": 1,
+      "id": "p20"
+     },
+     {
+      "point": "variables kept constant (disappearance of starch method): pH",
+      "marks": 1,
+      "id": "p21"
+     },
+     {
+      "point": "variables kept constant (disappearance of starch method): volume of starch (solution) / mass of starch / mass of plant material / size of plant material",
+      "marks": 1,
+      "id": "p22"
+     },
+     {
+      "point": "variables kept constant (disappearance of starch method): concentration of starch (solution)",
+      "marks": 1,
+      "id": "p23"
+     },
+     {
+      "point": "method (disappearance of starch method): equilibration (both solutions in the water bath before mixing)",
+      "marks": 1,
+      "owtte": false,
+      "id": "p24"
+     },
+     {
+      "point": "method (disappearance of starch method): take samples",
+      "marks": 1,
+      "owtte": false,
+      "id": "p25"
+     },
+     {
+      "point": "method (disappearance of starch method): (testing with) iodine (solution)",
+      "marks": 1,
+      "owtte": false,
+      "id": "p26"
+     },
+     {
+      "point": "method (disappearance of starch method): use of, spotting / white, tile",
+      "marks": 1,
+      "owtte": false,
+      "id": "p27"
+     },
+     {
+      "point": "method (disappearance of starch method): use of buffer",
+      "marks": 1,
+      "owtte": false,
+      "id": "p28"
+     },
+     {
+      "point": "method (disappearance of starch method): use of, colorimeter / colour chart",
+      "marks": 1,
+      "owtte": false,
+      "id": "p29"
+     },
+     {
+      "point": "method (disappearance of starch method): method of maintaining temperature",
+      "marks": 1,
+      "owtte": false,
+      "id": "p30"
+     },
+     {
+      "point": "(disappearance of starch method) repeat investigation twice / at least two replicates",
+      "marks": 1,
+      "id": "p31"
+     },
+     {
+      "point": "(disappearance of starch method) relevant safety precaution – gloves / goggles",
+      "marks": 1,
+      "id": "p32"
+     }
+    ],
+    "marks": 6,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p1"
+         },
+         {
+          "kind": "point",
+          "point_id": "p2"
+         },
+         {
+          "kind": "sum",
+          "children": [
+           {
+            "kind": "point",
+            "point_id": "p3"
+           },
+           {
+            "kind": "point",
+            "point_id": "p4"
+           },
+           {
+            "kind": "point",
+            "point_id": "p5"
+           },
+           {
+            "kind": "point",
+            "point_id": "p6"
+           },
+           {
+            "kind": "point",
+            "point_id": "p7"
+           }
+          ],
+          "cap": 3
+         },
+         {
+          "kind": "sum",
+          "children": [
+           {
+            "kind": "point",
+            "point_id": "p8"
+           },
+           {
+            "kind": "point",
+            "point_id": "p9"
+           },
+           {
+            "kind": "point",
+            "point_id": "p10"
+           },
+           {
+            "kind": "point",
+            "point_id": "p11"
+           },
+           {
+            "kind": "point",
+            "point_id": "p12"
+           },
+           {
+            "kind": "point",
+            "point_id": "p13"
+           },
+           {
+            "kind": "point",
+            "point_id": "p14"
+           }
+          ],
+          "cap": 3
+         },
+         {
+          "kind": "point",
+          "point_id": "p15"
+         },
+         {
+          "kind": "point",
+          "point_id": "p16"
+         }
+        ],
+        "cap": 6
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p17"
+         },
+         {
+          "kind": "point",
+          "point_id": "p18"
+         },
+         {
+          "kind": "sum",
+          "children": [
+           {
+            "kind": "point",
+            "point_id": "p19"
+           },
+           {
+            "kind": "point",
+            "point_id": "p20"
+           },
+           {
+            "kind": "point",
+            "point_id": "p21"
+           },
+           {
+            "kind": "point",
+            "point_id": "p22"
+           },
+           {
+            "kind": "point",
+            "point_id": "p23"
+           }
+          ],
+          "cap": 3
+         },
+         {
+          "kind": "sum",
+          "children": [
+           {
+            "kind": "point",
+            "point_id": "p24"
+           },
+           {
+            "kind": "point",
+            "point_id": "p25"
+           },
+           {
+            "kind": "point",
+            "point_id": "p26"
+           },
+           {
+            "kind": "point",
+            "point_id": "p27"
+           },
+           {
+            "kind": "point",
+            "point_id": "p28"
+           },
+           {
+            "kind": "point",
+            "point_id": "p29"
+           },
+           {
+            "kind": "point",
+            "point_id": "p30"
+           }
+          ],
+          "cap": 3
+         },
+         {
+          "kind": "point",
+          "point_id": "p31"
+         },
+         {
+          "kind": "point",
+          "point_id": "p32"
+         }
+        ],
+        "cap": 6
+       }
+      ]
+     }
+    },
+    "notes": "Planning question, 6 marks, two printed routes: 'either – reducing sugar method' (page 7) OR 'disappearance of starch method' (page 8); the better route total counts (best).\nEach route has 10 numbered marking points: 1 independent variable; 2 dependent variable; 3, 4 and 5 variables kept constant ;;; (any three of the listed constants, cap 3); 6, 7 and 8 method ;;; (any three of the route's listed method points, cap 3); 9 repeat; 10 relevant safety precaution. Each route total is capped at the 6-mark tariff.\nPoints p1-p16 are route A (reducing sugar method), p17-p32 route B (disappearance of starch method); each point carries its route name in brackets (points printed identically in both routes appear once per route). The headings 'independent variable', 'dependent variable', 'variables kept constant' and 'method' are repeated on each point they govern.\nRoute A safety guidance: 'e.g.' gloves / goggles / tongs / test-tube holder."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p8",
+      "p9",
+      "p10",
+      "p15",
+      "p16"
+     ],
+     "expect": 6
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7"
+     ],
+     "expect": 5
+    },
+    {
+     "awarded": [
+      "p8",
+      "p9",
+      "p10",
+      "p11",
+      "p12",
+      "p13",
+      "p14"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p17",
+      "p18",
+      "p19",
+      "p20",
+      "p21",
+      "p24",
+      "p25",
+      "p26",
+      "p27",
+      "p31"
+     ],
+     "expect": 6
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p17",
+      "p18",
+      "p32"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p2",
+      "p32"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "2a_iii",
+   "class": "split_marks",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_s23_ms_52.json",
+   "base_leaf_sha256": "b76f644c6a2dd4c8539ccf7721e5d640f4fa4ca571b9867481e2812a536de0f3",
+   "base_state": "det refusal: det leaf defect: split_marks",
+   "parent_id": "2a",
+   "leaf_marks": 3,
+   "pdf_page": 9,
+   "printed_text": "57(%) ;;;\n[3]\nGuidance: MP1 for correct values selected from graph (1.4 and 2.2)\nor 0.8\nMP2 calculation of percentage increase to any number of\nsignificant figures\nMP3 answer given to two significant figures\necf from previous step",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "correct values selected from graph (1.4 and 2.2) or 0.8 (MP1)",
+      "marks": 1,
+      "accept": [
+       "57(%)",
+       "57"
+      ],
+      "id": "p1"
+     },
+     {
+      "point": "calculation of percentage increase to any number of significant figures (MP2, ecf from previous step)",
+      "marks": 1,
+      "accept": [
+       "57(%)",
+       "57"
+      ],
+      "id": "p2"
+     },
+     {
+      "point": "57(%): answer given to two significant figures (MP3, ecf from previous step)",
+      "marks": 1,
+      "id": "p3"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "notes": "Marks cell '57(%) ;;;' is three marks: MP1 for correct values selected from graph (1.4 and 2.2) or 0.8; MP2 calculation of percentage increase to any number of significant figures; MP3 answer given to two significant figures; ecf from previous step. The correct final answer 57 (%) earns all three marks, so it is also listed as accepted for p1 and p2; an answer to more significant figures such as 57.1 earns MP1 and MP2 only."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "2c",
+   "class": "lead_in",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_s23_ms_52.json",
+   "base_leaf_sha256": "9543d18d66abd59c2d1df5895011adb70250b04cab84d46c24f822b9a8c74d9f",
+   "base_state": "det refusal: det leaf defect: lead_in",
+   "parent_id": "2",
+   "leaf_marks": 3,
+   "pdf_page": 9,
+   "printed_text": "method:\n(add) Benedict's (reagent) ;\nheat ;\n\npositive test:\ngreen / yellow / orange / (brick) red / red-brown / brown ;\n[3]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "method: (add) Benedict's (reagent)",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "method: heat",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "positive test: green / yellow / orange / (brick) red / red-brown / brown",
+      "marks": 1,
+      "id": "p3"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "notes": "Three 1-mark points; the heading 'method:' governs both of the first two rows and is repeated on each."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "2e",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: table_cells",
+   "parent_id": "2",
+   "leaf_marks": 2,
+   "pdf_page": 10,
+   "printed_text": "similarity:\nlobed (AW) / number of lobes (AW) / presence of\nveins / pattern of veins / uneven edge ;\n\ndifference:\n| grapevine leaf / fig. 2.2 / first leaf |    | fig leaf / fig. 2.3 / second leaf |\n| serrated / pointy / sharp / rough / ragged | vs | smooth / wavy / rounded |\n| no stalk / no petiole | vs | stalk / petiole |\n| fewer veins | or | more veins |\n;\n[2]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "similarity: lobed (AW) / number of lobes (AW) / presence of veins / pattern of veins / uneven edge",
+      "marks": 1,
+      "owtte": true,
+      "id": "p1"
+     },
+     {
+      "point": "difference: grapevine leaf / fig. 2.2 / first leaf: serrated / pointy / sharp / rough / ragged vs fig leaf / fig. 2.3 / second leaf: smooth / wavy / rounded; OR grapevine leaf / fig. 2.2 / first leaf: no stalk / no petiole vs fig leaf / fig. 2.3 / second leaf: stalk / petiole; OR grapevine leaf / fig. 2.2 / first leaf: fewer veins or fig leaf / fig. 2.3 / second leaf: more veins",
+      "marks": 1,
+      "id": "p2"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "notes": "Two 1-mark points: one similarity, one difference (the single ';' under the difference table marks one point for any one row).\nDifference table printed with columns 'grapevine leaf / fig. 2.2 / first leaf' and 'fig leaf / fig. 2.3 / second leaf'; rows 1 and 2 joined by 'vs' (a comparison of the two leaves), row 3 joined by bold 'or' (grapevine fewer veins or fig more veins)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  }
+ ]
+}

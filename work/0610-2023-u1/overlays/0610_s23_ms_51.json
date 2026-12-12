@@ -1,0 +1,478 @@
+{
+ "format": "l8r-overlay-1",
+ "stem": "0610_s23_ms_51",
+ "ms_pdf": "0610_s23_ms_51.pdf",
+ "ms_pdf_sha256": "4a73a97c8267877fe883b5128ab6f016eb27a883633a40dc2cab30d441c2de5c",
+ "entries": [
+  {
+   "question_id": "1a_i",
+   "class": "misplaced_text",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_s23_ms_51.json",
+   "base_leaf_sha256": "a711bec8e2356d0d372f4ba7e85acfee10692946352d588e3ecc0989ecfdc428",
+   "base_state": "det refusal: det leaf defect: misplaced_text",
+   "parent_id": "1a",
+   "leaf_marks": 4,
+   "pdf_page": 5,
+   "printed_text": "1 table drawn with minimum of two columns and a header line ;\n2 appropriate column / row headings in the correct positions, with units for temperature ;\ntemperature °C and number of bubbles (in 3 minutes)\n3 recording of two temperatures and two numbers of bubbles ;\n4 trend correct: more bubbles at the higher temperature ;\n[4]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "table drawn with minimum of two columns and a header line",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "appropriate column / row headings in the correct positions, with units for temperature (temperature °C and number of bubbles (in 3 minutes))",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "recording of two temperatures and two numbers of bubbles",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "trend correct: more bubbles at the higher temperature",
+      "marks": 1,
+      "id": "p4"
+     }
+    ],
+    "marks": 4,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       }
+      ]
+     }
+    },
+    "notes": "The line 'temperature °C and number of bubbles (in 3 minutes)' is printed under point 2 and gives the expected headings; the parser had attached it to point 3. Point numbers 1-4 dropped from the texts."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p1",
+      "p3"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "1d",
+   "class": "lead_in",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_s23_ms_51.json",
+   "base_leaf_sha256": "6ddb7b23cba863979523e54801ade3b3326ba0d76acbe2b73fd4f24e278447d8",
+   "base_state": "det refusal: det leaf defect: lead_in",
+   "parent_id": "1",
+   "leaf_marks": 6,
+   "pdf_page": 6,
+   "printed_text": "independent variable:\n1 different masses of, sodium chloride / salt ;\n\ndetail of method:\n2 using a, balance / scale, to measure mass of salt / (named) ingredients / dough ;\n3 mixing / kneading ;\n4 ref to measuring change in height / volume / circumference / size\nOR time taken to reach a set height / volume / circumference / size ;\n5 method of measuring height / volume of dough ;\n\n6, 7 and 8 variables kept constant, max 3 from ;;;\n• same initial, volume / height / size / mass / amount, of dough\n• type of flour / type of dough / batch of dough\n• mass / amount, of flour\n• type of yeast\n• volume / amount / mass / concentration, of yeast\n• volume / amount / mass, of water\n• type of salt\n• time, left to rise / of the reaction\n• temperature\n• diameter of container (for measuring height)\n\n9 two or more repeats ;\n[6]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "independent variable: different masses of, sodium chloride / salt",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "detail of method: using a, balance / scale, to measure mass of salt / (named) ingredients / dough",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "detail of method: mixing / kneading",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "detail of method: ref to measuring change in height / volume / circumference / size OR time taken to reach a set height / volume / circumference / size",
+      "marks": 1,
+      "id": "p4"
+     },
+     {
+      "point": "detail of method: method of measuring height / volume of dough",
+      "marks": 1,
+      "id": "p5"
+     },
+     {
+      "point": "variables kept constant: same initial, volume / height / size / mass / amount, of dough",
+      "marks": 1,
+      "id": "p6"
+     },
+     {
+      "point": "variables kept constant: type of flour / type of dough / batch of dough",
+      "marks": 1,
+      "id": "p7"
+     },
+     {
+      "point": "variables kept constant: mass / amount, of flour",
+      "marks": 1,
+      "id": "p8"
+     },
+     {
+      "point": "variables kept constant: type of yeast",
+      "marks": 1,
+      "id": "p9"
+     },
+     {
+      "point": "variables kept constant: volume / amount / mass / concentration, of yeast",
+      "marks": 1,
+      "id": "p10"
+     },
+     {
+      "point": "variables kept constant: volume / amount / mass, of water",
+      "marks": 1,
+      "id": "p11"
+     },
+     {
+      "point": "variables kept constant: type of salt",
+      "marks": 1,
+      "id": "p12"
+     },
+     {
+      "point": "variables kept constant: time, left to rise / of the reaction",
+      "marks": 1,
+      "id": "p13"
+     },
+     {
+      "point": "variables kept constant: temperature",
+      "marks": 1,
+      "id": "p14"
+     },
+     {
+      "point": "variables kept constant: diameter of container (for measuring height)",
+      "marks": 1,
+      "id": "p15"
+     },
+     {
+      "point": "two or more repeats",
+      "marks": 1,
+      "id": "p16"
+     }
+    ],
+    "marks": 6,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p6"
+         },
+         {
+          "kind": "point",
+          "point_id": "p7"
+         },
+         {
+          "kind": "point",
+          "point_id": "p8"
+         },
+         {
+          "kind": "point",
+          "point_id": "p9"
+         },
+         {
+          "kind": "point",
+          "point_id": "p10"
+         },
+         {
+          "kind": "point",
+          "point_id": "p11"
+         },
+         {
+          "kind": "point",
+          "point_id": "p12"
+         },
+         {
+          "kind": "point",
+          "point_id": "p13"
+         },
+         {
+          "kind": "point",
+          "point_id": "p14"
+         },
+         {
+          "kind": "point",
+          "point_id": "p15"
+         }
+        ],
+        "cap": 3
+       },
+       {
+        "kind": "point",
+        "point_id": "p16"
+       }
+      ],
+      "cap": 6
+     }
+    },
+    "notes": "Nine marking points (1-9) for a 6-mark answer, so capped at 6. Points 6, 7 and 8 are 'variables kept constant, max 3 from' the bulleted list (group cap 3). The italic lead-ins 'independent variable:', 'detail of method:' and 'variables kept constant' are repeated on every row they govern."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7",
+      "p8",
+      "p9",
+      "p10",
+      "p11",
+      "p12",
+      "p13",
+      "p14",
+      "p15",
+      "p16"
+     ],
+     "expect": 6
+    },
+    {
+     "awarded": [
+      "p6",
+      "p7",
+      "p8",
+      "p9",
+      "p10"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p6",
+      "p7",
+      "p8",
+      "p9"
+     ],
+     "expect": 5
+    },
+    {
+     "awarded": [
+      "p1",
+      "p16"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "2a_ii",
+   "class": "split_marks",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_s23_ms_51.json",
+   "base_leaf_sha256": "8755332ca31cae78855a341cef70b7b83d727c8f774066271aeb49f214a1c7b6",
+   "base_state": "det refusal: det leaf defect: split_marks",
+   "parent_id": "2a",
+   "leaf_marks": 3,
+   "pdf_page": 7,
+   "printed_text": "109 ± 1 (mm) ;\n18.0 (for measurement of 108 mm) / 18.2 (for measurement of 109 mm) / 18.3 (for measurement of 110 mm) ;;\n[3]\nGuidance: MP1 correct measurement\nMP2 correct calculation of actual size\nMP3 calculation correctly rounded to 1 decimal place\necf for MP2 and MP3 from wrong measurement / calculation",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "109 ± 1 (mm): correct measurement (MP1)",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "correct calculation of actual size (MP2, ecf from wrong measurement)",
+      "marks": 1,
+      "accept": [
+       "18.0 (for measurement of 108 mm)",
+       "18.2 (for measurement of 109 mm)",
+       "18.3 (for measurement of 110 mm)"
+      ],
+      "id": "p2"
+     },
+     {
+      "point": "18.0 (for measurement of 108 mm) / 18.2 (for measurement of 109 mm) / 18.3 (for measurement of 110 mm): calculation correctly rounded to 1 decimal place (MP3, ecf from wrong measurement / calculation)",
+      "marks": 1,
+      "id": "p3"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "notes": "Guidance: MP1 correct measurement; MP2 correct calculation of actual size; MP3 calculation correctly rounded to 1 decimal place; ecf for MP2 and MP3 from wrong measurement / calculation.\nThe ';;' after the second row is two marks (MP2 and MP3), split into two 1-mark points as in the corpus precedent 0610_m23_ms_62 2c_i. The correctly rounded answer for the candidate's measurement also shows the correct calculation, so the printed answers are listed as accepted for MP2; an unrounded or wrongly rounded value earns MP2 only. The question paper gives magnification x6 (actual diameter = length of PQ / 6)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "2b_vi",
+   "class": "split_marks",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_s23_ms_51.json",
+   "base_leaf_sha256": "fae1cfbf54ea5181c3a94a2d00d268e8e9ac8114db6df5b09eb6c2572c573ac6",
+   "base_state": "det refusal: det leaf defect: split_marks",
+   "parent_id": "2b",
+   "leaf_marks": 2,
+   "pdf_page": 7,
+   "printed_text": "(–)6.25(%) ;;\n[2]\nGuidance: MP1 dividing by 0.96\nMP2 correct answer",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "dividing by 0.96 (MP1)",
+      "marks": 1,
+      "accept": [
+       "(–)6.25(%)"
+      ],
+      "id": "p1"
+     },
+     {
+      "point": "(–)6.25(%): correct answer (MP2)",
+      "marks": 1,
+      "id": "p2"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "notes": "Guidance: MP1 dividing by 0.96; MP2 correct answer.\nThe ';;' row is two 1-mark points. The correct answer (–)6.25(%) shows the division by 0.96, so it is listed as accepted for MP1 and earns both marks; a working that divides by 0.96 with a wrong answer earns MP1 only."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  }
+ ]
+}

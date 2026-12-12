@@ -1,0 +1,23 @@
+0610_m23_ms_32 6b scoring_rule has a penalty node full=4/4 full+1extra=3 full+2extra=2 full+3extra=1 full+4extra=0 1right+1extra=1
+0610_m23_ms_32 7c scoring_rule has a penalty node full=2/2 full+1extra=1 full+2extra=0 full+3extra=0 1right+1extra=1
+0610_s23_ms_31 2a scoring_rule has a penalty node full=4/4 full+1extra=3 1right+1extra=1
+0610_s23_ms_31 3c_i scoring_rule has a penalty node full=2/2 full+1extra=1 1right+1extra=1
+0610_s23_ms_31 4a_i scoring_rule has a penalty node full=2/2 full+1extra=1 1right+1extra=1
+0610_s23_ms_31 7c scoring_rule has a penalty node full=2/2 full+1extra=1 1right+1extra=1
+0610_s23_ms_32 3c_i scoring_rule has a penalty node full=1/1 full+1extra=0 1right+1extra=0
+0610_s23_ms_32 4a_i scoring_rule has a penalty node full=1/1 full+1extra=0 1right+1extra=0
+0610_s23_ms_32 4a_ii scoring_rule has a penalty node full=2/2 full+1extra=1 1right+1extra=1
+0610_s23_ms_32 4b scoring_rule has a penalty node full=2/2 full+1extra=1 1right+1extra=1
+0610_s23_ms_33 2a_i scoring_rule has a penalty node full=4/4 full+1extra=3 full+2extra=2 full+3extra=1 full+4extra=0 1right+1extra=1
+0610_s23_ms_43 1a scoring_rule has a penalty node full=4/4 full+1extra=3 full+2extra=2 full+3extra=1 full+4extra=0 1right+1extra=1
+0610_w23_ms_31 2c scoring_rule has a penalty node full=4/4 full+1extra=3 full+2extra=2 full+3extra=1 full+4extra=0 1right+1extra=1
+0610_w23_ms_31 6a scoring_rule has a penalty node full=2/2 full+1extra=1 full+2extra=0 1right+1extra=1
+0610_w23_ms_31 7b_i scoring_rule has a penalty node full=2/2 full+1extra=1 full+2extra=0 full+3extra=0 1right+1extra=1
+0610_w23_ms_31 8e scoring_rule has a penalty node full=2/2 full+1extra=1 full+2extra=0 full+3extra=0 full+4extra=0 1right+1extra=1
+0610_w23_ms_32 2d_i scoring_rule has a penalty node full=3/3 full+1extra=2 full+2extra=1 full+3extra=0 1right+1extra=1
+0610_w23_ms_32 2d_ii scoring_rule has a penalty node full=1/1 full+1extra=0 1right+1extra=0
+0610_w23_ms_32 4a_i notes carry a mark rule ('each additiona full=3/3 1right+1extra=n/a
+0610_w23_ms_32 5a scoring_rule has a penalty node full=3/3 full+1extra=2 full+2extra=1 full+3extra=0 1right+1extra=1
+0610_w23_ms_32 8a_ii scoring_rule has a penalty node full=1/1 full+1extra=0 full+2extra=0 full+3extra=0 1right+1extra=0
+0610_w23_ms_32 8c scoring_rule has a penalty node full=1/1 full+1extra=0 full+2extra=0 full+3extra=0 1right+1extra=0
+0610_w23_ms_33 6b scoring_rule has a penalty node full=2/2 full+1extra=1 full+2extra=0 full+3extra=0 1right+1extra=1

@@ -1,0 +1,852 @@
+{
+ "format": "l8r-overlay-1",
+ "stem": "0610_m23_ms_32",
+ "ms_pdf": "0610_m23_ms_32.pdf",
+ "ms_pdf_sha256": "7532c40d588e7322d31159a2157135b523b948716fd1aad99449120bf575145a",
+ "entries": [
+  {
+   "question_id": "3b",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: table_cells",
+   "parent_id": "3",
+   "leaf_marks": 3,
+   "pdf_page": 7,
+   "printed_text": "[Punnett square]\n  | H | h\nh | Hh | hh\nh | Hh | hh\nOR\n  | h | h\nH | Hh | Hh\nh | hh | hh\n;;\n50% ;\n[3]\nGuidance: MP1 for gametes\nMP2 for genotypes of offspring from gametes\nMP3 for percentage chance\necf for MP2 and MP3",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "gametes H and h (heterozygous parent) and h and h (homozygous recessive parent) written in the Punnett square (MP1)",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "genotypes of offspring from gametes: Hh, Hh, hh, hh (MP2, ecf)",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "percentage chance: 50% (MP3, ecf)",
+      "marks": 1,
+      "id": "p3"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "notes": "Guidance: MP1 for gametes; MP2 for genotypes of offspring from gametes; MP3 for percentage chance; ecf for MP2 and MP3.\nThe answer is printed as a completed Punnett square in either orientation: heterozygous parent's gametes H, h across the top and h, h down the side (offspring Hh, hh / Hh, hh), OR h, h across the top and H, h down the side (offspring Hh, Hh / hh, hh). The ';;' printed under the square is MP1 (gametes) and MP2 (offspring genotypes from the gametes); '50% ;' is MP3. ecf: MP2 is credited for offspring genotypes correctly derived from the candidate's gametes, and MP3 for the percentage correctly derived from the candidate's offspring."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "4d",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: multi_mark_pool",
+   "parent_id": "4",
+   "leaf_marks": 4,
+   "pdf_page": 8,
+   "printed_text": "any four from:\n1 store food, in the fridge / freezer / at less than 5.2 °C ;\n2 cook food at, high temperature / (least) 75 °C ;\n3 cook food for, the recommended length of time / 10 minutes ;\n4 do not keep food warm for a long time before eating it ;\n5 wash hands (before preparing food) ;\n6 use, filtered / boiled, water (for cooking) ;\n7 washing cooking, utensils / surfaces ;\n8 cover food / named method to prevent cross contamination ;\n9 ref. to waste (food) disposal ;\n10 AVP ;;\n[4]\nGuidance (AVP): e.g. wash food before cooking / eating",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "store food, in the fridge / freezer / at less than 5.2 °C",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "cook food at, high temperature / (least) 75 °C",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "cook food for, the recommended length of time / 10 minutes",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "do not keep food warm for a long time before eating it",
+      "marks": 1,
+      "id": "p4"
+     },
+     {
+      "point": "wash hands (before preparing food)",
+      "marks": 1,
+      "id": "p5"
+     },
+     {
+      "point": "use, filtered / boiled, water (for cooking)",
+      "marks": 1,
+      "id": "p6"
+     },
+     {
+      "point": "washing cooking, utensils / surfaces",
+      "marks": 1,
+      "id": "p7"
+     },
+     {
+      "point": "cover food / named method to prevent cross contamination",
+      "marks": 1,
+      "id": "p8"
+     },
+     {
+      "point": "ref. to waste (food) disposal",
+      "marks": 1,
+      "id": "p9"
+     },
+     {
+      "point": "AVP",
+      "marks": 1,
+      "avp": true,
+      "id": "p10"
+     },
+     {
+      "point": "AVP (second)",
+      "marks": 1,
+      "avp": true,
+      "id": "p11"
+     }
+    ],
+    "marks": 4,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       },
+       {
+        "kind": "point",
+        "point_id": "p7"
+       },
+       {
+        "kind": "point",
+        "point_id": "p8"
+       },
+       {
+        "kind": "point",
+        "point_id": "p9"
+       },
+       {
+        "kind": "point",
+        "point_id": "p10"
+       },
+       {
+        "kind": "point",
+        "point_id": "p11"
+       }
+      ],
+      "cap": 4
+     }
+    },
+    "notes": "Guidance (AVP): e.g. wash food before cooking / eating.\n'any four from' ten numbered points, 1 mark each, capped at 4. Point 10 'AVP ;;' is worth up to two marks, so it is two AVP points (two different valid points)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7",
+      "p8",
+      "p9",
+      "p10",
+      "p11"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p10",
+      "p11"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p5",
+      "p10"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "6b",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: unmarked_rows",
+   "parent_id": "6",
+   "leaf_marks": 4,
+   "pdf_page": 10,
+   "printed_text": "[matching lines drawn]\nA — combustion\nB — respiration\nC — photosynthesis\nD — formation of fossil fuel\n(unlinked: decomposition)\n;;;;\n[4]\nGuidance: one mark for each correct line\nR each additional line",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "box 'A' linked to box 'combustion'",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "box 'B' linked to box 'respiration'",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "box 'C' linked to box 'photosynthesis'",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "box 'D' linked to box 'formation of fossil fuel'",
+      "marks": 1,
+      "id": "p4"
+     },
+     {
+      "point": "an additional / wrong line (first)",
+      "marks": 0,
+      "id": "p5"
+     },
+     {
+      "point": "an additional / wrong line (second)",
+      "marks": 0,
+      "id": "p6"
+     },
+     {
+      "point": "an additional / wrong line (third)",
+      "marks": 0,
+      "id": "p7"
+     },
+     {
+      "point": "an additional / wrong line (fourth)",
+      "marks": 0,
+      "id": "p8"
+     }
+    ],
+    "marks": 4,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "penalty",
+      "base": {
+       "kind": "sum",
+       "children": [
+        {
+         "kind": "point",
+         "point_id": "p1"
+        },
+        {
+         "kind": "point",
+         "point_id": "p2"
+        },
+        {
+         "kind": "point",
+         "point_id": "p3"
+        },
+        {
+         "kind": "point",
+         "point_id": "p4"
+        }
+       ]
+      },
+      "extras": [
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       },
+       {
+        "kind": "point",
+        "point_id": "p7"
+       },
+       {
+        "kind": "point",
+        "point_id": "p8"
+       }
+      ],
+      "allowed": 4,
+      "per": 1
+     }
+    },
+    "notes": "Guidance: one mark for each correct line; R each additional line.\nThe answer is printed as matching lines on a picture. The lines from B, C and D cross at one point, but all are straight and each pairing is unambiguous on a 250 dpi render (A-combustion, B-respiration, C-photosynthesis, D-formation of fossil fuel; 'decomposition' unlinked); it also agrees with Fig. 6.1 of the question paper (A fossil fuels to CO2, B consumers to CO2, C CO2 to producers, D dead organisms to fossil fuels). The question says 'Draw four lines'. Every line beyond the four correct ones (an additional or wrong line) costs a mark (penalty, four answers allowed, never below 0)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p5"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p5",
+      "p6"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "6e",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: multi_mark_pool",
+   "parent_id": "6",
+   "leaf_marks": 2,
+   "pdf_page": 11,
+   "printed_text": "any two from:\nhabitat destruction ;\nreducing biodiversity / species endangerment / decrease in animal / plant numbers ;\nextinction ;\nloss of soil / soil erosion / land slides ;\nflooding ;\nAVP ;;\n[2]\nGuidance (AVP): e.g. changes in rainfall / changes in weather (local) patterns / climate change",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "habitat destruction",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "reducing biodiversity / species endangerment / decrease in animal / plant numbers",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "extinction",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "loss of soil / soil erosion / land slides",
+      "marks": 1,
+      "id": "p4"
+     },
+     {
+      "point": "flooding",
+      "marks": 1,
+      "id": "p5"
+     },
+     {
+      "point": "AVP",
+      "marks": 1,
+      "avp": true,
+      "id": "p6"
+     },
+     {
+      "point": "AVP (second)",
+      "marks": 1,
+      "avp": true,
+      "id": "p7"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       },
+       {
+        "kind": "point",
+        "point_id": "p7"
+       }
+      ],
+      "cap": 2
+     }
+    },
+    "notes": "Guidance (AVP): e.g. changes in rainfall / changes in weather (local) patterns / climate change.\n'any two from', 1 mark each, capped at 2. 'AVP ;;' can earn both marks, so it is two AVP points (two different valid points)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p6",
+      "p7"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p5"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "6f_ii",
+   "class": "subscript_lost",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_m23_ms_32.json",
+   "base_leaf_sha256": "b22d9b255aa59a0714a2766b187f9055189429346902a27dd633dd8a44d77a3e",
+   "base_state": "det refusal: det leaf defect: subscript_lost",
+   "parent_id": "6f",
+   "leaf_marks": 1,
+   "pdf_page": 11,
+   "printed_text": "methane / CH₄ / AVP ;\n[1]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "methane / CH₄ / AVP",
+      "marks": 1,
+      "id": "p1"
+     }
+    ],
+    "marks": 1,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    },
+    "notes": "Subscript 4 in CH₄ restored from the page."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "7a",
+   "class": "labels_lost",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_m23_ms_32.json",
+   "base_leaf_sha256": "2df0ab565ea8c411ceb046a0642cdb767a8ae8a7829a661b662fef8d90b67955",
+   "base_state": "det refusal: det leaf defect: labels_lost",
+   "parent_id": "7",
+   "leaf_marks": 4,
+   "pdf_page": 11,
+   "printed_text": "adrenal ;\npancreas ;\ntestes / testis ;\novary ;\n[4]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "the glands positioned directly above each kidney: adrenal",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "the organ that releases insulin: pancreas",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "the two organs that release hormones that regulate the development of secondary sexual characteristics: testes / testis",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "the two organs that release hormones that regulate the development of secondary sexual characteristics: ovary",
+      "marks": 1,
+      "id": "p4"
+     }
+    ],
+    "marks": 4,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       }
+      ]
+     }
+    },
+    "notes": "The printed rows answer the three prompts of the question in order (labels taken from the question paper): glands above each kidney = adrenal; organ that releases insulin = pancreas; the two organs for secondary sexual characteristics = testes / testis and ovary (written on '... and ...', either order)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p3",
+      "p4"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "7b_ii",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: multi_mark_pool",
+   "parent_id": "7b",
+   "leaf_marks": 2,
+   "pdf_page": 11,
+   "printed_text": "any two from:\nincreased breathing rate ;\nincreased heart rate or pulse rate ;\nAVP ;;\n[2]\nGuidance (AVP): e.g. blood flows faster / increase in sweating / increased awareness",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "increased breathing rate",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "increased heart rate or pulse rate",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "AVP",
+      "marks": 1,
+      "avp": true,
+      "id": "p3"
+     },
+     {
+      "point": "AVP (second)",
+      "marks": 1,
+      "avp": true,
+      "id": "p4"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       }
+      ],
+      "cap": 2
+     }
+    },
+    "notes": "Guidance (AVP): e.g. blood flows faster / increase in sweating / increased awareness.\n'any two from', 1 mark each, capped at 2. 'AVP ;;' can earn both marks, so it is two AVP points (two different valid points)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p3",
+      "p4"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "7c",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: table_cells",
+   "parent_id": "7",
+   "leaf_marks": 2,
+   "pdf_page": 12,
+   "printed_text": "Information is only sent as chemical substances. | \nInformation is transported by neurones. | ✓ ;\nReflex actions are an example of this type of control. | ✓ ;\nThe effects of the control are long-lasting. | \nThe speed of transmission is slow. | \n[2]\nGuidance: R each additional tick",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "'Information is transported by neurones.' ticked",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "'Reflex actions are an example of this type of control.' ticked",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "an additional tick (first)",
+      "marks": 0,
+      "id": "p3"
+     },
+     {
+      "point": "an additional tick (second)",
+      "marks": 0,
+      "id": "p4"
+     },
+     {
+      "point": "an additional tick (third)",
+      "marks": 0,
+      "id": "p5"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "penalty",
+      "base": {
+       "kind": "sum",
+       "children": [
+        {
+         "kind": "point",
+         "point_id": "p1"
+        },
+        {
+         "kind": "point",
+         "point_id": "p2"
+        }
+       ]
+      },
+      "extras": [
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       }
+      ],
+      "allowed": 2,
+      "per": 1
+     }
+    },
+    "notes": "Guidance: R each additional tick.\nThe question says 'Tick two statements that are true for nervous control'. One mark per correct tick; every tick beyond two (on any of the other three statements: only sent as chemical substances; long-lasting; slow) costs a mark (penalty, two answers allowed, never below 0)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p3"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p3",
+      "p4"
+     ],
+     "expect": 0
+    }
+   ]
+  }
+ ]
+}
