@@ -89,3 +89,62 @@ def test_zone_is_required(tmp_path):
     path.write_text(json.dumps([ROW]))
     with pytest.raises(SystemExit):
         ingest.main(["--from-json", str(path), "--source", SOURCE])
+
+
+PEARSON_SOURCE = (
+    "https://qualifications.pearson.com/content/dam/pdf/Support/"
+    "Examination-timetables-for-Edexcel-International-GCSE/int-gcse-summer-2027-final.pdf"
+)
+
+
+@pytest.mark.parametrize(
+    ("subject", "variant", "source"),
+    [
+        ("0610", "42", SOURCE),
+        ("0620", "52", SOURCE),
+        ("0625", "62", SOURCE),
+        ("4MA1", "1H", PEARSON_SOURCE),
+        ("4WM", "2F", PEARSON_SOURCE),
+    ],
+)
+def test_new_subjects_load_from_their_own_board(
+    tmp_path, monkeypatch, capsys, subject, variant, source
+):
+    path = tmp_path / "dates.json"
+    path.write_text(json.dumps([{**ROW, "subjectCode": subject, "paperVariant": variant}]))
+    monkeypatch.setattr(
+        "lemely.db.session.get_sessionmaker", lambda: pytest.fail("database opened")
+    )
+    args = ["--zone", "3", "--from-json", str(path), "--source", source, "--dry-run"]
+    assert ingest.main(args) == 0
+    assert f"{subject}/{variant}" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("subject", "variant", "source"),
+    [
+        ("4MA1", "1H", SOURCE),  # a Cambridge timetable cannot vouch for a Pearson date
+        ("0610", "42", PEARSON_SOURCE),  # nor a Pearson one for a Cambridge date
+        ("5070", "12", SOURCE),  # not switched on for exam dates
+        ("4XMA1", "1H", PEARSON_SOURCE),  # a cash-in code, never a paper's subject
+    ],
+)
+def test_subject_and_source_must_agree(tmp_path, monkeypatch, capsys, subject, variant, source):
+    path = tmp_path / "dates.json"
+    path.write_text(json.dumps([{**ROW, "subjectCode": subject, "paperVariant": variant}]))
+    monkeypatch.setattr(
+        "lemely.db.session.get_sessionmaker", lambda: pytest.fail("database opened")
+    )
+    args = ["--zone", "3", "--from-json", str(path), "--source", source, "--dry-run"]
+    assert ingest.main(args) == 1
+    assert subject in capsys.readouterr().err
+
+
+def test_a_pearson_lookalike_host_is_refused(tmp_path, monkeypatch):
+    path = tmp_path / "dates.json"
+    path.write_text(json.dumps([{**ROW, "subjectCode": "4MA1", "paperVariant": "1H"}]))
+    monkeypatch.setattr(
+        "lemely.db.session.get_sessionmaker", lambda: pytest.fail("database opened")
+    )
+    source = "https://qualifications.pearson.com.evil.example/a.pdf"
+    assert ingest.main(["--zone", "3", "--from-json", str(path), "--source", source]) != 0
