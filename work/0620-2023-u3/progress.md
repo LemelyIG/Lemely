@@ -28,3 +28,4 @@ Unverified: a separate verifier thread checks these.
 - 06:53Z 0620_w25_ms_53: complete; verifier fix: 2g formula = 2 restored
 - 06:53Z 0620_w25_ms_52: complete; verifier fix: 2d formula = 2 restored
 - 06:53Z 0620_w25_ms_31: complete; verifier fix: 5h dot-and-cross described
+- 06:54Z 0620_w25_ms_32: complete; verifier fix: 5g dot-and-cross described
