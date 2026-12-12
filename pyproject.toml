@@ -234,6 +234,30 @@ ignore = ["D100", "D101", "D102", "D103", "D104", "D107"]
 "lemely/app/cli.py" = ["T20", "S106", "ANN202"]
 # One-off/periodic data-ingestion tools: progress output to stderr is the point.
 "scripts/**" = ["T20"]
+# Mark-scheme pipeline tooling ported from the owner's local l8r scripts (T0.1). Behaviour is frozen
+# (overlays, validate_leaf, blocked kinds, S-f hold, GATES line), so the code keeps its original shape
+# instead of being rewritten to the package's annotation/docstring standard. The S codes are the
+# deliberate mechanisms: fixed-argument git/python subprocesses, sha1 for a deterministic 25 % sample,
+# a seeded random sample, best-effort except/continue in report readers.
+"scripts/scheme_pipeline/**" = [
+  "ANN",
+  "D",
+  "E501",
+  "E731",
+  "E741",
+  "B007",
+  "RUF005",
+  "UP031",
+  "SIM115",
+  "S101",
+  "S105",
+  "S110",
+  "S112",
+  "S311",
+  "S324",
+  "S603",
+  "S607",
+]
 # Web DTOs / converters / FastAPI Depends need type imports at runtime; TCH
 # would move them into TYPE_CHECKING and break pydantic + dependency injection.
 "lemely/web/schemas.py" = ["TC001", "TC002", "TC003"]
