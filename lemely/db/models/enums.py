@@ -67,7 +67,7 @@ class SessionMonth(enum.Enum):
     ``SESSION_MONTH_LABELS`` maps every member to its display string.
 
     ``january`` (migration ``0081_pearson_january_session``) exists for Pearson
-    Edexcel's January series: 4MA1 sat it up to January 2023, inside the 2019
+    Edexcel's January series: 4MA1 sat it up to January 2023, inside its
     window. CAIE never sits January, so a Cambridge subject never offers it:
     :func:`session_month_choices` adds it for the Edexcel board only. Pearson's June
     series is stored as ``may_june`` and its November series as ``oct_nov``.
