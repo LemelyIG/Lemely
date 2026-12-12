@@ -1,0 +1,40 @@
+from ovl import P, S, B, cell, write
+st = "0620_w25_ms_31"
+TB = "det refusal: table_cells (the answer is a grid)"
+cell(st, "2a", "2", 2, 7,
+     "table:\nnumber of protons | 18\nnumber of neutrons | 22",
+     [P("number of protons 18 and number of neutrons 22", 2)],
+     qtype="table",
+     notes="Table with one 2-mark tariff and no per-row marker or partial credit printed: one all-or-nothing point worth 2 (protons 18; neutrons 22).",
+     tests=[(["p1"], 2)], base_state=TB)
+cell(st, "2c", "2", 2, 7,
+     "table: change | effect on the volume of argon\ntemperature is increased | increases\npressure is increased | decreases",
+     [P("temperature is increased: increases; pressure is increased: decreases", 2)],
+     qtype="table",
+     notes="Table with one 2-mark tariff and no per-row marker or partial credit printed: one all-or-nothing point worth 2 (temperature increased: volume increases; pressure increased: volume decreases).",
+     tests=[(["p1"], 2)], base_state=TB)
+cell(st, "7a", "7", 2, 11,
+     "the decomposition of an ionic compound (when molten or in aqueous solution)\nby the passage of an electric current",
+     [P("the decomposition of an ionic compound (when molten or in aqueous solution)"),
+      P("by the passage of an electric current")],
+     qtype="recall",
+     notes="Two printed rows with no (1) markers on a 2-mark cell; one mark per row, the only reading that reaches the cell's marks.",
+     tests=[(["p1"], 1), (["p1", "p2"], 2)])
+cell(st, "7f", "7", 2, 12,
+     "lines drawn:\naqueous CuSO₄ – CuSO₄ dissolved in water\nhydrated CuSO₄ – solid CuSO₄ chemically combined with water\nanhydrous CuSO₄ – solid CuSO₄ containing no water",
+     [P("aqueous CuSO₄ – CuSO₄ dissolved in water; hydrated CuSO₄ – solid CuSO₄ chemically combined with water; anhydrous CuSO₄ – solid CuSO₄ containing no water", 2)],
+     qtype="table",
+     notes="Matching lines with one 2-mark tariff and no per-line marker or partial credit printed: one all-or-nothing point worth 2.",
+     tests=[(["p1"], 2)], base_state=TB)
+A3 = ["moves", "floats / (moves) on the surface", "melts / turns into sphere/ball", "effervescence/fizzing/bubbles",
+      "pops / explodes", "(lilac) flame", "solid gets smaller / disappears", "temperature increases / heat produced"]
+cell(st, "4h_ii", "4h", 2, 9,
+     "any two from:\n• fills landfill\n• accumulates in oceans\n• forms toxic / acidic gases on burning",
+     [P("fills landfill"), P("accumulates in oceans"), P("forms toxic / acidic gases on burning")],
+     qtype="recall", notes="any two from the three, 1 mark each (det gave the points with no cap).",
+     tests=[(["p1", "p2", "p3"], 2)], base_leaf=True)
+cell(st, "5e_i", "5e", 3, 10,
+     "any three from:\n• " + "\n• ".join(A3), [P(a) for a in A3],
+     qtype="recall", notes="any three from the eight, 1 mark each (det gave the points with no cap).",
+     tests=[(["p1", "p2", "p3", "p4"], 3)], base_leaf=True)
+write(st)

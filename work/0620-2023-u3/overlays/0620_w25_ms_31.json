@@ -1,0 +1,434 @@
+{
+ "format": "l8r-overlay-1",
+ "stem": "0620_w25_ms_31",
+ "ms_pdf": "0620_w25_ms_31.pdf",
+ "ms_pdf_sha256": "83237f3387efaf9003f4a2e3159e138ae718c20cd0905d3bb2639cea5535a246",
+ "entries": [
+  {
+   "question_id": "2a",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: table_cells (the answer is a grid)",
+   "parent_id": "2",
+   "leaf_marks": 2,
+   "pdf_page": 7,
+   "printed_text": "table:\nnumber of protons | 18\nnumber of neutrons | 22",
+   "replace": {
+    "type": "table",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "number of protons 18 and number of neutrons 22",
+      "marks": 2
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    },
+    "marks": 2,
+    "notes": "Table with one 2-mark tariff and no per-row marker or partial credit printed: one all-or-nothing point worth 2 (protons 18; neutrons 22)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "2c",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: table_cells (the answer is a grid)",
+   "parent_id": "2",
+   "leaf_marks": 2,
+   "pdf_page": 7,
+   "printed_text": "table: change | effect on the volume of argon\ntemperature is increased | increases\npressure is increased | decreases",
+   "replace": {
+    "type": "table",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "temperature is increased: increases; pressure is increased: decreases",
+      "marks": 2
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    },
+    "marks": 2,
+    "notes": "Table with one 2-mark tariff and no per-row marker or partial credit printed: one all-or-nothing point worth 2 (temperature increased: volume increases; pressure increased: volume decreases)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "7a",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: unmarked_rows (a multi-mark point over printed rows with no mark beside any row)",
+   "parent_id": "7",
+   "leaf_marks": 2,
+   "pdf_page": 11,
+   "printed_text": "the decomposition of an ionic compound (when molten or in aqueous solution)\nby the passage of an electric current",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "the decomposition of an ionic compound (when molten or in aqueous solution)",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "by the passage of an electric current",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "marks": 2,
+    "notes": "Two printed rows with no (1) markers on a 2-mark cell; one mark per row, the only reading that reaches the cell's marks."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "7f",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: table_cells (the answer is a grid)",
+   "parent_id": "7",
+   "leaf_marks": 2,
+   "pdf_page": 12,
+   "printed_text": "lines drawn:\naqueous CuSO₄ – CuSO₄ dissolved in water\nhydrated CuSO₄ – solid CuSO₄ chemically combined with water\nanhydrous CuSO₄ – solid CuSO₄ containing no water",
+   "replace": {
+    "type": "table",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "aqueous CuSO₄ – CuSO₄ dissolved in water; hydrated CuSO₄ – solid CuSO₄ chemically combined with water; anhydrous CuSO₄ – solid CuSO₄ containing no water",
+      "marks": 2
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    },
+    "marks": 2,
+    "notes": "Matching lines with one 2-mark tariff and no per-line marker or partial credit printed: one all-or-nothing point worth 2."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "4h_ii",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u1/pipe/cache/partial/0620_w25_ms_31.json",
+   "base_leaf_sha256": "f2495d35229f983c77f87d09e9d2a8683752d668b8575c48577e3c58196bdc31",
+   "base_state": "det refusal: unmarked_rows (a multi-mark point over printed rows with no mark beside any row)",
+   "parent_id": "4h",
+   "leaf_marks": 2,
+   "pdf_page": 9,
+   "printed_text": "any two from:\n• fills landfill\n• accumulates in oceans\n• forms toxic / acidic gases on burning",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "fills landfill",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "accumulates in oceans",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "forms toxic / acidic gases on burning",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ],
+      "cap": 2
+     }
+    },
+    "marks": 2,
+    "notes": "any two from the three, 1 mark each (det gave the points with no cap)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "5e_i",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u1/pipe/cache/partial/0620_w25_ms_31.json",
+   "base_leaf_sha256": "2c9adfcf0671e64b77599c52dd9051ca433e358123db961f8c6ee55a9662c447",
+   "base_state": "det refusal: unmarked_rows (a multi-mark point over printed rows with no mark beside any row)",
+   "parent_id": "5e",
+   "leaf_marks": 3,
+   "pdf_page": 10,
+   "printed_text": "any three from:\n• moves\n• floats / (moves) on the surface\n• melts / turns into sphere/ball\n• effervescence/fizzing/bubbles\n• pops / explodes\n• (lilac) flame\n• solid gets smaller / disappears\n• temperature increases / heat produced",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "moves",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "floats / (moves) on the surface",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "melts / turns into sphere/ball",
+      "marks": 1
+     },
+     {
+      "id": "p4",
+      "point": "effervescence/fizzing/bubbles",
+      "marks": 1
+     },
+     {
+      "id": "p5",
+      "point": "pops / explodes",
+      "marks": 1
+     },
+     {
+      "id": "p6",
+      "point": "(lilac) flame",
+      "marks": 1
+     },
+     {
+      "id": "p7",
+      "point": "solid gets smaller / disappears",
+      "marks": 1
+     },
+     {
+      "id": "p8",
+      "point": "temperature increases / heat produced",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       },
+       {
+        "kind": "point",
+        "point_id": "p7"
+       },
+       {
+        "kind": "point",
+        "point_id": "p8"
+       }
+      ],
+      "cap": 3
+     }
+    },
+    "marks": 3,
+    "notes": "any three from the eight, 1 mark each (det gave the points with no cap)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7",
+      "p8"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 3
+    }
+   ]
+  }
+ ]
+}
