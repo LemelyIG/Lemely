@@ -1820,6 +1820,31 @@ def no_answer(exc: BaseException) -> bool:
     return cause is not None and not isinstance(getattr(cause, "status_code", None), int)
 
 
+def timed_out(exc: BaseException) -> bool:
+    """The call ran out its own timeout (the SDK's, httpx's or the socket's), not just lost its line.
+
+    A request that passed its timeout is final, as the adapter treats it
+    (:meth:`~lemely.io.providers.anthropic_adapter.AnthropicAdapter._send`): the provider may still
+    have run it and billed it, so trying again would double the bound the caller asked for.
+    """
+    import anthropic
+    import httpx
+
+    seen: set[int] = set()
+    link: BaseException | None = exc
+    while link is not None and id(link) not in seen:
+        seen.add(id(link))
+        if isinstance(link, (TimeoutError, anthropic.APITimeoutError, httpx.TimeoutException)):
+            return True
+        link = link.__cause__ or link.__context__
+    return False
+
+
+def dropped_connection(exc: BaseException) -> bool:
+    """No answer, and not a timeout: the line broke before the provider said anything."""
+    return no_answer(exc) and not timed_out(exc)
+
+
 def _complete(
     client: SchemeClient,
     request: MarkSchemeRequest,
@@ -1827,17 +1852,18 @@ def _complete(
     deadline_seconds: float,
     clock: Callable[[], float],
 ) -> ProviderReply:
-    """One call; a call that got no answer is tried once more (a stalled gateway, not a verdict).
+    """One call; a dropped connection is tried once more (a broken line, not a verdict).
 
-    Only a call with no answer is repeated, never one the provider answered with an error status.
-    A second failure, and any run or spend stop, is raised as it is.
+    Only a dropped connection is repeated: never a timeout (the request may have run and billed,
+    and the adapter treats a passed timeout as final), never one the provider answered with an
+    error status. A second failure, and any run or spend stop, is raised as it is.
     """
     try:
         return client.complete_mark_scheme(request, deadline=clock() + deadline_seconds)
     except (RunStopError, AiReadStopped):
         raise
     except (ProviderError, ProviderTransientError, ExternalServiceError, OSError) as exc:
-        if not no_answer(exc):
+        if not dropped_connection(exc):
             raise
     return client.complete_mark_scheme(request, deadline=clock() + deadline_seconds)
 
@@ -1852,8 +1878,8 @@ def read_cell(
 ) -> CellOutcome:
     """Read one cell: at most two answered calls, the second only after an invalid reply (V1).
 
-    A call that gets no answer (a timeout, a dropped connection) is tried once more before the cell
-    is ``call_failed``. A spend or run stop (:class:`~lemely.runtime.errors.RunStopError`,
+    A call whose connection dropped is tried once more before the cell is ``call_failed``; a
+    timeout is not. A spend or run stop (:class:`~lemely.runtime.errors.RunStopError`,
     :class:`AiReadStopped`) is raised to the caller; a transport failure is an outcome.
     """
     started = clock()

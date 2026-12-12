@@ -316,12 +316,12 @@ def test_a_parsed_refusal_is_not_an_accepted_reply() -> None:
         parse_reply(json.dumps({"question_id": "5e", "refuse": "block_mark"}))
 
 
-# --- E: a call that got no answer is booked at an allowance, not at the reservation's bound -------
-# The 2026-12-10 holdout run: four calls hit the 120 s deadline, kept their $0.0686 reservations and
-# held $0.2746 of a $0.35 cap on a run that had spent $0.016, so the run stopped six cells early.
+# --- E: a call whose cost nothing reports keeps its reservation at the bound -------------------
+# The cap stays hard. A timeout or a dropped connection may have run and billed upstream, so it is
+# never booked below the reservation's bound; ``--settle-open`` charges it there (review of #491).
 
 
-def _no_answer_failures() -> list[tuple[str, Exception]]:
+def _timeouts() -> list[tuple[str, Exception]]:
     import anthropic
     import httpx
 
@@ -332,7 +332,7 @@ def _no_answer_failures() -> list[tuple[str, Exception]]:
     causes: list[BaseException] = [
         TimeoutError("timed out"),
         anthropic.APITimeoutError(request=request),
-        anthropic.APIConnectionError(request=request),
+        httpx.ReadTimeout("read timed out", request=request),
     ]
     return [
         (f"{kind.__name__}<-{type(cause).__name__}", _provider_failure(kind, cause))
@@ -341,42 +341,58 @@ def _no_answer_failures() -> list[tuple[str, Exception]]:
     ]
 
 
-def test_a_call_with_no_answer_is_booked_at_an_allowance_not_the_bound(tmp_path: Any) -> None:
+def _dropped() -> Exception:
+    import anthropic
+    import httpx
+
+    from lemely.io.providers import ProviderError
+    from tests.test_ai_read_v4 import _provider_failure
+
+    request = httpx.Request("POST", "http://127.0.0.1:3425/v1/messages")
+    return _provider_failure(ProviderError, anthropic.APIConnectionError(request=request))
+
+
+def test_a_timeout_keeps_its_reservation_at_the_bound_and_is_not_tried_again(
+    tmp_path: Any,
+) -> None:
     from tests.test_ai_read_v4 import _ledgered, plain_cell, script
 
-    for index, (name, failure) in enumerate(_no_answer_failures()):
+    for index, (name, failure) in enumerate(_timeouts()):
         sub = tmp_path / str(index)
         sub.mkdir()
-        path, ledger, client = _ledgered(sub, failure, times=2)  # tried once more (section F)
+        path, ledger, client = _ledgered(sub, failure, times=2)
         assert read_cell(client, plain_cell()).reason == "call_failed", name
         rows = [json.loads(line) for line in path.read_text().splitlines()]
-        assert [r["kind"] for r in rows] == ["reserve", "settle", "reserve", "settle"], name
-        for reserve, settle in ((rows[0], rows[1]), (rows[2], rows[3])):
-            assert reserve["usd"] == 0.068, name
-            assert settle["id"] == reserve["id"], name
-            assert settle["usd"] == script().TIMEOUT_CALL_USD, name
-            assert "allowance" in settle["note"], name
-        assert ledger.spent_usd == pytest.approx(2 * script().TIMEOUT_CALL_USD), name
-        assert script().lane_committed(path, "l8")[1] == 0, name  # nothing left open
+        assert [r["kind"] for r in rows] == ["reserve"], name  # one call, left open
+        assert ledger.spent_usd == pytest.approx(0.068), name  # charged at the bound
+        assert script().lane_committed(path, "l8")[1] == 1, name
 
 
-def test_the_allowance_is_above_the_dearest_call_seen_and_far_below_the_bound() -> None:
-    from tests.test_ai_read_v4 import script
+def test_a_dropped_connection_keeps_both_reservations_at_the_bound(tmp_path: Any) -> None:
+    from tests.test_ai_read_v4 import _ledgered, plain_cell
 
-    # 820 saved reads: median $0.0011, p99 $0.0028, dearest $0.0036; the bound is about $0.0686
-    assert 0.0036 * 2 < script().TIMEOUT_CALL_USD <= 0.02
+    path, ledger, client = _ledgered(tmp_path, _dropped(), times=2)  # tried once more (F)
+    assert read_cell(client, plain_cell()).reason == "call_failed"
+    kinds = [json.loads(line)["kind"] for line in path.read_text().splitlines()]
+    assert kinds == ["reserve", "reserve"]
+    assert ledger.spent_usd == pytest.approx(2 * 0.068)
 
 
-def test_timeouts_no_longer_fill_the_cap_of_a_run_that_spent_almost_nothing(tmp_path: Any) -> None:
+def test_timeouts_stop_the_run_at_the_cap(tmp_path: Any) -> None:
+    from lemely.io.ai_read import AiReadStopped
     from lemely.io.providers import ProviderError
     from tests.test_ai_read_v4 import _provider_failure, plain_cell, script
 
     ledger = script().SpendLedger(tmp_path / "ledger.jsonl", lane="l8", max_usd=0.35)
     failures = [_provider_failure(ProviderError, TimeoutError("timed out")) for _ in range(16)]
-    client = script().LedgeredClient(FakeClient(failures, bound=0.0686), ledger)
-    for _ in range(8):  # 16 calls; at the bound the sixth reservation would stop the run
-        assert read_cell(client, plain_cell()).reason == "call_failed"
-    assert ledger.spent_usd == pytest.approx(16 * script().TIMEOUT_CALL_USD)
+    inner = FakeClient(failures, bound=0.0686)
+    client = script().LedgeredClient(inner, ledger)
+    with pytest.raises(AiReadStopped):
+        for _ in range(16):
+            assert read_cell(client, plain_cell()).reason == "call_failed"
+    # five timeouts at $0.0686 hold $0.343 of the $0.35 cap; the sixth is never sent
+    assert len(inner.requests) == 5
+    assert ledger.spent_usd == pytest.approx(5 * 0.0686)
 
 
 def test_a_server_error_status_still_keeps_its_reservation_at_the_bound(tmp_path: Any) -> None:
@@ -392,9 +408,9 @@ def test_a_server_error_status_still_keeps_its_reservation_at_the_bound(tmp_path
     assert ledger.spent_usd == pytest.approx(0.068)
 
 
-# --- F: one retry on a call with no answer before the cell is call_failed ------------------------
-# Four of 18 calls of the 2026-12-10 holdout run hit the 120 s deadline while other sessions loaded
-# the gateway. A stall is not a verdict on the cell: it is tried once more before it is lost.
+# --- F: one retry on a dropped connection, never on a timeout ------------------------------------
+# A broken line is not a verdict on the cell, so it is tried once more. A timeout is final: the
+# request may have run and billed, and the adapter treats a passed timeout the same way.
 
 
 def _timeout() -> Exception:
@@ -411,28 +427,46 @@ def _status_failure(status: int) -> Exception:
     return _provider_failure(ProviderTransientError, _HttpStatus(status))
 
 
-def test_a_timeout_is_tried_once_more_and_the_second_answer_is_read() -> None:
+def test_a_dropped_connection_is_tried_once_more_and_the_second_answer_is_read() -> None:
     from tests.test_ai_read_v4 import plain_cell, plain_reply
 
-    client = FakeClient([_timeout(), plain_reply()])
+    client = FakeClient([_dropped(), plain_reply()])
     outcome = read_cell(client, plain_cell())
     assert outcome.status == ACCEPTED
     assert len(client.requests) == 2
     assert outcome.calls == 1  # only the call that answered is counted
 
 
-def test_two_timeouts_in_a_row_are_call_failed_and_there_is_no_third_call() -> None:
+def test_a_timeout_is_not_tried_again() -> None:
+    from tests.test_ai_read_v4 import plain_cell, plain_reply
+
+    for name, failure in _timeouts():
+        client = FakeClient([failure, plain_reply()])
+        outcome = read_cell(client, plain_cell())
+        assert (outcome.status, outcome.reason) == (REJECTED, "call_failed"), name
+        assert len(client.requests) == 1, name
+
+
+def test_two_dropped_connections_in_a_row_are_call_failed_and_there_is_no_third_call() -> None:
     from tests.test_ai_read_v4 import plain_cell
 
-    client = FakeClient([_timeout(), _timeout(), _timeout()])
+    client = FakeClient([_dropped(), _dropped(), _dropped()])
     outcome = read_cell(client, plain_cell())
     assert (outcome.status, outcome.reason) == (REJECTED, "call_failed")
     assert len(client.requests) == 2
 
 
+def test_a_dropped_connection_then_a_timeout_is_not_tried_a_third_time() -> None:
+    from tests.test_ai_read_v4 import plain_cell, plain_reply
+
+    client = FakeClient([_dropped(), _timeout(), plain_reply()])
+    assert read_cell(client, plain_cell()).reason == "call_failed"
+    assert len(client.requests) == 2
+
+
 @pytest.mark.parametrize("status", [400, 429, 502, 504])
 def test_an_error_status_is_not_retried(status: int) -> None:
-    # a 4xx or 529 was refused outright; a 5xx may have been billed: neither is a stall
+    # a 4xx or 529 was refused outright; a 5xx may have been billed: neither is a broken line
     from tests.test_ai_read_v4 import plain_cell, plain_reply
 
     client = FakeClient([_status_failure(status), plain_reply()])
@@ -440,10 +474,10 @@ def test_an_error_status_is_not_retried(status: int) -> None:
     assert len(client.requests) == 1
 
 
-def test_a_timeout_and_a_corrective_retry_can_both_happen_in_one_cell() -> None:
+def test_a_dropped_connection_and_a_corrective_retry_can_both_happen_in_one_cell() -> None:
     from tests.test_ai_read_v4 import plain_cell, plain_reply
 
-    client = FakeClient([_timeout(), "not json", plain_reply()])
+    client = FakeClient([_dropped(), "not json", plain_reply()])
     outcome = read_cell(client, plain_cell())
     assert outcome.status == ACCEPTED
     assert len(client.requests) == 3
@@ -453,25 +487,25 @@ def test_a_run_stop_on_the_retry_still_stops_the_run() -> None:
     from lemely.runtime.errors import RunStopError
     from tests.test_ai_read_v4 import plain_cell
 
-    client = FakeClient([_timeout(), RunStopError("the cost ceiling was reached")])
+    client = FakeClient([_dropped(), RunStopError("the cost ceiling was reached")])
     with pytest.raises(RunStopError):
         read_cell(client, plain_cell())
 
 
-def test_both_calls_of_a_retried_timeout_are_booked_the_first_at_the_allowance(
+def test_a_retried_dropped_connection_keeps_its_first_reservation_at_the_bound(
     tmp_path: Any,
 ) -> None:
     from tests.test_ai_read_v4 import plain_cell, plain_reply, script
 
     path = tmp_path / "ledger.jsonl"
     ledger = script().SpendLedger(path, lane="l8", max_usd=0.35)
-    inner = FakeClient([_timeout(), plain_reply()], bound=0.0686, reply_usd=0.0012)
+    inner = FakeClient([_dropped(), plain_reply()], bound=0.0686, reply_usd=0.0012)
     client = script().LedgeredClient(inner, ledger)
     assert read_cell(client, plain_cell()).status == ACCEPTED
     rows = [json.loads(line) for line in path.read_text().splitlines()]
-    assert [r["kind"] for r in rows] == ["reserve", "settle", "reserve", "settle"]
-    assert [r["usd"] for r in rows if r["kind"] == "settle"] == [script().TIMEOUT_CALL_USD, 0.0012]
-    assert script().lane_committed(path, "l8")[1] == 0
+    assert [r["kind"] for r in rows] == ["reserve", "reserve", "settle"]
+    assert [r["usd"] for r in rows if r["kind"] == "settle"] == [0.0012]
+    assert ledger.spent_usd == pytest.approx(0.0686 + 0.0012)
 
 
 # --- G: review 483h S2: the credited answer's own number is not a lower mark --------------------
