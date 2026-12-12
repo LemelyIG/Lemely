@@ -995,3 +995,15 @@ def test_real_pdf_text_grids_keep_every_row_and_heading() -> None:
         joined = "\n".join(text for _, text in _cells(stem))
         for line in wanted:
             assert line in joined, (stem, line)
+
+
+def test_a_one_row_grid_with_a_worded_first_cell_keeps_it_as_the_row_label() -> None:
+    # 0625_w21_ms_33 p9: "situation | form of energy stored" over one worded row.
+    out = _text_grid([["situation", "form of energy"], ["a piece of coal", "chemical"]])
+    assert out == "a piece of coal: form of energy chemical"
+
+
+def test_a_bare_name_like_c60_is_not_a_mark_label() -> None:
+    assert det_tables._grid_kind("M1 increases") == "label"
+    assert det_tables._grid_kind("C60") is None
+    assert det_tables._grid_kind("B12") is None

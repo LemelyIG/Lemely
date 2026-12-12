@@ -1040,10 +1040,12 @@ def _render_text_grid(page: Any, bbox: Any, chars: list[_Char], glyphs: list[_Ch
 
 #: A scheme mark printed in a grid cell: the ";" that closes a point or a "(1)" marker.
 _GRID_MARK = re.compile(r";|\(\d\)")
-#: A mark label opening a cell: "M1 increases", "MP2 ...", "B1 ...".
-_GRID_MARK_LABEL = re.compile(r"(?:MP|M|B|A|C)\d+\b")
-#: A value: digits with the signs, spaces and brackets of a reading ("36 (35 to 37)", "(1 3) 4 5"):
-#: hyphen, minus sign, en dash, plus, plus-minus, multiplication sign.
+#: A mark label opening a cell: "M1 increases", "MP2 ...", "B1 ...". Text must follow it, so a
+#: bare name such as "C60" or "B12" is not one.
+_GRID_MARK_LABEL = re.compile(r"(?:MP|M|B|A|C)\d+\s+\S")
+#: A value: digits with the signs, spaces and brackets of a reading ("2", "(1 3) 4 5", "36 (35
+#: [en dash] 37)"): hyphen, minus sign, en dash, plus, plus-minus, multiplication sign. Units,
+#: "%", "to" and comparison signs make a cell words.
 _GRID_NUMBER = re.compile(
     r"[-\u2212\u2013+\u00b1.,/()\u00d7\s]*\d[\d\s.,/()\u00d7\u00b1+\-\u2212\u2013]*"
 )
@@ -1105,15 +1107,19 @@ def _first_column_is_data(
     """True when a text grid's first column holds answers under a heading, not row labels.
 
     A grid with headings and one answer row ("glucose | protein" over the elements of each,
-    0610_w22_ms_31 p16) has no row labels: each heading names the cell under it. Nor has a
+    0610_w22_ms_31 p16) has no row labels when that row opens with an answer (a mark or a
+    value): each heading names the cell under it. Nor has a
     grid whose first column holds numbers or mark-labelled answers ("electron | neutron |
     proton" over "19 | 20 | 19", 0620_s25_ms_41 p8). Rendering either the usual way would drop
     the first heading and read the first cell as a label for the others.
     """
-    if not _clean(header[0]) or len(header) < 2:
+    if len(header) < 2 or not rows or not _clean(header[0]):
         return False
     if len(rows) == 1:
-        return True
+        # One row under headings: its first cell is an answer when it reads as one (a mark, a
+        # value). A worded first cell ("a piece of coal") stays the row label.
+        first = rows[0][0] or ""
+        return _GRID_MARK.search(first) is not None or _grid_kind(first) is not None
     firsts = [_clean(row[0]) for row in rows]
     return all(_GRID_NUMBER.fullmatch(_clean(_GRID_MARK.sub(" ", cell))) for cell in firsts) or any(
         _GRID_MARK_LABEL.match(cell) or re.search(r"\(\d\)", cell) for cell in firsts
