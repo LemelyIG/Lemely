@@ -141,9 +141,10 @@ def test_gate_catches_whole_paper_shifts_where_it_can_see() -> None:
     ]
     # Exact pin that tracks the corpus: 2 directions x the schemes with at least
     # shift_min_matches valued non-MCQ leaves. It was 320 over the first 289 schemes and 578
-    # before the theory schemes of the science papers (0610, 0620, 5070) were stored. Adding or
-    # dropping a scheme moves it, so update it with the corpus; a silent shrink still fails.
-    assert len(papers) == 606
+    # before the theory schemes of the science papers (0610, 0620, 5070) were stored, then 606
+    # before the 0620 2023+ papers 3 and 5 of ingest batch 1 (#538). Adding or dropping a scheme
+    # moves it, so update it with the corpus; a silent shrink still fails.
+    assert len(papers) == 632
     # The science theory papers are mostly prose and the check sees little of them, so they are
     # measured and pinned apart rather than folded into the numeric floor: 18 of their 28
     # shifted papers (64.3%) were caught when they joined. The floor is that minus 2 points.
