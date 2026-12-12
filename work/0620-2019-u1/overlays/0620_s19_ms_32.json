@@ -1,0 +1,693 @@
+{
+ "format": "l8r-overlay-1",
+ "stem": "0620_s19_ms_32",
+ "ms_pdf": "0620_s19_ms_32.pdf",
+ "ms_pdf_sha256": "6cafaecf1118d84de9406492cbbd5df21659879db2ac660dc1a697f2fcb938e0",
+ "entries": [
+  {
+   "question_id": "2a_i",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: unmarked_rows (fallback mark row with no mark beside it)",
+   "parent_id": "2a",
+   "leaf_marks": 2,
+   "pdf_page": 4,
+   "printed_text": "C + O2 → CO2 (2)\nif two marks not scored: 1 mark for C + 2O → CO2",
+   "replace": {
+    "type": "equation",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "C + O₂ → CO₂",
+      "marks": 2
+     },
+     {
+      "id": "p2",
+      "point": "C + 2O → CO₂",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "marks": 2,
+    "notes": "The correct equation C + O₂ → CO₂ scores 2. If two marks are not scored, 1 mark for C + 2O → CO₂ (oxygen written as atoms)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "2d",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u4/ws/cache/partial/0620_s19_ms_32.json",
+   "base_leaf_sha256": "c1d15754dcad0e55d3aa66fe71b266fce89c5a8c74f06e6e5c1c6d06a5f8eb6c",
+   "base_state": "det leaf: labelled lines (test / observations) not named",
+   "parent_id": "2",
+   "leaf_marks": 2,
+   "pdf_page": 5,
+   "printed_text": "(add aqueous) sodium hydroxide / (aqueous) ammonia (1)\ngreen precipitate (1)",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "test: (add aqueous) sodium hydroxide / (aqueous) ammonia",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "observations: green precipitate",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "marks": 2,
+    "notes": "The question paper has labelled lines 'test' and 'observations'; each answer scores only on its own line."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "4a",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u4/ws/cache/partial/0620_s19_ms_32.json",
+   "base_leaf_sha256": "f94c45bcc2abbe7dd87c0274f88694c7551f9301bf51f35b115a80c14a5c03ca",
+   "base_state": "det leaf: 'liquid:' / 'gas:' labels kept on only the first point of each pair",
+   "parent_id": "4",
+   "leaf_marks": 4,
+   "pdf_page": 6,
+   "printed_text": "liquid:\nparticles not arranged regularly / particles randomly arranged / irregular arrangement (1)\nparticles sliding over each other / particles moving randomly (1)\ngas:\nparticles not arranged regularly / particles arranged irregularly/ particles randomly arranged (1)\nparticles moving fast / particles moving randomly / particles moving in any direction (1)",
+   "replace": {
+    "type": "explanation",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "liquid bromine: particles not arranged regularly / particles randomly arranged / irregular arrangement",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "liquid bromine: particles sliding over each other / particles moving randomly",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "bromine gas: particles not arranged regularly / particles arranged irregularly / particles randomly arranged",
+      "marks": 1
+     },
+     {
+      "id": "p4",
+      "point": "bromine gas: particles moving fast / particles moving randomly / particles moving in any direction",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       }
+      ]
+     }
+    },
+    "marks": 4,
+    "notes": "The question paper has labelled lines 'liquid bromine' and 'bromine gas'. Arrangement and motion for the liquid score only on the liquid bromine line; arrangement and motion for the gas score only on the bromine gas line."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 4
+    }
+   ]
+  },
+  {
+   "question_id": "4d_i",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u4/ws/cache/partial/0620_s19_ms_32.json",
+   "base_leaf_sha256": "c99250e9c3b3483a81feb66b70865039c4f53fb90cd33b8048d570e52a205e89",
+   "base_state": "det leaf: equation blanks not named; 'Br2on left' run together",
+   "parent_id": "4d",
+   "leaf_marks": 2,
+   "pdf_page": 6,
+   "printed_text": "Br2 on left (1)\n2 (HBr) (1)",
+   "replace": {
+    "type": "equation",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "first blank (reactant, left of H₂S): Br₂",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "blank before HBr: 2 (HBr)",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "marks": 2,
+    "notes": "Equation printed as '....... + H₂S → ......HBr + S'. 1 mark for Br₂ in the blank on the left and 1 mark for 2 in front of HBr; each scores only in its own blank."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "4e",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u4/ws/cache/partial/0620_s19_ms_32.json",
+   "base_leaf_sha256": "6b1d7bd832351630165343b705f801ac1edb5adfe0ad4bc9694016003e193485",
+   "base_state": "det leaf: labelled lines (test / observations) not named",
+   "parent_id": "4",
+   "leaf_marks": 2,
+   "pdf_page": 6,
+   "printed_text": "(add nitric acid and aqueous) silver nitrate (1)\ncream precipitate (1)",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "test: (add nitric acid and aqueous) silver nitrate",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "observations: cream precipitate",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "marks": 2,
+    "notes": "The question paper has labelled lines 'test' and 'observations'; each answer scores only on its own line."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "5a",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u4/ws/cache/partial/0620_s19_ms_32.json",
+   "base_leaf_sha256": "95e84daf2939f2f5d1c6573dc65bba1087ff6acb4730c5d35b2b51d2806a8ea7",
+   "base_state": "det leaf: no answer points (the answer is a drawing)",
+   "parent_id": "5",
+   "leaf_marks": 1,
+   "pdf_page": 7,
+   "printed_text": "[drawing: displayed formula of ethane, H₃C–CH₃ with all atoms and bonds shown] 1",
+   "replace": {
+    "type": "diagram",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "displayed formula of ethane: two carbon atoms joined by a single C–C bond, each carbon atom joined to three hydrogen atoms by single bonds (C₂H₆ with all atoms and all bonds shown)",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    },
+    "marks": 1,
+    "notes": "The mark scheme shows the displayed formula of ethane as a drawing: the C–C single bond and six C–H single bonds all drawn. All atoms and all bonds must be shown."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "5c_i",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: unmarked_rows (fallback mark row with no mark beside it)",
+   "parent_id": "5c",
+   "leaf_marks": 2,
+   "pdf_page": 7,
+   "printed_text": "larger\nsmaller (1 mark if both correct)\nmolecules (1)",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "blank 1 (before 'alkane'): larger AND blank 3 (before 'alkanes and alkenes'): smaller (both needed)",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "blank 2 (after 'alkane'): molecules",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "marks": 2,
+    "notes": "Sentence: 'Cracking is the process of breaking down (1) alkane (2) into (3) alkanes and alkenes.' 1 mark only if both larger (blank 1) and smaller (blank 3) are correct; 1 mark for molecules (blank 2). Each word scores only in its own blank."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "5f_ii",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u4/ws/cache/partial/0620_s19_ms_32.json",
+   "base_leaf_sha256": "e53ae321f9400fb6255b2736b22d7a1fab923ad9f44c6921d6a3db8628b5da47",
+   "base_state": "det leaf: labelled lines (test / observations) not named",
+   "parent_id": "5f",
+   "leaf_marks": 2,
+   "pdf_page": 7,
+   "printed_text": "aqueous bromine / bromine water / bromine (1)\ndecolourised / turns colourless (1)",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "test: aqueous bromine / bromine water / bromine",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "observations: decolourised / turns colourless",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "marks": 2,
+    "notes": "The question paper has labelled lines 'test' and 'observations'; each answer scores only on its own line."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "6b",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: unmarked_rows (fallback mark row with no mark beside it)",
+   "parent_id": "6",
+   "leaf_marks": 2,
+   "pdf_page": 8,
+   "printed_text": "155 (2)\nif 2 marks not scored 1 mark for Co = (1 × 59) = 59 OR O (= 4 × 16) = 64",
+   "replace": {
+    "type": "calculation",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "cobalt row: Co = (1 × 59) = 59",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "oxygen row: O (= 4 × 16) = 64",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "relative formula mass = 155",
+      "marks": 2
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p1"
+         },
+         {
+          "kind": "point",
+          "point_id": "p2"
+         }
+        ],
+        "cap": 1
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "marks": 2,
+    "notes": "Correct relative formula mass 155 scores 2. If 2 marks are not scored, 1 mark for either the cobalt row (1 × 59 = 59) or the oxygen row (4 × 16 = 64) in the table; max 1 for the rows."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "6d",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u4/ws/cache/partial/0620_s19_ms_32.json",
+   "base_leaf_sha256": "88457f3cf207c96ec841014f589e59034e5526ded52cd07469cedaf04bdd3fda",
+   "base_state": "det leaf: ordered blanks (from / to) not named",
+   "parent_id": "6",
+   "leaf_marks": 2,
+   "pdf_page": 8,
+   "printed_text": "blue (1)\nto pink (1)",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "from: blue",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "to: pink",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "marks": 2,
+    "notes": "The question paper reads 'from ...... to ......'. 1 mark for blue in the 'from' blank and 1 mark for pink in the 'to' blank; each colour scores only in its own blank."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "8c",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: unmarked_rows (fallback mark row with no mark beside it)",
+   "parent_id": "8",
+   "leaf_marks": 2,
+   "pdf_page": 9,
+   "printed_text": "lead < tin < manganese < calcium\nif 2 marks not scored allow 1 mark for 1 consecutive pair reversed",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "lead < tin < manganese < calcium (least reactive first)",
+      "marks": 2
+     },
+     {
+      "id": "p2",
+      "point": "order with one consecutive pair reversed (tin < lead < manganese < calcium / lead < manganese < tin < calcium / lead < tin < calcium < manganese)",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "marks": 2,
+    "notes": "Order least reactive to most reactive. Fully correct order scores 2. If 2 marks are not scored, allow 1 mark for an order that differs from the correct one only by one pair of neighbouring metals swapped."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  }
+ ]
+}

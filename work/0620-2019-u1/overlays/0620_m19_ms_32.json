@@ -1,0 +1,1205 @@
+{
+ "format": "l8r-overlay-1",
+ "stem": "0620_m19_ms_32",
+ "ms_pdf": "0620_m19_ms_32.pdf",
+ "ms_pdf_sha256": "de8a9b8acbd92c4866ce051e0794d5154ed8d65cf41e307df9bf6ff528440598",
+ "entries": [
+  {
+   "question_id": "2b",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u4/ws/cache/partial/0620_m19_ms_32.json",
+   "base_leaf_sha256": "1655305fa1558204c36b9e254a0d7646efa17da024fa302c4802fb1ba36c04c0",
+   "base_state": "det leaf: sentence blanks not named",
+   "parent_id": "2",
+   "leaf_marks": 3,
+   "pdf_page": 4,
+   "printed_text": "atoms (1)\nelement (1)\nneutrons (1)",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "blank 1 (Isotopes are ...): atoms",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "blank 2 (of the same ...): element",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "blank 3 (a different number of ...): neutrons",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "marks": 3,
+    "notes": "Sentence: 'Isotopes are (1) of the same (2) which have the same proton number but a different number of (3).' 1 mark for each word in its own blank; each word scores only in its own blank."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    }
+   ]
+  },
+  {
+   "question_id": "2c",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: unmarked_rows (a row printed with no mark beside it)",
+   "parent_id": "2",
+   "leaf_marks": 2,
+   "pdf_page": 4,
+   "printed_text": "1 mark each for any two of:\n• conducts electricity\n• conducts heat\n• malleable\n• ductile\n• shiny / lustrous",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "conducts electricity",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "conducts heat",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "malleable",
+      "marks": 1
+     },
+     {
+      "id": "p4",
+      "point": "ductile",
+      "marks": 1
+     },
+     {
+      "id": "p5",
+      "point": "shiny / lustrous",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       }
+      ],
+      "cap": 2
+     }
+    },
+    "marks": 2,
+    "notes": "1 mark each for any two of the listed physical properties, max 2 (question paper lines 1 and 2 are interchangeable)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p4"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "2d",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: other",
+   "parent_id": "2",
+   "leaf_marks": 3,
+   "pdf_page": 5,
+   "printed_text": "3 (H2) (1)\n⇌ (1)\n2 (UH3) (1)",
+   "replace": {
+    "type": "equation",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "blank before H₂: 3 (H₂)",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "box: ⇌ (reversible reaction symbol)",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "blank before UH₃: 2 (UH₃)",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "marks": 3,
+    "notes": "Equation printed as '2U + ..... H₂ [box] …. UH₃'. 1 mark for 3 in front of H₂, 1 mark for the reversible reaction symbol ⇌ drawn in the box, 1 mark for 2 in front of UH₃; each scores only in its own place."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "2e",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: unmarked_rows (a row printed with no mark beside it)",
+   "parent_id": "2",
+   "leaf_marks": 2,
+   "pdf_page": 5,
+   "printed_text": "308 (2)\nif 2 marks not scored: 1 mark for (O = 2 × 16) = 32\nOR F = (2 × 19) = 38",
+   "replace": {
+    "type": "calculation",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "oxygen row: (O = 2 × 16) = 32",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "fluorine row: F = (2 × 19) = 38",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "relative formula mass = 308",
+      "marks": 2
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p1"
+         },
+         {
+          "kind": "point",
+          "point_id": "p2"
+         }
+        ],
+        "cap": 1
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "marks": 2,
+    "notes": "Correct relative formula mass 308 scores 2. If 2 marks are not scored, 1 mark for either the oxygen row (2 × 16 = 32) or the fluorine row (2 × 19 = 38) in the table; max 1 for the rows."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "3a_i",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u4/ws/cache/partial/0620_m19_ms_32.json",
+   "base_leaf_sha256": "9914a80a196a1e53b32a094a563c7164208526da7d2c140594671ee14b37c7fb",
+   "base_state": "det leaf: underlining of 'ide' in bromide missed",
+   "parent_id": "3a",
+   "leaf_marks": 1,
+   "pdf_page": 5,
+   "printed_text": "Br– / bromide [the 'ide' of bromide underlined]",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "Br⁻",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "bromide",
+      "marks": 1,
+      "underlined_required": [
+       "bromide"
+      ]
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "marks": 1,
+    "notes": "Accept Br⁻ or bromide. In 'bromide' the ending 'ide' is underlined in the mark scheme: the answer must be bromide (the ion), not bromine."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "3b",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: unmarked_rows (a row printed with no mark beside it)",
+   "parent_id": "3",
+   "leaf_marks": 2,
+   "pdf_page": 5,
+   "printed_text": "(acidified and add aqueous) barium chloride / barium nitrate forms white precipitate (2)\nif 2 marks not scored: 1 mark for barium chloride / barium nitrate",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "test: (acidified and add aqueous) barium chloride / barium nitrate AND observations: forms white precipitate",
+      "marks": 2
+     },
+     {
+      "id": "p2",
+      "point": "test: barium chloride / barium nitrate",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "marks": 2,
+    "notes": "The question paper has labelled lines 'test' and 'observations'. Barium chloride or barium nitrate with a white precipitate scores 2. If 2 marks are not scored, 1 mark for naming barium chloride / barium nitrate as the test reagent. A white precipitate without the correct reagent scores 0."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "3c_ii",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u4/ws/cache/partial/0620_m19_ms_32.json",
+   "base_leaf_sha256": "f1a90cd9eb8ec4148acb2b09beefc13f9f763cdd8ddffbab7cf2faf396b483c4",
+   "base_state": "det leaf: equation blanks not named",
+   "parent_id": "3c",
+   "leaf_marks": 2,
+   "pdf_page": 6,
+   "printed_text": "2 (H2SO4) (1)\n3 (SO2) (1)",
+   "replace": {
+    "type": "equation",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "blank before H₂SO₄: 2 (H₂SO₄)",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "blank before SO₂: 3 (SO₂)",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "marks": 2,
+    "notes": "Equation printed as 'S + ..... H₂SO₄ → 2H₂O + ..... SO₂'. 1 mark for 2 in front of H₂SO₄ and 1 mark for 3 in front of SO₂; each scores only in its own blank."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "4b_iv",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u4/ws/cache/partial/0620_m19_ms_32.json",
+   "base_leaf_sha256": "94b9caaec0f083d65adb3cb231dcc4718d9ec2c74122c100c04ff5f89b608352",
+   "base_state": "det leaf: the two question-paper bullets (temperature / zinc powder) not named",
+   "parent_id": "4b",
+   "leaf_marks": 2,
+   "pdf_page": 6,
+   "printed_text": "decreases rate / goes slower (1)\nincreases rate / goes faster (1)",
+   "replace": {
+    "type": "explanation",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "decreasing the temperature: decreases rate / goes slower",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "using zinc powder instead of small pieces: increases rate / goes faster",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "marks": 2,
+    "notes": "The question paper has two bullets: decreasing the temperature, and using zinc powder instead of small pieces of zinc. Each answer scores only for its own bullet."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "4c",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u4/ws/cache/partial/0620_m19_ms_32.json",
+   "base_leaf_sha256": "7ed30d2d5dae756f8a21d4281e5bf6595e88b6190d282150faeff4bc87a92392",
+   "base_state": "det leaf: labelled lines (test / result) not named",
+   "parent_id": "4",
+   "leaf_marks": 2,
+   "pdf_page": 6,
+   "printed_text": "lighted splint (1)\npops / explodes (1)",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "test: lighted splint",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "result: pops / explodes",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "marks": 2,
+    "notes": "The question paper has labelled lines 'test' and 'result'; each answer scores only on its own line."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "4d",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: unmarked_rows (a row printed with no mark beside it)",
+   "parent_id": "4",
+   "leaf_marks": 2,
+   "pdf_page": 6,
+   "printed_text": "all 5 in correct order (2)\nstrontium\nmagnesium\nzinc\niron\nmercury\nif 2 marks not scored: 1 mark for 1 consecutive pair reversed / all reversed",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "all 5 in correct order, most reactive at the top: strontium, magnesium, zinc, iron, mercury",
+      "marks": 2
+     },
+     {
+      "id": "p2",
+      "point": "order with 1 consecutive pair reversed (magnesium, strontium, zinc, iron, mercury / strontium, zinc, magnesium, iron, mercury / strontium, magnesium, iron, zinc, mercury / strontium, magnesium, zinc, mercury, iron)",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "all reversed (mercury, iron, zinc, magnesium, strontium from the top)",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "marks": 2,
+    "notes": "Order from most reactive (top) to least reactive (bottom). All 5 in the correct order scores 2. If 2 marks are not scored, 1 mark for an order that differs only by one pair of neighbouring metals swapped, or for the whole order reversed."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "5a",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: unmarked_rows (a row printed with no mark beside it)",
+   "parent_id": "5",
+   "leaf_marks": 5,
+   "pdf_page": 7,
+   "printed_text": "reaction with acid\n1 mark for each of (max 3 marks)\n• forms a salt\n• correctly named salt from correctly named acid\n• water formed\n• neutralisation reaction\nreaction with ammonium salt\n1 mark for each of (max 3 marks)\n• ammonia produced / NH₃ produced\n• forms a (different) salt\n• correctly named salt from named ammonium salt\n• water formed\n• gas turns (damp) red litmus blue\nreaction with named indicator\n(max 1 mark)\nlitmus turns blue\nOR\nmethyl orange turns yellow",
+   "replace": {
+    "type": "explanation",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "reaction with acid: forms a salt",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "reaction with acid: correctly named salt from correctly named acid",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "reaction with acid: water formed",
+      "marks": 1
+     },
+     {
+      "id": "p4",
+      "point": "reaction with acid: neutralisation reaction",
+      "marks": 1
+     },
+     {
+      "id": "p5",
+      "point": "reaction with ammonium salt: ammonia produced / NH₃ produced",
+      "marks": 1
+     },
+     {
+      "id": "p6",
+      "point": "reaction with ammonium salt: forms a (different) salt",
+      "marks": 1
+     },
+     {
+      "id": "p7",
+      "point": "reaction with ammonium salt: correctly named salt from named ammonium salt",
+      "marks": 1
+     },
+     {
+      "id": "p8",
+      "point": "reaction with ammonium salt: water formed",
+      "marks": 1
+     },
+     {
+      "id": "p9",
+      "point": "reaction with ammonium salt: gas turns (damp) red litmus blue",
+      "marks": 1
+     },
+     {
+      "id": "p10",
+      "point": "reaction with named indicator: litmus turns blue",
+      "marks": 1
+     },
+     {
+      "id": "p11",
+      "point": "reaction with named indicator: methyl orange turns yellow",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p1"
+         },
+         {
+          "kind": "point",
+          "point_id": "p2"
+         },
+         {
+          "kind": "point",
+          "point_id": "p3"
+         },
+         {
+          "kind": "point",
+          "point_id": "p4"
+         }
+        ],
+        "cap": 3
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p5"
+         },
+         {
+          "kind": "point",
+          "point_id": "p6"
+         },
+         {
+          "kind": "point",
+          "point_id": "p7"
+         },
+         {
+          "kind": "point",
+          "point_id": "p8"
+         },
+         {
+          "kind": "point",
+          "point_id": "p9"
+         }
+        ],
+        "cap": 3
+       },
+       {
+        "kind": "best",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p10"
+         },
+         {
+          "kind": "point",
+          "point_id": "p11"
+         }
+        ]
+       }
+      ],
+      "cap": 5
+     }
+    },
+    "marks": 5,
+    "notes": "[5] overall. Reaction with a named acid: 1 mark each, max 3. Reaction with ammonium salts: 1 mark each, max 3. Reaction with a named indicator: max 1 (litmus turns blue OR methyl orange turns yellow). Total max 5. Each point scores only in its own section (e.g. 'water formed' counts separately for the acid and for the ammonium salt)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7",
+      "p8",
+      "p9",
+      "p10",
+      "p11"
+     ],
+     "expect": 5
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p10",
+      "p11"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p5",
+      "p6",
+      "p7",
+      "p10"
+     ],
+     "expect": 4
+    }
+   ]
+  },
+  {
+   "question_id": "6c",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: unmarked_rows (a row printed with no mark beside it)",
+   "parent_id": "6",
+   "leaf_marks": 2,
+   "pdf_page": 8,
+   "printed_text": "1 mark each for any 2 of:\n• high melting point / high boiling point for Cr or ORA for Na\n• high density for Cr or ORA for Na\n• forms coloured compounds for Cr or ORA for Na\n• has more than one oxidation state / forms ions with different charges for Cr or ORA for Na\n• forms complex ions for Cr or ORA for Na\n• catalyst for Cr or ORA for Na\n• hard for Cr or ORA for Na\n• idea that Cr less reactive than Na ORA",
+   "replace": {
+    "type": "comparison",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "high melting point / high boiling point for Cr or ORA for Na",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "high density for Cr or ORA for Na",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "forms coloured compounds for Cr or ORA for Na",
+      "marks": 1
+     },
+     {
+      "id": "p4",
+      "point": "has more than one oxidation state / forms ions with different charges for Cr or ORA for Na",
+      "marks": 1
+     },
+     {
+      "id": "p5",
+      "point": "forms complex ions for Cr or ORA for Na",
+      "marks": 1
+     },
+     {
+      "id": "p6",
+      "point": "catalyst for Cr or ORA for Na",
+      "marks": 1
+     },
+     {
+      "id": "p7",
+      "point": "hard for Cr or ORA for Na",
+      "marks": 1
+     },
+     {
+      "id": "p8",
+      "point": "idea that Cr less reactive than Na ORA",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       },
+       {
+        "kind": "point",
+        "point_id": "p7"
+       },
+       {
+        "kind": "point",
+        "point_id": "p8"
+       }
+      ],
+      "cap": 2
+     }
+    },
+    "marks": 2,
+    "notes": "1 mark each for any two differences between chromium and sodium, max 2 (question paper lines 1 and 2 are interchangeable). ORA: the reverse argument stated for sodium is allowed."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7",
+      "p8"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p8"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "7c",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u4/ws/cache/partial/0620_m19_ms_32.json",
+   "base_leaf_sha256": "321e013ff742b477a770020ea55c8d4203ec78a35480422fc966b36fded0be12",
+   "base_state": "det leaf: sentence blanks not named",
+   "parent_id": "7",
+   "leaf_marks": 3,
+   "pdf_page": 9,
+   "printed_text": "hydrocarbons (1)\nchemical (1)\nfunctional (1)",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "blank 1 (Methane and ethane are ...): hydrocarbons",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "blank 2 (similar ... properties): chemical",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "blank 3 (the same ... group): functional",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "marks": 3,
+    "notes": "Sentences: 'Methane and ethane are (1) which belong to the same homologous series. Members of the alkane homologous series have similar (2) properties due to the presence of the same (3) group.' 1 mark for each word in its own blank."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    }
+   ]
+  },
+  {
+   "question_id": "7d",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: unmarked_rows (a row printed with no mark beside it)",
+   "parent_id": "7",
+   "leaf_marks": 2,
+   "pdf_page": 9,
+   "printed_text": "3 correct (2)\n1 or 2 correct (1)\nbitumen → making roads\nkerosene → fuel for aircraft\nnaphtha → making chemicals",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "bitumen → making roads",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "kerosene fraction → fuel for aircraft",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "naphtha fraction → making chemicals",
+      "marks": 1
+     },
+     {
+      "id": "p4",
+      "point": "all 3 matches correct (bitumen → making roads, kerosene → fuel for aircraft, naphtha → making chemicals)",
+      "marks": 2
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p1"
+         },
+         {
+          "kind": "point",
+          "point_id": "p2"
+         },
+         {
+          "kind": "point",
+          "point_id": "p3"
+         }
+        ],
+        "cap": 1
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       }
+      ]
+     }
+    },
+    "marks": 2,
+    "notes": "Matching (refinery gas → bottled gas is given). All 3 correct scores 2; 1 or 2 correct scores 1. Award the 'all 3 correct' point only when all three matches are correct."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 2
+    }
+   ]
+  }
+ ]
+}

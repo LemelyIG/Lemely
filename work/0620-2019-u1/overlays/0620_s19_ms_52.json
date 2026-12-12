@@ -1,0 +1,480 @@
+{
+ "format": "l8r-overlay-1",
+ "stem": "0620_s19_ms_52",
+ "ms_pdf": "0620_s19_ms_52.pdf",
+ "ms_pdf_sha256": "9fc518d899a088350f194aaeab8bf8af91fe41385aac7fb909e6cdf98350e5de",
+ "entries": [
+  {
+   "question_id": "1d",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u4/ws/cache/partial/0620_s19_ms_52.json",
+   "base_leaf_sha256": "9edff7aca0540b3faaa21e9f17fb36f81c05b2233c0b257462266efa54c221ed",
+   "base_state": "det leaf: M3 row 's' lost its meaning (the unit of the time read from the graph)",
+   "parent_id": "1",
+   "leaf_marks": 3,
+   "pdf_page": 4,
+   "printed_text": "M1 extrapolation of graph line shown 1\nM2 value from graph given 1\nM3 s 1",
+   "replace": {
+    "type": "graph_read",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "M1 extrapolation of graph line shown",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "M2 value from graph given",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "M3 unit: s",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "marks": 3,
+    "notes": "M3 is for giving the unit of the deduced time, seconds (s)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    }
+   ]
+  },
+  {
+   "question_id": "1f",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u4/ws/cache/partial/0620_s19_ms_52.json",
+   "base_leaf_sha256": "fcb79964cb1f46043e0d1f7a1ab398995b4aeb521b1c68c7bef4488ff3c8fd9a",
+   "base_state": "det leaf: labels split across points; no note on the labelled lines",
+   "parent_id": "1",
+   "leaf_marks": 3,
+   "pdf_page": 5,
+   "printed_text": "apparatus: 1\nM1 gas syringe / measuring cylinder over water\n(must relate to measurements)\nmeasurements: 1\nM2 volume of gas\nM3 time 1",
+   "replace": {
+    "type": "explanation",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "apparatus: M1 gas syringe / measuring cylinder over water (must relate to measurements)",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "measurements: M2 volume of gas",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "measurements: M3 time",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "marks": 3,
+    "notes": "The question paper has labelled lines 'apparatus' and 'measurements'. M1 scores for the apparatus on the apparatus line, and only if the apparatus relates to the measurements stated (printed: must relate to measurements). M2 (volume of gas) and M3 (time) score on the measurements line."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    }
+   ]
+  },
+  {
+   "question_id": "2i",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u4/ws/cache/partial/0620_s19_ms_52.json",
+   "base_leaf_sha256": "dd1a7348e209bd9868223c3c7c9884e7f7f78f16c40dacc655850c3fdbf019be",
+   "base_state": "det leaf: leaf marks 4 (should be 3, QP [3]); the 'FeNH4(SO4)2 scores all 3' row was stored as an extra 1-mark point",
+   "parent_id": "2",
+   "leaf_marks": 3,
+   "pdf_page": 6,
+   "printed_text": "iron(III) / Fe3+ 1\nammonium / NH4+ 1\nsulfate / SO42– 1\nFeNH4(SO4)2 scores all 3",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "iron(III) / Fe³⁺",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "ammonium / NH₄⁺",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "sulfate / SO₄²⁻",
+      "marks": 1
+     },
+     {
+      "id": "p4",
+      "point": "FeNH₄(SO₄)₂ (scores all 3)",
+      "marks": 3
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p1"
+         },
+         {
+          "kind": "point",
+          "point_id": "p2"
+         },
+         {
+          "kind": "point",
+          "point_id": "p3"
+         }
+        ]
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       }
+      ]
+     }
+    },
+    "marks": 3,
+    "notes": "1 mark for each ion. The formula FeNH₄(SO₄)₂ alone scores all 3 marks."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p4"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p1",
+      "p4"
+     ],
+     "expect": 3
+    }
+   ]
+  },
+  {
+   "question_id": "3",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: table_cells (M3-M6 printed as a table with alternative method columns)",
+   "parent_id": null,
+   "leaf_marks": 6,
+   "pdf_page": 7,
+   "printed_text": "Any six points from: 6\nM1 crush / powder azurite / ore / lumps\nM2 using a suitable method e.g. pestle and / or mortar, hammer\nM3 heat | add (dilute) acid\nM4 in crucible / test-tube / boiling tube / etc. | suitable strong acid named\nM5 with carbon / coke / iron / zinc / aluminium / magnesium / CO / hydrogen | electrolysis (of solution) | add iron / zinc / magnesium / aluminium\nM6 reduction / redox / displacement | at negative electrode / cathode | displacement / redox\nM7 brown / pink (solid forms)",
+   "replace": {
+    "type": "explanation",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "M1 crush / powder azurite / ore / lumps",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "M2 using a suitable method e.g. pestle and / or mortar, hammer",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "heating route M3: heat",
+      "marks": 1
+     },
+     {
+      "id": "p4",
+      "point": "heating route M4: in crucible / test-tube / boiling tube / etc.",
+      "marks": 1
+     },
+     {
+      "id": "p5",
+      "point": "heating route M5: with carbon / coke / iron / zinc / aluminium / magnesium / CO / hydrogen",
+      "marks": 1
+     },
+     {
+      "id": "p6",
+      "point": "heating route M6: reduction / redox / displacement",
+      "marks": 1
+     },
+     {
+      "id": "p7",
+      "point": "acid route M3: add (dilute) acid",
+      "marks": 1
+     },
+     {
+      "id": "p8",
+      "point": "acid route M4: suitable strong acid named",
+      "marks": 1
+     },
+     {
+      "id": "p9",
+      "point": "acid route (electrolysis) M5: electrolysis (of solution)",
+      "marks": 1
+     },
+     {
+      "id": "p10",
+      "point": "acid route (electrolysis) M6: at negative electrode / cathode",
+      "marks": 1
+     },
+     {
+      "id": "p11",
+      "point": "acid route (displacement) M5: add iron / zinc / magnesium / aluminium",
+      "marks": 1
+     },
+     {
+      "id": "p12",
+      "point": "acid route (displacement) M6: displacement / redox",
+      "marks": 1
+     },
+     {
+      "id": "p13",
+      "point": "M7 brown / pink (solid forms)",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "best",
+        "children": [
+         {
+          "kind": "sum",
+          "children": [
+           {
+            "kind": "point",
+            "point_id": "p3"
+           },
+           {
+            "kind": "point",
+            "point_id": "p4"
+           },
+           {
+            "kind": "point",
+            "point_id": "p5"
+           },
+           {
+            "kind": "point",
+            "point_id": "p6"
+           }
+          ]
+         },
+         {
+          "kind": "sum",
+          "children": [
+           {
+            "kind": "point",
+            "point_id": "p7"
+           },
+           {
+            "kind": "point",
+            "point_id": "p8"
+           },
+           {
+            "kind": "best",
+            "children": [
+             {
+              "kind": "sum",
+              "children": [
+               {
+                "kind": "point",
+                "point_id": "p9"
+               },
+               {
+                "kind": "point",
+                "point_id": "p10"
+               }
+              ]
+             },
+             {
+              "kind": "sum",
+              "children": [
+               {
+                "kind": "point",
+                "point_id": "p11"
+               },
+               {
+                "kind": "point",
+                "point_id": "p12"
+               }
+              ]
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "kind": "point",
+        "point_id": "p13"
+       }
+      ],
+      "cap": 6
+     }
+    },
+    "marks": 6,
+    "notes": "Any six of M1-M7. M1, M2 and M7 are common to all methods. M3-M6 are printed in alternative columns: heat the (crushed) azurite in a crucible/tube with a reducing agent (reduction); or add acid (named strong acid) and then either electrolyse the solution (copper at the cathode) or add a more reactive metal (displacement). M3-M6 score from one method only (the best one)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7",
+      "p8",
+      "p9",
+      "p10",
+      "p11",
+      "p12",
+      "p13"
+     ],
+     "expect": 6
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p13"
+     ],
+     "expect": 6
+    },
+    {
+     "awarded": [
+      "p3",
+      "p7",
+      "p8"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p7",
+      "p8",
+      "p9",
+      "p10",
+      "p11",
+      "p12"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p7",
+      "p8",
+      "p11",
+      "p12"
+     ],
+     "expect": 6
+    }
+   ]
+  }
+ ]
+}

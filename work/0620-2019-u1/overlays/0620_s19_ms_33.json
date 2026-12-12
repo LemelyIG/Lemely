@@ -1,0 +1,715 @@
+{
+ "format": "l8r-overlay-1",
+ "stem": "0620_s19_ms_33",
+ "ms_pdf": "0620_s19_ms_33.pdf",
+ "ms_pdf_sha256": "d131f9961a72388314ab7ecab009bfb8a6f7d3ad7f06dc3dff938c0b9d0fb75d",
+ "entries": [
+  {
+   "question_id": "2c_i",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: unmarked_rows (second row printed without its (1))",
+   "parent_id": "2c",
+   "leaf_marks": 2,
+   "pdf_page": 5,
+   "printed_text": "2 (Fe) (1)\n3 (Cl2)",
+   "replace": {
+    "type": "equation",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "blank before Fe: 2 (Fe)",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "blank before Cl₂: 3 (Cl₂)",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "marks": 2,
+    "notes": "Equation printed as '.....Fe + .....Cl₂ → Fe₂Cl₆' [2]. 1 mark for 2 in front of Fe and 1 mark for 3 in front of Cl₂; each scores only in its own blank. The mark scheme prints (1) only on the first row; the second row is the second mark of the 2-mark tariff (print omission)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "3a_iii",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u4/ws/cache/partial/0620_s19_ms_33.json",
+   "base_leaf_sha256": "cdc05d0f1b38d71b116b4c32ace64b5e6761d0faac6a07a0f44af363ddd27006",
+   "base_state": "det leaf: each printed bullet (a list of elements) stored as one point, so two differences from the same bullet scored only 1",
+   "parent_id": "3a",
+   "leaf_marks": 2,
+   "pdf_page": 5,
+   "printed_text": "any two differences e.g.:\n• more chlorine / hydrogen / magnesium / oxygen / sodium in oceans than in biosphere ORA\n• less carbon / silicon / calcium in oceans ORA",
+   "replace": {
+    "type": "comparison",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "more chlorine in oceans than in biosphere (or reverse argument)",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "more hydrogen in oceans than in biosphere (or reverse argument)",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "more magnesium in oceans than in biosphere (or reverse argument)",
+      "marks": 1
+     },
+     {
+      "id": "p4",
+      "point": "more oxygen in oceans than in biosphere (or reverse argument)",
+      "marks": 1
+     },
+     {
+      "id": "p5",
+      "point": "more sodium in oceans than in biosphere (or reverse argument)",
+      "marks": 1
+     },
+     {
+      "id": "p6",
+      "point": "less carbon in oceans (or reverse argument)",
+      "marks": 1
+     },
+     {
+      "id": "p7",
+      "point": "less silicon in oceans (or reverse argument)",
+      "marks": 1
+     },
+     {
+      "id": "p8",
+      "point": "less calcium in oceans (or reverse argument)",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       },
+       {
+        "kind": "point",
+        "point_id": "p7"
+       },
+       {
+        "kind": "point",
+        "point_id": "p8"
+       }
+      ],
+      "cap": 2
+     }
+    },
+    "marks": 2,
+    "notes": "Any two differences, 1 mark each, max 2 (question paper lines 1 and 2 are interchangeable). Each element named in the printed bullets is a separate difference: more chlorine / hydrogen / magnesium / oxygen / sodium in the oceans than in the biosphere, or less carbon / silicon / calcium in the oceans; the reverse argument (ORA, e.g. more carbon in the biosphere) is allowed. The printed list is examples ('e.g.')."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7",
+      "p8"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1",
+      "p5"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p6"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "3b_ii",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u4/ws/cache/partial/0620_s19_ms_33.json",
+   "base_leaf_sha256": "6c7c3294ec559c9ca0744283b19c9b49f3a8a103b5cffbbb36a3c2247af1d04a",
+   "base_state": "det leaf: labelled lines (test / observations) not named",
+   "parent_id": "3b",
+   "leaf_marks": 2,
+   "pdf_page": 5,
+   "printed_text": "anhydrous copper(II) sulfate / white copper(II) sulfate (1)\nturns blue (1)\nOR\nanhydrous cobalt(II) chloride / blue cobalt(II) chloride (1)\nturns pink / red (1)",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "test: anhydrous copper(II) sulfate / white copper(II) sulfate",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "observations: turns blue",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "test: anhydrous cobalt(II) chloride / blue cobalt(II) chloride",
+      "marks": 1
+     },
+     {
+      "id": "p4",
+      "point": "observations: turns pink / red",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p1"
+         },
+         {
+          "kind": "point",
+          "point_id": "p2"
+         }
+        ]
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p3"
+         },
+         {
+          "kind": "point",
+          "point_id": "p4"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    "marks": 2,
+    "notes": "Two alternative tests (OR): copper(II) sulfate route or cobalt(II) chloride route; marks come from one route only, so the observation must belong to the test given. The question paper has labelled lines 'test' and 'observations'; each answer scores only on its own line."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1",
+      "p4"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p3",
+      "p4"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "4a",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u4/ws/cache/partial/0620_s19_ms_33.json",
+   "base_leaf_sha256": "5f7e28a5430398323c20cf355fb195e81485fe871578e7bcc421eead66aee48c",
+   "base_state": "det leaf: 'solid:' / 'gas:' labels kept on only the first point of each pair",
+   "parent_id": "4",
+   "leaf_marks": 4,
+   "pdf_page": 6,
+   "printed_text": "solid:\nparticles arranged regularly / particles ordered / lattice (1)\nparticles (only) vibrating (1)\ngas:\nparticles arranged irregularly / particles randomly arranged (1)\nparticles moving fast / particles moving randomly / particles moving in any direction (1)",
+   "replace": {
+    "type": "explanation",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "solid chlorine: particles arranged regularly / particles ordered / lattice",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "solid chlorine: particles (only) vibrating",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "chlorine gas: particles arranged irregularly / particles randomly arranged",
+      "marks": 1
+     },
+     {
+      "id": "p4",
+      "point": "chlorine gas: particles moving fast / particles moving randomly / particles moving in any direction",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       }
+      ]
+     }
+    },
+    "marks": 4,
+    "notes": "The question paper has labelled lines 'solid chlorine' and 'chlorine gas'. Arrangement and motion for the solid score only on the solid chlorine line; arrangement and motion for the gas score only on the chlorine gas line."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 4
+    }
+   ]
+  },
+  {
+   "question_id": "4d",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: unmarked_rows (second row printed without its (1))",
+   "parent_id": "4",
+   "leaf_marks": 2,
+   "pdf_page": 6,
+   "printed_text": "10 (C) (1)\n16 (HCl)",
+   "replace": {
+    "type": "equation",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "blank before C: 10 (C)",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "blank before HCl: 16 (HCl)",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "marks": 2,
+    "notes": "Equation printed as 'C₁₀H₁₆ + 8Cl₂ → .....C + .....HCl' [2]. 1 mark for 10 in front of C and 1 mark for 16 in front of HCl; each scores only in its own blank. The mark scheme prints (1) only on the first row; the second row is the second mark of the 2-mark tariff (print omission)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "5d_iii",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u4/ws/cache/partial/0620_s19_ms_33.json",
+   "base_leaf_sha256": "48c281af59aac20d85b29e7bd33a09f07246be412fe9357e325b200257fa7b31",
+   "base_state": "det leaf: no answer points (the answer is a drawing)",
+   "parent_id": "5d",
+   "leaf_marks": 1,
+   "pdf_page": 7,
+   "printed_text": "[drawing: displayed formula of ethanol, CH₃CH₂OH with all atoms and bonds shown] 1",
+   "replace": {
+    "type": "diagram",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "displayed formula of ethanol: two carbon atoms joined by a single C–C bond; one carbon has three C–H bonds, the other has two C–H bonds and a C–O bond, and the oxygen has an O–H bond (C₂H₅OH with all atoms and all bonds shown)",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    },
+    "marks": 1,
+    "notes": "The mark scheme shows the displayed formula of ethanol as a drawing: H–C(H)(H)–C(H)(H)–O–H with every bond drawn, including the O–H bond. All atoms and all bonds must be shown."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "6c",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: unmarked_rows (fallback mark row with no mark beside it)",
+   "parent_id": "6",
+   "leaf_marks": 2,
+   "pdf_page": 8,
+   "printed_text": "161 (2)\nif 2 marks not scored 1 mark for O = (4 × 16) = 64 OR 1 mark for S = (1 × 32) = 32",
+   "replace": {
+    "type": "calculation",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "oxygen row: O = (4 × 16) = 64",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "sulfur row: S = (1 × 32) = 32",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "relative formula mass = 161",
+      "marks": 2
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p1"
+         },
+         {
+          "kind": "point",
+          "point_id": "p2"
+         }
+        ],
+        "cap": 1
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "marks": 2,
+    "notes": "Correct relative formula mass 161 scores 2. If 2 marks are not scored, 1 mark for either the oxygen row (4 × 16 = 64) or the sulfur row (1 × 32 = 32) in the table; max 1 for the rows."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "7c",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u4/ws/cache/partial/0620_s19_ms_33.json",
+   "base_leaf_sha256": "6d7c36c21bbd9f854955f83a4c99e4d92277560b7e04d4531d5ace4a60d9c894",
+   "base_state": "det leaf: sentence blanks not named",
+   "parent_id": "7",
+   "leaf_marks": 3,
+   "pdf_page": 9,
+   "printed_text": "aluminium (1)\nammonia (1)\nred AND blue (in correct spaces) (1)",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "blank 1 (... foil): aluminium",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "blank 2 (gas produced): ammonia",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "blank 3 (damp ... litmus paper): red AND blank 4 (turns ...): blue (both in correct spaces)",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "marks": 3,
+    "notes": "Sentences: 'Aqueous sodium hydroxide and (1) foil are added... The (2) produced turns damp (3) litmus paper (4).' 1 mark for aluminium in blank 1, 1 mark for ammonia in blank 2, and 1 mark only if red is in blank 3 AND blue is in blank 4. Each word scores only in its own blank."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    }
+   ]
+  },
+  {
+   "question_id": "8b",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: unmarked_rows (fallback mark row with no mark beside it)",
+   "parent_id": "8",
+   "leaf_marks": 2,
+   "pdf_page": 9,
+   "printed_text": "bismuth < lead < zinc < chromium (2)\nif 2 marks not scored allow 1 mark for 1 consecutive pair reversed",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "bismuth < lead < zinc < chromium (least reactive first)",
+      "marks": 2
+     },
+     {
+      "id": "p2",
+      "point": "order with one consecutive pair reversed (lead < bismuth < zinc < chromium / bismuth < zinc < lead < chromium / bismuth < lead < chromium < zinc)",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "marks": 2,
+    "notes": "Order least reactive to most reactive. Fully correct order scores 2. If 2 marks are not scored, allow 1 mark for an order that differs from the correct one only by one pair of neighbouring metals swapped."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  }
+ ]
+}

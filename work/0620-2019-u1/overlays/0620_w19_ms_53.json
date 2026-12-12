@@ -1,0 +1,624 @@
+{
+ "format": "l8r-overlay-1",
+ "stem": "0620_w19_ms_53",
+ "ms_pdf": "0620_w19_ms_53.pdf",
+ "ms_pdf_sha256": "da3912512c4561dfc1ee096e0b9e98cf215abd2fb1c762adde726bca8153fbca",
+ "entries": [
+  {
+   "question_id": "1b",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u4/ws/cache/partial/0620_w19_ms_53.json",
+   "base_leaf_sha256": "e7ebabeb0e18b5a559f24bd5b509af626f72df4bb44d80c10313fd58cd493826",
+   "base_state": "det leaf: labelled answer lines lost their labels",
+   "parent_id": "1",
+   "leaf_marks": 2,
+   "pdf_page": 4,
+   "printed_text": "yellow 1\norange / pink / red 1",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "from: yellow",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "to: orange / pink / red",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "marks": 2,
+    "notes": "Question paper answer line reads 'from ... to ...'. The first colour scores only on the 'from' blank and the second only on the 'to' blank."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "1d_i",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u4/ws/cache/partial/0620_w19_ms_53.json",
+   "base_leaf_sha256": "24b0b0be62905ffff55097c801fd1201f95e0467f26b6f6e8216a16aa1089065",
+   "base_state": "det leaf: labelled answer lines lost their labels",
+   "parent_id": "1d",
+   "leaf_marks": 1,
+   "pdf_page": 4,
+   "printed_text": "(Experiment) 3 (needed smallest)\nand\n(Experiment) 2 (needed largest) 1",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "smallest volume: (Experiment) 3 and largest volume: (Experiment) 2",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    },
+    "marks": 1,
+    "notes": "One mark needs both blanks correct ('and' in the scheme): Experiment 3 on the 'smallest volume' sentence and Experiment 2 on the 'largest volume' sentence."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "1d_iii",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u4/ws/cache/partial/0620_w19_ms_53.json",
+   "base_leaf_sha256": "a04ef0d68f8673dfc2b73361e63ba3429280937e99bf56ce4ecae6a2c3ac0ee2",
+   "base_state": "det leaf: labelled answer lines lost their labels",
+   "parent_id": "1d",
+   "leaf_marks": 1,
+   "pdf_page": 4,
+   "printed_text": "most concentrated S\nR\nleast concentrated T 1",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "most concentrated: S; middle: R; least concentrated: T",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    },
+    "marks": 1,
+    "notes": "One mark for the whole order on the three labelled lines: most concentrated S, then R, least concentrated T."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "1e",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u4/ws/cache/partial/0620_w19_ms_53.json",
+   "base_leaf_sha256": "779a37d08d14a29f70a79a7beac93623959ae13f20ddd5167de6f9f1333ce7f0",
+   "base_state": "det leaf: labelled answer lines lost their labels",
+   "parent_id": "1",
+   "leaf_marks": 2,
+   "pdf_page": 4,
+   "printed_text": "no effect / none 1\nconcentration of reactants not affected / unchanged / same 1",
+   "replace": {
+    "type": "explanation",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "effect on the results: no effect / none",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "reason: concentration of reactants not affected / unchanged / same",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "marks": 2,
+    "notes": "Question paper lines 'effect on the results' and 'reason'; each answer scores only on its own line."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "1g",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u4/ws/cache/partial/0620_w19_ms_53.json",
+   "base_leaf_sha256": "488d454c433b440c89737cc7ff0d2a09431322b42072225952b238d833bb63da",
+   "base_state": "det leaf: all six methods packed into one MP3 point",
+   "parent_id": "1",
+   "leaf_marks": 3,
+   "pdf_page": 5,
+   "printed_text": "MP1 measurement to be taken\nMP2 use of results to draw conclusion\nMP3 reactant / method 3\nthermometric\n• measure temperature (change)\n• highest temperature (change) is most concentrated\n• add (excess) hydrochloric acid\nprecipitation of metallic hydroxide\n• measure mass / height of precipitate\n• most precipitate is most concentrated\n• add (xs aqueous) copper sulfate (for example)\ngas produced\n• measure volume of gas made\n• largest volume is most concentrated\n• add an ammonium salt or aluminium\nevaporation\n• mass of solid\n• most mass is most concentrated\n• evaporate solution\npH meter\n• measure pH\n• highest pH is most concentrated\n• pH meter\ndissolving\n• measure time taken for solid to dissolve\n• shortest time is most concentrated\n• aluminium / aluminium oxide / zinc / zinc oxide",
+   "replace": {
+    "type": "explanation",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "MP1 measurement to be taken (thermometric): measure temperature (change)",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "MP2 use of results to draw conclusion (thermometric): highest temperature (change) is most concentrated",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "MP3 reactant / method (thermometric): add (excess) hydrochloric acid",
+      "marks": 1
+     },
+     {
+      "id": "p4",
+      "point": "MP1 measurement to be taken (precipitation of metallic hydroxide): measure mass / height of precipitate",
+      "marks": 1
+     },
+     {
+      "id": "p5",
+      "point": "MP2 use of results to draw conclusion (precipitation of metallic hydroxide): most precipitate is most concentrated",
+      "marks": 1
+     },
+     {
+      "id": "p6",
+      "point": "MP3 reactant / method (precipitation of metallic hydroxide): add (xs aqueous) copper sulfate (for example)",
+      "marks": 1
+     },
+     {
+      "id": "p7",
+      "point": "MP1 measurement to be taken (gas produced): measure volume of gas made",
+      "marks": 1
+     },
+     {
+      "id": "p8",
+      "point": "MP2 use of results to draw conclusion (gas produced): largest volume is most concentrated",
+      "marks": 1
+     },
+     {
+      "id": "p9",
+      "point": "MP3 reactant / method (gas produced): add an ammonium salt or aluminium",
+      "marks": 1
+     },
+     {
+      "id": "p10",
+      "point": "MP1 measurement to be taken (evaporation): mass of solid",
+      "marks": 1
+     },
+     {
+      "id": "p11",
+      "point": "MP2 use of results to draw conclusion (evaporation): most mass is most concentrated",
+      "marks": 1
+     },
+     {
+      "id": "p12",
+      "point": "MP3 reactant / method (evaporation): evaporate solution",
+      "marks": 1
+     },
+     {
+      "id": "p13",
+      "point": "MP1 measurement to be taken (pH meter): measure pH",
+      "marks": 1
+     },
+     {
+      "id": "p14",
+      "point": "MP2 use of results to draw conclusion (pH meter): highest pH is most concentrated",
+      "marks": 1
+     },
+     {
+      "id": "p15",
+      "point": "MP3 reactant / method (pH meter): pH meter",
+      "marks": 1
+     },
+     {
+      "id": "p16",
+      "point": "MP1 measurement to be taken (dissolving): measure time taken for solid to dissolve",
+      "marks": 1
+     },
+     {
+      "id": "p17",
+      "point": "MP2 use of results to draw conclusion (dissolving): shortest time is most concentrated",
+      "marks": 1
+     },
+     {
+      "id": "p18",
+      "point": "MP3 reactant / method (dissolving): aluminium / aluminium oxide / zinc / zinc oxide",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p1"
+         },
+         {
+          "kind": "point",
+          "point_id": "p2"
+         },
+         {
+          "kind": "point",
+          "point_id": "p3"
+         }
+        ]
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p4"
+         },
+         {
+          "kind": "point",
+          "point_id": "p5"
+         },
+         {
+          "kind": "point",
+          "point_id": "p6"
+         }
+        ]
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p7"
+         },
+         {
+          "kind": "point",
+          "point_id": "p8"
+         },
+         {
+          "kind": "point",
+          "point_id": "p9"
+         }
+        ]
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p10"
+         },
+         {
+          "kind": "point",
+          "point_id": "p11"
+         },
+         {
+          "kind": "point",
+          "point_id": "p12"
+         }
+        ]
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p13"
+         },
+         {
+          "kind": "point",
+          "point_id": "p14"
+         },
+         {
+          "kind": "point",
+          "point_id": "p15"
+         }
+        ]
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p16"
+         },
+         {
+          "kind": "point",
+          "point_id": "p17"
+         },
+         {
+          "kind": "point",
+          "point_id": "p18"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    "marks": 3,
+    "notes": "Three marks for one alternative method (no indicator): MP1 the measurement to be taken, MP2 how the results show the order of concentration, MP3 the reactant / method. The scheme lists six methods, each giving its own MP1, MP2 and MP3; the candidate is marked on the method they describe (best single method)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7",
+      "p8",
+      "p9",
+      "p10",
+      "p11",
+      "p12",
+      "p13",
+      "p14",
+      "p15",
+      "p16",
+      "p17",
+      "p18"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1",
+      "p5",
+      "p9"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p16"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "3",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u4/ws/cache/partial/0620_w19_ms_53.json",
+   "base_leaf_sha256": "c1265b6524ff2cbbadafcf5e47c616a63e48afdb470e6a498dc217543b7e7d1c",
+   "base_state": "det leaf: marks cell 'max 6' read as a minted 1 (reconcile refused the stem)",
+   "parent_id": null,
+   "leaf_marks": 6,
+   "pdf_page": 7,
+   "printed_text": "any six from: max 6\n• known volume / amount of (distilled) water\n• initial temperature (of water before solid is added)\n• add measured mass / stated mass of potassium nitrate or ammonium chloride\n• stir / mix / dissolve / swirl / shake\n• final temperature of solution / temperature every 30 s\n• repeat with (same mass of) other solid (and volume / amount of water) OR measured mass of other solid\n• greater temperature change / decrease OR lowest final temperature is larger energy change / calculate energy change per gram",
+   "replace": {
+    "type": "explanation",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "known volume / amount of (distilled) water",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "initial temperature (of water before solid is added)",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "add measured mass / stated mass of potassium nitrate or ammonium chloride",
+      "marks": 1
+     },
+     {
+      "id": "p4",
+      "point": "stir / mix / dissolve / swirl / shake",
+      "marks": 1
+     },
+     {
+      "id": "p5",
+      "point": "final temperature of solution / temperature every 30 s",
+      "marks": 1
+     },
+     {
+      "id": "p6",
+      "point": "repeat with (same mass of) other solid (and volume / amount of water) OR measured mass of other solid",
+      "marks": 1
+     },
+     {
+      "id": "p7",
+      "point": "greater temperature change / decrease OR lowest final temperature is larger energy change / calculate energy change per gram",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       },
+       {
+        "kind": "point",
+        "point_id": "p7"
+       }
+      ],
+      "cap": 6
+     }
+    },
+    "marks": 6,
+    "notes": "Plan: 1 mark each for any six of the seven points, max 6."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7"
+     ],
+     "expect": 6
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p7"
+     ],
+     "expect": 1
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,300 @@
+{
+ "format": "l8r-overlay-1",
+ "stem": "0620_w19_ms_52",
+ "ms_pdf": "0620_w19_ms_52.pdf",
+ "ms_pdf_sha256": "0104bffa02389f67406326967cd84677bf492836e3e6a640650ba247f3776944",
+ "entries": [
+  {
+   "question_id": "1f",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: unmarked_rows (a multi-mark point over printed rows with no mark beside any row)",
+   "parent_id": "1",
+   "leaf_marks": 4,
+   "pdf_page": 4,
+   "printed_text": "two sources of error: (2)\ne.g. heat losses / use of a measuring cylinder / imprecise thermometer / temperature not accurate / experiment only done once / readings taken every 30 s\ntwo improvements: (2)\ne.g. use a lid / lag the apparatus / use a pipette / burette / use more accurate / precise thermometer / repeat and average / compare / more frequent readings to give smoother graph",
+   "replace": {
+    "type": "explanation",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "source of error: heat losses",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "source of error: use of a measuring cylinder",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "source of error: imprecise thermometer / temperature not accurate",
+      "marks": 1
+     },
+     {
+      "id": "p4",
+      "point": "source of error: experiment only done once",
+      "marks": 1
+     },
+     {
+      "id": "p5",
+      "point": "source of error: readings taken every 30 s",
+      "marks": 1
+     },
+     {
+      "id": "p6",
+      "point": "improvement: use a lid / lag the apparatus",
+      "marks": 1
+     },
+     {
+      "id": "p7",
+      "point": "improvement: use a pipette / burette",
+      "marks": 1
+     },
+     {
+      "id": "p8",
+      "point": "improvement: use more accurate / precise thermometer",
+      "marks": 1
+     },
+     {
+      "id": "p9",
+      "point": "improvement: repeat and average / compare",
+      "marks": 1
+     },
+     {
+      "id": "p10",
+      "point": "improvement: more frequent readings to give smoother graph",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p1"
+         },
+         {
+          "kind": "point",
+          "point_id": "p2"
+         },
+         {
+          "kind": "point",
+          "point_id": "p3"
+         },
+         {
+          "kind": "point",
+          "point_id": "p4"
+         },
+         {
+          "kind": "point",
+          "point_id": "p5"
+         }
+        ],
+        "cap": 2
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p6"
+         },
+         {
+          "kind": "point",
+          "point_id": "p7"
+         },
+         {
+          "kind": "point",
+          "point_id": "p8"
+         },
+         {
+          "kind": "point",
+          "point_id": "p9"
+         },
+         {
+          "kind": "point",
+          "point_id": "p10"
+         }
+        ],
+        "cap": 2
+       }
+      ]
+     }
+    },
+    "marks": 4,
+    "notes": "Two marks for two sources of error and two marks for two improvements (question paper lines: source of error 1, improvement 1, source of error 2, improvement 2; [4]). The printed lists are examples ('e.g.'), so other valid sources of error or improvements also score. A source of error scores only on a source-of-error line and an improvement only on an improvement line."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7",
+      "p8",
+      "p9",
+      "p10"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p6"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p6",
+      "p7",
+      "p8"
+     ],
+     "expect": 3
+    }
+   ]
+  },
+  {
+   "question_id": "3",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u4/ws/cache/partial/0620_w19_ms_52.json",
+   "base_leaf_sha256": "944b29ba0114e0504265ab33726cf59306a560cf7b96a5ff1c098ac4d7bbbc97",
+   "base_state": "det leaf: marks cell 'max 6' read as a minted 1 (reconcile refused the stem)",
+   "parent_id": null,
+   "leaf_marks": 6,
+   "pdf_page": 7,
+   "printed_text": "any 6 from: (max 6)\n• add dilute nitric acid to the mixture\n• in named container\n• stir\n• until reaction stops / fizzing stops / excess acid\n• filter\n• wash residue with water\n• dry residue between pressed filter papers / drier",
+   "replace": {
+    "type": "explanation",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "add dilute nitric acid to the mixture",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "in named container",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "stir",
+      "marks": 1
+     },
+     {
+      "id": "p4",
+      "point": "until reaction stops / fizzing stops / excess acid",
+      "marks": 1
+     },
+     {
+      "id": "p5",
+      "point": "filter",
+      "marks": 1
+     },
+     {
+      "id": "p6",
+      "point": "wash residue with water",
+      "marks": 1
+     },
+     {
+      "id": "p7",
+      "point": "dry residue between pressed filter papers / drier",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       },
+       {
+        "kind": "point",
+        "point_id": "p7"
+       }
+      ],
+      "cap": 6
+     }
+    },
+    "marks": 6,
+    "notes": "Plan: 1 mark each for any 6 of the seven points, max 6."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7"
+     ],
+     "expect": 6
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p7"
+     ],
+     "expect": 1
+    }
+   ]
+  }
+ ]
+}
