@@ -63,3 +63,15 @@ Nits are in the per-stem jsonl files.
 - No written-answer leaf has zero marking points on any of the 12 stems.
 - One sweep note: the packet crops for w23_32 (and Q1 of m23_32) located the marking-principles pages instead of
   the leaves; those leaves were checked against MS pp. 5-11 directly.
+
+## Re-verification at e8c37984 (author's fixes)
+
+All 11 blocking leaves were re-checked against the printed MS and now match it: inline subscripts (m23_32 6c,
+s23_32 7c_ii / 8b_ii, s23_33 7b_i, w23_32 7d_ii); state heading repeated on every row (w23_31 / w23_32 / w23_33 4c);
+s23_33 4d_ii p4 labelled for the cathode with a misprint note; w23_52 1b split M1 (1), M2+M3 (2), M4 (1), M5 (1),
+"straight" underlined on M5 only; m23_52 3 MP4 "of acid" flagged and MP3 "some" noted as "same". No other leaf
+changed. scheme_defect_scan.py now reports only the 7 already-dispositioned hits (S1 example tables x4, s23_33 3d
+QP coefficient, w23_31 8e_i nit, m23_52 3 repeated MP7 text, which is printed for both time methods).
+
+**All 12 stems pass at e8c37984.** The should-fix items listed above are still open; none changes a mark on a
+plain reading.
