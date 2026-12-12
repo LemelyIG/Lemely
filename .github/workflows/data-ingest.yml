@@ -76,9 +76,12 @@ jobs:
         run: |
           if [ -z "$SUBJECTS" ]; then
             python scripts/ingest_thresholds.py
-          elif printf '%s' "$SUBJECTS" | grep -Eqx '[0-9]{4}( [0-9]{4})*'; then
-            # shellcheck disable=SC2086 # one argument per validated code
-            python scripts/ingest_thresholds.py --subjects $SUBJECTS
+          elif [[ "$SUBJECTS" =~ ^[0-9]{4}( [0-9]{4})*$ ]]; then
+            # The whole value matched (no newline can slip through), so word splitting yields
+            # exactly the validated codes; -f keeps the shell from globbing them.
+            set -f
+            read -r -a codes <<< "$SUBJECTS"
+            python scripts/ingest_thresholds.py --subjects "${codes[@]}"
           else
             echo "threshold_subjects must be four-digit Cambridge codes separated by spaces" >&2
             exit 1

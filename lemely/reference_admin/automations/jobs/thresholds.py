@@ -147,9 +147,18 @@ def _subjects(session: Session) -> list[str]:
     query = (
         sa.select(Subject.code)
         .where(
-            sa.or_(Subject.active.is_(True), Subject.code.in_(sorted(PREPARED_SUBJECTS))),
             Subject.board == ExamBoard.caie,
-            Subject.qualification_level.in_([QualificationLevel.igcse, QualificationLevel.o_level]),
+            # A prepared subject is listed whatever its row says: its ciegt route comes from its
+            # profile (ciegt_qualification), and a row made by paper ingestion has no level yet.
+            sa.or_(
+                sa.and_(
+                    Subject.active.is_(True),
+                    Subject.qualification_level.in_(
+                        [QualificationLevel.igcse, QualificationLevel.o_level]
+                    ),
+                ),
+                Subject.code.in_(sorted(PREPARED_SUBJECTS)),
+            ),
         )
         .order_by(Subject.code)
     )

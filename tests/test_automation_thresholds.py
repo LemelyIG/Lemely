@@ -319,12 +319,15 @@ def test_o_level_subject_is_listed_on_the_o_level_route(
 def test_a_prepared_subject_is_listed_while_inactive(
     db: sessionmaker[Session], worker: Worker
 ) -> None:
-    """0620 ships inactive; its boundaries are drafted ahead of its switch-on, not published."""
+    """0620 ships inactive; its boundaries are drafted ahead of its switch-on, not published.
+
+    Its row has no level (as paper ingestion makes it): the ciegt route comes from its profile.
+    """
     with db.begin() as s:
         s.execute(
             sa.text(
                 "INSERT INTO subjects (code, name, active, qualification_level) "
-                "VALUES ('0620', 'Chemistry', false, 'igcse')"
+                "VALUES ('0620', 'Chemistry', false, NULL)"
             )
         )
     chem = "https://ciegt.pooruli.com/igcse/0620/__data.json"
