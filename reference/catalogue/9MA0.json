@@ -771,10 +771,10 @@
       "single logarithm"
     ],
     "keywords": [
-      "log",
       "base",
       "logarithms",
-      "write as"
+      "write as",
+      "single log"
     ]
   },
   {
@@ -785,14 +785,13 @@
     "name": "Solving equations of the form a^x = b",
     "parentCode": "6",
     "strong": [
-      "change of base",
-      "taking logarithms"
+      "change of base"
     ],
     "keywords": [
-      "solve",
       "decimal places",
       "exponent",
-      "taking logs"
+      "taking logs",
+      "taking logarithms"
     ]
   },
   {

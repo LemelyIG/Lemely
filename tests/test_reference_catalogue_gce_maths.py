@@ -563,7 +563,8 @@ STEMS: list[tuple[str, str, str | None]] = [
 # Wordings from the first review that once wrote a wrong topic: phrases shared by several
 # options' sections (the null hypothesis and critical region of any test, "linear
 # programming problem" in D1 and D2, "not be appropriate", "exact value of x", a wall
-# struck directly or obliquely).
+# struck directly or obliquely), and from the re-check (an impulse given as a vector, a
+# differential equation solved by taking logarithms).
 STEMS += [
     (
         "9FM0",
@@ -622,6 +623,19 @@ STEMS += [
         "A particle P of mass 0.4 kg is moving with velocity (4i + 3j) m s\u207b\u00b9 when it "
         "collides with a fixed smooth vertical wall. The coefficient of restitution between P and "
         "the wall is 0.5. Find the kinetic energy lost in the impact.",
+        None,
+    ),
+    (
+        "9FM0",
+        "A particle P of mass 0.5 kg is moving with velocity (3i + 2j) m s\u207b\u00b9 when it "
+        "receives an impulse of (2i \u2212 5j) N s. Find the velocity of P immediately after "
+        "receiving the impulse.",
+        "51",
+    ),
+    (
+        "9MA0",
+        "Solve the differential equation dy/dx = 2y, giving y in terms of x. By taking "
+        "logarithms, find x when y = 50.",
         None,
     ),
 ]

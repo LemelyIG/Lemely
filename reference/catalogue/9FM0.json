@@ -2252,10 +2252,10 @@
       "mean of a poisson"
     ],
     "keywords": [
-      "poisson",
-      "per hour",
-      "mean number",
-      "occurrences"
+      "rate has increased",
+      "rate has decreased",
+      "test whether the rate",
+      "number of calls has"
     ]
   },
   {
@@ -2270,10 +2270,9 @@
       "parameter p of"
     ],
     "keywords": [
-      "geometric",
-      "first success",
-      "trials",
-      "until"
+      "test whether the probability",
+      "probability of success is less",
+      "probability of success is greater"
     ]
   },
   {
@@ -3062,9 +3061,7 @@
     "keywords": [
       "walls",
       "oblique",
-      "angle with the wall",
-      "velocity (",
-      "j) m s"
+      "angle with the wall"
     ]
   },
   {
