@@ -1,7 +1,7 @@
 {
  "args": {
   "stems": "all",
-  "out": "/tmp/u2/final-new",
+  "out": "/tmp/u2/final-5c",
   "det_run": "/tmp/u2/det-run",
   "pdf_dir": "/tmp/u2/pdfs",
   "ai_run": [],

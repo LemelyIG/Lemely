@@ -351,14 +351,13 @@
    "replace": {
     "answer_points": [
      {
-      "point": "letter of a part in Fig. 5.1 that also has a role in digestion: H",
+      "point": "answer line 'letter' (a part in Fig. 5.1 that also has a role in digestion): H",
       "marks": 1,
       "id": "p1"
      },
      {
-      "point": "one type of digestion that occurs at that part (H): physical / chemical",
+      "point": "answer line 'type of digestion': physical / chemical",
       "marks": 1,
-      "condition": "the type of digestion must be one that occurs at the part whose letter is given",
       "id": "p2"
      }
     ],
@@ -379,7 +378,7 @@
       ]
      }
     },
-    "notes": "Question: state the letter of a part in Fig. 5.1 that also has a role in digestion and name one type of digestion that occurs there.\nIntegrator fix: each dependent point names the answer it must match, and its condition says so, so a mismatched pair cannot score both marks."
+    "notes": "Question: state the letter of a part in Fig. 5.1 that also has a role in digestion and name one type of digestion that occurs here. Two separate marks as printed; no matching rule.\nIntegrator fix: each point names the answer line it belongs to (wording from the question paper)."
    },
    "doubts": [],
    "status": "ok",
