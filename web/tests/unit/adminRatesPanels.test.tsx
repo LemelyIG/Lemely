@@ -42,6 +42,10 @@ type Fake = ReturnType<typeof fakeMutation>
 const wrap = (el: ReturnType<typeof h>) => h(QueryClientProvider, { client: new QueryClient() }, h(MemoryRouter, null, el))
 const reason = () => fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "because the market moved" } })
 const saved = vi.fn(() => () => undefined)
+// The dialog moves focus to its first field in a requestAnimationFrame after opening. A test that
+// types with user-event must wait for that frame: on a slow runner it can land between user.type's
+// click and its keystrokes and send them elsewhere, leaving the field empty.
+const dialogFocused = () => waitFor(() => expect(screen.getByRole("dialog").contains(document.activeElement)).toBe(true))
 const stale = (code: string) => new ApiError(409, "x", { code, message: "m" })
 
 beforeEach(() => {
@@ -67,6 +71,7 @@ describe("Billing rules", () => {
     const user = userEvent.setup()
     render(wrap(h(BillingRules, { saved })))
     await user.click(screen.getByRole("button", { name: "Edit billing rules" }))
+    await dialogFocused()
     reason()
     await user.click(screen.getByRole("button", { name: "Save rules" }))
     expect((s.update as Fake).mutate).not.toHaveBeenCalled()
@@ -236,6 +241,7 @@ describe("market reference hint", () => {
     expect(within(hint).queryAllByRole("button")).toHaveLength(0)
     expect(within(hint).queryAllByRole("link")).toHaveLength(1)
     await user.click(screen.getByRole("button", { name: "Edit billing rules" }))
+    await dialogFocused()
     const margin = screen.getByLabelText("EGP per USD override") as HTMLInputElement
     expect(margin.value).toBe("50")
     const grace = screen.getByLabelText("Grace days")
