@@ -1,0 +1,479 @@
+[
+  {
+    "kind": "subject",
+    "code": "WMA11",
+    "name": "IAL Pure Mathematics 1 (P1)",
+    "board": "edexcel",
+    "active": false,
+    "qualificationLevel": "as_level",
+    "syllabusVersion": "2018 Issue 3",
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/International%20Advanced%20Level/Mathematics/2018/Specification-and-Sample-Assessment/international-a-level-maths-spec.pdf"
+  },
+  {
+    "kind": "paper",
+    "board": "edexcel",
+    "subjectCode": "WMA11",
+    "paperNumber": 1,
+    "name": "P1: Pure Mathematics 1 (WMA11/01)",
+    "tier": null,
+    "durationMinutes": 90,
+    "totalMarks": 75,
+    "practical": false,
+    "sourceDocument": "International Advanced Level Mathematics, Further Mathematics and Pure Mathematics specification, Issue 3 (April 2019)",
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/International%20Advanced%20Level/Mathematics/2018/Specification-and-Sample-Assessment/international-a-level-maths-spec.pdf",
+    "syllabusVersion": "2018 Issue 3"
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA11",
+    "code": "1",
+    "name": "Algebra and functions",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA11",
+    "code": "1.1",
+    "name": "Laws of indices",
+    "parentCode": "1",
+    "strong": [
+      "laws of indices",
+      "rational exponent"
+    ],
+    "keywords": [
+      "indices",
+      "index",
+      "power of",
+      "simplify",
+      "in the form"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA11",
+    "code": "1.2",
+    "name": "Surds",
+    "parentCode": "1",
+    "strong": [
+      "rationalise the denominator",
+      "surds"
+    ],
+    "keywords": [
+      "simplest form",
+      "rationalise",
+      "denominator",
+      "surd"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA11",
+    "code": "1.3",
+    "name": "Quadratic functions and their graphs",
+    "parentCode": "1",
+    "strong": [
+      "quadratic function",
+      "turning point of the curve"
+    ],
+    "keywords": [
+      "quadratic",
+      "parabola",
+      "curve",
+      "sketch"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA11",
+    "code": "1.4",
+    "name": "The discriminant",
+    "parentCode": "1",
+    "strong": [
+      "discriminant",
+      "equal roots",
+      "no real roots"
+    ],
+    "keywords": [
+      "real roots",
+      "distinct roots",
+      "4ac",
+      "range of values"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA11",
+    "code": "1.5",
+    "name": "Completing the square and solving quadratics",
+    "parentCode": "1",
+    "strong": [
+      "completing the square",
+      "complete the square"
+    ],
+    "keywords": [
+      "quadratic equation",
+      "solve",
+      "in the form",
+      "minimum value"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA11",
+    "code": "1.6",
+    "name": "Simultaneous equations",
+    "parentCode": "1",
+    "strong": [
+      "simultaneous equations",
+      "by substitution"
+    ],
+    "keywords": [
+      "simultaneous",
+      "substitution",
+      "intersect",
+      "solve"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA11",
+    "code": "1.7",
+    "name": "Interpreting inequalities graphically",
+    "parentCode": "1",
+    "strong": [
+      "region satisfying",
+      "shaded region"
+    ],
+    "keywords": [
+      "region",
+      "inequality",
+      "graph",
+      "shade"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA11",
+    "code": "1.8",
+    "name": "Representing inequalities graphically",
+    "parentCode": "1",
+    "strong": [
+      "represent the inequalities",
+      "leave unshaded"
+    ],
+    "keywords": [
+      "inequalities",
+      "graphically",
+      "line",
+      "region"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA11",
+    "code": "1.9",
+    "name": "Solving linear and quadratic inequalities",
+    "parentCode": "1",
+    "strong": [
+      "quadratic inequality",
+      "set of values of"
+    ],
+    "keywords": [
+      "inequality",
+      "values of",
+      "critical values",
+      "solve"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA11",
+    "code": "1.10",
+    "name": "Polynomials and factorisation",
+    "parentCode": "1",
+    "strong": [
+      "expand and simplify",
+      "fully factorise"
+    ],
+    "keywords": [
+      "polynomial",
+      "factorise",
+      "expand",
+      "brackets",
+      "cubic"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA11",
+    "code": "1.11",
+    "name": "Graphs of functions and their intersections",
+    "parentCode": "1",
+    "strong": [
+      "points of intersection"
+    ],
+    "keywords": [
+      "sketch",
+      "asymptote",
+      "intersection",
+      "curve",
+      "graph",
+      "sketch the curve"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA11",
+    "code": "1.12",
+    "name": "Transformations of graphs",
+    "parentCode": "1",
+    "strong": [
+      "transformation",
+      "stretch"
+    ],
+    "keywords": [
+      "translation",
+      "f(x + a)",
+      "f(ax)",
+      "af(x)",
+      "graph"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA11",
+    "code": "2",
+    "name": "Coordinate geometry in the (x, y) plane",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA11",
+    "code": "2.1",
+    "name": "Equation of a straight line",
+    "parentCode": "2",
+    "strong": [
+      "equation of the line",
+      "ax + by + c = 0"
+    ],
+    "keywords": [
+      "gradient",
+      "line",
+      "straight line",
+      "intercept"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA11",
+    "code": "2.2",
+    "name": "Parallel and perpendicular lines",
+    "parentCode": "2",
+    "strong": [
+      "perpendicular to",
+      "parallel to"
+    ],
+    "keywords": [
+      "perpendicular",
+      "parallel",
+      "gradient",
+      "line"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA11",
+    "code": "3",
+    "name": "Trigonometry",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA11",
+    "code": "3.1",
+    "name": "Sine rule, cosine rule and area of a triangle",
+    "parentCode": "3",
+    "strong": [
+      "sine rule",
+      "cosine rule"
+    ],
+    "keywords": [
+      "triangle",
+      "area of triangle",
+      "angle",
+      "ambiguous case"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA11",
+    "code": "3.2",
+    "name": "Radian measure, arc length and sector area",
+    "parentCode": "3",
+    "strong": [
+      "arc length",
+      "sector"
+    ],
+    "keywords": [
+      "radian",
+      "arc",
+      "perimeter",
+      "area of the sector",
+      "radians"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA11",
+    "code": "3.3",
+    "name": "Graphs of sine, cosine and tangent",
+    "parentCode": "3",
+    "strong": [
+      "y = sin",
+      "y = cos",
+      "y = tan"
+    ],
+    "keywords": [
+      "graph",
+      "periodic",
+      "symmetry",
+      "sketch"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA11",
+    "code": "4",
+    "name": "Differentiation",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA11",
+    "code": "4.1",
+    "name": "The derivative as a gradient and rate of change",
+    "parentCode": "4",
+    "strong": [
+      "rate of change",
+      "second derivative"
+    ],
+    "keywords": [
+      "derivative",
+      "gradient",
+      "increasing",
+      "decreasing"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA11",
+    "code": "4.2",
+    "name": "Differentiating powers of x",
+    "parentCode": "4",
+    "strong": [
+      "differentiate",
+      "gradient function"
+    ],
+    "keywords": [
+      "power",
+      "derivative",
+      "term by term",
+      "simplify"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA11",
+    "code": "4.3",
+    "name": "Tangents and normals",
+    "parentCode": "4",
+    "strong": [
+      "equation of the tangent",
+      "equation of the normal"
+    ],
+    "keywords": [
+      "tangent",
+      "normal",
+      "gradient",
+      "point on the curve"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA11",
+    "code": "5",
+    "name": "Integration",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA11",
+    "code": "5.1",
+    "name": "Indefinite integration",
+    "parentCode": "5",
+    "strong": [
+      "constant of integration",
+      "indefinite integral"
+    ],
+    "keywords": [
+      "integrate",
+      "integral",
+      "+ c",
+      "reverse"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WMA11",
+    "code": "5.2",
+    "name": "Integrating powers of x",
+    "parentCode": "5",
+    "strong": [
+      "find f(x)",
+      "find the equation of the curve"
+    ],
+    "keywords": [
+      "integrate",
+      "curve",
+      "integral",
+      "passes through the point"
+    ]
+  }
+]
