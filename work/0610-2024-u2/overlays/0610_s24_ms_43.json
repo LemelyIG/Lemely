@@ -1,0 +1,1912 @@
+{
+ "format": "l8r-overlay-1",
+ "stem": "0610_s24_ms_43",
+ "ms_pdf": "0610_s24_ms_43.pdf",
+ "ms_pdf_sha256": "7e68291791f06d580e9977de5513b9b1d9d5e9704a21b58c6f943911ff6c36dc",
+ "entries": [
+  {
+   "question_id": "1a",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: table_cells",
+   "parent_id": "1",
+   "leaf_marks": 4,
+   "pdf_page": 5,
+   "printed_text": "label in Fig. 1.1 | name | function\nA | nucleus | stores genetic information / contains DNA / controls (activity of) the cell\nB | cytoplasm | where (metabolic / chemical) reactions take place\nC | cell membrane | controls what goes into and out of the cell\nD | mitochondria | aerobic respiration / provide energy using oxygen / produce ATP using oxygen / release energy using oxygen\n;;;;\n[4]\nGuidance: one mark per correct row\necf if no correct functions given but all names are correct award 1 mark",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "Table 1.1 row 'A': name: nucleus and function: stores genetic information / contains DNA / controls (activity of) the cell",
+      "marks": 1,
+      "condition": "one mark per correct row: the row needs both the correct name and a correct function",
+      "id": "p1"
+     },
+     {
+      "point": "Table 1.1 row 'B': name: cytoplasm and function: where (metabolic / chemical) reactions take place",
+      "marks": 1,
+      "condition": "one mark per correct row: the row needs both the correct name and a correct function",
+      "id": "p2"
+     },
+     {
+      "point": "Table 1.1 row 'C': name: cell membrane and function: controls what goes into and out of the cell",
+      "marks": 1,
+      "condition": "one mark per correct row: the row needs both the correct name and a correct function",
+      "id": "p3"
+     },
+     {
+      "point": "Table 1.1 row 'D': name: mitochondria and function: aerobic respiration / provide energy using oxygen / produce ATP using oxygen / release energy using oxygen",
+      "marks": 1,
+      "condition": "one mark per correct row: the row needs both the correct name and a correct function",
+      "id": "p4"
+     },
+     {
+      "point": "ecf: all four names correct (A nucleus, B cytoplasm, C cell membrane, D mitochondria) but no correct functions given",
+      "marks": 1,
+      "id": "p5"
+     }
+    ],
+    "marks": 4,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p1"
+         },
+         {
+          "kind": "point",
+          "point_id": "p2"
+         },
+         {
+          "kind": "point",
+          "point_id": "p3"
+         },
+         {
+          "kind": "point",
+          "point_id": "p4"
+         }
+        ]
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       }
+      ]
+     }
+    },
+    "notes": "Guidance: one mark per correct row; ecf if no correct functions given but all names are correct award 1 mark.\nQuestion: 'Complete Table 1.1 by writing the name and function of each of the labelled parts of the cell shown in Fig. 1.1.' Four ';' (one per row, row = name and function). The ecf route (p5, 1 mark) is the best alternative to the row sum, so all names right with no functions earns 1. In row D the words 'using oxygen' are printed in grey type in the PDF; they are kept as printed."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p5"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1",
+      "p5"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "1b_ii",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: unmarked_rows",
+   "parent_id": "1b",
+   "leaf_marks": 2,
+   "pdf_page": 5,
+   "printed_text": "in this order vertically:\n(blood) plasma\n(a very concentrated) salt solution\n(pure) water\n;;\n[2]\nGuidance: three correct = 2 marks\none or two correct = 1 mark",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "one or two correct of the three answer lines in Fig. 1.2, in this order vertically: top line (blood) plasma; middle line (a very concentrated) salt solution; bottom line (pure) water (also awarded when all three are correct)",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "all three correct, in this order vertically: top line (blood) plasma; middle line (a very concentrated) salt solution; bottom line (pure) water",
+      "marks": 1,
+      "id": "p2"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "notes": "Guidance: three correct = 2 marks; one or two correct = 1 mark.\nQuestion: 'Identify the liquids the red blood cells were immersed in. Write your answers in the spaces provided in Fig. 1.2.' (three answer lines, one beside each drawing of red blood cells, top to bottom). Ladder: p1 for one or two correct (also awarded when all three are correct), p2 for all three correct, so three correct earns both."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "2a_i",
+   "class": "split_marks",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_s24_ms_43.json",
+   "base_leaf_sha256": "1199aa85ff43d3c380532840490a373acae63ae4427c6c04db886d19acf58b06",
+   "base_state": "det refusal: det leaf defect: split_marks",
+   "parent_id": "2a",
+   "leaf_marks": 1,
+   "pdf_page": 6,
+   "printed_text": "any one from:\nstrap-shaped / narrow / AW, leaves ;\nparallel / not branched, veins ;\n[1]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "strap-shaped / narrow / AW, leaves",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": true,
+      "id": "p1"
+     },
+     {
+      "point": "parallel / not branched, veins",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p2"
+     }
+    ],
+    "marks": 1,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ],
+      "cap": 1
+     }
+    },
+    "notes": "'any one from', two ';' rows, cap 1. The det leaf kept both rows (and the 'any one from:' heading) as one point."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "2a_ii",
+   "class": "lead_in",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_s24_ms_43.json",
+   "base_leaf_sha256": "5a0250de0c9db15bd1d353a91462f46eae8b902265a700bb1d201133783b670c",
+   "base_state": "det refusal: det leaf defect: lead_in",
+   "parent_id": "2a",
+   "leaf_marks": 4,
+   "pdf_page": 6,
+   "printed_text": "any four from:\nadvantages\n1 fast ;\n2 no need for, pollination / pollinators ;\n3 no need for, pollen / gametes / fertilisation ;\n4 offspring adapted to parent’s environment ;\ndisadvantages\n5 no / low, (genetic) variation ;\n6 more susceptible to (named) environmental change ;\n7 more susceptible to a new disease OR disease spreads fast through a population ;\n8 offspring are, very close / in competition ;\n9 AVP ;\n[4]\nGuidance: (3) A only one parent plant / no mate, needed; (4) A no genetic variation is an advantage in a stable environment; (6) e.g. climate change; (9) e.g. less energy needed",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "advantages: fast",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p1"
+     },
+     {
+      "point": "advantages: no need for, pollination / pollinators",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p2"
+     },
+     {
+      "point": "advantages: no need for, pollen / gametes / fertilisation",
+      "marks": 1,
+      "is_optional": true,
+      "accept": [
+       "only one parent plant / no mate, needed"
+      ],
+      "id": "p3"
+     },
+     {
+      "point": "advantages: offspring adapted to parent’s environment",
+      "marks": 1,
+      "is_optional": true,
+      "accept": [
+       "no genetic variation is an advantage in a stable environment"
+      ],
+      "id": "p4"
+     },
+     {
+      "point": "disadvantages: no / low, (genetic) variation",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p5"
+     },
+     {
+      "point": "disadvantages: more susceptible to (named) environmental change (e.g. climate change)",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p6"
+     },
+     {
+      "point": "disadvantages: more susceptible to a new disease OR disease spreads fast through a population",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p7"
+     },
+     {
+      "point": "disadvantages: offspring are, very close / in competition",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p8"
+     },
+     {
+      "point": "AVP (e.g. less energy needed)",
+      "marks": 1,
+      "is_optional": true,
+      "avp": true,
+      "id": "p9"
+     }
+    ],
+    "marks": 4,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       },
+       {
+        "kind": "point",
+        "point_id": "p7"
+       },
+       {
+        "kind": "point",
+        "point_id": "p8"
+       },
+       {
+        "kind": "point",
+        "point_id": "p9"
+       }
+      ],
+      "cap": 4
+     }
+    },
+    "notes": "Guidance: MP3 A only one parent plant / no mate, needed; MP4 A no genetic variation is an advantage in a stable environment; MP6 e.g. climate change; MP9 (AVP) e.g. less energy needed.\n'any four from', 1 mark each, capped at 4. The italic headings 'advantages' (MP1-4) and 'disadvantages' (MP5-8) are repeated on every row they govern; the guidance accepts, printed level with MP3 and MP4, are in those points' accept; MP9 marked AVP."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7",
+      "p8",
+      "p9"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p1",
+      "p5"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p9"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "2b_i",
+   "class": "lost_accept",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_s24_ms_43.json",
+   "base_leaf_sha256": "425ceebb56d7e448ce713c8a63a9c43385d52ecde0150be3b15046873f18251c",
+   "base_state": "det refusal: det leaf defect: lost_accept",
+   "parent_id": "2b",
+   "leaf_marks": 1,
+   "pdf_page": 6,
+   "printed_text": "increases the chance of reaching a, stigma / plant / AW ;\n[1]\nGuidance: A more chance of, reproduction / pollination\nA most will be, blown way / lost / AW",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "increases the chance of reaching a, stigma / plant / AW",
+      "marks": 1,
+      "owtte": true,
+      "accept": [
+       "more chance of, reproduction / pollination",
+       "most will be, blown way / lost / AW"
+      ],
+      "id": "p1"
+     }
+    ],
+    "marks": 1,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    },
+    "notes": "Guidance: A more chance of, reproduction / pollination; A most will be, blown way / lost / AW (moved from notes into accept; 'blown way' as printed)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "2d",
+   "class": "avp",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_s24_ms_43.json",
+   "base_leaf_sha256": "b3932999d5b44a2bed3c32ad7b936d0998c695dd18df47df8f6f833b717ea5f3",
+   "base_state": "det refusal: det leaf defect: avp",
+   "parent_id": "2",
+   "leaf_marks": 4,
+   "pdf_page": 7,
+   "printed_text": "any four from:\n1 pollen tube growing from a pollen grain ;\n2 pollen (tube / grain) releases enzymes ;\n3 (pollen tube) grows down style / grows into ovary ;\n4 pollen / male, nucleus travels down the pollen tube ;\n5 pollen tube grows / pollen nucleus or male nucleus moves, through the micropyle / (in)to the ovule ;\n6 fertilisation occurs ;\n7 pollen / male, nucleus fuses with female nucleus ;\n8 zygote formed ;\n9 AVP ;\n[4]\nGuidance (9): e.g. ref. to mitosis",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "pollen tube growing from a pollen grain",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p1"
+     },
+     {
+      "point": "pollen (tube / grain) releases enzymes",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p2"
+     },
+     {
+      "point": "(pollen tube) grows down style / grows into ovary",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p3"
+     },
+     {
+      "point": "pollen / male, nucleus travels down the pollen tube",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p4"
+     },
+     {
+      "point": "pollen tube grows / pollen nucleus or male nucleus moves, through the micropyle / (in)to the ovule",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p5"
+     },
+     {
+      "point": "fertilisation occurs",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p6"
+     },
+     {
+      "point": "pollen / male, nucleus fuses with female nucleus",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p7"
+     },
+     {
+      "point": "zygote formed",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p8"
+     },
+     {
+      "point": "AVP (e.g. ref. to mitosis)",
+      "marks": 1,
+      "is_optional": true,
+      "avp": true,
+      "id": "p9"
+     }
+    ],
+    "marks": 4,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       },
+       {
+        "kind": "point",
+        "point_id": "p7"
+       },
+       {
+        "kind": "point",
+        "point_id": "p8"
+       },
+       {
+        "kind": "point",
+        "point_id": "p9"
+       }
+      ],
+      "cap": 4
+     }
+    },
+    "notes": "Guidance (AVP): e.g. ref. to mitosis.\n'any four from', 1 mark each, capped at 4. The det leaf did not mark the AVP row."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7",
+      "p8",
+      "p9"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p9"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p6"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "3a",
+   "class": "avp",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_s24_ms_43.json",
+   "base_leaf_sha256": "a3e97b8cefc53beeb592fb84da636f140ea5d392ec669a9b0836001f323188ea",
+   "base_state": "det refusal: det leaf defect: avp",
+   "parent_id": "3",
+   "leaf_marks": 6,
+   "pdf_page": 7,
+   "printed_text": "any six from:\nmessenger RNA (mRNA) is a copy of, a gene / DNA ;\nmRNA is made in the nucleus ;\nthe gene (coding for the protein) / DNA, remains in the nucleus ;\nmRNA moves to the, cytoplasm / ribosome ;\nmRNA passes through ribosomes ;\nthe ribosome assembles amino acids into, polypeptide / protein ;\nthe (specific) sequence of amino acids is determined by the sequence of bases in mRNA ;\nAVP ;\n[6]\nGuidance (AVP): e.g. DNA unwinds",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "messenger RNA (mRNA) is a copy of, a gene / DNA",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p1"
+     },
+     {
+      "point": "mRNA is made in the nucleus",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p2"
+     },
+     {
+      "point": "the gene (coding for the protein) / DNA, remains in the nucleus",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p3"
+     },
+     {
+      "point": "mRNA moves to the, cytoplasm / ribosome",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p4"
+     },
+     {
+      "point": "mRNA passes through ribosomes",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p5"
+     },
+     {
+      "point": "the ribosome assembles amino acids into, polypeptide / protein",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p6"
+     },
+     {
+      "point": "the (specific) sequence of amino acids is determined by the sequence of bases in mRNA",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p7"
+     },
+     {
+      "point": "AVP (e.g. DNA unwinds)",
+      "marks": 1,
+      "is_optional": true,
+      "avp": true,
+      "id": "p8"
+     }
+    ],
+    "marks": 6,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       },
+       {
+        "kind": "point",
+        "point_id": "p7"
+       },
+       {
+        "kind": "point",
+        "point_id": "p8"
+       }
+      ],
+      "cap": 6
+     }
+    },
+    "notes": "Guidance (AVP): e.g. DNA unwinds.\n'any six from', 1 mark each, capped at 6. The det leaf did not mark the AVP row."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7",
+      "p8"
+     ],
+     "expect": 6
+    },
+    {
+     "awarded": [
+      "p8"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    }
+   ]
+  },
+  {
+   "question_id": "3b_i",
+   "class": "lost_underline",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_s24_ms_43.json",
+   "base_leaf_sha256": "f262a872eca7464f8948f9705bd46dfe0eb2c359e4f85c5c4ad49ef6788370dd",
+   "base_state": "det refusal: det leaf defect: lost_underline",
+   "parent_id": "3b",
+   "leaf_marks": 2,
+   "pdf_page": 7,
+   "printed_text": "any two from:\n(molecule) D has a similar shape to (substrate) A ;\nshape of (molecule) D is complementary to the active site ;\n(molecule) D, binds to / fits, the active site ;\nreduces / prevents, (substrate) A binding to enzyme ;\nidea of (substrate) A cannot be broken down / less substrate A is broken down ;\n[2]\n(the word 'shape' in the second row is underlined)",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "(molecule) D has a similar shape to (substrate) A",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p1"
+     },
+     {
+      "point": "shape of (molecule) D is complementary to the active site",
+      "marks": 1,
+      "is_optional": true,
+      "underlined_required": [
+       "shape"
+      ],
+      "id": "p2"
+     },
+     {
+      "point": "(molecule) D, binds to / fits, the active site",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p3"
+     },
+     {
+      "point": "reduces / prevents, (substrate) A binding to enzyme",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p4"
+     },
+     {
+      "point": "idea of (substrate) A cannot be broken down / less substrate A is broken down",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p5"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       }
+      ],
+      "cap": 2
+     }
+    },
+    "notes": "'any two from', 1 mark each, capped at 2. In MP2 the word 'shape' is underlined (required); the det leaf lost it. The bold letters D and A only name the molecules in the figure."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "4b_i",
+   "class": "avp",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_s24_ms_43.json",
+   "base_leaf_sha256": "1dfe566c42b6bb2f427ea4c97f43d1058b688f634554b9156e1b0326b15e57a0",
+   "base_state": "det refusal: det leaf defect: avp",
+   "parent_id": "4b",
+   "leaf_marks": 3,
+   "pdf_page": 8,
+   "printed_text": "any three from:\nselection of individual plants which, flower in fewer hours of daylight / show the desirable feature ;\ncrossing these individuals to produce the next generation ;\nselection of offspring that show the desirable feature ;\nrepeat for (many) generations ;\nAVP ;\n[3]\n(the word 'generations' is underlined)\nGuidance (AVP): e.g. place bag over the plant to prevent unwanted pollination / pollinate with a paintbrush / relevant description of method",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "selection of individual plants which, flower in fewer hours of daylight / show the desirable feature",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p1"
+     },
+     {
+      "point": "crossing these individuals to produce the next generation",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p2"
+     },
+     {
+      "point": "selection of offspring that show the desirable feature",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p3"
+     },
+     {
+      "point": "repeat for (many) generations",
+      "marks": 1,
+      "is_optional": true,
+      "underlined_required": [
+       "generations"
+      ],
+      "id": "p4"
+     },
+     {
+      "point": "AVP (e.g. place bag over the plant to prevent unwanted pollination / pollinate with a paintbrush / relevant description of method)",
+      "marks": 1,
+      "is_optional": true,
+      "avp": true,
+      "id": "p5"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       }
+      ],
+      "cap": 3
+     }
+    },
+    "notes": "Guidance (AVP): e.g. place bag over the plant to prevent unwanted pollination / pollinate with a paintbrush / relevant description of method.\n'any three from', 1 mark each, capped at 3. 'generations' underlined in MP4. The det leaf did not mark the AVP row."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p5"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p4"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "4b_iii",
+   "class": "lead_in",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_s24_ms_43.json",
+   "base_leaf_sha256": "88c6b40e0f10d73de4f9dbb12a40748d75c83b64df5e9753ea72c7c00edf9c07",
+   "base_state": "det refusal: det leaf defect: lead_in",
+   "parent_id": "4b",
+   "leaf_marks": 3,
+   "pdf_page": 8,
+   "printed_text": "any three from:\nin natural selection\nselection pressure / AW, comes from the environment ;\nbetter adapted individuals (survive and) reproduce ;\n(always) produces characteristics suitable for the (new) environment ;\nslower ;\naffects many characteristics ;\n[3]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "in natural selection: selection pressure / AW, comes from the environment",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": true,
+      "id": "p1"
+     },
+     {
+      "point": "in natural selection: better adapted individuals (survive and) reproduce",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p2"
+     },
+     {
+      "point": "in natural selection: (always) produces characteristics suitable for the (new) environment",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p3"
+     },
+     {
+      "point": "in natural selection: slower",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p4"
+     },
+     {
+      "point": "in natural selection: affects many characteristics",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p5"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       }
+      ],
+      "cap": 3
+     }
+    },
+    "notes": "'any three from', 1 mark each, capped at 3. The italic lead-in 'in natural selection' governs every row (the question contrasts natural selection with the selective breeding described in 4(b)(i)); it is repeated on each point."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p4"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "5a",
+   "class": "split_marks",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_s24_ms_43.json",
+   "base_leaf_sha256": "e104e30464a2bb362308802a701dbebbc0fb5d14cf53f39f82eec17f7707134a",
+   "base_state": "det refusal: det leaf defect: split_marks",
+   "parent_id": "5",
+   "leaf_marks": 2,
+   "pdf_page": 9,
+   "printed_text": "6CO₂ + 6H₂O → C₆H₁₂O₆ + 6O₂ ;;\n[2]\nGuidance: MP1 for correct reactants\nMP2 for correct products",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "6CO₂ + 6H₂O: correct reactants (MP1) [full equation 6CO₂ + 6H₂O → C₆H₁₂O₆ + 6O₂]",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "C₆H₁₂O₆ + 6O₂: correct products (MP2) [full equation 6CO₂ + 6H₂O → C₆H₁₂O₆ + 6O₂]",
+      "marks": 1,
+      "id": "p2"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "notes": "Guidance: MP1 for correct reactants; MP2 for correct products.\n'6CO₂ + 6H₂O → C₆H₁₂O₆ + 6O₂ ;;' is two 1-mark points; subscripts written inline (pdftotext lost them)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "5b_i",
+   "class": "lost_labels",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_s24_ms_43.json",
+   "base_leaf_sha256": "ebb597ddc331c25600987351dd75cc6bb87ceebb49cedd054013e863e7fe0712",
+   "base_state": "det refusal: det leaf defect: lost_labels",
+   "parent_id": "5b",
+   "leaf_marks": 2,
+   "pdf_page": 9,
+   "printed_text": "phytoplankton and zooplankton in the correct positions ;\nherring (fish) and cod (fish) in the correct positions ;\n[2]\nGuidance (drawn): completed food web: phytoplankton in the bottom box (arrows to zooplankton, herring fish, cod fish, krill and Adélie penguin); zooplankton in the lower empty box on the left (arrow to herring fish); herring fish in the left empty box of the middle row (arrow to cod fish); cod fish in the right empty box of the middle row (arrow to leopard seal)",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "phytoplankton and zooplankton in the correct positions: phytoplankton in the bottom empty box (the box whose arrows point to every other empty box, to krill and to Adélie penguin) and zooplankton in the lower-left empty box (arrow from the bottom box, arrow to the middle-row left box)",
+      "marks": 1,
+      "condition": "both names must be in their correct boxes for the mark",
+      "id": "p1"
+     },
+     {
+      "point": "herring (fish) and cod (fish) in the correct positions: herring (fish) in the left empty box of the middle row (arrows in from zooplankton and the bottom box, arrow out to the box on its right) and cod (fish) in the right empty box of the middle row (arrow in from herring, arrow out to leopard seal)",
+      "marks": 1,
+      "condition": "both names must be in their correct boxes for the mark",
+      "id": "p2"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "notes": "Question: 'Using the information in Fig. 5.1, complete the food web in Fig. 5.2.' Fig. 5.2 has four empty boxes: the bottom box, a lower-left box, and two boxes in the middle row joined by an arrow (left to right). The guidance column prints the completed web: phytoplankton (bottom), zooplankton (lower left), herring fish (middle row left, arrow to cod fish), cod fish (middle row right, arrow to leopard seal). Each point now names the boxes."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "5b_iii",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: table_cells",
+   "parent_id": "5b",
+   "leaf_marks": 3,
+   "pdf_page": 10,
+   "printed_text": "feature of the food web | maximum number in the food web in Fig. 5.2\ntrophic levels | 6 ;\nprimary consumers | 5 ;\ntertiary consumers | 3 ;\n[3]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "Table 5.1 row 'trophic levels': maximum number in the food web in Fig. 5.2 = 6",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "Table 5.1 row 'primary consumers': maximum number in the food web in Fig. 5.2 = 5",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "Table 5.1 row 'tertiary consumers': maximum number in the food web in Fig. 5.2 = 3",
+      "marks": 1,
+      "id": "p3"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "notes": "Question: 'Complete Table 5.1, using the information in Fig. 5.2.' One ';' per row; each point names its row."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "5c_i",
+   "class": "lost_condition",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_s24_ms_43.json",
+   "base_leaf_sha256": "a2f380071a416abd4974f79a771f9b0508f707baf17ac342111a85ef38fc54d9",
+   "base_state": "det refusal: det leaf defect: lost_condition",
+   "parent_id": "5c",
+   "leaf_marks": 1,
+   "pdf_page": 10,
+   "printed_text": "carbon, hydrogen and oxygen ;\n[1]\n('and' is bold)",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "carbon, hydrogen and oxygen",
+      "marks": 1,
+      "condition": "bold 'and': all three elements (carbon, hydrogen and oxygen) are required",
+      "id": "p1"
+     }
+    ],
+    "marks": 1,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    },
+    "notes": "'and' is printed bold: all three elements must be listed for the mark."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "5c_ii",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: planning_routes",
+   "parent_id": "5c",
+   "leaf_marks": 4,
+   "pdf_page": 10,
+   "printed_text": "1 energy is lost at each trophic level / AW ;\n\n2 & 3 (energy lost through)\nmetabolism / excretion / movement / faeces / indigestible parts / active transport / thermoregulation ;;\n\n4 krill is at a lower trophic level than seals ; ora\n[4]\nGuidance (4): A krill is on the 2nd trophic level and seals are on 3rd / 4th / 5th trophic level\nA in terms of primary / secondary / tertiary / quaternary consumers",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "energy is lost at each trophic level / AW (MP1)",
+      "marks": 1,
+      "owtte": true,
+      "id": "p1"
+     },
+     {
+      "point": "(energy lost through) one of: metabolism / excretion / movement / faeces / indigestible parts / active transport / thermoregulation (MP2)",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "(energy lost through) a second, different one of: metabolism / excretion / movement / faeces / indigestible parts / active transport / thermoregulation (MP3)",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "krill is at a lower trophic level than seals (MP4) ; ora",
+      "marks": 1,
+      "accept": [
+       "(ora) seals are at a higher trophic level than krill",
+       "krill is on the 2nd trophic level and seals are on 3rd / 4th / 5th trophic level",
+       "in terms of primary / secondary / tertiary / quaternary consumers"
+      ],
+      "underlined_required": [
+       "lower"
+      ],
+      "condition": "'lower' is underlined: the relative trophic level must be stated; ora (seals at a higher trophic level than krill) is printed and accepted",
+      "id": "p4"
+     }
+    ],
+    "marks": 4,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       }
+      ]
+     }
+    },
+    "notes": "MP4: ora; A krill is on the 2nd trophic level and seals are on 3rd / 4th / 5th trophic level; A in terms of primary / secondary / tertiary / quaternary consumers.\nFour marking points for 4 marks: MP1; MP2 and MP3 are the ';;' row (two different ways energy is lost, each with the lead-in '(energy lost through)'); MP4 with 'lower' underlined."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1",
+      "p4"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "6b",
+   "class": "avp",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_s24_ms_43.json",
+   "base_leaf_sha256": "704c7aaed605e7b037508d849eaec1ebdb4c24650952ef4b0264d4d42cabf171",
+   "base_state": "det refusal: det leaf defect: avp",
+   "parent_id": "6",
+   "leaf_marks": 2,
+   "pdf_page": 11,
+   "printed_text": "any two from:\nclimate change / global warming ;\nhabitat destruction / deforestation ;\nhunting ;\npollution ;\nintroduced species ;\noverharvesting ;\nAVP ;\n[2]\nGuidance (AVP): e.g. disruption of food chain / increase in predation / decrease in food supply / increased competition for resources",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "climate change / global warming",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p1"
+     },
+     {
+      "point": "habitat destruction / deforestation",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p2"
+     },
+     {
+      "point": "hunting",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p3"
+     },
+     {
+      "point": "pollution",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p4"
+     },
+     {
+      "point": "introduced species",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p5"
+     },
+     {
+      "point": "overharvesting",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p6"
+     },
+     {
+      "point": "AVP (e.g. disruption of food chain / increase in predation / decrease in food supply / increased competition for resources)",
+      "marks": 1,
+      "is_optional": true,
+      "avp": true,
+      "id": "p7"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       },
+       {
+        "kind": "point",
+        "point_id": "p7"
+       }
+      ],
+      "cap": 2
+     }
+    },
+    "notes": "Guidance (AVP): e.g. disruption of food chain / increase in predation / decrease in food supply / increased competition for resources.\n'any two from', 1 mark each, capped at 2. The det leaf did not mark the AVP row."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p7"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "6c_i",
+   "class": "split_marks",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_s24_ms_43.json",
+   "base_leaf_sha256": "ecd3b4ddc89bb140112e1a8cf5a8c0932d3fb57df13e805ebd28a13fdd39824d",
+   "base_state": "det refusal: det leaf defect: split_marks",
+   "parent_id": "6c",
+   "leaf_marks": 3,
+   "pdf_page": 11,
+   "printed_text": "62 (%) ;;;\n[3]\nGuidance: MP1 correct selection of data i.e. 13\nMP2 correct calculation to any number of significant figures\nMP3 rounding to two significant figures\necf from previous step if evidenced in working",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "correct selection of data i.e. 13 (MP1)",
+      "marks": 1,
+      "accept": [
+       "62 (%)"
+      ],
+      "id": "p1"
+     },
+     {
+      "point": "correct calculation to any number of significant figures (MP2, ecf from previous step if evidenced in working)",
+      "marks": 1,
+      "accept": [
+       "62 (%)"
+      ],
+      "id": "p2"
+     },
+     {
+      "point": "62 (%): rounding to two significant figures (MP3, ecf from previous step if evidenced in working)",
+      "marks": 1,
+      "id": "p3"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "notes": "Guidance: MP1 correct selection of data i.e. 13; MP2 correct calculation to any number of significant figures; MP3 rounding to two significant figures; ecf from previous step if evidenced in working.\n'62 (%) ;;;' is three 1-mark points, following the corpus precedent 0610_m23_ms_62 2c_i: the correct final answer 62 (%) earns all three marks, so it is listed as accepted for MP1 and MP2."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "6d_i",
+   "class": "avp",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_s24_ms_43.json",
+   "base_leaf_sha256": "8204ffe122ef196716631eb6af087fb75ddfcc60f4c538308ad2626cd74a7ae8",
+   "base_state": "det refusal: det leaf defect: avp",
+   "parent_id": "6d",
+   "leaf_marks": 3,
+   "pdf_page": 12,
+   "printed_text": "any three from:\nmaintaining / increasing, biodiversity ;\nreducing extinction / increase population size / repopulate ;\nmaintaining food, webs / chains ;\nmaintaining source of future, food / drugs / genes ;\nprotecting vulnerable, ecosystem / habitat ;\nref. to effects on nutrient cycles ;\nAVP ;\n[3]\nGuidance (AVP): e.g. idea of protecting keystone species / research / monitoring / education / moral responsibility / aesthetic reasons / ecotourism",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "maintaining / increasing, biodiversity",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p1"
+     },
+     {
+      "point": "reducing extinction / increase population size / repopulate",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p2"
+     },
+     {
+      "point": "maintaining food, webs / chains",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p3"
+     },
+     {
+      "point": "maintaining source of future, food / drugs / genes",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p4"
+     },
+     {
+      "point": "protecting vulnerable, ecosystem / habitat",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p5"
+     },
+     {
+      "point": "ref. to effects on nutrient cycles",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p6"
+     },
+     {
+      "point": "AVP (e.g. idea of protecting keystone species / research / monitoring / education / moral responsibility / aesthetic reasons / ecotourism)",
+      "marks": 1,
+      "is_optional": true,
+      "avp": true,
+      "id": "p7"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       },
+       {
+        "kind": "point",
+        "point_id": "p7"
+       }
+      ],
+      "cap": 3
+     }
+    },
+    "notes": "Guidance (AVP): e.g. idea of protecting keystone species / research / monitoring / education / moral responsibility / aesthetic reasons / ecotourism.\n'any three from', 1 mark each, capped at 3. The det leaf did not mark the AVP row."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p7"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "6d_ii",
+   "class": "lost_accept",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_s24_ms_43.json",
+   "base_leaf_sha256": "752cef4c00c3844b04aa43f188d8adaa7a55183fa0cd62dafd87f058fa015b91",
+   "base_state": "det refusal: det leaf defect: lost_accept",
+   "parent_id": "6d",
+   "leaf_marks": 4,
+   "pdf_page": 12,
+   "printed_text": "any four from:\ncollect, sperm / gamete / semen (from male) ;\nmales can be chosen from different breeding programmes ;\nto maximise genetic variation ;\nsperm, screened / quality checked / AW ;\nsperm / semen, frozen ;\n(female) given drugs to induce ovulation ;\nsperm / semen, placed in, vagina / uterus / oviduct ;\nsperm / semen, inserted at appropriate time for ovulation ;\n[4]\nGuidance (level with the 'placed in' row): A cloaca",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "collect, sperm / gamete / semen (from male)",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p1"
+     },
+     {
+      "point": "males can be chosen from different breeding programmes",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p2"
+     },
+     {
+      "point": "to maximise genetic variation",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p3"
+     },
+     {
+      "point": "sperm, screened / quality checked / AW",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": true,
+      "id": "p4"
+     },
+     {
+      "point": "sperm / semen, frozen",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p5"
+     },
+     {
+      "point": "(female) given drugs to induce ovulation",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p6"
+     },
+     {
+      "point": "sperm / semen, placed in, vagina / uterus / oviduct",
+      "marks": 1,
+      "is_optional": true,
+      "accept": [
+       "cloaca"
+      ],
+      "id": "p7"
+     },
+     {
+      "point": "sperm / semen, inserted at appropriate time for ovulation",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p8"
+     }
+    ],
+    "marks": 4,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       },
+       {
+        "kind": "point",
+        "point_id": "p7"
+       },
+       {
+        "kind": "point",
+        "point_id": "p8"
+       }
+      ],
+      "cap": 4
+     }
+    },
+    "notes": "Guidance: A cloaca (printed level with 'sperm / semen, placed in, vagina / uterus / oviduct'; moved from notes into that point's accept).\n'any four from', 1 mark each, capped at 4."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7",
+      "p8"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p7"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    }
+   ]
+  }
+ ]
+}

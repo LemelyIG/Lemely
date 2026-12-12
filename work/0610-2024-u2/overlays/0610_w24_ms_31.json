@@ -1,0 +1,2025 @@
+{
+ "format": "l8r-overlay-1",
+ "stem": "0610_w24_ms_31",
+ "ms_pdf": "0610_w24_ms_31.pdf",
+ "ms_pdf_sha256": "737eb03d699371a152d882954c825864818b46b1ff5bf578578116b692f52dad",
+ "entries": [
+  {
+   "question_id": "1a",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: table_cells",
+   "parent_id": "1",
+   "leaf_marks": 5,
+   "pdf_page": 5,
+   "printed_text": "structure | animal cell | bacterial cell\ncell membrane | C | G\ncell wall | | F\ncytoplasm | B | H\nmitochondrion | A | (row given)\nnucleus | D |\nplasmid | | E\n;;;;;\n[5]\nGuidance: one mark for each correct row",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "row 'cell membrane': animal cell C, bacterial cell G",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "row 'cell wall': animal cell (blank), bacterial cell F",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "row 'cytoplasm': animal cell B, bacterial cell H",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "row 'nucleus': animal cell D, bacterial cell (blank)",
+      "marks": 1,
+      "id": "p4"
+     },
+     {
+      "point": "row 'plasmid': animal cell (blank), bacterial cell E",
+      "marks": 1,
+      "id": "p5"
+     }
+    ],
+    "marks": 5,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       }
+      ]
+     }
+    },
+    "notes": "Guidance: one mark for each correct row.\nTable 1.1: the candidate writes the letters B to J for each structure in the animal cell and bacterial cell columns. The mitochondrion row (animal cell A) is shaded in the mark scheme and is completed for the candidate in the question paper ('One row has been completed for you'), so the five marks (;;;;;) are the five remaining rows. A row is credited only when both cells of the row are as printed (a letter where printed, nothing where the cell is blank: 'Some structures may not be present in both cells')."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5"
+     ],
+     "expect": 5
+    },
+    {
+     "awarded": [
+      "p1",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p5"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "1c",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: table_cells",
+   "parent_id": "1",
+   "leaf_marks": 4,
+   "pdf_page": 5,
+   "printed_text": "adaptive feature | egg cell | sperm cell\nenergy store | ✓ |\nenzymes in the acrosome | | ✓\nflagellum | | ✓\njelly coat | ✓ |\n;;;;\n[4]\nGuidance: one mark for each correct row",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "row 'energy store': ✓ (tick) in the egg cell column (no tick in the sperm cell column)",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "row 'enzymes in the acrosome': ✓ (tick) in the sperm cell column (no tick in the egg cell column)",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "row 'flagellum': ✓ (tick) in the sperm cell column (no tick in the egg cell column)",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "row 'jelly coat': ✓ (tick) in the egg cell column (no tick in the sperm cell column)",
+      "marks": 1,
+      "id": "p4"
+     }
+    ],
+    "marks": 4,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       }
+      ]
+     }
+    },
+    "notes": "Guidance: one mark for each correct row (no penalty rule is printed for this part).\nThe ticks are Wingdings glyphs in the PDF (✓) in the cells shown. Each row is one 1-mark point; a row is correct only with the printed tick and no tick in the other column."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p2",
+      "p4"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "2a",
+   "class": "labels_lost",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_w24_ms_31.json",
+   "base_leaf_sha256": "413456561b7072437a0b3356a60f53b494c955bcdf26e0492bf301410e6da831",
+   "base_state": "det refusal: det leaf defect: labels_lost",
+   "parent_id": "2",
+   "leaf_marks": 4,
+   "pdf_page": 6,
+   "printed_text": "turtles / large fish / sea urchins / sharks / starfish ;\nsea cucumbers / small fish / sea urchins ;\nsea urchins / turtles / large fish / starfish / sharks ;\nsea urchin ;\n[4]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "answer line 'an organism that feeds at the third trophic level': turtles / large fish / sea urchins / sharks / starfish",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "answer line 'a herbivore': sea cucumbers / small fish / sea urchins",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "answer line 'a carnivore': sea urchins / turtles / large fish / starfish / sharks",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "answer line 'an organism that is a primary consumer and a secondary consumer': sea urchin",
+      "marks": 1,
+      "id": "p4"
+     }
+    ],
+    "marks": 4,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       }
+      ]
+     }
+    },
+    "notes": "Four labelled answer lines; the labels are taken from the question paper ('Using the information in Fig. 2.1, identify: an organism that feeds at the third trophic level / a herbivore / a carnivore / an organism that is a primary consumer and a secondary consumer') so that each answer is marked on its own line (sea urchins appears in several rows)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p4"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "2b_ii",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: unmarked_rows",
+   "parent_id": "2b",
+   "leaf_marks": 2,
+   "pdf_page": 6,
+   "printed_text": "algae / plankton → small fish → starfish → large fish → shark\n;;\n[2]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "organisms in the correct order: algae / plankton, small fish, starfish, large fish, shark (algae / plankton → small fish → starfish → large fish → shark)",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "arrows in the correct direction: algae / plankton → small fish → starfish → large fish → shark",
+      "marks": 1,
+      "id": "p2"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "notes": "Printed answer: algae / plankton → small fish → starfish → large fish → shark ;; (no guidance printed). The question asks for a food chain containing five organisms from Fig. 2.1 ('Do not draw the organisms'); in Fig. 2.1 this is the only five-organism chain. The ';;' cell is two separate 1-mark points; the print does not say how the two marks divide. Split as in the verified sister scheme 0610_s23_ms_31 (guidance there: MP1 for organisms in correct order, MP2 for arrows in the correct direction)."
+   },
+   "doubts": [
+    "RESOLVED by the unit lead: the split follows the printed guidance of the verified sister scheme 0610_s23_ms_31 5a (MP1 organisms in correct order, MP2 arrows in correct direction); kept with the source named in notes.",
+    "The ';;' food chain has no printed guidance on how the two marks split; the split MP1 organisms in correct order / MP2 arrows in correct direction is taken from the sister paper 0610_s23_ms_31 (0610_w23_ms_32 splits a chain as MP1 correct organisms / MP2 order and arrows), not from this print."
+   ],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "2c",
+   "class": "lead_in",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_w24_ms_31.json",
+   "base_leaf_sha256": "980a713e680bb7cb5b6ebec647aa11fa2b08db11b64086f87aa001502cad5a2d",
+   "base_state": "det refusal: det leaf defect: lead_in",
+   "parent_id": "2",
+   "leaf_marks": 3,
+   "pdf_page": 6,
+   "printed_text": "any three from:\nturtle population decreases because:\nsharks eat more turtles ;\nbecause there are fewer, coral grouper / large fish, for sharks to eat ;\npopulation of small fish increases ;\nidea of less predation by, coral grouper / large fish / AW ;\nidea of more small fish eating algae / algal population decreases ;\nless food for sea cucumbers ;\nso less, food / sea cucumbers, for turtles to eat or turtles only eat sea cucumbers ;\n[3]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "turtle population decreases because: sharks eat more turtles",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p1"
+     },
+     {
+      "point": "turtle population decreases because: because there are fewer, coral grouper / large fish, for sharks to eat",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p2"
+     },
+     {
+      "point": "turtle population decreases because: population of small fish increases",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p3"
+     },
+     {
+      "point": "turtle population decreases because: idea of less predation by, coral grouper / large fish / AW",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": true,
+      "id": "p4"
+     },
+     {
+      "point": "turtle population decreases because: idea of more small fish eating algae / algal population decreases",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p5"
+     },
+     {
+      "point": "turtle population decreases because: less food for sea cucumbers",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p6"
+     },
+     {
+      "point": "turtle population decreases because: so less, food / sea cucumbers, for turtles to eat or turtles only eat sea cucumbers",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p7"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       },
+       {
+        "kind": "point",
+        "point_id": "p7"
+       }
+      ],
+      "cap": 3
+     }
+    },
+    "notes": "any three from (cap 3). The italic lead-in 'turtle population decreases because:' governs every row and is repeated on each. 'idea of' is italic; the 'or' in the last row is bold (two alternatives for the same point)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p2",
+      "p7"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p6"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "2d",
+   "class": "blank_labels",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_w24_ms_31.json",
+   "base_leaf_sha256": "6ad370730e685e6dcf5c3ce9f64418ef8444ae3396e5f7fd9d9f4c962b061f67",
+   "base_state": "det refusal: det leaf defect: blank_labels",
+   "parent_id": "2",
+   "leaf_marks": 4,
+   "pdf_page": 6,
+   "printed_text": "reproduced / AW ;\nenvironment / coral reef ;\nalleles ;\nnatural ;\n[4]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "blank 'When these fish ____, some of the offspring were born with more spots than others.': reproduced / AW",
+      "marks": 1,
+      "owtte": true,
+      "id": "p1"
+     },
+     {
+      "point": "blank 'Fish with more spots were better adapted to the ____ because predators were less likely to see them.': environment / coral reef",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "blank 'Fish with more spots had a greater chance of passing on the ____ for more spots to the next generation.': alleles",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "blank 'This process is called ____ selection.': natural",
+      "marks": 1,
+      "id": "p4"
+     }
+    ],
+    "marks": 4,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       }
+      ]
+     }
+    },
+    "notes": "Sentence completion; the blanks are named from the question paper so that each word is marked in its own blank."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "3a",
+   "class": "avp_example",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_w24_ms_31.json",
+   "base_leaf_sha256": "b2f28b44875352c0b177bbb318bb74b8918f7c141a17b97fe359bba845a2b32d",
+   "base_state": "det refusal: det leaf defect: avp_example",
+   "parent_id": "3",
+   "leaf_marks": 2,
+   "pdf_page": 7,
+   "printed_text": "any two from:\nlarge surface area ;\nthin ;\nAVP ;\n[2]\nGuidance (AVP): e.g. idea of not overlapping to maximise light capture / leaves are spreading / AW",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "large surface area",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p1"
+     },
+     {
+      "point": "thin",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p2"
+     },
+     {
+      "point": "AVP (e.g. idea of not overlapping to maximise light capture / leaves are spreading / AW)",
+      "marks": 1,
+      "is_optional": true,
+      "avp": true,
+      "owtte": true,
+      "id": "p3"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ],
+      "cap": 2
+     }
+    },
+    "notes": "any two from (cap 2). AVP guidance: e.g. idea of not overlapping to maximise light capture / leaves are spreading / AW."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "3b_i",
+   "class": "bold_and",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_w24_ms_31.json",
+   "base_leaf_sha256": "4997fa0946ef5e3be848956cb10a1cd0c7fd5bfb73013321efba2dae1f95fc44",
+   "base_state": "det refusal: det leaf defect: bold_and",
+   "parent_id": "3b",
+   "leaf_marks": 4,
+   "pdf_page": 7,
+   "printed_text": "any four from:\nA: spongy mesophyll, (orientation of cells) allow gases to move, easily / to palisade (mesophyll) ;\nB: stomata, hole / AW that lets (named) gases to, enter / leave, leaf ;\nC: guard cells, open and close stomata OR control stomatal size AW ;\nD: air space, allow gases, to move (easily) / to get to the palisade (mesophyll) ;\nby diffusion ;\nAVP ;\n[4]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "A: spongy mesophyll, (orientation of cells) allow gases to move, easily / to palisade (mesophyll)",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p1"
+     },
+     {
+      "point": "B: stomata, hole / AW that lets (named) gases to, enter / leave, leaf",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": true,
+      "id": "p2"
+     },
+     {
+      "point": "C: guard cells, open and close stomata OR control stomatal size AW",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": true,
+      "condition": "'and' is bold: in the 'open and close stomata' alternative both opening and closing must be stated",
+      "id": "p3"
+     },
+     {
+      "point": "D: air space, allow gases, to move (easily) / to get to the palisade (mesophyll)",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p4"
+     },
+     {
+      "point": "by diffusion",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p5"
+     },
+     {
+      "point": "AVP",
+      "marks": 1,
+      "is_optional": true,
+      "avp": true,
+      "id": "p6"
+     }
+    ],
+    "marks": 4,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       }
+      ],
+      "cap": 4
+     }
+    },
+    "notes": "any four from (cap 4). The letters A, B, C, D are bold labels from Fig. 3.2. In row C the 'and' of 'open and close' is bold. No AVP example is printed."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p3",
+      "p5"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p6"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "3c",
+   "class": "blank_labels",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_w24_ms_31.json",
+   "base_leaf_sha256": "becf4c7d1ff05334c7bd558e6f40cf2f8c9db4162d79a55947da4eb5a66ded9b",
+   "base_state": "det refusal: det leaf defect: blank_labels",
+   "parent_id": "3",
+   "leaf_marks": 4,
+   "pdf_page": 7,
+   "printed_text": "vascular ;\nminerals / mineral ions ;\nroots ;\nsucrose ;\n[4]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "blank 'Leaves contain ____ bundles.': vascular",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "first blank in 'transports water and ____ from the ____ to the leaves': minerals / mineral ions",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "second blank in 'transports water and ____ from the ____ to the leaves': roots",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "blank 'Phloem in the bundles transports ____ and amino acids.': sucrose",
+      "marks": 1,
+      "id": "p4"
+     }
+    ],
+    "marks": 4,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       }
+      ]
+     }
+    },
+    "notes": "Sentence completion; the blanks are named from the question paper so that each word is marked in its own blank."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "4a",
+   "class": "labels_lost",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_w24_ms_31.json",
+   "base_leaf_sha256": "3665208d8c7e3724928df7171d2f4a202af151e5e5332963192e906cc990895a",
+   "base_state": "det refusal: det leaf defect: labels_lost",
+   "parent_id": "4",
+   "leaf_marks": 4,
+   "pdf_page": 7,
+   "printed_text": "U ;\nS / T ;\nT ;\nR ;\n[4]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "answer line 'produces sperm': U",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "answer line 'places sperm into the vagina': S / T",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "answer line 'carries urine out of the body': T",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "answer line 'holds the testes outside the body': R",
+      "marks": 1,
+      "id": "p4"
+     }
+    ],
+    "marks": 4,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       }
+      ]
+     }
+    },
+    "notes": "Four labelled answer lines; the labels are taken from the question paper ('Identify the letter in Fig. 4.1 for the structure that: produces sperm / places sperm into the vagina / carries urine out of the body / holds the testes outside the body') so that each letter is marked on its own line (T appears in two rows)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "5b",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: table_cells",
+   "parent_id": "5",
+   "leaf_marks": 2,
+   "pdf_page": 8,
+   "printed_text": "nose | trachea | bronchus | bronchiole | alveoli | blood\n;;\n[2]\nGuidance: all correct = 2 marks\nif not all correct:\ntrachea before alveoli = 1 mark\nor\nbronchus before bronchiole = 1 mark",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "trachea before alveoli",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "bronchus before bronchiole",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "all correct: boxes in the order nose → trachea → bronchus → bronchiole → alveoli → blood",
+      "marks": 1,
+      "id": "p3"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p1"
+         },
+         {
+          "kind": "point",
+          "point_id": "p2"
+         }
+        ],
+        "cap": 1
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "notes": "Guidance: all correct = 2 marks; if not all correct: trachea before alveoli = 1 mark or bronchus before bronchiole = 1 mark.\nThe candidate writes alveoli, bronchiole, bronchus, trachea in the four boxes between nose and blood (nose and blood are printed in the question). Encoded as: trachea before alveoli or bronchus before bronchiole = 1 mark (p1, p2, cap 1), plus p3 (1 mark) when the whole order is correct, so all correct = 2 (precedent 0610_w23_ms_31 6b_i)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "5c_i",
+   "class": "lost_accept",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_w24_ms_31.json",
+   "base_leaf_sha256": "f6ee2e248a5e7607c7ed782c7436a9af4d1943af6fbe11ab7320dabb1e3d13c8",
+   "base_state": "det refusal: det leaf defect: lost_accept",
+   "parent_id": "5c",
+   "leaf_marks": 3,
+   "pdf_page": 8,
+   "printed_text": "carbon dioxide: higher ;\noxygen: lower ;\nwater vapour: higher ;\n[3]\nGuidance (beside the water vapour row): A the same",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "carbon dioxide: higher",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "oxygen: lower",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "water vapour: higher",
+      "marks": 1,
+      "accept": [
+       "the same"
+      ],
+      "id": "p3"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "notes": "Guidance 'A the same' is printed beside the water vapour row only, so it is an accept on that row (it was a leaf-level note that could be read as applying to all three gases). The gas names are the table's row labels."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "5c_ii",
+   "class": "avp_flag",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_w24_ms_31.json",
+   "base_leaf_sha256": "ea6916d85361269cc66e7cb9fcb7706842b84e148693a355197c810c2c6a11f5",
+   "base_state": "det refusal: det leaf defect: avp_flag",
+   "parent_id": "5c",
+   "leaf_marks": 1,
+   "pdf_page": 8,
+   "printed_text": "limewater / AVP ;\n[1]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "limewater / AVP (no example printed)",
+      "marks": 1,
+      "avp": true,
+      "id": "p1"
+     }
+    ],
+    "marks": 1,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    },
+    "notes": "'/ AVP' is printed as an alternative to limewater; no AVP example is printed."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "5d_i",
+   "class": "lost_accept",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_w24_ms_31.json",
+   "base_leaf_sha256": "dc570cf89ee00ab00f5e7c3c48037b5779580da86d5b63cfd3e2f27b3b49041a",
+   "base_state": "det refusal: det leaf defect: lost_accept",
+   "parent_id": "5d",
+   "leaf_marks": 1,
+   "pdf_page": 8,
+   "printed_text": "kidney ;\n[1]\nGuidance: A skin",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "kidney",
+      "marks": 1,
+      "accept": [
+       "skin"
+      ],
+      "id": "p1"
+     }
+    ],
+    "marks": 1,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    },
+    "notes": "Guidance 'A skin' is an accept on the single point (it was a leaf-level note only)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "5d_ii",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: guidance_rule",
+   "parent_id": "5d",
+   "leaf_marks": 3,
+   "pdf_page": 8,
+   "printed_text": "ions ;\nurea ;\nwater ;\n[3]\nGuidance: R each additional circle",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "circled: ions",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "circled: urea",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "circled: water",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "an additional / wrong circle (first)",
+      "marks": 0,
+      "id": "p4"
+     },
+     {
+      "point": "an additional / wrong circle (second)",
+      "marks": 0,
+      "id": "p5"
+     },
+     {
+      "point": "an additional / wrong circle (third)",
+      "marks": 0,
+      "id": "p6"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "penalty",
+      "base": {
+       "kind": "sum",
+       "children": [
+        {
+         "kind": "point",
+         "point_id": "p1"
+        },
+        {
+         "kind": "point",
+         "point_id": "p2"
+        },
+        {
+         "kind": "point",
+         "point_id": "p3"
+        }
+       ]
+      },
+      "extras": [
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       }
+      ],
+      "allowed": 3,
+      "per": 1
+     }
+    },
+    "notes": "Guidance: R each additional circle.\nThe question says 'Circle three other substances that humans excrete' from: amino acids, glycerol, haemoglobin, ions, mucus, starch, urea, water (from the question paper). One mark per correct circle; every circle beyond three (an additional or wrong circle, e.g. amino acids / glycerol / haemoglobin / mucus / starch) costs a mark (penalty, three answers allowed, never below 0)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p4"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p4",
+      "p5",
+      "p6"
+     ],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "6a_ii",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: table_cells",
+   "parent_id": "6a",
+   "leaf_marks": 3,
+   "pdf_page": 9,
+   "printed_text": "statement | continuous variation | discontinuous variation\nno intermediate phenotypes | | ✓\nrange of phenotypes between two extremes | ✓ |\nusually caused by genes and environment | ✓ |\n;;;\n[3]\nGuidance: one mark for each correct row\nR each additional tick",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "row 'no intermediate phenotypes': ✓ (tick) in the discontinuous variation column",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "row 'range of phenotypes between two extremes': ✓ (tick) in the continuous variation column",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "row 'usually caused by genes and environment': ✓ (tick) in the continuous variation column",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "an additional / wrong tick (first)",
+      "marks": 0,
+      "id": "p4"
+     },
+     {
+      "point": "an additional / wrong tick (second)",
+      "marks": 0,
+      "id": "p5"
+     },
+     {
+      "point": "an additional / wrong tick (third)",
+      "marks": 0,
+      "id": "p6"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "penalty",
+      "base": {
+       "kind": "sum",
+       "children": [
+        {
+         "kind": "point",
+         "point_id": "p1"
+        },
+        {
+         "kind": "point",
+         "point_id": "p2"
+        },
+        {
+         "kind": "point",
+         "point_id": "p3"
+        }
+       ]
+      },
+      "extras": [
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       }
+      ],
+      "allowed": 3,
+      "per": 1
+     }
+    },
+    "notes": "Guidance: one mark for each correct row; R each additional tick.\nThe ticks are Wingdings glyphs in the PDF (✓). The question says 'Place one tick in each row' (6 boxes, 3 correct, 3 wrong). Penalty node: one mark per correct tick; every tick beyond three (an additional or wrong tick) costs one mark, never below 0 (precedent 0610_s23_ms_43)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p4"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "6a_iii",
+   "class": "avp_flag",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_w24_ms_31.json",
+   "base_leaf_sha256": "716db3f0266c01ee11bbb0025d908cf7ace7147a277f4206b68246ec5d9260ec",
+   "base_state": "det refusal: det leaf defect: avp_flag",
+   "parent_id": "6a",
+   "leaf_marks": 2,
+   "pdf_page": 9,
+   "printed_text": "discontinuous (top) graph: (ABO) blood groups / seed shape in peas / seed colour in peas / AVP ;\ncontinuous (bottom) graph: body length / body mass / AVP ;\n[2]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "discontinuous (top) graph: (ABO) blood groups / seed shape in peas / seed colour in peas / AVP (any other valid example of discontinuous variation; no further example printed)",
+      "marks": 1,
+      "avp": true,
+      "id": "p1"
+     },
+     {
+      "point": "continuous (bottom) graph: body length / body mass / AVP (any other valid example of continuous variation; no further example printed)",
+      "marks": 1,
+      "avp": true,
+      "id": "p2"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "notes": "Each row ends '/ AVP': any valid example of that type of variation. The italic labels 'discontinuous (top) graph:' and 'continuous (bottom) graph:' name the answer line ('example ....') beside each graph in Fig. 6.1."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "6b",
+   "class": "blank_labels",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_w24_ms_31.json",
+   "base_leaf_sha256": "fca1de18ff8a6c77c4b1be40744fd19bb196360e9d64ab338fda01e8736d6267",
+   "base_state": "det refusal: det leaf defect: blank_labels",
+   "parent_id": "6",
+   "leaf_marks": 3,
+   "pdf_page": 9,
+   "printed_text": "genetic ;\nalleles ;\nionising ;\n[3]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "blank 'Mutation is a ____ change': genetic",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "blank 'in which new ____ are formed.': alleles",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "blank 'The rate of mutation is increased by some chemicals and by ____ radiation.': ionising",
+      "marks": 1,
+      "id": "p3"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "notes": "Sentence completion; the blanks are named from the question paper so that each word is marked in its own blank."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "7b",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: multi_mark_pool",
+   "parent_id": "7",
+   "leaf_marks": 3,
+   "pdf_page": 10,
+   "printed_text": "any three from:\nreducing biodiversity ;\ndisruption of food webs and chains ;\nhabitat destruction ;\nextinction ;\nloss of soil / soil erosion ;\nflooding ;\nincreased carbon dioxide in, atmosphere / air ;\nAVP ;;\n[3]\nGuidance (AVP): e.g. enhanced greenhouse effect / global warming / climate change\nref. to change in rainfall patterns",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "reducing biodiversity",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p1"
+     },
+     {
+      "point": "disruption of food webs and chains",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p2"
+     },
+     {
+      "point": "habitat destruction",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p3"
+     },
+     {
+      "point": "extinction",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p4"
+     },
+     {
+      "point": "loss of soil / soil erosion",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p5"
+     },
+     {
+      "point": "flooding",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p6"
+     },
+     {
+      "point": "increased carbon dioxide in, atmosphere / air",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p7"
+     },
+     {
+      "point": "AVP (first) (e.g. enhanced greenhouse effect / global warming / climate change; ref. to change in rainfall patterns)",
+      "marks": 1,
+      "is_optional": true,
+      "avp": true,
+      "id": "p8"
+     },
+     {
+      "point": "AVP (second, a different valid point) (e.g. enhanced greenhouse effect / global warming / climate change; ref. to change in rainfall patterns)",
+      "marks": 1,
+      "is_optional": true,
+      "avp": true,
+      "id": "p9"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       },
+       {
+        "kind": "point",
+        "point_id": "p7"
+       },
+       {
+        "kind": "point",
+        "point_id": "p8"
+       },
+       {
+        "kind": "point",
+        "point_id": "p9"
+       }
+      ],
+      "cap": 3
+     }
+    },
+    "notes": "AVP guidance: e.g. enhanced greenhouse effect / global warming / climate change; ref. to change in rainfall patterns.\nany three from (cap 3). 'AVP ;;' = up to two separate AVP marks, encoded as two 1-mark AVP points (precedent 0610_w23_ms_33)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p8",
+      "p9"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p5"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "7c",
+   "class": "list_as_one_point",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_w24_ms_31.json",
+   "base_leaf_sha256": "f03e6aa745903e40a06895c81ec6a793796d68495ed8bae31ea6ee6dad12ceb9",
+   "base_state": "det refusal: det leaf defect: list_as_one_point",
+   "parent_id": "7",
+   "leaf_marks": 1,
+   "pdf_page": 10,
+   "printed_text": "any one from:\noverharvesting (aquatic species) ;\n(named) pollution / effect of sewage ;\nmining / extraction of (named) resources / dredging ;\n(non-biodegradable) plastics ;\nAVP ;\n[1]\nGuidance (AVP): e.g. tourism / change in temperature (of water)",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "overharvesting (aquatic species)",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p1"
+     },
+     {
+      "point": "(named) pollution / effect of sewage",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p2"
+     },
+     {
+      "point": "mining / extraction of (named) resources / dredging",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p3"
+     },
+     {
+      "point": "(non-biodegradable) plastics",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p4"
+     },
+     {
+      "point": "AVP (e.g. tourism / change in temperature (of water))",
+      "marks": 1,
+      "is_optional": true,
+      "avp": true,
+      "id": "p5"
+     }
+    ],
+    "marks": 1,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       }
+      ],
+      "cap": 1
+     }
+    },
+    "notes": "AVP guidance: e.g. tourism / change in temperature (of water).\nany one from: five 1-mark points, cap 1."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p5"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "8a",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: guidance_rule",
+   "parent_id": "8",
+   "leaf_marks": 3,
+   "pdf_page": 11,
+   "printed_text": "'Anaerobic respiration in yeast' linked to:\nbreaks down nutrient molecules. ;\nis a chemical reaction. ;\nreleases less energy than aerobic respiration. ;\n[3]\nGuidance: R each additional line",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "'Anaerobic respiration in yeast' linked to: box 'breaks down nutrient molecules.'",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "'Anaerobic respiration in yeast' linked to: box 'is a chemical reaction.'",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "'Anaerobic respiration in yeast' linked to: box 'releases less energy than aerobic respiration.'",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "an additional / wrong line (first)",
+      "marks": 0,
+      "id": "p4"
+     },
+     {
+      "point": "an additional / wrong line (second)",
+      "marks": 0,
+      "id": "p5"
+     },
+     {
+      "point": "an additional / wrong line (third)",
+      "marks": 0,
+      "id": "p6"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "penalty",
+      "base": {
+       "kind": "sum",
+       "children": [
+        {
+         "kind": "point",
+         "point_id": "p1"
+        },
+        {
+         "kind": "point",
+         "point_id": "p2"
+        },
+        {
+         "kind": "point",
+         "point_id": "p3"
+        }
+       ]
+      },
+      "extras": [
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       }
+      ],
+      "allowed": 3,
+      "per": 1
+     }
+    },
+    "notes": "Guidance: R each additional line.\nThe question says 'Draw three straight lines' from 'Anaerobic respiration in yeast' to the sentence endings: breaks down nutrient molecules. / is a chemical reaction. / only takes place in ribosomes. / produces lactic acid. / releases less energy than aerobic respiration. / requires oxygen. (from the question paper). One mark per correct line; every line beyond three (an additional or wrong line, e.g. to 'only takes place in ribosomes.' / 'produces lactic acid.' / 'requires oxygen.') costs a mark (penalty, three answers allowed, never below 0)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p4"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p4",
+      "p5",
+      "p6"
+     ],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "8c",
+   "class": "split_marks",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_w24_ms_31.json",
+   "base_leaf_sha256": "294ff17890680219dabc1619cda81960d89653f66d4bfa62f13c425a397f1a3f",
+   "base_state": "det refusal: det leaf defect: split_marks",
+   "parent_id": "8",
+   "leaf_marks": 2,
+   "pdf_page": 11,
+   "printed_text": "0.02 (cm³ per s) ;;\n[2]\nGuidance: MP1 correct calculation to any number of decimal places\nMP2 correct rounding to two decimal places\necf from incorrect MP1",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "correct calculation to any number of decimal places (MP1), i.e. 1 ÷ 60 = 0.0166…",
+      "marks": 1,
+      "accept": [
+       "0.02 (cm³ per s)"
+      ],
+      "id": "p1"
+     },
+     {
+      "point": "0.02 (cm³ per s): correct rounding to two decimal places (MP2, ecf from incorrect MP1)",
+      "marks": 1,
+      "id": "p2"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "notes": "Marks cell '0.02 (cm³ per s) ;;' carries 2 marks: MP1 correct calculation to any number of decimal places; MP2 correct rounding to two decimal places; ecf from incorrect MP1. From the question paper: rate = 1 / time, time to produce 1 cm³ of gas at 0.4 mol per dm³ = 60 s, so 1 ÷ 60 = 0.0166... Following the corpus precedent (0610_m23_ms_62 2c_i), the correct final answer 0.02 earns both marks, so it is also listed as accepted for MP1; an unrounded or wrongly rounded 1 ÷ 60 (e.g. 0.0167 / 0.017) earns MP1 only."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  }
+ ]
+}

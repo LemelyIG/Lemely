@@ -1,0 +1,30 @@
+Penalty-leaf proof for unit 0610 2023+ u2: every leaf with a printed 'R each additional line / tick / circle' rule, scored with develop's evaluate_scoring_rule.
+full = all correct answers; +k extra = k additional or wrong answers on top; never below 0.
+
+0610_m24_ms_32 1a_i scoring_rule has a penalty node full=4/4 full+1extra=3 full+2extra=2 full+3extra=1 full+4extra=0 1right+1extra=1
+0610_m24_ms_32 3f_ii scoring_rule has a penalty node full=1/1 full+1extra=0 1right+1extra=0
+0610_s24_ms_31 1c scoring_rule has a penalty node full=2/2 full+1extra=1 full+2extra=0 1right+1extra=1
+0610_s24_ms_31 2d scoring_rule has a penalty node full=3/3 full+1extra=2 full+2extra=1 full+3extra=0 1right+1extra=1
+0610_s24_ms_31 3c_i scoring_rule has a penalty node full=2/2 full+1extra=1 full+2extra=0 1right+1extra=1
+0610_s24_ms_31 5a_ii scoring_rule has a penalty node full=2/2 full+1extra=1 full+2extra=0 1right+1extra=1
+0610_s24_ms_31 7b scoring_rule has a penalty node full=2/2 full+1extra=1 full+2extra=0 1right+1extra=1
+0610_s24_ms_32 2b_i scoring_rule has a penalty node full=2/2 full+1extra=2 full+2extra=2 full+3extra=1 1right+1extra=1
+0610_s24_ms_32 4b_ii scoring_rule has a penalty node full=2/2 full+1extra=1 full+2extra=0 1right+1extra=1
+0610_s24_ms_32 5c_iii scoring_rule has a penalty node full=1/1 full+1extra=0 1right+1extra=0
+0610_s24_ms_33 1a scoring_rule has a penalty node full=3/3 full+1extra=2 full+2extra=1 full+3extra=0 1right+1extra=1
+0610_s24_ms_33 2b scoring_rule has a penalty node full=4/4 full+1extra=3 full+2extra=2 full+3extra=1 full+4extra=0 1right+1extra=1
+0610_w24_ms_31 5d_ii scoring_rule has a penalty node full=3/3 full+1extra=2 full+2extra=1 full+3extra=0 1right+1extra=1
+0610_w24_ms_31 6a_ii scoring_rule has a penalty node full=3/3 full+1extra=2 full+2extra=1 full+3extra=0 1right+1extra=1
+0610_w24_ms_31 8a scoring_rule has a penalty node full=3/3 full+1extra=2 full+2extra=1 full+3extra=0 1right+1extra=1
+0610_w24_ms_33 3b_ii scoring_rule has a penalty node full=2/2 full+1extra=1 full+2extra=0 1right+1extra=1
+0610_w24_ms_33 5a_iii scoring_rule has a penalty node full=1/1 full+1extra=0 1right+1extra=0
+0610_w24_ms_33 6c scoring_rule has a penalty node full=2/2 full+1extra=1 full+2extra=0 1right+1extra=1
+0610_s24_ms_32 2b_i with p4's condition honoured (p4 only with all 3 correct and no extra line):
+   ['p1', 'p2', 'p3', 'p4'] -> 2
+   ['p1', 'p2', 'p3', 'p5'] -> 1
+   ['p1', 'p2', 'p3', 'p5', 'p6'] -> 1
+   ['p1', 'p2', 'p3', 'p5', 'p6', 'p7'] -> 0
+   ['p1', 'p2', 'p5'] -> 1
+   ['p1', 'p5', 'p6'] -> 1
+   ['p1'] -> 1
+   [] -> 0

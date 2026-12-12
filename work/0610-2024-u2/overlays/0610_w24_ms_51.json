@@ -1,0 +1,988 @@
+{
+ "format": "l8r-overlay-1",
+ "stem": "0610_w24_ms_51",
+ "ms_pdf": "0610_w24_ms_51.pdf",
+ "ms_pdf_sha256": "d81d93437bc822e15d68cec4f297e0c911daa876f022a9919e629acb70345f0e",
+ "entries": [
+  {
+   "question_id": "1a_i",
+   "class": "bold_and",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_w24_ms_51.json",
+   "base_leaf_sha256": "5738fac358b0cf22519eea34393b985cf59d1727c381126e38188627b0d2d053",
+   "base_state": "det refusal: det leaf defect: bold_and",
+   "parent_id": "1a",
+   "leaf_marks": 4,
+   "pdf_page": 5,
+   "printed_text": "table drawn with minimum of three columns and a header line ;\nsuitable headings for (test-)tube and distance with units in mm or cm ;\nrecording of four correct measurements (for both S and W, each at 0 minutes and 15 minutes) ;\ncorrect trend, i.e. greater distance with sucrose solution than water ;\n[4]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "table drawn with minimum of three columns and a header line",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "suitable headings for (test-)tube and distance with units in mm or cm",
+      "marks": 1,
+      "condition": "'and' is bold: both headings (test-tube and distance, with units in mm or cm) are required",
+      "id": "p2"
+     },
+     {
+      "point": "recording of four correct measurements (for both S and W, each at 0 minutes and 15 minutes)",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "correct trend, i.e. greater distance with sucrose solution than water",
+      "marks": 1,
+      "id": "p4"
+     }
+    ],
+    "marks": 4,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       }
+      ]
+     }
+    },
+    "notes": "Four 1-mark points. In point 2 the 'and' is bold (both headings required)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "1b_v",
+   "class": "list_as_one_point",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_w24_ms_51.json",
+   "base_leaf_sha256": "5253419dc371eadfe4226e6c85fd312d1c7631f080fcc70c1b5070888dfac0d8",
+   "base_state": "det refusal: det leaf defect: list_as_one_point",
+   "parent_id": "1b",
+   "leaf_marks": 1,
+   "pdf_page": 5,
+   "printed_text": "any one from:\nmeasure the height of the liquid in the test-tube (at the start and end) ;\nmeasure the volume (inside the bag / in the test tube) ;\nmeasure the, mass of the liquid in bag / water in the test-tube) ;\n[1]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "measure the height of the liquid in the test-tube (at the start and end)",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p1"
+     },
+     {
+      "point": "measure the volume (inside the bag / in the test tube)",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p2"
+     },
+     {
+      "point": "measure the, mass of the liquid in bag / water in the test-tube)",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p3"
+     }
+    ],
+    "marks": 1,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ],
+      "cap": 1
+     }
+    },
+    "notes": "any one from (cap 1): three alternatives, each its own point (the det leaf had all three rows in one point). The unmatched ')' in the third row is printed."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "2",
+   "class": "lead_in",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_w24_ms_51.json",
+   "base_leaf_sha256": "c7226d442816381ec06e50d56eb57150336a18c7ef1937d28e787bb3e63caffb",
+   "base_state": "det refusal: det leaf defect: lead_in",
+   "parent_id": null,
+   "leaf_marks": 6,
+   "pdf_page": 6,
+   "printed_text": "independent variable:\n1 at least two different temperatures ;\n\ndependent variable:\n2 time for dye to reach the leaves or a set distance\nor\ndistance moved by dye in a set time\nor\nnumber of cut sections containing dye ;\n\n3 and 4 detail of method – max two from ;;\n• method of maintaining (at least one) air temperature\n• idea of slicing the end off the celery before immersion\n• cutting sections (with a, knife / scalpel)\n\n5, 6 and 7 variables kept constant - max three from ;;;\n• wind-speed\n• humidity\n• light intensity\n• length / height / size, of, celery / stalk\n• number of leaves / surface area of leaves\n• species / type / age, of, celery\n• (named) colour / concentration / volume, of dye\n• time (in dye) / time stated\n• thickness of cut sections / sections cut in the same plane / AW\n\n8 two or more replicates at each temperature / repeat the investigation at least two more times ;\n\n9 suitable safety precaution ;\n[6]\nGuidance (9): e.g. cutting sections on a flat or stable surface / cut away from body / gloves / goggles",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "independent variable: 1 at least two different temperatures",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "dependent variable: 2 time for dye to reach the leaves or a set distance or distance moved by dye in a set time or number of cut sections containing dye",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "3 and 4 detail of method (max two): method of maintaining (at least one) air temperature",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p3"
+     },
+     {
+      "point": "3 and 4 detail of method (max two): idea of slicing the end off the celery before immersion",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p4"
+     },
+     {
+      "point": "3 and 4 detail of method (max two): cutting sections (with a, knife / scalpel)",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p5"
+     },
+     {
+      "point": "5, 6 and 7 variables kept constant (max three): wind-speed",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": false,
+      "id": "p6"
+     },
+     {
+      "point": "5, 6 and 7 variables kept constant (max three): humidity",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": false,
+      "id": "p7"
+     },
+     {
+      "point": "5, 6 and 7 variables kept constant (max three): light intensity",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": false,
+      "id": "p8"
+     },
+     {
+      "point": "5, 6 and 7 variables kept constant (max three): length / height / size, of, celery / stalk",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": false,
+      "id": "p9"
+     },
+     {
+      "point": "5, 6 and 7 variables kept constant (max three): number of leaves / surface area of leaves",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": false,
+      "id": "p10"
+     },
+     {
+      "point": "5, 6 and 7 variables kept constant (max three): species / type / age, of, celery",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": false,
+      "id": "p11"
+     },
+     {
+      "point": "5, 6 and 7 variables kept constant (max three): (named) colour / concentration / volume, of dye",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": false,
+      "id": "p12"
+     },
+     {
+      "point": "5, 6 and 7 variables kept constant (max three): time (in dye) / time stated",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": false,
+      "id": "p13"
+     },
+     {
+      "point": "5, 6 and 7 variables kept constant (max three): thickness of cut sections / sections cut in the same plane / AW",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": true,
+      "id": "p14"
+     },
+     {
+      "point": "8 two or more replicates at each temperature / repeat the investigation at least two more times",
+      "marks": 1,
+      "id": "p15"
+     },
+     {
+      "point": "9 suitable safety precaution (e.g. cutting sections on a flat or stable surface / cut away from body / gloves / goggles)",
+      "marks": 1,
+      "id": "p16"
+     }
+    ],
+    "marks": 6,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p3"
+         },
+         {
+          "kind": "point",
+          "point_id": "p4"
+         },
+         {
+          "kind": "point",
+          "point_id": "p5"
+         }
+        ],
+        "cap": 2
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p6"
+         },
+         {
+          "kind": "point",
+          "point_id": "p7"
+         },
+         {
+          "kind": "point",
+          "point_id": "p8"
+         },
+         {
+          "kind": "point",
+          "point_id": "p9"
+         },
+         {
+          "kind": "point",
+          "point_id": "p10"
+         },
+         {
+          "kind": "point",
+          "point_id": "p11"
+         },
+         {
+          "kind": "point",
+          "point_id": "p12"
+         },
+         {
+          "kind": "point",
+          "point_id": "p13"
+         },
+         {
+          "kind": "point",
+          "point_id": "p14"
+         }
+        ],
+        "cap": 3
+       },
+       {
+        "kind": "point",
+        "point_id": "p15"
+       },
+       {
+        "kind": "point",
+        "point_id": "p16"
+       }
+      ],
+      "cap": 6
+     }
+    },
+    "notes": "Nine marking points for 6 marks (cap 6). Points 3 and 4: 'detail of method – max two from' the three bullets (group cap 2); points 5, 6 and 7: 'variables kept constant – max three from' the nine bullets (group cap 3). The italic lead-ins are repeated on every row they govern. Bullet 2 of the method: 'idea of' is italic. Guidance for point 9: e.g. cutting sections on a flat or stable surface / cut away from body / gloves / goggles."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7",
+      "p8",
+      "p9",
+      "p10",
+      "p11",
+      "p12",
+      "p13",
+      "p14",
+      "p15",
+      "p16"
+     ],
+     "expect": 6
+    },
+    {
+     "awarded": [
+      "p3",
+      "p4",
+      "p5"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p6",
+      "p7",
+      "p8",
+      "p9",
+      "p10",
+      "p11",
+      "p12",
+      "p13",
+      "p14"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p1",
+      "p3",
+      "p6",
+      "p15"
+     ],
+     "expect": 4
+    }
+   ]
+  },
+  {
+   "question_id": "3a",
+   "class": "split_marks",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_w24_ms_51.json",
+   "base_leaf_sha256": "11a2705a93960172e67f7e1003f94a42930a2a126d4f908e2900f732721cce34",
+   "base_state": "det refusal: det leaf defect: split_marks",
+   "parent_id": "3",
+   "leaf_marks": 3,
+   "pdf_page": 7,
+   "printed_text": "line AB = 90±1 (mm) ;\n11 ;;\n[3]\nGuidance: MP1 correct measurement of line AB\nMP2 correct calculation and answer to any number of significant figures\nMP3 correct rounding to two significant figures\n\necf from previous step",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "answer line 'length of line AB ____ mm': line AB = 90±1 (mm): correct measurement of line AB (MP1)",
+      "marks": 1,
+      "tolerance": "±1 mm",
+      "id": "p1"
+     },
+     {
+      "point": "correct calculation and answer to any number of significant figures (MP2, ecf from previous step) i.e. measurement ÷ 8 (magnification ×8), e.g. 90 ÷ 8 = 11.25",
+      "marks": 1,
+      "accept": [
+       "11"
+      ],
+      "id": "p2"
+     },
+     {
+      "point": "answer line 'actual length ____ mm': 11: correct rounding to two significant figures (MP3, ecf from previous step)",
+      "marks": 1,
+      "id": "p3"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "notes": "Guidance: MP1 correct measurement of line AB; MP2 correct calculation and answer to any number of significant figures; MP3 correct rounding to two significant figures; ecf from previous step.\n'11 ;;' is two marks (MP2 and MP3), split into two 1-mark points as in the corpus precedent 0610_m23_ms_62 2c_i. From the question paper: magnification ×8, actual length = length of AB ÷ magnification, answer in mm to two significant figures. A correctly rounded answer for the candidate's measurement also shows the calculation, so the correct final answer 11 is accepted for MP2."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "3b_i",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: table_cells",
+   "parent_id": "3b",
+   "leaf_marks": 3,
+   "pdf_page": 7,
+   "printed_text": "any three from:\nstrawberry leaf | | banana leaf\nsmaller | or | larger\nhas 3 leaflets /AW | or | one complete leaf\nserrated / AW , leaf edge | or | smooth / AW, leaf edge\nnarrower / AW , vein | or | wider / AW, vein\nleaf veins are at a steeper angle | or | leaf veins are at a less steep angle\nbranching vessels (between the side veins) | or | no branching vessels (between the side veins)\nthinner, stalk / stem | or | thicker, stalk / stem\nshorter, stalk / stem | or | longer, stalk / stem\n;;;\n[3]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "difference: strawberry leaf smaller or banana leaf larger",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": false,
+      "id": "p1"
+     },
+     {
+      "point": "difference: strawberry leaf has 3 leaflets /AW or banana leaf one complete leaf",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": true,
+      "id": "p2"
+     },
+     {
+      "point": "difference: strawberry leaf serrated / AW , leaf edge or banana leaf smooth / AW, leaf edge",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": true,
+      "id": "p3"
+     },
+     {
+      "point": "difference: strawberry leaf narrower / AW , vein or banana leaf wider / AW, vein",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": true,
+      "id": "p4"
+     },
+     {
+      "point": "difference: strawberry leaf leaf veins are at a steeper angle or banana leaf leaf veins are at a less steep angle",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": false,
+      "id": "p5"
+     },
+     {
+      "point": "difference: strawberry leaf branching vessels (between the side veins) or banana leaf no branching vessels (between the side veins)",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": false,
+      "id": "p6"
+     },
+     {
+      "point": "difference: strawberry leaf thinner, stalk / stem or banana leaf thicker, stalk / stem",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": false,
+      "id": "p7"
+     },
+     {
+      "point": "difference: strawberry leaf shorter, stalk / stem or banana leaf longer, stalk / stem",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": false,
+      "id": "p8"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       },
+       {
+        "kind": "point",
+        "point_id": "p7"
+       },
+       {
+        "kind": "point",
+        "point_id": "p8"
+       }
+      ],
+      "cap": 3
+     }
+    },
+    "notes": "any three from (cap 3), one mark per row of the table. Each row is one difference: it may be stated for the strawberry leaf (left column) or, as 'or' shows, for the banana leaf (right column). Answered on three answer lines 'difference 1 / 2 / 3' in the question paper (Fig. 3.3 strawberry leaf compared with Fig. 3.2 banana leaf)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7",
+      "p8"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p2",
+      "p7"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p5"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "3b_ii",
+   "class": "avp_flag",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_w24_ms_51.json",
+   "base_leaf_sha256": "07a949508575e66feab5125ab021abda3ac10332e9746953e770f20e024bc8a1",
+   "base_state": "det refusal: det leaf defect: avp_flag",
+   "parent_id": "3b",
+   "leaf_marks": 1,
+   "pdf_page": 7,
+   "printed_text": "limewater / AVP ;\n[1]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "limewater / AVP (any other valid indicator for carbon dioxide; no example printed)",
+      "marks": 1,
+      "avp": true,
+      "id": "p1"
+     }
+    ],
+    "marks": 1,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    },
+    "notes": "'/ AVP' is printed as an alternative to limewater; no AVP example is printed."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "3d_i",
+   "class": "split_marks",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_w24_ms_51.json",
+   "base_leaf_sha256": "9977a7a292036ebee79ee385b7f9cc5110bd722dc486149fa65b3cb99ea8d728",
+   "base_state": "det refusal: det leaf defect: split_marks",
+   "parent_id": "3d",
+   "leaf_marks": 2,
+   "pdf_page": 8,
+   "printed_text": "558 (g) ;;\n[2]\nGuidance: MP1 correct calculation to any number of decimal places\nMP2 correct rounding to a whole number",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "correct calculation to any number of decimal places (MP1) i.e. 14.5 ÷ 2.6 × 100 = 557.69…",
+      "marks": 1,
+      "accept": [
+       "558 (g)"
+      ],
+      "id": "p1"
+     },
+     {
+      "point": "558 (g): correct rounding to a whole number (MP2)",
+      "marks": 1,
+      "id": "p2"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "notes": "Guidance: MP1 correct calculation to any number of decimal places; MP2 correct rounding to a whole number.\n'558 (g) ;;' is two 1-mark points (corpus precedent 0610_m23_ms_62 2c_i). From the question paper: guava 2.6 g protein per 100 g of fruit, 14.5 g protein needed, answer to the nearest whole number. The correct final answer 558 earns both marks, so it is listed as accepted for MP1; an unrounded 557.7 earns MP1 only."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "3d_ii",
+   "class": "bold_and",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_w24_ms_51.json",
+   "base_leaf_sha256": "63770a66d1a220ec1f8eaa50cf99fd232750b95dade30db01b80be2648e768e1",
+   "base_state": "det refusal: det leaf defect: bold_and",
+   "parent_id": "3d",
+   "leaf_marks": 4,
+   "pdf_page": 8,
+   "printed_text": "axes labelled including units for protein content ;\nsuitable linear scale on protein axis and fruit names on the other axis (in centre of bar)and bars occupy at least half the grid in both directions ;\nall bars plotted accurately ±½ a small square ;\nbars of equal width and not touching and with equal space between the bars ;\n[4]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "axes labelled including units for protein content",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "suitable linear scale on protein axis and fruit names on the other axis (in centre of bar) and bars occupy at least half the grid in both directions",
+      "marks": 1,
+      "condition": "both 'and's are bold: all three parts (linear scale on the protein axis, fruit names on the other axis, bars occupying at least half the grid in both directions) are required",
+      "id": "p2"
+     },
+     {
+      "point": "all bars plotted accurately ±½ a small square",
+      "marks": 1,
+      "tolerance": "±½ a small square",
+      "id": "p3"
+     },
+     {
+      "point": "bars of equal width and not touching and with equal space between the bars",
+      "marks": 1,
+      "condition": "both 'and's are bold: equal width, not touching and equal spacing are all required",
+      "id": "p4"
+     }
+    ],
+    "marks": 4,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       }
+      ]
+     }
+    },
+    "notes": "Bar chart criteria; the bold 'and's in points 2 and 4 make every joined part required."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p1",
+      "p3"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "3d_iii",
+   "class": "lost_accept",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_w24_ms_51.json",
+   "base_leaf_sha256": "d8ca1e850dd045a12d6ec8b7cae8f1401fd3a41e12fe1e719dbfbdfce5094aed",
+   "base_state": "det refusal: det leaf defect: lost_accept",
+   "parent_id": "3d",
+   "leaf_marks": 1,
+   "pdf_page": 8,
+   "printed_text": "protein content (of fruit) ;\n[1]\nGuidance: A amount / quantity / mass / grams , of protein",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "protein content (of fruit)",
+      "marks": 1,
+      "accept": [
+       "amount / quantity / mass / grams , of protein"
+      ],
+      "underlined_required": [
+       "protein"
+      ],
+      "id": "p1"
+     }
+    ],
+    "marks": 1,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    },
+    "notes": "'protein' is underlined in the answer and in the accepted alternative. Guidance: A amount / quantity / mass / grams, of protein (moved from a leaf note into the point's accept)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "3e",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: table_cells",
+   "parent_id": "3",
+   "leaf_marks": 2,
+   "pdf_page": 8,
+   "printed_text": "type of food | protein test final colour | starch test final colour\nX | purple | blue-black\nY | blue | blue-black\nZ | purple | yellow-brown\n;;\n[2]\nGuidance: one mark per correct column",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "column 'protein test final colour': X purple, Y blue, Z purple",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "column 'starch test final colour': X blue-black, Y blue-black, Z yellow-brown",
+      "marks": 1,
+      "id": "p2"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "notes": "Guidance: one mark per correct column. Table 3.2: food X contained protein and starch, Y starch only, Z protein only. A column earns its mark only when all three colours in it are correct."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  }
+ ]
+}

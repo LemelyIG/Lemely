@@ -1,0 +1,2003 @@
+{
+ "format": "l8r-overlay-1",
+ "stem": "0610_w24_ms_41",
+ "ms_pdf": "0610_w24_ms_41.pdf",
+ "ms_pdf_sha256": "25bb51258a29226ec5ba52f747196b8c1449fc0e0f2237cceebe2559452239d9",
+ "entries": [
+  {
+   "question_id": "1a_i",
+   "class": "labels_lost",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_w24_ms_41.json",
+   "base_leaf_sha256": "33839638de85c6858cebd767b969a190359034e086afc442810d711ab201b964",
+   "base_state": "det refusal: det leaf defect: labels_lost",
+   "parent_id": "1a",
+   "leaf_marks": 3,
+   "pdf_page": 5,
+   "printed_text": "L ;\nN ;\nM ;\n[3]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "answer line 'gas exchange is controlled': L",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "answer line 'most photosynthesis occurs': N",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "answer line 'spongy mesophyll cells are found': M",
+      "marks": 1,
+      "id": "p3"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "notes": "Three labelled answer lines (question paper: 'State the letter in Fig. 1.1 that identifies where: ...'); each letter is marked on its own line."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "1a_iii",
+   "class": "blank_labels",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_w24_ms_41.json",
+   "base_leaf_sha256": "c7faae90eee8f73d587a9bd92f3e29f66a17890038e880bcbf11bf7e01f60852",
+   "base_state": "det refusal: det leaf defect: blank_labels",
+   "parent_id": "1a",
+   "leaf_marks": 2,
+   "pdf_page": 5,
+   "printed_text": "sucrose ;\namino acids ;\n[2]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "either answer line 1 / 2 ('two substances that are only moved by translocation'): sucrose",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "either answer line 1 / 2 ('two substances that are only moved by translocation'): amino acids",
+      "marks": 1,
+      "id": "p2"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ],
+      "cap": 2
+     }
+    },
+    "notes": "Two numbered answer lines; the two substances may be written in either order."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "1b",
+   "class": "avp_example",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_w24_ms_41.json",
+   "base_leaf_sha256": "c758aed2fe6527bfe04be82168cc0254485144923f4fe251164746ac7ac6d8ea",
+   "base_state": "det refusal: det leaf defect: avp_example",
+   "parent_id": "1",
+   "leaf_marks": 3,
+   "pdf_page": 5,
+   "printed_text": "any three from:\nthick walls ;\ncontaining lignin ;\n(lignin for) support (of vessel / tube) / AW ;\nno cell contents ;\ncells joined end to end / forming long continuous tube / no cross-walls ;\nto transport water ;\nAVP ;\n[3]\nGuidance (AVP): e.g. narrow diameter to prevent water column ‘breaking’ / pits for side-ways movement of water / pits to by-pass a blockage",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "thick walls",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p1"
+     },
+     {
+      "point": "containing lignin",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p2"
+     },
+     {
+      "point": "(lignin for) support (of vessel / tube) / AW",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": true,
+      "id": "p3"
+     },
+     {
+      "point": "no cell contents",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p4"
+     },
+     {
+      "point": "cells joined end to end / forming long continuous tube / no cross-walls",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p5"
+     },
+     {
+      "point": "to transport water",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p6"
+     },
+     {
+      "point": "AVP (e.g. narrow diameter to prevent water column ‘breaking’ / pits for side-ways movement of water / pits to by-pass a blockage)",
+      "marks": 1,
+      "is_optional": true,
+      "avp": true,
+      "id": "p7"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       },
+       {
+        "kind": "point",
+        "point_id": "p7"
+       }
+      ],
+      "cap": 3
+     }
+    },
+    "notes": "any three from (cap 3). AVP guidance: e.g. narrow diameter to prevent water column ‘breaking’ / pits for side-ways movement of water / pits to by-pass a blockage."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p7"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "2a_i",
+   "class": "split_marks",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_w24_ms_41.json",
+   "base_leaf_sha256": "50527ecc7a94cc2d89893f73c300dfe7ecbce61986c018b1cd7306cf9d833ab0",
+   "base_state": "det refusal: det leaf defect: split_marks",
+   "parent_id": "2a",
+   "leaf_marks": 3,
+   "pdf_page": 7,
+   "printed_text": "(–)59(%) ;\n[3]\nGuidance: MP1 correct readings from graph (3900 and 1600)\nMP2 correct calculation and answer to any number of significant figures\nMP3 correct rounding to two significant figures\necf from previous step",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "correct readings from graph i.e. 3900 and 1600 (MP1)",
+      "marks": 1,
+      "accept": [
+       "(–)59(%)"
+      ],
+      "id": "p1"
+     },
+     {
+      "point": "correct calculation and answer to any number of significant figures (MP2, ecf from previous step) i.e. (3900 – 1600) ÷ 3900 × 100 = 58.97…",
+      "marks": 1,
+      "accept": [
+       "(–)59(%)"
+      ],
+      "id": "p2"
+     },
+     {
+      "point": "(–)59(%): correct rounding to two significant figures (MP3, ecf from previous step)",
+      "marks": 1,
+      "id": "p3"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "notes": "Guidance: MP1 correct readings from graph (3900 and 1600); MP2 correct calculation and answer to any number of significant figures; MP3 correct rounding to two significant figures; ecf from previous step.\nThe cell prints '(–)59(%) ;' with tariff 3; the three marks are MP1-MP3, split into three 1-mark points as in the corpus precedent 0610_m23_ms_62 2c_i. The correct final answer (–)59 (%) earns all three marks, so it is listed as accepted for MP1 and MP2."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "2a_ii",
+   "class": "avp_flag",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_w24_ms_41.json",
+   "base_leaf_sha256": "2b8a1a4aabd074db3b2f1c8dfac666403f1ea2ca476c97a540dd374271c51ac4",
+   "base_state": "det refusal: det leaf defect: avp_flag",
+   "parent_id": "2a",
+   "leaf_marks": 4,
+   "pdf_page": 7,
+   "printed_text": "any four from:\nabstain from sexual contact ;\ncondoms / femidom ;\ntesting / screening ;\ncontact tracing ;\neducation (about, risks / how it is transmitted / prevention) ;\nuse of antibiotics ;\nno sharing of needles ;\nusing screened blood for transfusions ;\nvaccination ;\nAVP ;\n[4]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "abstain from sexual contact",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p1"
+     },
+     {
+      "point": "condoms / femidom",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p2"
+     },
+     {
+      "point": "testing / screening",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p3"
+     },
+     {
+      "point": "contact tracing",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p4"
+     },
+     {
+      "point": "education (about, risks / how it is transmitted / prevention)",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p5"
+     },
+     {
+      "point": "use of antibiotics",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p6"
+     },
+     {
+      "point": "no sharing of needles",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p7"
+     },
+     {
+      "point": "using screened blood for transfusions",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p8"
+     },
+     {
+      "point": "vaccination",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p9"
+     },
+     {
+      "point": "AVP (any other valid way of controlling the spread of STIs; no example printed)",
+      "marks": 1,
+      "is_optional": true,
+      "avp": true,
+      "id": "p10"
+     }
+    ],
+    "marks": 4,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       },
+       {
+        "kind": "point",
+        "point_id": "p7"
+       },
+       {
+        "kind": "point",
+        "point_id": "p8"
+       },
+       {
+        "kind": "point",
+        "point_id": "p9"
+       },
+       {
+        "kind": "point",
+        "point_id": "p10"
+       }
+      ],
+      "cap": 4
+     }
+    },
+    "notes": "any four from (cap 4). No AVP example is printed."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7",
+      "p8",
+      "p9",
+      "p10"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p10"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    }
+   ]
+  },
+  {
+   "question_id": "2b_ii",
+   "class": "avp_flag",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_w24_ms_41.json",
+   "base_leaf_sha256": "5187f55c87d111bd2a189423d1ad574c8414301cabae015eea0d61f4eb027442",
+   "base_state": "det refusal: det leaf defect: avp_flag",
+   "parent_id": "2b",
+   "leaf_marks": 3,
+   "pdf_page": 7,
+   "printed_text": "any three from:\nsecondary sexual characteristics ;\nstart of, the menstrual cycle / AW ;\nhips widen ;\ngrowth of breasts ;\ngrowth of, pubic / body, hair ;\nAVP ;\n[3]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "secondary sexual characteristics",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p1"
+     },
+     {
+      "point": "start of, the menstrual cycle / AW",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": true,
+      "id": "p2"
+     },
+     {
+      "point": "hips widen",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p3"
+     },
+     {
+      "point": "growth of breasts",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p4"
+     },
+     {
+      "point": "growth of, pubic / body, hair",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p5"
+     },
+     {
+      "point": "AVP (any other valid role of oestrogen at puberty; no example printed)",
+      "marks": 1,
+      "is_optional": true,
+      "avp": true,
+      "id": "p6"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       }
+      ],
+      "cap": 3
+     }
+    },
+    "notes": "any three from (cap 3). No AVP example is printed."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p6"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p3",
+      "p4"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "2c",
+   "class": "blank_labels",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_w24_ms_41.json",
+   "base_leaf_sha256": "a8315626ca0a966b99145d3f408ed834454d5d83a068b8a547d315322e8cb94c",
+   "base_state": "det refusal: det leaf defect: blank_labels",
+   "parent_id": "2",
+   "leaf_marks": 6,
+   "pdf_page": 7,
+   "printed_text": "antibiotics ;\nnatural ;\nsequence ;\nalleles ;\nionising ;\nmeiosis ;\n[6]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "blank 'Bacteria can be killed by drugs called ____ .': antibiotics",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "blank 'is an example of ____ selection.': natural",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "blank 'Gene mutations are caused by random changes in the ____ of bases in DNA': sequence",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "blank 'and result in the formation of new ____ in the bacteria.': alleles",
+      "marks": 1,
+      "id": "p4"
+     },
+     {
+      "point": "blank 'Mutation rates can be increased by ____ radiation and some chemicals.': ionising",
+      "marks": 1,
+      "id": "p5"
+     },
+     {
+      "point": "blank 'another source of genetic variation is a type of nuclear division called ____ .': meiosis",
+      "marks": 1,
+      "id": "p6"
+     }
+    ],
+    "marks": 6,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       }
+      ]
+     }
+    },
+    "notes": "Sentence completion; the blanks are named from the question paper so that each word is marked in its own blank."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6"
+     ],
+     "expect": 6
+    },
+    {
+     "awarded": [
+      "p2",
+      "p5"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "3a_ii",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: table_cells",
+   "parent_id": "3a",
+   "leaf_marks": 5,
+   "pdf_page": 8,
+   "printed_text": "name | function or use | letter from Fig. 3.1\nflagellum | movement / AW | B\ncell membrane | controls what goes in and out (of the cell) | G\nribosome | protein synthesis | D\ncell wall | prevents (cell) bursting / provides support | A\nplasmid | used in genetic modification | C\n;;;;;\n[5]\nGuidance: one mark for each correct row",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "row with name 'flagellum' given: function or use movement / AW; letter from Fig. 3.1 B",
+      "marks": 1,
+      "owtte": true,
+      "id": "p1"
+     },
+     {
+      "point": "row with letter 'G' given: name cell membrane; function or use controls what goes in and out (of the cell)",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "row with function 'protein synthesis' given: name ribosome; letter from Fig. 3.1 D",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "row with name 'cell wall' given: function or use prevents (cell) bursting / provides support; letter from Fig. 3.1 A",
+      "marks": 1,
+      "id": "p4"
+     },
+     {
+      "point": "row with function 'used by humans in genetic modification' given: name plasmid; letter from Fig. 3.1 C",
+      "marks": 1,
+      "id": "p5"
+     }
+    ],
+    "marks": 5,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       }
+      ]
+     }
+    },
+    "notes": "Guidance: one mark for each correct row.\nTable 3.1 (question paper) gives one cell per row: 'flagellum', 'G', 'protein synthesis', 'cell wall', 'used by humans in genetic modification' (shaded in the mark scheme). The candidate fills the two blank cells of each row; a row earns its mark only when both of its blank cells are correct."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5"
+     ],
+     "expect": 5
+    },
+    {
+     "awarded": [
+      "p1",
+      "p4"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "3c",
+   "class": "ora_in_text",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_w24_ms_41.json",
+   "base_leaf_sha256": "f379c959459cdd497a5c835ee7f2519a3de7c34b74c17730897d305dfea8f7fe",
+   "base_state": "det refusal: det leaf defect: ora_in_text",
+   "parent_id": "3",
+   "leaf_marks": 4,
+   "pdf_page": 8,
+   "printed_text": "any four from:\n1 cholera / bacterium / pathogen, produces a toxin ;\n2 (toxin) causes secretion of chloride ions ;\n3 into lumen / small intestine ;\n4 (loss of ions) increases / AW, water potential within cell ; ora\n5 water moves out of cells / blood ;\n6 down water potential gradient / from high to low water potential ;\n7 (out) by osmosis / through the partially permeable membranes ;\n8 (causing) diarrhoea / watery faeces / AW ;\n9 resulting in loss of water (from the body) ;\n[4]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "1 cholera / bacterium / pathogen, produces a toxin",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p1"
+     },
+     {
+      "point": "2 (toxin) causes secretion of chloride ions",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p2"
+     },
+     {
+      "point": "3 into lumen / small intestine",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p3"
+     },
+     {
+      "point": "4 (loss of ions) increases / AW, water potential within cell (ora)",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": true,
+      "id": "p4"
+     },
+     {
+      "point": "5 water moves out of cells / blood",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p5"
+     },
+     {
+      "point": "6 down water potential gradient / from high to low water potential",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p6"
+     },
+     {
+      "point": "7 (out) by osmosis / through the partially permeable membranes",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p7"
+     },
+     {
+      "point": "8 (causing) diarrhoea / watery faeces / AW",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": true,
+      "id": "p8"
+     },
+     {
+      "point": "9 resulting in loss of water (from the body)",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p9"
+     }
+    ],
+    "marks": 4,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       },
+       {
+        "kind": "point",
+        "point_id": "p7"
+       },
+       {
+        "kind": "point",
+        "point_id": "p8"
+       },
+       {
+        "kind": "point",
+        "point_id": "p9"
+       }
+      ],
+      "cap": 4
+     }
+    },
+    "notes": "any four from (cap 4). Point 4: ora (or reverse argument) is printed after the ';' of that row only."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7",
+      "p8",
+      "p9"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p4",
+      "p8"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "3d",
+   "class": "avp_flag",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_w24_ms_41.json",
+   "base_leaf_sha256": "f85659618d94bb61e49e5879126ccff4aa0e0c46bf181aa2445cfd8410063e32",
+   "base_state": "det refusal: det leaf defect: avp_flag",
+   "parent_id": "3",
+   "leaf_marks": 6,
+   "pdf_page": 9,
+   "printed_text": "any six from\n1 ref. to active / long-term, immunity ;\n2 vaccine contains weakened / dead / AW, bacteria / pathogen ;\n3 ref. to antigens of pathogen ;\n4 (antigen) stimulates an immune response ;\n5 lymphocytes make antibodies ;\n6 antibodies bind to, antigen ;\n7 ref. to, specificity / complementary (shape to antigen / pathogen) ;\n8 ref. to forming memory cells ;\n9 ref. to mass vaccination (programmes) ;\n10 person to person transmission interrupted / AW ;\n11 AVP ;\n[6]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "1 ref. to active / long-term, immunity",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p1"
+     },
+     {
+      "point": "2 vaccine contains weakened / dead / AW, bacteria / pathogen",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": true,
+      "id": "p2"
+     },
+     {
+      "point": "3 ref. to antigens of pathogen",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p3"
+     },
+     {
+      "point": "4 (antigen) stimulates an immune response",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p4"
+     },
+     {
+      "point": "5 lymphocytes make antibodies",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p5"
+     },
+     {
+      "point": "6 antibodies bind to, antigen",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p6"
+     },
+     {
+      "point": "7 ref. to, specificity / complementary (shape to antigen / pathogen)",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p7"
+     },
+     {
+      "point": "8 ref. to forming memory cells",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p8"
+     },
+     {
+      "point": "9 ref. to mass vaccination (programmes)",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p9"
+     },
+     {
+      "point": "10 person to person transmission interrupted / AW",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": true,
+      "id": "p10"
+     },
+     {
+      "point": "11 AVP (any other valid point about vaccination; no example printed)",
+      "marks": 1,
+      "is_optional": true,
+      "avp": true,
+      "id": "p11"
+     }
+    ],
+    "marks": 6,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       },
+       {
+        "kind": "point",
+        "point_id": "p7"
+       },
+       {
+        "kind": "point",
+        "point_id": "p8"
+       },
+       {
+        "kind": "point",
+        "point_id": "p9"
+       },
+       {
+        "kind": "point",
+        "point_id": "p10"
+       },
+       {
+        "kind": "point",
+        "point_id": "p11"
+       }
+      ],
+      "cap": 6
+     }
+    },
+    "notes": "any six from (cap 6). No AVP example is printed. In point 8 the word 'forming' carries a wavy (not solid) underline, unlike the solid underlines used for required words elsewhere in this mark scheme; it is not enforced as a required word here."
+   },
+   "doubts": [
+    "RESOLVED by the unit lead from the page image: the thin wavy line under 'forming' is a spell-check squiggle, not Cambridge's solid underline; no required word.",
+    "3d point 8: 'forming' has a wavy underline in the print (possibly a word-processor artefact rather than the 'underline = word required' convention); not encoded as underlined_required."
+   ],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7",
+      "p8",
+      "p9",
+      "p10",
+      "p11"
+     ],
+     "expect": 6
+    },
+    {
+     "awarded": [
+      "p11"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 4
+    }
+   ]
+  },
+  {
+   "question_id": "4a",
+   "class": "bold_and",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_w24_ms_41.json",
+   "base_leaf_sha256": "0f340281738b34e4d847bfd5976b7016cb8881ad8c4e5dda26263a2835ee4bb8",
+   "base_state": "det refusal: det leaf defect: bold_and",
+   "parent_id": "4",
+   "leaf_marks": 1,
+   "pdf_page": 10,
+   "printed_text": "first gap: central and second gap: peripheral ;\n[1]\nGuidance: both needed for the mark",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "first gap 'The ____ nervous system consists of the brain and spinal cord': central and second gap 'the ____ nervous system consists of the nerves outside the brain and spinal cord': peripheral",
+      "marks": 1,
+      "condition": "'and' is bold; guidance: both needed for the mark (central in the first gap and peripheral in the second)",
+      "id": "p1"
+     }
+    ],
+    "marks": 1,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    },
+    "notes": "Guidance: both needed for the mark. Blank wording from the question paper."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "4b_i",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: table_cells",
+   "parent_id": "4b",
+   "leaf_marks": 2,
+   "pdf_page": 10,
+   "printed_text": "T | P | S | Q | N | M | R ;;\n[2]\nGuidance: MP1 for P first and M at the end\nMP2 for S, Q, N in that order but in any position in relation to P and M",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "MP1: P first and M at the end (of the five boxes between the given T and R)",
+      "marks": 1,
+      "accept": [
+       "T P S Q N M R"
+      ],
+      "id": "p1"
+     },
+     {
+      "point": "MP2: S, Q, N in that order but in any position in relation to P and M",
+      "marks": 1,
+      "accept": [
+       "T P S Q N M R"
+      ],
+      "id": "p2"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "notes": "Sequence boxes: the question gives T (first box) and R (last box); the candidate writes the other five letters (M effector, N motor neurone, P receptor cell, Q relay neurone, S sensory neurone). Correct sequence: T P S Q N M R. MP1 for P first and M at the end; MP2 for S, Q, N in that order but in any position in relation to P and M ('any' is italic). The full correct sequence earns both marks."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "4b_ii",
+   "class": "avp_example",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_w24_ms_41.json",
+   "base_leaf_sha256": "92815174911cb4e67d28de51f61f2dd42c95f4e610bfa3d35bb5c48c4daa6f5b",
+   "base_state": "det refusal: det leaf defect: avp_example",
+   "parent_id": "4b",
+   "leaf_marks": 2,
+   "pdf_page": 10,
+   "printed_text": "any two from:\ntouch ;\ntemperature ;\nAVP ;\n[2]\nGuidance (AVP): e.g. pressure / pain",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "touch",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p1"
+     },
+     {
+      "point": "temperature",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p2"
+     },
+     {
+      "point": "AVP (e.g. pressure / pain)",
+      "marks": 1,
+      "is_optional": true,
+      "avp": true,
+      "id": "p3"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ],
+      "cap": 2
+     }
+    },
+    "notes": "any two from (cap 2). AVP guidance: e.g. pressure / pain."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "4b_iii",
+   "class": "lost_accept",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_w24_ms_41.json",
+   "base_leaf_sha256": "d7d5fdcfd535ffbf0dda069222e726a811878dc59ced1b6e5278ba1595b80ac1",
+   "base_state": "det refusal: det leaf defect: lost_accept",
+   "parent_id": "4b",
+   "leaf_marks": 1,
+   "pdf_page": 10,
+   "printed_text": "circular / radial, muscle ;\n[1]\nGuidance: A iris",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "circular / radial, muscle",
+      "marks": 1,
+      "accept": [
+       "iris"
+      ],
+      "underlined_required": [
+       "muscle"
+      ],
+      "id": "p1"
+     }
+    ],
+    "marks": 1,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    },
+    "notes": "'muscle' is underlined. Guidance: A iris (moved from a leaf note into the point's accept)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "4c",
+   "class": "partial_underline",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_w24_ms_41.json",
+   "base_leaf_sha256": "afe93abf5e1466ef1037165121538db96aac2a5f6837ae5b1a455605422cba1e",
+   "base_state": "det refusal: det leaf defect: partial_underline",
+   "parent_id": "4",
+   "leaf_marks": 5,
+   "pdf_page": 10,
+   "printed_text": "total of five from:\n1 only the first neurone releases neurotransmitters ;\n2 only the second neurone has (complementary) receptors ;\n\nmax four from:\n3 ref. to neurotransmitter (molecules) ;\n4 (neurotransmitter is released) from vesicles ;\n5 into the synaptic gap ;\n6 the junction between the neurones is the synapse ;\n7 (neurotransmitter molecules) diffuse (across the gap) ;\n8 ref. to receptors are complementary in shape (to neurotransmitter) ;\n9 (neurotransmitter molecules) bind with receptors (on the next neurone) ;\n10 impulse is then stimulated (in the next neurone) ;\n[5]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "1 only the first neurone releases neurotransmitters",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "2 only the second neurone has (complementary) receptors",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "max four from: 3 ref. to neurotransmitter (molecules)",
+      "marks": 1,
+      "is_optional": true,
+      "condition": "'neuro' of neurotransmitter is underlined: the word must be neurotransmitter (not just 'transmitter' / 'chemical')",
+      "id": "p3"
+     },
+     {
+      "point": "max four from: 4 (neurotransmitter is released) from vesicles",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p4"
+     },
+     {
+      "point": "max four from: 5 into the synaptic gap",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p5"
+     },
+     {
+      "point": "max four from: 6 the junction between the neurones is the synapse",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p6"
+     },
+     {
+      "point": "max four from: 7 (neurotransmitter molecules) diffuse (across the gap)",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p7"
+     },
+     {
+      "point": "max four from: 8 ref. to receptors are complementary in shape (to neurotransmitter)",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p8"
+     },
+     {
+      "point": "max four from: 9 (neurotransmitter molecules) bind with receptors (on the next neurone)",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p9"
+     },
+     {
+      "point": "max four from: 10 impulse is then stimulated (in the next neurone)",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p10"
+     }
+    ],
+    "marks": 5,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p3"
+         },
+         {
+          "kind": "point",
+          "point_id": "p4"
+         },
+         {
+          "kind": "point",
+          "point_id": "p5"
+         },
+         {
+          "kind": "point",
+          "point_id": "p6"
+         },
+         {
+          "kind": "point",
+          "point_id": "p7"
+         },
+         {
+          "kind": "point",
+          "point_id": "p8"
+         },
+         {
+          "kind": "point",
+          "point_id": "p9"
+         },
+         {
+          "kind": "point",
+          "point_id": "p10"
+         }
+        ],
+        "cap": 4
+       }
+      ],
+      "cap": 5
+     }
+    },
+    "notes": "total of five from: points 1 and 2, plus max four from points 3-10 (group cap 4, overall cap 5). In point 3 the letters 'neuro' of neurotransmitter are underlined. The italic lead-in 'max four from:' is repeated on each row it governs."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7",
+      "p8",
+      "p9",
+      "p10"
+     ],
+     "expect": 5
+    },
+    {
+     "awarded": [
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7",
+      "p8",
+      "p9",
+      "p10"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    }
+   ]
+  },
+  {
+   "question_id": "5b",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: table_cells",
+   "parent_id": "5",
+   "leaf_marks": 5,
+   "pdf_page": 11,
+   "printed_text": "parental genotypes: parent 3 XᵇY and parent 4 XᴮXᵇ ;\ngametes: Xᵇ , Y/0/- and Xᴮ, Xᵇ ;\noffspring genotypes | XᴮXᵇ, | XᴮY | XᵇXᵇ | XᵇY ;\noffspring phenotypes | normal (colour vision) female | normal (colour vision) male | colour-blind female | colour-blind male ;\nprobability: 0.5 / 50% ;\n[5]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "parental genotypes: parent 3 XᵇY and parent 4 XᴮXᵇ",
+      "marks": 1,
+      "condition": "'and' is bold: both parental genotypes (parent 3 XᵇY and parent 4 XᴮXᵇ) are required for the mark",
+      "id": "p1"
+     },
+     {
+      "point": "gametes: Xᵇ , Y/0/- (parent 3) and Xᴮ, Xᵇ (parent 4)",
+      "marks": 1,
+      "condition": "'and' is bold: the gametes of both parents (Xᵇ and Y / 0 / - ; Xᴮ and Xᵇ) are required for the mark",
+      "id": "p2"
+     },
+     {
+      "point": "offspring genotypes: XᴮXᵇ, XᴮY, XᵇXᵇ, XᵇY",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "offspring phenotypes: XᴮXᵇ normal (colour vision) female, XᴮY normal (colour vision) male, XᵇXᵇ colour-blind female, XᵇY colour-blind male",
+      "marks": 1,
+      "id": "p4"
+     },
+     {
+      "point": "probability (of offspring having red-green colour blindness): 0.5 / 50%",
+      "marks": 1,
+      "id": "p5"
+     }
+    ],
+    "marks": 5,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       }
+      ]
+     }
+    },
+    "notes": "Genetic diagram (parent 3, red-green colour-blind male x parent 4, heterozygous female with normal colour vision). Alleles are superscripts on X: Xᴮ normal colour vision, Xᵇ red-green colour blindness (the text extraction had lost the superscripts; checked on the page image). Y/0/- : the Y gamete may be written Y, 0 or -. One mark for each row marked ';' (five). The phenotype row is marked against the genotype in the same column."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5"
+     ],
+     "expect": 5
+    },
+    {
+     "awarded": [
+      "p3",
+      "p4",
+      "p5"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "6a",
+   "class": "lost_accept",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_w24_ms_41.json",
+   "base_leaf_sha256": "95eaf0bbe840758ae3054fb62d7113b937c22d4adeac5948aae79a8dd1e3c013",
+   "base_state": "det refusal: det leaf defect: lost_accept",
+   "parent_id": "6",
+   "leaf_marks": 1,
+   "pdf_page": 12,
+   "printed_text": "fungus / fungi ;\n[1]\nGuidance: A Penicillium",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "fungus / fungi",
+      "marks": 1,
+      "accept": [
+       "Penicillium"
+      ],
+      "condition": "in the accepted 'Penicillium' the letters 'um' are underlined: the genus name must end '-ium' (not 'penicillin', the product)",
+      "id": "p1"
+     }
+    ],
+    "marks": 1,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    },
+    "notes": "Guidance: A Penicillium (italic, with 'um' underlined to separate it from penicillin)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "6b",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: unmarked_rows",
+   "parent_id": "6",
+   "leaf_marks": 3,
+   "pdf_page": 12,
+   "printed_text": "X: lag (phase)\nY: log (phase) / exponential (phase)\nZ: stationary (phase)\n[3]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "X: lag (phase)",
+      "marks": 1,
+      "condition": "the 'a' of lag is underlined: the spelling must show 'lag', clearly separate from 'log'",
+      "id": "p1"
+     },
+     {
+      "point": "Y: log (phase) / exponential (phase)",
+      "marks": 1,
+      "condition": "the 'o' of log is underlined: when 'log' is used the spelling must show 'log', clearly separate from 'lag'",
+      "id": "p2"
+     },
+     {
+      "point": "Z: stationary (phase)",
+      "marks": 1,
+      "id": "p3"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "notes": "Three labelled answer lines X, Y, Z (growth stages on Fig. 6.1). The print has no ';' in this cell; with a tariff of 3 and three separate labelled answer lines, one mark per line is certain (the sister papers mark each phase separately). Letter underlines: lag with 'a' underlined, log with 'o' underlined."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "6c_ii",
+   "class": "avp_example",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_w24_ms_41.json",
+   "base_leaf_sha256": "349fbc485fbbcdfbb2a7e77748a718a6dcbe7acabd62a83a221ab2aef1195500",
+   "base_state": "det refusal: det leaf defect: avp_example",
+   "parent_id": "6c",
+   "leaf_marks": 3,
+   "pdf_page": 12,
+   "printed_text": "any three from:\nrespiration, produces heat ;\nref. to enzymes (in organisms) ;\n(enzymes are) denatured by excess heat ;\nto keep (the fermenter) at the optimum (temperature) ;\nfor maximum yield of product ; ora\nAVP ;\n[3]\nGuidance (AVP): e.g. so that the microorganisms are not killed",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "respiration, produces heat",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p1"
+     },
+     {
+      "point": "ref. to enzymes (in organisms)",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p2"
+     },
+     {
+      "point": "(enzymes are) denatured by excess heat",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p3"
+     },
+     {
+      "point": "to keep (the fermenter) at the optimum (temperature)",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p4"
+     },
+     {
+      "point": "for maximum yield of product (ora)",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p5"
+     },
+     {
+      "point": "AVP (e.g. so that the microorganisms are not killed)",
+      "marks": 1,
+      "is_optional": true,
+      "avp": true,
+      "id": "p6"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       }
+      ],
+      "cap": 3
+     }
+    },
+    "notes": "any three from (cap 3). 'ora' is printed after the ';' of the 'maximum yield' row. AVP guidance: e.g. so that the microorganisms are not killed."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p6"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p5"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "6c_iv",
+   "class": "avp_flag",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_w24_ms_41.json",
+   "base_leaf_sha256": "5d2f6c633ec1d3fbb661b49066c4143655a528094bd576204c5f1609a0a55d7a",
+   "base_state": "det refusal: det leaf defect: avp_flag",
+   "parent_id": "6c",
+   "leaf_marks": 2,
+   "pdf_page": 12,
+   "printed_text": "any two from:\ninsulin ;\nmycoprotein ;\nAVP ;\n[2]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "insulin",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p1"
+     },
+     {
+      "point": "mycoprotein",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p2"
+     },
+     {
+      "point": "AVP (any other valid commercial product made using fermenters; no example printed)",
+      "marks": 1,
+      "is_optional": true,
+      "avp": true,
+      "id": "p3"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ],
+      "cap": 2
+     }
+    },
+    "notes": "any two from (cap 2). No AVP example is printed."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    }
+   ]
+  }
+ ]
+}

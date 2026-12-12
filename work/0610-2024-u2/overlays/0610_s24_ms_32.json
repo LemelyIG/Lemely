@@ -1,0 +1,1787 @@
+{
+ "format": "l8r-overlay-1",
+ "stem": "0610_s24_ms_32",
+ "ms_pdf": "0610_s24_ms_32.pdf",
+ "ms_pdf_sha256": "691c201efcc481e4cdd2a6f817ab2a0d6df9ff009fb6611740ed813ead20870e",
+ "entries": [
+  {
+   "question_id": "1b_iii",
+   "class": "lost_bold_and",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_s24_ms_32.json",
+   "base_leaf_sha256": "3298a37b9d97b346bac034b601c7f40ad790c255dbb9ed12e2e5c197185744be",
+   "base_state": "det refusal: det leaf defect: lost_bold_and",
+   "parent_id": "1b",
+   "leaf_marks": 2,
+   "pdf_page": 5,
+   "printed_text": "(as temperature increases) the rate of photosynthesis increases, and then decreases ;\noptimum / AW, temperature is, 24±1ºC\nOR maximum / AW, rate of photosynthesis is 47 arbitrary units\nOR no photosynthesis at, 0 ºC / (after) 43 ºC ;\n[2]\n('and' printed in bold)",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "(as temperature increases) the rate of photosynthesis increases, and then decreases",
+      "marks": 1,
+      "condition": "'and' is printed in bold: both parts are required - the rate increases and then decreases",
+      "id": "p1"
+     },
+     {
+      "point": "optimum / AW, temperature is, 24±1ºC OR maximum / AW, rate of photosynthesis is 47 arbitrary units OR no photosynthesis at, 0 ºC / (after) 43 ºC",
+      "marks": 1,
+      "owtte": true,
+      "id": "p2"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "notes": "The bold 'and' in the first point joins two required parts (increases, then decreases); the det leaf lost the bold. The second point is one marking point with three printed OR alternatives."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "1c_ii",
+   "class": "avp_flag",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_s24_ms_32.json",
+   "base_leaf_sha256": "324f941a84a6c3fed54fc25a3e0aed9e21ba7f1d9b441b9976efc913d7ac6fb6",
+   "base_state": "det refusal: det leaf defect: avp_flag",
+   "parent_id": "1c",
+   "leaf_marks": 1,
+   "pdf_page": 5,
+   "printed_text": "cellulose / AVP ;\n[1]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "cellulose",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p1"
+     },
+     {
+      "point": "AVP (any other valid point; no example printed)",
+      "marks": 1,
+      "is_optional": true,
+      "avp": true,
+      "id": "p2"
+     }
+    ],
+    "marks": 1,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ],
+      "cap": 1
+     }
+    },
+    "notes": "Printed 'cellulose / AVP': cellulose, or any other valid answer, for the 1 mark (cap 1)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "2a_i",
+   "class": "avp_flag",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_s24_ms_32.json",
+   "base_leaf_sha256": "6dada77817502daab785235652780da756b7f0d066d88bdc39af0d066b604e7d",
+   "base_state": "det refusal: det leaf defect: avp_flag",
+   "parent_id": "2a",
+   "leaf_marks": 3,
+   "pdf_page": 6,
+   "printed_text": "any three from:\nto increase surface area ;\nfor chemical digestion ;\nby (named) enzymes ;\nAVP ;\n[3]\nGuidance (AVP): e.g. ease of movement in the digestive system / so that it is more easily swallowed / prevent choking",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "to increase surface area",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p1"
+     },
+     {
+      "point": "for chemical digestion",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p2"
+     },
+     {
+      "point": "by (named) enzymes",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p3"
+     },
+     {
+      "point": "AVP (e.g. ease of movement in the digestive system / so that it is more easily swallowed / prevent choking)",
+      "marks": 1,
+      "avp": true,
+      "is_optional": true,
+      "id": "p4"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       }
+      ],
+      "cap": 3
+     }
+    },
+    "notes": "Guidance (AVP): e.g. ease of movement in the digestive system / so that it is more easily swallowed / prevent choking.\n'any three from', 1 mark each, capped at 3; the AVP row is flagged avp with its printed example."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p1",
+      "p4"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "2b_i",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: guidance_rule",
+   "parent_id": "2b",
+   "leaf_marks": 2,
+   "pdf_page": 6,
+   "printed_text": "[matching lines drawn from three tooth pictures to the boxes 'canine', 'incisor', 'molar'] ;;\n[2]\nGuidance: R each additional line\nall 3 correct = 2 marks\n1 or 2 correct = 1 mark",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "line from the top tooth picture (chisel-shaped crown, single root) to the box 'incisor'",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "line from the middle tooth picture (broad crown, several roots) to the box 'molar'",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "line from the bottom tooth picture (pointed crown, single long root) to the box 'canine'",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "all 3 lines correct (top tooth to 'incisor', middle tooth to 'molar', bottom tooth to 'canine') with no additional line",
+      "marks": 1,
+      "condition": "awarded only when all three correct lines are drawn and no additional or wrong line is drawn",
+      "id": "p4"
+     },
+     {
+      "point": "an additional / wrong line (first)",
+      "marks": 0,
+      "id": "p5"
+     },
+     {
+      "point": "an additional / wrong line (second)",
+      "marks": 0,
+      "id": "p6"
+     },
+     {
+      "point": "an additional / wrong line (third)",
+      "marks": 0,
+      "id": "p7"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "penalty",
+          "base": {
+           "kind": "sum",
+           "children": [
+            {
+             "kind": "point",
+             "point_id": "p1"
+            },
+            {
+             "kind": "point",
+             "point_id": "p2"
+            },
+            {
+             "kind": "point",
+             "point_id": "p3"
+            }
+           ]
+          },
+          "extras": [
+           {
+            "kind": "point",
+            "point_id": "p5"
+           },
+           {
+            "kind": "point",
+            "point_id": "p6"
+           },
+           {
+            "kind": "point",
+            "point_id": "p7"
+           }
+          ],
+          "allowed": 3,
+          "per": 1
+         }
+        ],
+        "cap": 1
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       }
+      ]
+     }
+    },
+    "notes": "Guidance: R each additional line; all 3 correct = 2 marks; 1 or 2 correct = 1 mark.\nQuestion: 'Draw one straight line from each box on the left to a box on the right to match each tooth to its name. Draw three lines.' The matching lines are printed as a picture; all three are unambiguous on the image: top picture (incisor shape) - incisor, middle picture (molar with several roots) - molar, bottom picture (pointed tooth) - canine.\nEncoded as: the correct lines p1-p3 inside a penalty node (three lines allowed; each additional or wrong line p5-p7 is an answer given, so every line beyond three cancels one correct line, never below 0), that result capped at 1 (1 or 2 correct = 1 mark), plus p4 (1 mark) only when all three lines are correct with no additional line (all 3 correct = 2 marks). Three extras are enough to reach 0."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p5"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p5",
+      "p6"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p5",
+      "p6",
+      "p7"
+     ],
+     "expect": 0
+    },
+    {
+     "awarded": [
+      "p1",
+      "p5"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "2c",
+   "class": "labels_lost",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_s24_ms_32.json",
+   "base_leaf_sha256": "1e30a49ee5a71c8d79f13f089c1f803cda47dcbc3dab116e47164babce5033af",
+   "base_state": "det refusal: det leaf defect: labels_lost",
+   "parent_id": "2",
+   "leaf_marks": 4,
+   "pdf_page": 6,
+   "printed_text": "A enamel ;\nB dentine ;\nC pulp / nerves ;\nD cement ;\n[4]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "answer line 'A' (part labelled A in Fig. 2.1): enamel",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "answer line 'B' (part labelled B in Fig. 2.1): dentine",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "answer line 'C' (part labelled C in Fig. 2.1): pulp / nerves",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "answer line 'D' (part labelled D in Fig. 2.1): cement",
+      "marks": 1,
+      "id": "p4"
+     }
+    ],
+    "marks": 4,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       }
+      ]
+     }
+    },
+    "notes": "Question: 'State the names of the parts labelled A, B, C and D in Fig. 2.1.' with answer lines A, B, C, D; each point names its answer line."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "3a",
+   "class": "split_marks",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_s24_ms_32.json",
+   "base_leaf_sha256": "44e530d9ae53023f923facb5fcabe19b2761305e4a8fbf72bbc9935bd4d1ef86",
+   "base_state": "det refusal: det leaf defect: split_marks",
+   "parent_id": "3",
+   "leaf_marks": 2,
+   "pdf_page": 7,
+   "printed_text": "[Fig. 3.1, section through a stem, with a label line to a vascular bundle labelled] phloem ;;\n[2]\nGuidance: MP1 correct naming of phloem labelled anywhere\nMP2 label line to correct structure",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "MP1: correct naming of phloem labelled anywhere",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "MP2: label line to correct structure, i.e. a label line to the phloem (in a vascular bundle)",
+      "marks": 1,
+      "id": "p2"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "notes": "Guidance: MP1 correct naming of phloem labelled anywhere; MP2 label line to correct structure.\nQuestion: 'Use a label line and label to identify and name a structure that transports sucrose in Fig. 3.1.' The marks cell 'phloem ;;' is two separate marks (the mark scheme figure draws the line to the outer part of a vascular bundle)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "3b",
+   "class": "labels_lost",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_s24_ms_32.json",
+   "base_leaf_sha256": "662d715f329af91a7c2b9328bedafa83e1d779871dc29de278179cf0ddaae0c1",
+   "base_state": "det refusal: det leaf defect: labels_lost",
+   "parent_id": "3",
+   "leaf_marks": 6,
+   "pdf_page": 7,
+   "printed_text": "root hair ;\nosmosis ;\nroot cortex ;\nmesophyll ;\nstomata ;\ntranspiration ;\n[6]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "blank 'Plants absorb water molecules from the soil through ____ cells': root hair",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "blank 'by the process of ____': osmosis",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "blank 'Water molecules then move into ____ cells and then into the xylem': root cortex",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "blank 'From the xylem, the water molecules move into ____ cells in the leaf': mesophyll",
+      "marks": 1,
+      "id": "p4"
+     },
+     {
+      "point": "blank 'Water vapour diffuses out of the leaves through the ____': stomata",
+      "marks": 1,
+      "id": "p5"
+     },
+     {
+      "point": "blank 'The loss of water vapour from leaves is called ____': transpiration",
+      "marks": 1,
+      "id": "p6"
+     }
+    ],
+    "marks": 6,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       }
+      ]
+     }
+    },
+    "notes": "Question 3(b): complete the sentences about water uptake in a plant using words or phrases from the list (active transport, cuticle, mesophyll, osmosis, photosynthesis, respiration, root cortex, root hair, stomata, transpiration). The six printed answers fill the six blanks in order; each point names its blank from the question paper."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6"
+     ],
+     "expect": 6
+    },
+    {
+     "awarded": [
+      "p1",
+      "p6"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "4a",
+   "class": "labels_lost",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_s24_ms_32.json",
+   "base_leaf_sha256": "9bc36162c1f493e36e6655c4be8315df7d331386a8b9378c71c554c45c834117",
+   "base_state": "det refusal: det leaf defect: labels_lost",
+   "parent_id": "4",
+   "leaf_marks": 2,
+   "pdf_page": 7,
+   "printed_text": "pump ;\nvalves ;\n[2]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "blank 'The circulatory system is a system of blood vessels with a ____': pump",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "blank '... and ____ to ensure one-way flow of blood': valves",
+      "marks": 1,
+      "id": "p2"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "notes": "Question 4(a): 'The circulatory system is a system of blood vessels with a ____ and ____ to ensure one-way flow of blood.' Each point names its blank from the question paper."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "4b_ii",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: guidance_rule",
+   "parent_id": "4b",
+   "leaf_marks": 2,
+   "pdf_page": 7,
+   "printed_text": "a tick on each of:\nAs age increases the resting heart rate decreases till age 40 and then increases. ;\nFrom age 5 to 10 the resting heart rate decreases by 25 bpm. ;\n[2]\nGuidance: R each additional tick",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "a tick on: As age increases the resting heart rate decreases till age 40 and then increases.",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "a tick on: From age 5 to 10 the resting heart rate decreases by 25 bpm.",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "an additional / wrong tick (first), i.e. a tick on any other statement",
+      "marks": 0,
+      "id": "p3"
+     },
+     {
+      "point": "an additional / wrong tick (second), i.e. a tick on any other statement",
+      "marks": 0,
+      "id": "p4"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "penalty",
+      "base": {
+       "kind": "sum",
+       "children": [
+        {
+         "kind": "point",
+         "point_id": "p1"
+        },
+        {
+         "kind": "point",
+         "point_id": "p2"
+        }
+       ]
+      },
+      "extras": [
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       }
+      ],
+      "allowed": 2,
+      "per": 1
+     }
+    },
+    "notes": "Guidance: R each additional tick.\nQuestion: 'Tick (✓) two correct conclusions that can be drawn from the data shown in Table 4.1.' Five statements; the three wrong ones are 'As age increases, the resting heart rate decreases.', 'The difference between the maximum and minimum resting heart rates was 50 bpm.' and 'The highest resting heart rate was at 5 years old.'\nEncoded as a penalty node: two ticks allowed; each additional / wrong tick (p3, p4) is an answer given, so every tick beyond two costs a mark (never below 0)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 0
+    },
+    {
+     "awarded": [
+      "p1",
+      "p3"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "4c",
+   "class": "split_marks",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_s24_ms_32.json",
+   "base_leaf_sha256": "879cbef648af729634614cd4dcf52ac9882b9c11a110590fc69e7610c603ae3b",
+   "base_state": "det refusal: det leaf defect: split_marks",
+   "parent_id": "4",
+   "leaf_marks": 2,
+   "pdf_page": 8,
+   "printed_text": "136(%) ;;\n[2]\nGuidance: MP1 correct calculation to any number of decimal places\nMP2 correct rounding to a whole number\necf from incorrect MP1 for MP2",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "correct calculation to any number of decimal places (MP1)",
+      "marks": 1,
+      "accept": [
+       "136(%)"
+      ],
+      "id": "p1"
+     },
+     {
+      "point": "136(%): correct rounding to a whole number (MP2, ecf from incorrect MP1)",
+      "marks": 1,
+      "id": "p2"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "notes": "Guidance: MP1 correct calculation to any number of decimal places; MP2 correct rounding to a whole number; ecf from incorrect MP1 for MP2.\n'136(%) ;;' is two marks, encoded as in the corpus precedent 0610_m23_ms_62 2c_i. Question: resting heart rate 72 bpm, 170 bpm at the end of exercise; percentage change to the nearest whole number ((170 - 72) / 72 x 100 = 136.11..., working derived from the question data, not printed in the mark scheme). The correct final answer 136(%) earns both marks, so it is also listed as accepted for p1; an unrounded answer earns MP1 only."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "5a_ii",
+   "class": "lost_accept",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_s24_ms_32.json",
+   "base_leaf_sha256": "f2a7489be57180e3b6497bb07f7114d90b7b4877f2ebb17379fb690903b3f8ae",
+   "base_state": "det refusal: det leaf defect: lost_accept",
+   "parent_id": "5a",
+   "leaf_marks": 1,
+   "pdf_page": 9,
+   "printed_text": "nucleus ;\n[1]\nGuidance: A mitochondria",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "nucleus",
+      "marks": 1,
+      "accept": [
+       "mitochondria"
+      ],
+      "id": "p1"
+     }
+    ],
+    "marks": 1,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    },
+    "notes": "Guidance: A mitochondria (moved from notes into the point's accept)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "5c_iii",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: guidance_rule",
+   "parent_id": "5c",
+   "leaf_marks": 1,
+   "pdf_page": 9,
+   "printed_text": "homozygous recessive ;\n[1]\nGuidance: R each additional circle",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "homozygous recessive (circled)",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "an additional / wrong circle (on 'heterozygous' or 'homozygous dominant')",
+      "marks": 0,
+      "id": "p2"
+     }
+    ],
+    "marks": 1,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "penalty",
+      "base": {
+       "kind": "sum",
+       "children": [
+        {
+         "kind": "point",
+         "point_id": "p1"
+        }
+       ]
+      },
+      "extras": [
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ],
+      "allowed": 1,
+      "per": 1
+     }
+    },
+    "notes": "Guidance: R each additional circle.\nQuestion: 'Circle the correct description of the genotype of person 3 in Fig. 5.1.' (heterozygous / homozygous dominant / homozygous recessive). Encoded as a penalty node: one circle allowed; an additional or wrong circle (p2) is an answer given, so the correct circle plus any other circle scores 0."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 0
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 0
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "5d",
+   "class": "lost_accept",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_s24_ms_32.json",
+   "base_leaf_sha256": "e96a2ac54e3836f18e8a4c46c3d90be8c3a1fc4833c8db82edee7e17e2bec499",
+   "base_state": "det refusal: det leaf defect: lost_accept",
+   "parent_id": "5",
+   "leaf_marks": 4,
+   "pdf_page": 9,
+   "printed_text": "parental gametes: A a x a a ;\noffspring genotypes: Aa (Aa) aa (aa) ;\noffspring phenotypes:\nunaffected (unaffected) albinism (albinism) ;\nratio 1:1 ;\n[4]\nGuidance: A ecf from previous step\n(ratio row) A 2:2 / 50:50 / 50%",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "parental gametes: A a x a a",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "offspring genotypes: Aa (Aa) aa (aa)",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "offspring phenotypes: unaffected (unaffected) albinism (albinism)",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "ratio of unaffected people : people with albinism: 1:1",
+      "marks": 1,
+      "accept": [
+       "2:2",
+       "50:50",
+       "50%"
+      ],
+      "id": "p4"
+     }
+    ],
+    "marks": 4,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       }
+      ]
+     }
+    },
+    "notes": "Guidance: A ecf from previous step (each step may be credited from the candidate's previous step). Ratio row: A 2:2 / 50:50 / 50% (moved into the ratio point's accept). The question gives parental genotypes Aa x aa; the ratio line reads 'ratio of unaffected people : people with albinism'."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p2",
+      "p4"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "6a_i",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: table_cells",
+   "parent_id": "6a",
+   "leaf_marks": 4,
+   "pdf_page": 9,
+   "printed_text": "[Fig. 6.1, bacterial cell, with labels written on the answer lines]\nribosome (upper label line on the left)\ncell [membrane] (lower label line on the left)\ncytoplasm (top label line on the right)\ncircular DNA (middle label line on the right)\ncell wall (bottom label line on the right)\n[4]\nGuidance: 5 correct = 4 marks\n3 or 4 correct = 3 marks\n2 correct = 2 marks\n1 correct = 1 mark",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "label 'ribosome': on the upper answer line on the left (label line to a dot in the cytoplasm)",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "label 'cell membrane': on the lower answer line on the left (label line to the inner boundary of the cell)",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "label 'cytoplasm': on the top answer line on the right (label line to the inside of the cell)",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "label 'circular DNA': on the middle answer line on the right (label line to the coiled strand in the centre)",
+      "marks": 1,
+      "id": "p4"
+     },
+     {
+      "point": "label 'cell wall': on the bottom answer line on the right (label line to the outer boundary of the cell)",
+      "marks": 1,
+      "id": "p5"
+     },
+     {
+      "point": "all 5 labels correct (ribosome, cell membrane, cytoplasm, circular DNA, cell wall)",
+      "marks": 1,
+      "condition": "awarded only when all five labels are correct",
+      "id": "p6"
+     }
+    ],
+    "marks": 4,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p1"
+         },
+         {
+          "kind": "point",
+          "point_id": "p2"
+         },
+         {
+          "kind": "point",
+          "point_id": "p3"
+         },
+         {
+          "kind": "point",
+          "point_id": "p4"
+         },
+         {
+          "kind": "point",
+          "point_id": "p5"
+         }
+        ],
+        "cap": 3
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       }
+      ]
+     }
+    },
+    "notes": "Guidance: 5 correct = 4 marks; 3 or 4 correct = 3 marks; 2 correct = 2 marks; 1 correct = 1 mark.\nQuestion: 'Complete Fig. 6.1 by using the words in the list to label these structures on the answer lines provided.' List: cell membrane, cell wall, circular DNA, cytoplasm, ribosome ('plasmid' is already labelled). The mark scheme figure prints the lower-left label as 'cell' (the rest is cut off by the figure); 'cell wall' is printed on the bottom-right line, so the only list word left for the lower-left line is 'cell membrane', and on the question paper that line goes to the inner boundary inside the cell wall.\nEncoded as the five labels capped at 3, plus p6 (1 mark) only when all five are correct."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p4",
+      "p5"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "6a_iii",
+   "class": "list_as_one_point",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_s24_ms_32.json",
+   "base_leaf_sha256": "c3cd79c1729d763629ae3eefb5684d85111e10e9cc8a062eae74b224783369d1",
+   "base_state": "det refusal: det leaf defect: list_as_one_point",
+   "parent_id": "6a",
+   "leaf_marks": 1,
+   "pdf_page": 10,
+   "printed_text": "any one from:\nstore / source, of genetic material / genes / DNA ;\nused to transfer genetic material from one cell to another / conjugation ;\ncode to make proteins ;\nAVP ;\n[1]\nGuidance (AVP): e.g. resist, toxic substances / antibiotics",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "store / source, of genetic material / genes / DNA",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p1"
+     },
+     {
+      "point": "used to transfer genetic material from one cell to another / conjugation",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p2"
+     },
+     {
+      "point": "code to make proteins",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p3"
+     },
+     {
+      "point": "AVP (e.g. resist, toxic substances / antibiotics)",
+      "marks": 1,
+      "avp": true,
+      "is_optional": true,
+      "id": "p4"
+     }
+    ],
+    "marks": 1,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       }
+      ],
+      "cap": 1
+     }
+    },
+    "notes": "Guidance (AVP): e.g. resist, toxic substances / antibiotics.\n'any one from:' -> four 1-mark points capped at 1 (the det leaf kept the whole list as one point)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p3",
+      "p4"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "6c",
+   "class": "avp_flag",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_s24_ms_32.json",
+   "base_leaf_sha256": "cf8a823162044e84c803847773f3b6bc7875f491407d0bcefb43e89351e809b1",
+   "base_state": "det refusal: det leaf defect: avp_flag",
+   "parent_id": "6",
+   "leaf_marks": 3,
+   "pdf_page": 10,
+   "printed_text": "any three from:\nfish / other aquatic life, die ;\ndecreased biodiversity ;\nfood chains / webs, are affected / described ;\n(source of) pollution / toxins / named pollutants, enter water ;\nIdea of occurrence / spread, of disease ;\nhabitat destruction ;\nAVP ;\n[3]\nGuidance: (pollution row) A eutrophication; (AVP) e.g. less oxygen in the water / algal blooms",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "fish / other aquatic life, die",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p1"
+     },
+     {
+      "point": "decreased biodiversity",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p2"
+     },
+     {
+      "point": "food chains / webs, are affected / described",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p3"
+     },
+     {
+      "point": "(source of) pollution / toxins / named pollutants, enter water",
+      "marks": 1,
+      "is_optional": true,
+      "accept": [
+       "eutrophication"
+      ],
+      "id": "p4"
+     },
+     {
+      "point": "Idea of occurrence / spread, of disease",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p5"
+     },
+     {
+      "point": "habitat destruction",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p6"
+     },
+     {
+      "point": "AVP (e.g. less oxygen in the water / algal blooms)",
+      "marks": 1,
+      "avp": true,
+      "is_optional": true,
+      "id": "p7"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       },
+       {
+        "kind": "point",
+        "point_id": "p7"
+       }
+      ],
+      "cap": 3
+     }
+    },
+    "notes": "Guidance: A eutrophication (printed beside the pollution row; in that point's accept); AVP e.g. less oxygen in the water / algal blooms.\n'any three from', 1 mark each, capped at 3."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p4",
+      "p7"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "7a_ii",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: table_cells",
+   "parent_id": "7a",
+   "leaf_marks": 6,
+   "pdf_page": 11,
+   "printed_text": "name of endocrine gland | letter from Fig. 5.1 | hormone gland secretes | one function of hormone\ntestes | G ; | testosterone ; | development of secondary sexual characteristics during puberty\npancreas | H ; | insulin | decreases blood glucose concentration ;\nadrenal (gland) ; | E | adrenaline | increases breathing rate / increases heart rate / increases pupil diameter ;\n[6]\nGuidance (adrenal row, function): A (adrenaline) increases blood glucose concentration ;",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "row 'testes': letter from Fig. 7.1: G",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "row 'testes': hormone secreted by gland: testosterone",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "row 'pancreas': letter from Fig. 7.1: H",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "row 'pancreas' (insulin): one function of hormone: decreases blood glucose concentration",
+      "marks": 1,
+      "id": "p4"
+     },
+     {
+      "point": "row with letter E (adrenaline): name of endocrine gland: adrenal (gland)",
+      "marks": 1,
+      "id": "p5"
+     },
+     {
+      "point": "row 'adrenaline' (letter E): one function of hormone: increases breathing rate / increases heart rate / increases pupil diameter",
+      "marks": 1,
+      "accept": [
+       "(adrenaline) increases blood glucose concentration"
+      ],
+      "id": "p6"
+     }
+    ],
+    "marks": 6,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       }
+      ]
+     }
+    },
+    "notes": "Table 7.1 (complete the table). Given in the question: testes, development of secondary sexual characteristics during puberty, pancreas, insulin, E, adrenaline. Six ';' marked cells, one mark each. The mark scheme column header prints 'letter from Fig. 5.1'; the figure in the question paper is Fig. 7.1 (letters D, E, F, G, H), and the question paper column headers are 'letter from Fig. 7.1' and 'hormone secreted by gland'. Guidance (adrenal function): A (adrenaline) increases blood glucose concentration."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6"
+     ],
+     "expect": 6
+    },
+    {
+     "awarded": [
+      "p1",
+      "p5"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "7b",
+   "class": "lost_accept",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_s24_ms_32.json",
+   "base_leaf_sha256": "3c6e4fce47972ff6470f8a8dbf591c5f243f600165ee3bd7af1eefe93a670b50",
+   "base_state": "det refusal: det leaf defect: lost_accept",
+   "parent_id": "7",
+   "leaf_marks": 1,
+   "pdf_page": 11,
+   "printed_text": "in the blood ;\n[1]\nGuidance: A in the plasma",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "in the blood",
+      "marks": 1,
+      "accept": [
+       "in the plasma"
+      ],
+      "id": "p1"
+     }
+    ],
+    "marks": 1,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    },
+    "notes": "Guidance: A in the plasma (moved from notes into the point's accept)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "7c_i",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: table_cells",
+   "parent_id": "7c",
+   "leaf_marks": 2,
+   "pdf_page": 11,
+   "printed_text": "type of control | speed of action | duration of effect\nnervous | fast(er) / AW / instant | short(er)\nhormonal | slow(er) | long(er)\n;;\n[2]\nGuidance: one mark per column",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "column 'speed of action': nervous fast(er) / AW / instant and hormonal slow(er)",
+      "marks": 1,
+      "owtte": true,
+      "id": "p1"
+     },
+     {
+      "point": "column 'duration of effect': nervous short(er) and hormonal long(er)",
+      "marks": 1,
+      "id": "p2"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "notes": "Guidance: one mark per column.\nTable 7.2 comparing nervous and hormonal control; the 'type of control' column is given in the question. One mark per column: the column's mark needs both its cells (nervous and hormonal) correct."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "8",
+   "class": "labels_lost",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_s24_ms_32.json",
+   "base_leaf_sha256": "839ada9616119a08b7334311adf617b0ed08a5bc40693e70ba5f0125ab5df6ca",
+   "base_state": "det refusal: det leaf defect: labels_lost",
+   "parent_id": null,
+   "leaf_marks": 4,
+   "pdf_page": 12,
+   "printed_text": "A attracts, insects / (named) pollinator ;\nB produces / contains, female sex cells, female gametes / ovules ;\nC produces / contains / releases, male sex cells, male gametes / pollen ;\nD receives pollen (grains) / site of pollination or description ;\n[4]\nGuidance (row B): A site of fertilisation / where seeds develop",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "answer line 'A' (function of part A in Fig. 8.1): attracts, insects / (named) pollinator",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "answer line 'B' (function of part B in Fig. 8.1): produces / contains, female sex cells, female gametes / ovules",
+      "marks": 1,
+      "accept": [
+       "site of fertilisation",
+       "where seeds develop"
+      ],
+      "id": "p2"
+     },
+     {
+      "point": "answer line 'C' (function of part C in Fig. 8.1): produces / contains / releases, male sex cells, male gametes / pollen",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "answer line 'D' (function of part D in Fig. 8.1): receives pollen (grains) / site of pollination or description",
+      "marks": 1,
+      "id": "p4"
+     }
+    ],
+    "marks": 4,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       }
+      ]
+     }
+    },
+    "notes": "Question: 'State the function of each of the parts labelled A to D in Fig. 8.1.' Guidance printed beside row B: A site of fertilisation / where seeds develop (in point B's accept)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  }
+ ]
+}

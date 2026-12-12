@@ -1,0 +1,756 @@
+{
+ "format": "l8r-overlay-1",
+ "stem": "0610_s24_ms_53",
+ "ms_pdf": "0610_s24_ms_53.pdf",
+ "ms_pdf_sha256": "8c97bb37a88e9c9c40cb12a58444ff366ee545cab93edbd80a05df29339241a1",
+ "entries": [
+  {
+   "question_id": "1a_v",
+   "class": "lost_accept",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_s24_ms_53.json",
+   "base_leaf_sha256": "a837c9388ff8a121a169590860183ad576cc421563a574fd198e6eaea8ca9e52",
+   "base_state": "det refusal: det leaf defect: lost_accept",
+   "parent_id": "1a",
+   "leaf_marks": 2,
+   "pdf_page": 5,
+   "printed_text": "error in step 8:\nhard to determine the maximum height / (surface of the) foam is uneven ;\n\nimprovement:\nmeasure the volume of gas produced ;\n[2]\nGuidance (improvement): A description of method used to measure the volume of gas produced e.g. collect the gas, under water in a measuring cylinder / in a gas syringe",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "error in step 8: hard to determine the maximum height / (surface of the) foam is uneven",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "improvement: measure the volume of gas produced",
+      "marks": 1,
+      "accept": [
+       "description of method used to measure the volume of gas produced e.g. collect the gas, under water in a measuring cylinder / in a gas syringe"
+      ],
+      "id": "p2"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "notes": "Guidance (improvement row): A description of method used to measure the volume of gas produced e.g. collect the gas, under water in a measuring cylinder / in a gas syringe (moved from notes into that point's accept)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "1b",
+   "class": "lost_accept",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_s24_ms_53.json",
+   "base_leaf_sha256": "eb5c27ba3d1f80de71a387f8249a9d113ca3825dd01743595163fd841a81e35e",
+   "base_state": "det refusal: det leaf defect: lost_accept",
+   "parent_id": "1",
+   "leaf_marks": 2,
+   "pdf_page": 6,
+   "printed_text": "test: add DCPIP (solution) ;\nresult: (solution) decolorises / AW ;\n[2]\n('DCPIP' is underlined)\nGuidance (result): A colourless / clear / transparent",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "test: add DCPIP (solution)",
+      "marks": 1,
+      "underlined_required": [
+       "DCPIP"
+      ],
+      "id": "p1"
+     },
+     {
+      "point": "result: (solution) decolorises / AW",
+      "marks": 1,
+      "owtte": true,
+      "accept": [
+       "colourless",
+       "clear",
+       "transparent"
+      ],
+      "id": "p2"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "notes": "Guidance (result row): A colourless / clear / transparent (moved from notes into that point's accept). 'DCPIP' underlined."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "1c",
+   "class": "lead_in",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_s24_ms_53.json",
+   "base_leaf_sha256": "70e58c3d249c6c265c098dd7d23e45c55d8915587403880563e28134eb8085a5",
+   "base_state": "det refusal: det leaf defect: lead_in",
+   "parent_id": "1",
+   "leaf_marks": 6,
+   "pdf_page": 7,
+   "printed_text": "total of six from:\n\nindependent variable:\n1 two temperatures ;\n\ndependent variable:\n2 time taken for, a positive result for reducing sugar / negative result for starch ;\n\n3 & 4 details of method ;;\nmax two from:\n• method of maintaining two temperatures\n• use of iodine test or / use of Benedict’s test\n• idea of taking samples at intervals\n\n5 & 6 constant variables ;;\nmax two from:\n• concentration of starch\n• volume of starch\n• concentration of amylase\n• volume of amylase\n• pH\n• sampling interval/time\n• volume/concentration of testing agent\n\n7 two or more repeats ;\n\n8 relevant safety precaution ;\n[6]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "independent variable: two temperatures",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "dependent variable: time taken for, a positive result for reducing sugar / negative result for starch",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "details of method: method of maintaining two temperatures",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "details of method: use of iodine test or / use of Benedict’s test",
+      "marks": 1,
+      "id": "p4"
+     },
+     {
+      "point": "details of method: idea of taking samples at intervals",
+      "marks": 1,
+      "id": "p5"
+     },
+     {
+      "point": "constant variables: concentration of starch",
+      "marks": 1,
+      "id": "p6"
+     },
+     {
+      "point": "constant variables: volume of starch",
+      "marks": 1,
+      "id": "p7"
+     },
+     {
+      "point": "constant variables: concentration of amylase",
+      "marks": 1,
+      "id": "p8"
+     },
+     {
+      "point": "constant variables: volume of amylase",
+      "marks": 1,
+      "id": "p9"
+     },
+     {
+      "point": "constant variables: pH",
+      "marks": 1,
+      "id": "p10"
+     },
+     {
+      "point": "constant variables: sampling interval/time",
+      "marks": 1,
+      "id": "p11"
+     },
+     {
+      "point": "constant variables: volume/concentration of testing agent",
+      "marks": 1,
+      "id": "p12"
+     },
+     {
+      "point": "two or more repeats",
+      "marks": 1,
+      "id": "p13"
+     },
+     {
+      "point": "relevant safety precaution",
+      "marks": 1,
+      "id": "p14"
+     }
+    ],
+    "marks": 6,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p3"
+         },
+         {
+          "kind": "point",
+          "point_id": "p4"
+         },
+         {
+          "kind": "point",
+          "point_id": "p5"
+         }
+        ],
+        "cap": 2
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p6"
+         },
+         {
+          "kind": "point",
+          "point_id": "p7"
+         },
+         {
+          "kind": "point",
+          "point_id": "p8"
+         },
+         {
+          "kind": "point",
+          "point_id": "p9"
+         },
+         {
+          "kind": "point",
+          "point_id": "p10"
+         },
+         {
+          "kind": "point",
+          "point_id": "p11"
+         },
+         {
+          "kind": "point",
+          "point_id": "p12"
+         }
+        ],
+        "cap": 2
+       },
+       {
+        "kind": "point",
+        "point_id": "p13"
+       },
+       {
+        "kind": "point",
+        "point_id": "p14"
+       }
+      ],
+      "cap": 6
+     }
+    },
+    "notes": "'total of six from' eight marking points: 1 independent variable; 2 dependent variable; 3 & 4 'details of method' max two from three bullets (group cap 2); 5 & 6 'constant variables' max two from seven bullets (group cap 2); 7 repeats; 8 safety; total capped at 6 (the det rule already carried the caps). The italic lead-ins are repeated on every bullet they govern. The wavy line under 'time' in MP2 is a spell-check squiggle, not a solid underline, so it is not a required word."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7",
+      "p8",
+      "p9",
+      "p10",
+      "p11",
+      "p12",
+      "p13",
+      "p14"
+     ],
+     "expect": 6
+    },
+    {
+     "awarded": [
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7",
+      "p8",
+      "p9",
+      "p10",
+      "p11",
+      "p12"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p6",
+      "p13"
+     ],
+     "expect": 5
+    },
+    {
+     "awarded": [
+      "p13",
+      "p14"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "2a_ii",
+   "class": "split_marks",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_s24_ms_53.json",
+   "base_leaf_sha256": "f1ab3e05f35e28c496ce100731eeb0b8bbae8a2c5d723611107d2cfeac1456d1",
+   "base_state": "det refusal: det leaf defect: split_marks",
+   "parent_id": "2a",
+   "leaf_marks": 3,
+   "pdf_page": 8,
+   "printed_text": "92 ±2 (mm) ;\n(×)20 / (×)21 ;;\n[3]\nGuidance: MP1 correct measurement of line PQ\nMP2 correct calculation of magnification to any number of decimal places\nMP3 correct rounding to a whole number\n\nR MP2 if unit of measurement given with the calculated value\n\necf from previous mark point if supported by working",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "92 ±2 (mm): correct measurement of line PQ (MP1)",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "correct calculation of magnification to any number of decimal places (MP2, ecf from previous mark point if supported by working)",
+      "marks": 1,
+      "accept": [
+       "(×)20 / (×)21"
+      ],
+      "condition": "R MP2 if unit of measurement given with the calculated value",
+      "id": "p2"
+     },
+     {
+      "point": "(×)20 / (×)21: correct rounding to a whole number (MP3, ecf from previous mark point if supported by working)",
+      "marks": 1,
+      "id": "p3"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "notes": "Guidance: MP1 correct measurement of line PQ; MP2 correct calculation of magnification to any number of decimal places; MP3 correct rounding to a whole number; R MP2 if unit of measurement given with the calculated value; ecf from previous mark point if supported by working.\n'(×)20 / (×)21 ;;' is MP2 and MP3, split into two 1-mark points as in the corpus precedent 0610_m23_ms_62 2c_i; the correct whole-number answer also shows the calculation, so it is accepted for MP2 (subject to the printed R on a unit)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "2a_iii",
+   "class": "lost_underline",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_s24_ms_53.json",
+   "base_leaf_sha256": "8fe21ecc3107982f57019c132e8df9e907e59ced09b362543ddaa2214873d6f2",
+   "base_state": "det refusal: det leaf defect: lost_underline",
+   "parent_id": "2a",
+   "leaf_marks": 3,
+   "pdf_page": 8,
+   "printed_text": "any three from:\nAcrophylla is larger ; ora\nAcrophylla has rounded ends / Lonchodes has flattened ends ;\nAcrophylla has hole at the tip / Lonchodes has a projection ;\nAcrophylla has a flattened area with no holes (at the front) / Lonchodes does not have a flattened area (at the front) ;\nLonchodes has a base / Acrophylla does not have a base ;\nthe patterns on the surface ;\n[3]\n('er' of 'larger' is underlined)\nGuidance: AW throughout",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "Acrophylla is larger ; ora",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": true,
+      "accept": [
+       "(ora) Lonchodes is smaller"
+      ],
+      "condition": "the letters 'er' of 'larger' are underlined: a comparative is required (larger, or smaller under ora)",
+      "id": "p1"
+     },
+     {
+      "point": "Acrophylla has rounded ends / Lonchodes has flattened ends",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": true,
+      "id": "p2"
+     },
+     {
+      "point": "Acrophylla has hole at the tip / Lonchodes has a projection",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": true,
+      "id": "p3"
+     },
+     {
+      "point": "Acrophylla has a flattened area with no holes (at the front) / Lonchodes does not have a flattened area (at the front)",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": true,
+      "id": "p4"
+     },
+     {
+      "point": "Lonchodes has a base / Acrophylla does not have a base",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": true,
+      "id": "p5"
+     },
+     {
+      "point": "the patterns on the surface",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": true,
+      "id": "p6"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       }
+      ],
+      "cap": 3
+     }
+    },
+    "notes": "Guidance: AW throughout (owtte on every point).\n'any three from', 1 mark each, capped at 3. In MP1 the letters 'er' of 'larger' are underlined (a comparative is required) and ora is printed; the det leaf lost both. In MP4 the words 'Lonchodes does not have a flattened area' are printed in grey type; kept as printed."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2",
+      "p5"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "2b_i",
+   "class": "lost_condition",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_s24_ms_53.json",
+   "base_leaf_sha256": "ad2020c7f1ecee7b3fc72373a7d9d4d6f444218f29f221ab9297798f645e775b",
+   "base_state": "det refusal: det leaf defect: lost_condition",
+   "parent_id": "2b",
+   "leaf_marks": 1,
+   "pdf_page": 8,
+   "printed_text": "start: 52 / 53 / 54 (mm)\nand\nafter 30 minutes: 16 / 17 / 18 (mm) ;\n[1]\n('and' is bold)",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "start: 52 / 53 / 54 (mm) and after 30 minutes: 16 / 17 / 18 (mm)",
+      "marks": 1,
+      "condition": "bold 'and': both readings (start and after 30 minutes) must be correct for the mark",
+      "id": "p1"
+     }
+    ],
+    "marks": 1,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    },
+    "notes": "One mark for both readings; the bold 'and' joins two required parts (det leaf lost the condition)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "2b_ii",
+   "class": "split_marks",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_s24_ms_53.json",
+   "base_leaf_sha256": "34d3119527e3e8b93b1d957495eb84d4680054fed53603f0ff281b7124529469",
+   "base_state": "det refusal: det leaf defect: split_marks",
+   "parent_id": "2b",
+   "leaf_marks": 2,
+   "pdf_page": 9,
+   "printed_text": "7.065 / 7.07 / 7.1 / 7 (mm³) ;;\n[2]\nGuidance: MP1 correct calculation of difference from 2(b)(i) as 36 (mm)\nMP2 correctly calculating volume of the cylinder (using the formula πr²h) with a radius 0.25 mm and length 36 mm to any number of decimal places\n\necf from incorrect MP1",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "correct calculation of difference from 2(b)(i) as 36 (mm) (MP1)",
+      "marks": 1,
+      "accept": [
+       "7.065 / 7.07 / 7.1 / 7 (mm³)"
+      ],
+      "id": "p1"
+     },
+     {
+      "point": "7.065 / 7.07 / 7.1 / 7 (mm³): correctly calculating volume of the cylinder (using the formula πr²h) with a radius 0.25 mm and length 36 mm to any number of decimal places (MP2, ecf from incorrect MP1)",
+      "marks": 1,
+      "id": "p2"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "notes": "Guidance: MP1 correct calculation of difference from 2(b)(i) as 36 (mm); MP2 correctly calculating volume of the cylinder (using the formula πr²h) with a radius 0.25 mm and length 36 mm to any number of decimal places; ecf from incorrect MP1.\n'7.065 / 7.07 / 7.1 / 7 (mm³) ;;' is two 1-mark points; a correct final volume needs the 36 mm difference, so it is accepted for MP1; a wrong difference used correctly in πr²h earns MP2 (ecf). Superscripts (mm³, r²) written inline."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "2b_iii",
+   "class": "lost_accept",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_s24_ms_53.json",
+   "base_leaf_sha256": "24531618df6b7305b8cd564d350352b5ca967dd0ab16ffbd4643c2de60b5580b",
+   "base_state": "det refusal: det leaf defect: lost_accept",
+   "parent_id": "2b",
+   "leaf_marks": 1,
+   "pdf_page": 9,
+   "printed_text": "0.2 / 0.23 / 0.24, (mm³ per minute) ;\n[1]\nGuidance: ecf from 2(b)(ii)\nA answer to 2(b)(ii) divided by 30 to any number of decimal places",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "0.2 / 0.23 / 0.24, (mm³ per minute)",
+      "marks": 1,
+      "accept": [
+       "answer to 2(b)(ii) divided by 30 to any number of decimal places"
+      ],
+      "id": "p1"
+     }
+    ],
+    "marks": 1,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    },
+    "notes": "Guidance: ecf from 2(b)(ii); A answer to 2(b)(ii) divided by 30 to any number of decimal places (moved from notes into accept)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  }
+ ]
+}

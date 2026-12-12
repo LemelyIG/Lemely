@@ -1,0 +1,1126 @@
+{
+ "format": "l8r-overlay-1",
+ "stem": "0610_s24_ms_52",
+ "ms_pdf": "0610_s24_ms_52.pdf",
+ "ms_pdf_sha256": "023859c19f20f3f4ac3efb00671252c7129e93d5c6102efa2f7766dcb00182a0",
+ "entries": [
+  {
+   "question_id": "1a_i",
+   "class": "lost_accept",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_s24_ms_52.json",
+   "base_leaf_sha256": "774648e62117b8426a4ea06840436de5c1bbe310c162b2782ae08b0090779b0d",
+   "base_state": "det refusal: det leaf defect: lost_accept",
+   "parent_id": "1a",
+   "leaf_marks": 1,
+   "pdf_page": 5,
+   "printed_text": "20 (cm³) ;\n[1]\nGuidance: A 18",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "20 (cm³)",
+      "marks": 1,
+      "accept": [
+       "18"
+      ],
+      "id": "p1"
+     }
+    ],
+    "marks": 1,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    },
+    "notes": "Guidance: A 18 (moved from notes into accept)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "1a_iii",
+   "class": "lost_condition",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_s24_ms_52.json",
+   "base_leaf_sha256": "ed3dd270d95f80c13557ad6bb2658e9316829fbb00f2b090c086eccc74eb0cae",
+   "base_state": "det refusal: det leaf defect: lost_condition",
+   "parent_id": "1a",
+   "leaf_marks": 4,
+   "pdf_page": 5,
+   "printed_text": "1 table drawn with headings underlined\nand\nminimum of two, columns / rows ;\n\n2 suitable headings with units for:\n(final acid) concentration (in) mol per dm³\nand\nheight (of yellow agar) (in) mm / cm ;\n\n3 three concentrations and three heights recorded ;\n\n4 all heights show correct trend (1.00 higher than 0.01) ;\n[4]\n(both 'and' lines are bold)",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "table drawn with headings underlined and minimum of two, columns / rows",
+      "marks": 1,
+      "condition": "bold 'and': both headings underlined and a minimum of two columns / rows are required",
+      "id": "p1"
+     },
+     {
+      "point": "suitable headings with units for: (final acid) concentration (in) mol per dm³ and height (of yellow agar) (in) mm / cm",
+      "marks": 1,
+      "condition": "bold 'and': headings with units are required for both concentration and height",
+      "id": "p2"
+     },
+     {
+      "point": "three concentrations and three heights recorded",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "all heights show correct trend (1.00 higher than 0.01)",
+      "marks": 1,
+      "id": "p4"
+     }
+    ],
+    "marks": 4,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       }
+      ]
+     }
+    },
+    "notes": "Table criteria, four 1-mark points. The bold 'and' in MP1 and MP2 joins two required parts; the det leaf lost both conditions. The numbers 1-4 are marking-point numbers, not a lead-in."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p2",
+      "p4"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "1a_vi",
+   "class": "avp",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_s24_ms_52.json",
+   "base_leaf_sha256": "c6ca4ae5537180de65482eb535c2934dc0e21134c304956093d967615a849e98",
+   "base_state": "det refusal: det leaf defect: avp",
+   "parent_id": "1a",
+   "leaf_marks": 1,
+   "pdf_page": 5,
+   "printed_text": "to stop the reaction / AVP ;\n[1]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "to stop the reaction",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p1"
+     },
+     {
+      "point": "AVP",
+      "marks": 1,
+      "is_optional": true,
+      "avp": true,
+      "id": "p2"
+     }
+    ],
+    "marks": 1,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ],
+      "cap": 1
+     }
+    },
+    "notes": "One ';' row 'to stop the reaction / AVP' (1 mark): split so the AVP alternative is marked as AVP. No AVP example is printed."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "1a_viii",
+   "class": "split_marks",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_s24_ms_52.json",
+   "base_leaf_sha256": "ce7ff4c508585f7d07af3e909d2592ad0473556ccdb2940f89b905d8fb88b81e",
+   "base_state": "det refusal: det leaf defect: split_marks",
+   "parent_id": "1a",
+   "leaf_marks": 1,
+   "pdf_page": 5,
+   "printed_text": "any one from:\nhydrochloric acid is corrosive / harmful / irritant ;\nacid / chemicals could splash into the eyes and cause damage / AW ;\n[1]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "hydrochloric acid is corrosive / harmful / irritant",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p1"
+     },
+     {
+      "point": "acid / chemicals could splash into the eyes and cause damage / AW",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": true,
+      "id": "p2"
+     }
+    ],
+    "marks": 1,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ],
+      "cap": 1
+     }
+    },
+    "notes": "'any one from', two ';' rows, cap 1. The det leaf kept both rows (and the heading) as one point."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "1b_ii",
+   "class": "lost_condition",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_s24_ms_52.json",
+   "base_leaf_sha256": "be5954ce9a5a94fa9996d211ff55d687c9d84c239fb58e573282aedb2de7bb77",
+   "base_state": "det refusal: det leaf defect: lost_condition",
+   "parent_id": "1b",
+   "leaf_marks": 4,
+   "pdf_page": 6,
+   "printed_text": "axes labelled with units ;\n\nsuitable linear scale and plotting area occupies at least half the grid in both directions ;\n\nfive points plotted accurately ± half small square ;\n\nsuitable line drawn ;\n[4]\n('and' in the second row is bold)",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "axes labelled with units",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "suitable linear scale and plotting area occupies at least half the grid in both directions",
+      "marks": 1,
+      "condition": "bold 'and': both a suitable linear scale and a plotting area of at least half the grid in both directions are required",
+      "id": "p2"
+     },
+     {
+      "point": "five points plotted accurately ± half small square",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "suitable line drawn",
+      "marks": 1,
+      "id": "p4"
+     }
+    ],
+    "marks": 4,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       }
+      ]
+     }
+    },
+    "notes": "Graph criteria. The bold 'and' in the scale row needs both parts; the det leaf lost it."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p3",
+      "p4"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "1b_iv",
+   "class": "split_marks",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_s24_ms_52.json",
+   "base_leaf_sha256": "d673dd9c32cd7f4c639631b4b52596153ff2d9d5fa43f1cdd19fd29d037e4707",
+   "base_state": "det refusal: det leaf defect: split_marks",
+   "parent_id": "1b",
+   "leaf_marks": 2,
+   "pdf_page": 6,
+   "printed_text": "any two from:\n• temperature\n• concentration of acid\n• volume of acid\n• type / pH , of acid\n• type of agar\n• density / solidity / concentration / volume , of agar\n• concentration of indicator\n• volume of indicator\n• type of indicator\n;;\n[2]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "temperature",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p1"
+     },
+     {
+      "point": "concentration of acid",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p2"
+     },
+     {
+      "point": "volume of acid",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p3"
+     },
+     {
+      "point": "type / pH , of acid",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p4"
+     },
+     {
+      "point": "type of agar",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p5"
+     },
+     {
+      "point": "density / solidity / concentration / volume , of agar",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p6"
+     },
+     {
+      "point": "concentration of indicator",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p7"
+     },
+     {
+      "point": "volume of indicator",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p8"
+     },
+     {
+      "point": "type of indicator",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p9"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       },
+       {
+        "kind": "point",
+        "point_id": "p7"
+       },
+       {
+        "kind": "point",
+        "point_id": "p8"
+       },
+       {
+        "kind": "point",
+        "point_id": "p9"
+       }
+      ],
+      "cap": 2
+     }
+    },
+    "notes": "'any two from', nine bullets sharing ';;' (2 marks): nine optional points, cap 2. The det leaf glued the ';;' onto the last bullet's text; cleaned."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7",
+      "p8",
+      "p9"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p9"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "2a_ii",
+   "class": "split_marks",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_s24_ms_52.json",
+   "base_leaf_sha256": "b946fe2ba0e122f8c8e5d208f41d26cd6ffa6f2d8078d2cafc839ffbe394b108",
+   "base_state": "det refusal: det leaf defect: split_marks",
+   "parent_id": "2a",
+   "leaf_marks": 3,
+   "pdf_page": 7,
+   "printed_text": "31 ±1(mm) ;\n(×) 3.4 ;;\n[3]\nGuidance: MP1 correct measurement of line AB\nMP2 correct calculation to any number of significant figures\nMP3 correct rounding to two significant figures\necf from previous mark point if supported by workings\n\nR MP2 if unit of measurement given with the calculated value\n\n(×) 3.3 (for AB of 30 mm) (×) 3.5 or 3.6 (for AB of 32 mm)",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "31 ±1(mm): correct measurement of line AB (MP1)",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "correct calculation to any number of significant figures (MP2, ecf from previous mark point if supported by workings)",
+      "marks": 1,
+      "accept": [
+       "(×) 3.4",
+       "(×) 3.3 (for AB of 30 mm)",
+       "(×) 3.5 or 3.6 (for AB of 32 mm)"
+      ],
+      "condition": "R MP2 if unit of measurement given with the calculated value",
+      "id": "p2"
+     },
+     {
+      "point": "(×) 3.4: correct rounding to two significant figures (MP3, ecf from previous mark point if supported by workings)",
+      "marks": 1,
+      "accept": [
+       "(×) 3.3 (for AB of 30 mm)",
+       "(×) 3.5 or 3.6 (for AB of 32 mm)"
+      ],
+      "id": "p3"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "notes": "Guidance: MP1 correct measurement of line AB; MP2 correct calculation to any number of significant figures; MP3 correct rounding to two significant figures; ecf from previous mark point if supported by workings; R MP2 if unit of measurement given with the calculated value; (×) 3.3 (for AB of 30 mm) (×) 3.5 or 3.6 (for AB of 32 mm).\nQuestion: magnification = length of line AB / actual width (9 mm). '(×) 3.4 ;;' is MP2 and MP3, split into two 1-mark points as in the corpus precedent 0610_m23_ms_62 2c_i; a correctly rounded answer for the candidate's measurement also shows the calculation, so it is accepted for MP2 (subject to the printed R on a unit)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p1",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "2a_iii",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: table_cells",
+   "parent_id": "2a",
+   "leaf_marks": 3,
+   "pdf_page": 8,
+   "printed_text": "one similarity from:\n• root / radicle / AW, present\n• (any) structure, pointing / AW, downwards\n• seed coat / seed covering / testa / AW, present / split\n• side roots / root hairs, present\n;\n\ntwo differences from:\nP | | Q\nmarks on / darker, seed coat / AW | OR | no marks on / paler, seed coat / AW\nshoot / plumule / stem / stalk | OR | no, shoot / plumule / stem / stalk\n(root is) not, hairy / furry / fibrous / feathery / branched | OR | (root is) hairy / furry / fibrous / feathery / more branched\nthick (side) roots / AW | OR | thin (side) roots / AW\nhas leaves | OR | has no leaves\noval, seed / AW | OR | round, seed / AW\nlarger / longer | OR | smaller / shorter\n;;\n[3]\nGuidance: MP1 similarity 1\nMP2 difference 1\nMP3 difference 2",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "answer line 'similarity 1' (similarity between seedlings P and Q): root / radicle / AW, present",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": true,
+      "id": "p1"
+     },
+     {
+      "point": "answer line 'similarity 1' (similarity between seedlings P and Q): (any) structure, pointing / AW, downwards",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": true,
+      "id": "p2"
+     },
+     {
+      "point": "answer line 'similarity 1' (similarity between seedlings P and Q): seed coat / seed covering / testa / AW, present / split",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": true,
+      "id": "p3"
+     },
+     {
+      "point": "answer line 'similarity 1' (similarity between seedlings P and Q): side roots / root hairs, present",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p4"
+     },
+     {
+      "point": "answer lines 'difference 1' / 'difference 2' (either line; difference between seedlings P and Q): P marks on / darker, seed coat / AW OR Q no marks on / paler, seed coat / AW",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": true,
+      "id": "p5"
+     },
+     {
+      "point": "answer lines 'difference 1' / 'difference 2' (either line; difference between seedlings P and Q): P shoot / plumule / stem / stalk OR Q no, shoot / plumule / stem / stalk",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p6"
+     },
+     {
+      "point": "answer lines 'difference 1' / 'difference 2' (either line; difference between seedlings P and Q): P (root is) not, hairy / furry / fibrous / feathery / branched OR Q (root is) hairy / furry / fibrous / feathery / more branched",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p7"
+     },
+     {
+      "point": "answer lines 'difference 1' / 'difference 2' (either line; difference between seedlings P and Q): P thick (side) roots / AW OR Q thin (side) roots / AW",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": true,
+      "id": "p8"
+     },
+     {
+      "point": "answer lines 'difference 1' / 'difference 2' (either line; difference between seedlings P and Q): P has leaves OR Q has no leaves",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p9"
+     },
+     {
+      "point": "answer lines 'difference 1' / 'difference 2' (either line; difference between seedlings P and Q): P oval, seed / AW OR Q round, seed / AW",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": true,
+      "id": "p10"
+     },
+     {
+      "point": "answer lines 'difference 1' / 'difference 2' (either line; difference between seedlings P and Q): P larger / longer OR Q smaller / shorter",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p11"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p1"
+         },
+         {
+          "kind": "point",
+          "point_id": "p2"
+         },
+         {
+          "kind": "point",
+          "point_id": "p3"
+         },
+         {
+          "kind": "point",
+          "point_id": "p4"
+         }
+        ],
+        "cap": 1
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p5"
+         },
+         {
+          "kind": "point",
+          "point_id": "p6"
+         },
+         {
+          "kind": "point",
+          "point_id": "p7"
+         },
+         {
+          "kind": "point",
+          "point_id": "p8"
+         },
+         {
+          "kind": "point",
+          "point_id": "p9"
+         },
+         {
+          "kind": "point",
+          "point_id": "p10"
+         },
+         {
+          "kind": "point",
+          "point_id": "p11"
+         }
+        ],
+        "cap": 2
+       }
+      ]
+     }
+    },
+    "notes": "Guidance: MP1 similarity 1; MP2 difference 1; MP3 difference 2.\nQuestion: 'Describe one visible similarity and two visible differences between seedling P and seedling Q in Fig. 2.2.' with answer lines 'similarity 1', 'difference 1', 'difference 2'. One similarity from four bullets (one ';', cap 1); two differences from the seven P | OR | Q rows (';;', cap 2): each row is earned by stating the P feature or the matching Q feature. Bold 'one' / 'two' are emphasis."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7",
+      "p8",
+      "p9",
+      "p10",
+      "p11"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p5",
+      "p6",
+      "p7"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p3",
+      "p9"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "2b",
+   "class": "lead_in",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_s24_ms_52.json",
+   "base_leaf_sha256": "b7b4cbf79e4b3d02426b49e14f9db00ba472bd62a757d4824d32b9b95a83a6de",
+   "base_state": "det refusal: det leaf defect: lead_in",
+   "parent_id": "2",
+   "leaf_marks": 3,
+   "pdf_page": 9,
+   "printed_text": "starch: iodine solution ;\n\nreducing sugar:\nBenedict’s solution ;\nheat ;\n[3]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "starch: iodine solution",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "reducing sugar: Benedict’s solution",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "reducing sugar: heat",
+      "marks": 1,
+      "id": "p3"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "notes": "The italic lead-in 'reducing sugar:' governs both the Benedict's solution row and the heat row; repeated on each."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "2c",
+   "class": "lead_in",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_s24_ms_52.json",
+   "base_leaf_sha256": "cd3c5ac6630e8d73bc35511760b297206371459d199046bd9ded5dc7f93a8232",
+   "base_state": "det refusal: det leaf defect: lead_in",
+   "parent_id": "2",
+   "leaf_marks": 6,
+   "pdf_page": 9,
+   "printed_text": "any six from:\n1 independent variable: use at least two different light intensities ;\n\n2, 3 and 4 variables kept constant ;;;\nmax three from:\n• age of plant\n• type / species, of plant\n• (starting) surface area / number of leaves / size / height\n• temperature\n• wind speed / humidity\n• light, wavelength / colour\n• soil type / AW / fertiliser / soil minerals / soil pH\n• volume / amount, of water supplied\n• time\n\n5 and 6 detail of method ;;\nmax two from:\n• method of changing the light intensity e.g. different lamp distances / dimmer switch altered / different bulbs / different lamps / different power lamps / different light sources\n• method of measuring angle of seedling e.g. use a protractor / measure on a photograph / use a ruler to measure from the soil to the top of the seedling\n• use of a heat shield\n\n7 repeat the whole investigation at least two more times ;\n\n8 relevant safety point ;\n[6]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "independent variable: use at least two different light intensities",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "variables kept constant: age of plant",
+      "marks": 1,
+      "owtte": false,
+      "id": "p2"
+     },
+     {
+      "point": "variables kept constant: type / species, of plant",
+      "marks": 1,
+      "owtte": false,
+      "id": "p3"
+     },
+     {
+      "point": "variables kept constant: (starting) surface area / number of leaves / size / height",
+      "marks": 1,
+      "owtte": false,
+      "id": "p4"
+     },
+     {
+      "point": "variables kept constant: temperature",
+      "marks": 1,
+      "owtte": false,
+      "id": "p5"
+     },
+     {
+      "point": "variables kept constant: wind speed / humidity",
+      "marks": 1,
+      "owtte": false,
+      "id": "p6"
+     },
+     {
+      "point": "variables kept constant: light, wavelength / colour",
+      "marks": 1,
+      "owtte": false,
+      "id": "p7"
+     },
+     {
+      "point": "variables kept constant: soil type / AW / fertiliser / soil minerals / soil pH",
+      "marks": 1,
+      "owtte": true,
+      "id": "p8"
+     },
+     {
+      "point": "variables kept constant: volume / amount, of water supplied",
+      "marks": 1,
+      "owtte": false,
+      "id": "p9"
+     },
+     {
+      "point": "variables kept constant: time",
+      "marks": 1,
+      "owtte": false,
+      "id": "p10"
+     },
+     {
+      "point": "detail of method: method of changing the light intensity e.g. different lamp distances / dimmer switch altered / different bulbs / different lamps / different power lamps / different light sources",
+      "marks": 1,
+      "id": "p11"
+     },
+     {
+      "point": "detail of method: method of measuring angle of seedling e.g. use a protractor / measure on a photograph / use a ruler to measure from the soil to the top of the seedling",
+      "marks": 1,
+      "id": "p12"
+     },
+     {
+      "point": "detail of method: use of a heat shield",
+      "marks": 1,
+      "id": "p13"
+     },
+     {
+      "point": "repeat the whole investigation at least two more times",
+      "marks": 1,
+      "id": "p14"
+     },
+     {
+      "point": "relevant safety point",
+      "marks": 1,
+      "id": "p15"
+     }
+    ],
+    "marks": 6,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p2"
+         },
+         {
+          "kind": "point",
+          "point_id": "p3"
+         },
+         {
+          "kind": "point",
+          "point_id": "p4"
+         },
+         {
+          "kind": "point",
+          "point_id": "p5"
+         },
+         {
+          "kind": "point",
+          "point_id": "p6"
+         },
+         {
+          "kind": "point",
+          "point_id": "p7"
+         },
+         {
+          "kind": "point",
+          "point_id": "p8"
+         },
+         {
+          "kind": "point",
+          "point_id": "p9"
+         },
+         {
+          "kind": "point",
+          "point_id": "p10"
+         }
+        ],
+        "cap": 3
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p11"
+         },
+         {
+          "kind": "point",
+          "point_id": "p12"
+         },
+         {
+          "kind": "point",
+          "point_id": "p13"
+         }
+        ],
+        "cap": 2
+       },
+       {
+        "kind": "point",
+        "point_id": "p14"
+       },
+       {
+        "kind": "point",
+        "point_id": "p15"
+       }
+      ],
+      "cap": 6
+     }
+    },
+    "notes": "'any six from' eight marking points: 1 independent variable; 2, 3 and 4 'variables kept constant' max three from nine bullets (group cap 3); 5 and 6 'detail of method' max two from three bullets (group cap 2); 7 repeats; 8 safety; total capped at 6 (the det rule already carried the caps). The italic lead-ins are repeated on every bullet they govern."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7",
+      "p8",
+      "p9",
+      "p10",
+      "p11",
+      "p12",
+      "p13",
+      "p14",
+      "p15"
+     ],
+     "expect": 6
+    },
+    {
+     "awarded": [
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7",
+      "p8",
+      "p9",
+      "p10"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p11",
+      "p12",
+      "p13"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p11",
+      "p14"
+     ],
+     "expect": 4
+    }
+   ]
+  }
+ ]
+}

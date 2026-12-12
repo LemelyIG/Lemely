@@ -1,0 +1,2161 @@
+{
+ "format": "l8r-overlay-1",
+ "stem": "0610_m24_ms_32",
+ "ms_pdf": "0610_m24_ms_32.pdf",
+ "ms_pdf_sha256": "12195f3769b355d4c4d35d025bfe77b474fe3fc4e9ac023f648ecb757b722cd6",
+ "entries": [
+  {
+   "question_id": "1a_i",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: unmarked_rows",
+   "parent_id": "1a",
+   "leaf_marks": 4,
+   "pdf_page": 5,
+   "printed_text": "[matching lines drawn]\ncomponent | function\nplatelets — blood clotting\nred blood cells — transport oxygen\nwhite blood cells — phagocytosis\nwhite blood cells — produce antibodies\n;;;;\n[4]\nGuidance: one mark for each correct line\nR each additional line",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "box 'platelets' linked to box 'blood clotting'",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "box 'red blood cells' linked to box 'transport oxygen'",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "box 'white blood cells' linked to box 'phagocytosis'",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "box 'white blood cells' linked to box 'produce antibodies'",
+      "marks": 1,
+      "id": "p4"
+     },
+     {
+      "point": "an additional / wrong line (first)",
+      "marks": 0,
+      "id": "p5"
+     },
+     {
+      "point": "an additional / wrong line (second)",
+      "marks": 0,
+      "id": "p6"
+     },
+     {
+      "point": "an additional / wrong line (third)",
+      "marks": 0,
+      "id": "p7"
+     },
+     {
+      "point": "an additional / wrong line (fourth)",
+      "marks": 0,
+      "id": "p8"
+     }
+    ],
+    "marks": 4,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "penalty",
+      "base": {
+       "kind": "sum",
+       "children": [
+        {
+         "kind": "point",
+         "point_id": "p1"
+        },
+        {
+         "kind": "point",
+         "point_id": "p2"
+        },
+        {
+         "kind": "point",
+         "point_id": "p3"
+        },
+        {
+         "kind": "point",
+         "point_id": "p4"
+        }
+       ]
+      },
+      "extras": [
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       },
+       {
+        "kind": "point",
+        "point_id": "p7"
+       },
+       {
+        "kind": "point",
+        "point_id": "p8"
+       }
+      ],
+      "allowed": 4,
+      "per": 1
+     }
+    },
+    "notes": "Guidance: one mark for each correct line; R each additional line.\nThe answer is printed as matching lines on a picture (components: platelets, red blood cells, white blood cells; functions: blood clotting, phagocytosis, produce antibodies, transport oxygen). Every line is straight and unambiguous on the image: platelets - blood clotting, red blood cells - transport oxygen, white blood cells - phagocytosis, white blood cells - produce antibodies (white blood cells has two lines). The question says 'Draw lines to link each component with its function or functions. Draw four lines.' Each line beyond four (an additional or wrong line) cancels a mark: penalty with four lines allowed, one 0-mark extras point per possible additional line (four, enough to reach 0), never below 0."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1",
+      "p5"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p5",
+      "p6"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7",
+      "p8"
+     ],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "1a_ii",
+   "class": "cap_not_carried",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_m24_ms_32.json",
+   "base_leaf_sha256": "21ae49ad7c50504117670df0f3e2e1fb3c3e3de1722ecf00601880029e2f3620",
+   "base_state": "det refusal: det leaf defect: cap_not_carried",
+   "parent_id": "1a",
+   "leaf_marks": 2,
+   "pdf_page": 5,
+   "printed_text": "transport ;\n\nany one from:\n(named) blood cell ;\n(named) nutrient ;\n(named) vitamin(s) ;\n(mineral) ions / named ion ;\n(named) hormone ;\nwater ;\ncarbon dioxide ;\nurea ;\nAVP ;\n[2]\nGuidance (AVP): e.g. cholesterol / heat / (plasma) proteins",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "transport",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "(named) blood cell",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p2"
+     },
+     {
+      "point": "(named) nutrient",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p3"
+     },
+     {
+      "point": "(named) vitamin(s)",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p4"
+     },
+     {
+      "point": "(mineral) ions / named ion",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p5"
+     },
+     {
+      "point": "(named) hormone",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p6"
+     },
+     {
+      "point": "water",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p7"
+     },
+     {
+      "point": "carbon dioxide",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p8"
+     },
+     {
+      "point": "urea",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p9"
+     },
+     {
+      "point": "AVP (e.g. cholesterol / heat / (plasma) proteins)",
+      "marks": 1,
+      "is_optional": true,
+      "avp": true,
+      "id": "p10"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p2"
+         },
+         {
+          "kind": "point",
+          "point_id": "p3"
+         },
+         {
+          "kind": "point",
+          "point_id": "p4"
+         },
+         {
+          "kind": "point",
+          "point_id": "p5"
+         },
+         {
+          "kind": "point",
+          "point_id": "p6"
+         },
+         {
+          "kind": "point",
+          "point_id": "p7"
+         },
+         {
+          "kind": "point",
+          "point_id": "p8"
+         },
+         {
+          "kind": "point",
+          "point_id": "p9"
+         },
+         {
+          "kind": "point",
+          "point_id": "p10"
+         }
+        ],
+        "cap": 1
+       }
+      ]
+     }
+    },
+    "notes": "Guidance (AVP): e.g. cholesterol / heat / (plasma) proteins.\n'transport' is one mark; 'any one from' the list of substances is the second mark (group cap 1). The det leaf was a flat pool capped only at 2, which let two list items score both marks without 'transport', and its AVP row was not marked as AVP. Question: 'Describe the function of plasma.'"
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p10"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "1b_ii",
+   "class": "lost_labels",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_m24_ms_32.json",
+   "base_leaf_sha256": "e13c10298da4549cc2cc13889b4ece78527273ef27186b9f9c603baca46ac8fc",
+   "base_state": "det refusal: det leaf defect: lost_labels",
+   "parent_id": "1b",
+   "leaf_marks": 3,
+   "pdf_page": 6,
+   "printed_text": "A (cell) membrane ;\nB nucleus ;\nC mitochondrion ;\n[3]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "answer line 'A': (cell) membrane",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "answer line 'B': nucleus",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "answer line 'C': mitochondrion",
+      "marks": 1,
+      "id": "p3"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "notes": "Question: 'Identify structures A, B and C shown in Fig. 1.1.' with answer lines A, B, C. Each point names its answer line (the det leaf kept the labels as 'A (cell) membrane' etc.)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "1b_iii",
+   "class": "split_marks",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_m24_ms_32.json",
+   "base_leaf_sha256": "f976438bc9608dbd4894c8f314d8c7b469c781df90733facb77362e72288ccad",
+   "base_state": "det refusal: det leaf defect: split_marks",
+   "parent_id": "1b",
+   "leaf_marks": 1,
+   "pdf_page": 6,
+   "printed_text": "any one from:\n1 medium for cell reactions / site of chemical reactions / AW ;\n2 solvent (for many substances) ;\n3 supports (the cell) / maintains organelles in position / maintains optimum environment for organelles / AW ;\n4 protects cell structures ;\n5 storage site ;\n6 AVP ;\n[1]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "medium for cell reactions / site of chemical reactions / AW",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": true,
+      "id": "p1"
+     },
+     {
+      "point": "solvent (for many substances)",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p2"
+     },
+     {
+      "point": "supports (the cell) / maintains organelles in position / maintains optimum environment for organelles / AW",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": true,
+      "id": "p3"
+     },
+     {
+      "point": "protects cell structures",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p4"
+     },
+     {
+      "point": "storage site",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p5"
+     },
+     {
+      "point": "AVP",
+      "marks": 1,
+      "is_optional": true,
+      "avp": true,
+      "id": "p6"
+     }
+    ],
+    "marks": 1,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       }
+      ],
+      "cap": 1
+     }
+    },
+    "notes": "'any one from', six ';' rows (1 mark each, cap 1); no AVP example is printed. The det leaf kept all six rows, numbers and ';' marks as one point."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p3",
+      "p6"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "2a",
+   "class": "ordered_blanks",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_m24_ms_32.json",
+   "base_leaf_sha256": "00ef2a1e2e183b31103678db2c7cc6458dfab4032655171cb39b69b121352c73",
+   "base_state": "det refusal: det leaf defect: ordered_blanks",
+   "parent_id": "2",
+   "leaf_marks": 3,
+   "pdf_page": 6,
+   "printed_text": "binomial ;\ngenus ;\nspecies ;\n[3]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "blank 'The ____ system is used to give every species a scientific name.': binomial",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "blank 'Arbutus is the ____ name': genus",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "blank 'and unedo is the ____ name.': species",
+      "marks": 1,
+      "id": "p3"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "notes": "Question: complete the sentences using words from the list (binomial, dichotomous, gamete, genus, kingdom, offspring, organism, species): 'The ____ system is used to give every species a scientific name. The scientific name for the strawberry tree in Fig. 2.1 is Arbutus unedo. Arbutus is the ____ name and unedo is the ____ name.' The three answers fill the three blanks in order; blank wording taken from the question paper."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p1",
+      "p3"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "2c",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: unmarked_rows",
+   "parent_id": "2",
+   "leaf_marks": 5,
+   "pdf_page": 6,
+   "printed_text": "Laurus nobilis  F\nCydonia oblonga  A\nAesculus hippocastanum  E\nFraxinus excelsior  D\nIlex aquifolium  C\nQuercus robur  B\n;;;;;\n[5]\nGuidance: all 6 must be correct for 5 marks\n4 or 5 correct = 4 marks\n3 correct = 3 marks\n2 correct = 2 marks\n1 correct = 1 mark",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "box beside 'Laurus nobilis' in the key: F",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "box beside 'Cydonia oblonga' in the key: A",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "box beside 'Aesculus hippocastanum' in the key: E",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "box beside 'Fraxinus excelsior' in the key: D",
+      "marks": 1,
+      "id": "p4"
+     },
+     {
+      "point": "box beside 'Ilex aquifolium' in the key: C",
+      "marks": 1,
+      "id": "p5"
+     },
+     {
+      "point": "box beside 'Quercus robur' in the key: B",
+      "marks": 1,
+      "id": "p6"
+     },
+     {
+      "point": "all 6 correct (Laurus nobilis F, Cydonia oblonga A, Aesculus hippocastanum E, Fraxinus excelsior D, Ilex aquifolium C, Quercus robur B)",
+      "marks": 1,
+      "condition": "award only when all six boxes hold the correct letter",
+      "id": "p7"
+     }
+    ],
+    "marks": 5,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p1"
+         },
+         {
+          "kind": "point",
+          "point_id": "p2"
+         },
+         {
+          "kind": "point",
+          "point_id": "p3"
+         },
+         {
+          "kind": "point",
+          "point_id": "p4"
+         },
+         {
+          "kind": "point",
+          "point_id": "p5"
+         },
+         {
+          "kind": "point",
+          "point_id": "p6"
+         }
+        ],
+        "cap": 4
+       },
+       {
+        "kind": "point",
+        "point_id": "p7"
+       }
+      ]
+     }
+    },
+    "notes": "Guidance: all 6 must be correct for 5 marks; 4 or 5 correct = 4 marks; 3 correct = 3 marks; 2 correct = 2 marks; 1 correct = 1 mark.\nQuestion: 'Write the letter of each species (A to F) in the correct box in the key' (each species name in the key has its own box). Encoded as one point per box (p1-p6, 1 mark each, capped at 4) plus p7 (1 mark) awarded only when all six letters are correct, so 6 correct = 5, 4 or 5 correct = 4, 3 = 3, 2 = 2, 1 = 1."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7"
+     ],
+     "expect": 5
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p2",
+      "p4",
+      "p6"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p5"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "3a",
+   "class": "lost_condition",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_m24_ms_32.json",
+   "base_leaf_sha256": "15616a9b436719fd630e1f457c809ebd20e6710a060f5f2b059484e0e62355fb",
+   "base_state": "det refusal: det leaf defect: lost_condition",
+   "parent_id": "3",
+   "leaf_marks": 1,
+   "pdf_page": 7,
+   "printed_text": "(A)\nplant has, no / low / least carbon dioxide AND carbon dioxide is needed for photosynthesis ;\n[1]\nGuidance: R letter B",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "prediction: (A); explanation: plant has, no / low / least carbon dioxide AND carbon dioxide is needed for photosynthesis",
+      "marks": 1,
+      "condition": "bold AND: both parts are required (plant has no / low / least carbon dioxide, and carbon dioxide is needed for photosynthesis); R letter B as the prediction",
+      "id": "p1"
+     }
+    ],
+    "marks": 1,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    },
+    "notes": "Guidance: R letter B.\nQuestion: predict which plant, A or B, will have the lowest rate of photosynthesis (answer line 'prediction') and explain (answer line 'explanation'). The bracketed (A) is the prediction; the single mark is for the explanation, whose two parts are joined by a bold AND (both needed)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "3f_i",
+   "class": "split_marks",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_m24_ms_32.json",
+   "base_leaf_sha256": "17b401e4f29b11e953bc30a2de8b5b8be4298c0ca0b07f850d1dc8e39c732088",
+   "base_state": "det refusal: det leaf defect: split_marks",
+   "parent_id": "3f",
+   "leaf_marks": 3,
+   "pdf_page": 7,
+   "printed_text": "61.6 ;;;\n[3]\nGuidance: use ecf from each previous step throughout\nMP1: correct values selected from table\nMP2: correct answer calculated\nMP3: correct rounding to three significant figures",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "correct values selected from table i.e. 20.3 and 32.8 (MP1)",
+      "marks": 1,
+      "accept": [
+       "61.6"
+      ],
+      "id": "p1"
+     },
+     {
+      "point": "correct answer calculated (MP2, ecf from previous step)",
+      "marks": 1,
+      "accept": [
+       "61.6"
+      ],
+      "id": "p2"
+     },
+     {
+      "point": "61.6: correct rounding to three significant figures (MP3, ecf from previous step)",
+      "marks": 1,
+      "id": "p3"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "notes": "Guidance: use ecf from each previous step throughout; MP1: correct values selected from table; MP2: correct answer calculated; MP3: correct rounding to three significant figures.\n'61.6 ;;;' is three marks, encoded as in the corpus precedent 0610_m23_ms_62 2c_i. Question: percentage increase in the rate of photosynthesis for species 1 between 20 °C and 30 °C, to three significant figures (Table 3.1: species 1 = 20.3 at 20 °C, 32.8 at 30 °C; (32.8 - 20.3) / 20.3 x 100 = 61.58...). The values 20.3 and 32.8 are from the question paper, not printed in the mark scheme. The correct final answer 61.6 earns all three marks, so it is also listed as accepted for p1 and p2; an unrounded answer earns MP1 and MP2 only."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "3f_ii",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: table_cells",
+   "parent_id": "3f",
+   "leaf_marks": 1,
+   "pdf_page": 8,
+   "printed_text": "Species 1 has the greatest rate of photosynthesis at 40°C. [blank]\nThe enzymes in species 2 denatured at 30°C. [blank]\nSpecies 3 has the highest rate of photosynthesis at both 20°C and 30°C. ✓ ;\nSpecies 3 has the smallest change in rate of photosynthesis between 20°C and 30°C. [blank]\n[1]\nGuidance: R more than one tick",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "tick (✓) beside 'Species 3 has the highest rate of photosynthesis at both 20°C and 30°C.'",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "an additional tick (more than one box ticked)",
+      "marks": 0,
+      "id": "p2"
+     }
+    ],
+    "marks": 1,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "penalty",
+      "base": {
+       "kind": "sum",
+       "children": [
+        {
+         "kind": "point",
+         "point_id": "p1"
+        }
+       ]
+      },
+      "extras": [
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ],
+      "allowed": 1,
+      "per": 1
+     }
+    },
+    "notes": "Question: 'Tick (✓) one conclusion that can be made from the data in Table 3.1.' (four boxes). Only the third row is ticked in the print. Guidance: R more than one tick (penalty: one tick allowed, so the correct tick plus any other tick scores 0; one extras point is enough to reach 0 on this 1-mark leaf)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 0
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "4a",
+   "class": "ordered_blanks",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_m24_ms_32.json",
+   "base_leaf_sha256": "8d5e621aa26bf9f941d8fddcf52bb60f254504651ade5cdbe85973427e41de35",
+   "base_state": "det refusal: det leaf defect: ordered_blanks",
+   "parent_id": "4",
+   "leaf_marks": 3,
+   "pdf_page": 8,
+   "printed_text": "sense ;\ntissue ;\nreceptor ;\n[3]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "blank 'The eye is a ____ organ.': sense",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "blank 'The eye is made from a group of ____ .': tissue",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "blank 'The ____ cells in the retina detect light.': receptor",
+      "marks": 1,
+      "id": "p3"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "notes": "Question: complete the sentences using words from the list (movement, muscles, nerve, organisms, receptor, reflex, sense, tissues): 'The eye is a ____ organ. The eye is made from a group of ____ . The ____ cells in the retina detect light.' The three answers fill the blanks in order; blank wording taken from the question paper (the list word is 'tissues'; the mark scheme prints 'tissue')."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "4b_ii",
+   "class": "lost_labels",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_m24_ms_32.json",
+   "base_leaf_sha256": "c223373faa59754eb263b42d23524f98655b4adcfbe4cbbdcc1151f716b0e244",
+   "base_state": "det refusal: det leaf defect: lost_labels",
+   "parent_id": "4b",
+   "leaf_marks": 4,
+   "pdf_page": 8,
+   "printed_text": "cornea B ;\niris C ;\nretina E ;\noptic nerve D ;\n[4]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "answer line 'cornea': B",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "answer line 'iris': C",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "answer line 'retina': E",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "answer line 'optic nerve': D",
+      "marks": 1,
+      "id": "p4"
+     }
+    ],
+    "marks": 4,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       }
+      ]
+     }
+    },
+    "notes": "Question: 'Identify the letters on Fig. 4.1 that represent the: cornea ..., iris ..., retina ..., optic nerve ...'. The italic structure names in the mark scheme are the answer-line labels; each point names its line."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p1",
+      "p4"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "4b_iii",
+   "class": "lost_labels",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_m24_ms_32.json",
+   "base_leaf_sha256": "f9db48d7eb5056c859f9cff4f63fa19968dae4c9716723c067284f30b2532f6a",
+   "base_state": "det refusal: det leaf defect: lost_labels",
+   "parent_id": "4b",
+   "leaf_marks": 2,
+   "pdf_page": 8,
+   "printed_text": "iris controls how much light enters (the, pupil / eye) ;\nlens focuses light onto retina ;\n[2]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "table row 'iris', function: (iris) controls how much light enters (the, pupil / eye)",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "table row 'lens', function: (lens) focuses light onto retina",
+      "marks": 1,
+      "id": "p2"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "notes": "Question: 'Complete the table by describing the function of some of the structures of the eye.' Table rows: structure 'iris', structure 'lens', each with a function box. Each point names its row."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "5a",
+   "class": "lead_in",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_m24_ms_32.json",
+   "base_leaf_sha256": "e5f174b1fa85285a97ee9ca1c2970961331c0b8bb8e4849616b95d9cc3307bf8",
+   "base_state": "det refusal: det leaf defect: lead_in",
+   "parent_id": "5",
+   "leaf_marks": 4,
+   "pdf_page": 9,
+   "printed_text": "quaternary consumer\nwolf ;\n\nherbivore\nrabbit / grasshopper ;\n\nsecondary and tertiary consumer\nroad runner / wolf ;\n\ntrophic level one\ngrass ;\n[4]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "answer line 'a quaternary consumer': wolf",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "answer line 'a herbivore': rabbit / grasshopper",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "answer line 'an organism that is both a secondary and tertiary consumer': road runner / wolf",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "answer line 'an organism that is in trophic level one': grass",
+      "marks": 1,
+      "id": "p4"
+     }
+    ],
+    "marks": 4,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       }
+      ]
+     }
+    },
+    "notes": "Question: 'Identify, on Fig. 5.1: a quaternary consumer ...; a herbivore ...; an organism that is both a secondary and tertiary consumer ...; an organism that is in trophic level one ...'. The italic labels in the mark scheme are these answer lines; each point names its line in the question paper's wording."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "5b_iii",
+   "class": "lead_in",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_m24_ms_32.json",
+   "base_leaf_sha256": "41f1786932608636f23ff9e813f1098c8c749651b3e1d5910f8852568c59753d",
+   "base_state": "det refusal: det leaf defect: lead_in",
+   "parent_id": "5b",
+   "leaf_marks": 3,
+   "pdf_page": 9,
+   "printed_text": "any three from:\n\n(road runner) population decrease caused by\n\n1 less food (fewer rabbits) available for wolves / AW ;\n2 wolves eat more road runners ;\n\n(road runner population) increase caused by\n\n3 (fewer rabbits) so more grass available for grasshoppers ;\n4 so more, grasshoppers / food, for road runners ;\n5 more reproduction of road runners ;\n[3]\nGuidance: both increase and decrease in population must be considered for 3 marks",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "(road runner) population decrease caused by less food (fewer rabbits) available for wolves / AW",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": true,
+      "id": "p1"
+     },
+     {
+      "point": "(road runner) population decrease caused by wolves eat more road runners",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p2"
+     },
+     {
+      "point": "(road runner population) increase caused by (fewer rabbits) so more grass available for grasshoppers",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p3"
+     },
+     {
+      "point": "(road runner population) increase caused by so more, grasshoppers / food, for road runners",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p4"
+     },
+     {
+      "point": "(road runner population) increase caused by more reproduction of road runners",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p5"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p1"
+         },
+         {
+          "kind": "point",
+          "point_id": "p2"
+         }
+        ],
+        "cap": 2
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p3"
+         },
+         {
+          "kind": "point",
+          "point_id": "p4"
+         },
+         {
+          "kind": "point",
+          "point_id": "p5"
+         }
+        ],
+        "cap": 2
+       }
+      ],
+      "cap": 3
+     }
+    },
+    "notes": "Guidance: both increase and decrease in population must be considered for 3 marks.\n'any three from', 1 mark each, capped at 3. The italic lead-ins '(road runner) population decrease caused by' (points 1-2) and '(road runner population) increase caused by' (points 3-5) are repeated on every row they govern ('decrease' and 'increase' are bold). Each group is capped at 2, so 3 marks need at least one point from each group (the det leaf lost the lead-ins on rows 2, 4, 5 and this rule)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p3",
+      "p4",
+      "p5"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2",
+      "p4"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1",
+      "p4",
+      "p5"
+     ],
+     "expect": 3
+    }
+   ]
+  },
+  {
+   "question_id": "5c_i",
+   "class": "avp",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_m24_ms_32.json",
+   "base_leaf_sha256": "dcc6f0d001d9b17cdd32e49b606e833f7b2e49fdf797d642e460a15f5389b69f",
+   "base_state": "det refusal: det leaf defect: avp",
+   "parent_id": "5c",
+   "leaf_marks": 2,
+   "pdf_page": 9,
+   "printed_text": "any two from:\n1 kill / controls / gets rid of, insects ;\n2 increases crop, yield / production / quality ;\n3 AVP ;\n[2]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "kill / controls / gets rid of, insects",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p1"
+     },
+     {
+      "point": "increases crop, yield / production / quality",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p2"
+     },
+     {
+      "point": "AVP",
+      "marks": 1,
+      "is_optional": true,
+      "avp": true,
+      "id": "p3"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ],
+      "cap": 2
+     }
+    },
+    "notes": "'any two from', 1 mark each, capped at 2. No AVP example is printed. The det leaf did not mark the AVP row as AVP."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "5c_ii",
+   "class": "avp",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_m24_ms_32.json",
+   "base_leaf_sha256": "c500f366e0ffb188962c84d9c8f0143aee732ced5287a8ea004b9c6f3783b641",
+   "base_state": "det refusal: det leaf defect: avp",
+   "parent_id": "5c",
+   "leaf_marks": 3,
+   "pdf_page": 10,
+   "printed_text": "any three from:\n1 deforestation / cutting down trees / habitat destruction ;\n2 introduction of foreign species / named example e.g. feral cats ;\n3 hunting (for sport) ;\n4 catching for food / overharvesting ;\n5 deliberate poisoning (of a raptor) ;\n6 killed on roads / by aeroplanes ;\n7 climate change / global warming ;\n8 (named) pollution ;\n9 AVP ;\n[3]\nGuidance (AVP): e.g. removing food sources (of hawk) / catching for pets",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "deforestation / cutting down trees / habitat destruction",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p1"
+     },
+     {
+      "point": "introduction of foreign species / named example e.g. feral cats",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p2"
+     },
+     {
+      "point": "hunting (for sport)",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p3"
+     },
+     {
+      "point": "catching for food / overharvesting",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p4"
+     },
+     {
+      "point": "deliberate poisoning (of a raptor)",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p5"
+     },
+     {
+      "point": "killed on roads / by aeroplanes",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p6"
+     },
+     {
+      "point": "climate change / global warming",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p7"
+     },
+     {
+      "point": "(named) pollution",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p8"
+     },
+     {
+      "point": "AVP (e.g. removing food sources (of hawk) / catching for pets)",
+      "marks": 1,
+      "is_optional": true,
+      "avp": true,
+      "id": "p9"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       },
+       {
+        "kind": "point",
+        "point_id": "p7"
+       },
+       {
+        "kind": "point",
+        "point_id": "p8"
+       },
+       {
+        "kind": "point",
+        "point_id": "p9"
+       }
+      ],
+      "cap": 3
+     }
+    },
+    "notes": "Guidance (AVP): e.g. removing food sources (of hawk) / catching for pets.\n'any three from', 1 mark each, capped at 3. The det leaf did not mark the AVP row as AVP."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7",
+      "p8",
+      "p9"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p1",
+      "p9"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p4"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "6a_iv",
+   "class": "avp",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_m24_ms_32.json",
+   "base_leaf_sha256": "521034807dadc8522aec4bed9dc1143a9bd31e855e7fe2f83e8386aaf528f5b9",
+   "base_state": "det refusal: det leaf defect: avp",
+   "parent_id": "6a",
+   "leaf_marks": 3,
+   "pdf_page": 11,
+   "printed_text": "any three from:\n1 carbon dioxide is a pollutant ;\n2 carbon dioxide causes, (enhanced) greenhouse effect / global warming ;\n3 climate change ;\n4 rising sea levels ;\n5 more extreme weather events / example of ;\n6 habitat destruction / deforestation ;\n7 extinction of species ;\n6 AVP ;\n[3]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "carbon dioxide is a pollutant",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p1"
+     },
+     {
+      "point": "carbon dioxide causes, (enhanced) greenhouse effect / global warming",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p2"
+     },
+     {
+      "point": "climate change",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p3"
+     },
+     {
+      "point": "rising sea levels",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p4"
+     },
+     {
+      "point": "more extreme weather events / example of",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p5"
+     },
+     {
+      "point": "habitat destruction / deforestation",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p6"
+     },
+     {
+      "point": "extinction of species",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p7"
+     },
+     {
+      "point": "AVP",
+      "marks": 1,
+      "is_optional": true,
+      "avp": true,
+      "id": "p8"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       },
+       {
+        "kind": "point",
+        "point_id": "p7"
+       },
+       {
+        "kind": "point",
+        "point_id": "p8"
+       }
+      ],
+      "cap": 3
+     }
+    },
+    "notes": "'any three from', 1 mark each, capped at 3. The AVP row is misnumbered '6' in the print (it is the eighth row). No AVP example is printed. The det leaf did not mark the AVP row as AVP."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7",
+      "p8"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p2",
+      "p8"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p7"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "6b",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: multi_mark_pool",
+   "parent_id": "6",
+   "leaf_marks": 3,
+   "pdf_page": 11,
+   "printed_text": "any three from:\n1 entanglement / cannot swim / cannot hunt / suffocate / limb damage ;\n2 (if ingested) starvation / plastic blocks digestive system / cannot digest plastic (because it is non- biodegradable) / AW ;\n3 toxic / poisonous ;\n4 blocks sunlight so reduces photosynthesis ;\n5 disrupts food chains ;\n6 accumulates up the food chain / bioaccumulates ;\n7 organisms die / number of organisms decrease ;\n8, 9 AVP ;;\n[3]\nGuidance (AVP): e.g. microplastics enters food chain",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "entanglement / cannot swim / cannot hunt / suffocate / limb damage",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p1"
+     },
+     {
+      "point": "(if ingested) starvation / plastic blocks digestive system / cannot digest plastic (because it is non- biodegradable) / AW",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": true,
+      "id": "p2"
+     },
+     {
+      "point": "toxic / poisonous",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p3"
+     },
+     {
+      "point": "blocks sunlight so reduces photosynthesis",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p4"
+     },
+     {
+      "point": "disrupts food chains",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p5"
+     },
+     {
+      "point": "accumulates up the food chain / bioaccumulates",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p6"
+     },
+     {
+      "point": "organisms die / number of organisms decrease",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p7"
+     },
+     {
+      "point": "AVP (e.g. microplastics enters food chain)",
+      "marks": 1,
+      "is_optional": true,
+      "avp": true,
+      "id": "p8"
+     },
+     {
+      "point": "AVP (second, different valid point) (e.g. microplastics enters food chain)",
+      "marks": 1,
+      "is_optional": true,
+      "avp": true,
+      "id": "p9"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       },
+       {
+        "kind": "point",
+        "point_id": "p7"
+       },
+       {
+        "kind": "point",
+        "point_id": "p8"
+       },
+       {
+        "kind": "point",
+        "point_id": "p9"
+       }
+      ],
+      "cap": 3
+     }
+    },
+    "notes": "Guidance (AVP): e.g. microplastics enters food chain.\n'any three from', 1 mark each, capped at 3. Points 1-7 are single marking points; '8, 9 AVP ;;' is two AVP points (two different valid points not in the list can each earn a mark)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7",
+      "p8",
+      "p9"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p8",
+      "p9"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1",
+      "p3",
+      "p8",
+      "p9"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "7a_iii",
+   "class": "lead_in",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_m24_ms_32.json",
+   "base_leaf_sha256": "53c253e8e687eed1057e46389113ecc4254e6ebb82f7335d5ec1d37dcc7cff57",
+   "base_state": "det refusal: det leaf defect: lead_in",
+   "parent_id": "7a",
+   "leaf_marks": 1,
+   "pdf_page": 12,
+   "printed_text": "any one from:\n(insertion of genes into)\ncrop plants for resistance to herbicides ;\nresistance to insect pests ;\nresistance to disease ;\nimproved (named) nutritional qualities ;\nmake human proteins ;\nAVP ;\n[1]\nGuidance (AVP): e.g. to produce antibiotics/other (named) medicines/ required chemicals / biofuels/ improve breeds of animals with desirable characteristics",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "(insertion of genes into) crop plants for resistance to herbicides",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p1"
+     },
+     {
+      "point": "(insertion of genes into) resistance to insect pests",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p2"
+     },
+     {
+      "point": "(insertion of genes into) resistance to disease",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p3"
+     },
+     {
+      "point": "(insertion of genes into) improved (named) nutritional qualities",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p4"
+     },
+     {
+      "point": "(insertion of genes into) make human proteins",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p5"
+     },
+     {
+      "point": "AVP (e.g. to produce antibiotics/other (named) medicines/ required chemicals / biofuels/ improve breeds of animals with desirable characteristics)",
+      "marks": 1,
+      "is_optional": true,
+      "avp": true,
+      "id": "p6"
+     }
+    ],
+    "marks": 1,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       }
+      ],
+      "cap": 1
+     }
+    },
+    "notes": "Guidance (AVP): e.g. to produce antibiotics/other (named) medicines/ required chemicals / biofuels/ improve breeds of animals with desirable characteristics.\n'any one from', six ';' rows (1 mark each, cap 1). The bracketed italic lead-in '(insertion of genes into)' is optional wording that governs the rows and is repeated on each. The det leaf kept all rows as one point."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p6"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "7b",
+   "class": "lead_in",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_m24_ms_32.json",
+   "base_leaf_sha256": "d322243199dbdade9a1fac169803e6c4f68d721e74bc17aef55a66153648f8f2",
+   "base_state": "det refusal: det leaf defect: lead_in",
+   "parent_id": "7",
+   "leaf_marks": 2,
+   "pdf_page": 12,
+   "printed_text": "any two from:\nbacteria have:\n1 circular DNA ;\n2 plasmids ;\n3 no nucleus ;\n4 no mitochondria ;\n5 no, chloroplasts / chlorophyll ;\n6 cell wall is not cellulose based / AW ;\n7 flagella ;\n8 AVP ;\n[2]\nGuidance: ora if written in terms of plant cells",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "bacteria have: circular DNA",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p1"
+     },
+     {
+      "point": "bacteria have: plasmids",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p2"
+     },
+     {
+      "point": "bacteria have: no nucleus",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p3"
+     },
+     {
+      "point": "bacteria have: no mitochondria",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p4"
+     },
+     {
+      "point": "bacteria have: no, chloroplasts / chlorophyll",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p5"
+     },
+     {
+      "point": "bacteria have: cell wall is not cellulose based / AW",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": true,
+      "id": "p6"
+     },
+     {
+      "point": "bacteria have: flagella",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p7"
+     },
+     {
+      "point": "bacteria have: AVP",
+      "marks": 1,
+      "is_optional": true,
+      "avp": true,
+      "id": "p8"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       },
+       {
+        "kind": "point",
+        "point_id": "p7"
+       },
+       {
+        "kind": "point",
+        "point_id": "p8"
+       }
+      ],
+      "cap": 2
+     }
+    },
+    "notes": "Guidance: ora if written in terms of plant cells.\n'any two from', 1 mark each, capped at 2. The italic lead-in 'bacteria have:' governs every row and is repeated on each. No AVP example is printed."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7",
+      "p8"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p8"
+     ],
+     "expect": 2
+    }
+   ]
+  }
+ ]
+}

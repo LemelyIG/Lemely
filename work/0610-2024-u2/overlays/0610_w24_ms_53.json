@@ -1,0 +1,903 @@
+{
+ "format": "l8r-overlay-1",
+ "stem": "0610_w24_ms_53",
+ "ms_pdf": "0610_w24_ms_53.pdf",
+ "ms_pdf_sha256": "e9498c16b01a7e2fa5d51468e44491aa33fa47933540dabea4367dfcaf3e1bf8",
+ "entries": [
+  {
+   "question_id": "1a_i",
+   "class": "lost_accept",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_w24_ms_53.json",
+   "base_leaf_sha256": "a11a1cac612ed0fcdc2ac442a6904bf0627d799fabbb365ee8d0fbc339525073",
+   "base_state": "det refusal: det leaf defect: lost_accept",
+   "parent_id": "1a",
+   "leaf_marks": 1,
+   "pdf_page": 5,
+   "printed_text": "(stays) yellow-brown ;\n[1]\nGuidance: A brown / orange-brown / red-brown",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "(stays) yellow-brown",
+      "marks": 1,
+      "accept": [
+       "brown",
+       "orange-brown",
+       "red-brown"
+      ],
+      "id": "p1"
+     }
+    ],
+    "marks": 1,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    },
+    "notes": "Guidance: A brown / orange-brown / red-brown (moved into the point's accept list; the det leaf kept it only in notes)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "1a_ii",
+   "class": "bold_and",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_w24_ms_53.json",
+   "base_leaf_sha256": "78246a8c294d448b87d51a82b516b2ac1492c518c09969f532bd855549633d70",
+   "base_state": "det refusal: det leaf defect: bold_and",
+   "parent_id": "1a",
+   "leaf_marks": 4,
+   "pdf_page": 5,
+   "printed_text": "table drawn with headings underlined and at least two columns ;\ntwo correct headings including unit i.e. test-tube and time / s ;\nthree times recorded ;\ncorrect trend i.e. shorter time for A than AT ;\n[4]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "table drawn with headings underlined and at least two columns",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "two correct headings including unit i.e. test-tube and time / s",
+      "marks": 1,
+      "condition": "'and' is printed in bold: both headings (test-tube and time / s, with the unit) are required for the mark",
+      "id": "p2"
+     },
+     {
+      "point": "three times recorded",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "correct trend i.e. shorter time for A than AT",
+      "marks": 1,
+      "id": "p4"
+     }
+    ],
+    "marks": 4,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       }
+      ]
+     }
+    },
+    "notes": "Four 1-mark points. The bold 'and' in point 2 joins two required headings (kept as a condition)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p1",
+      "p4"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "1c",
+   "class": "refused_cell",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: other",
+   "parent_id": "1",
+   "leaf_marks": 6,
+   "pdf_page": 6,
+   "printed_text": "independent variable\n1 at least three temperatures ;\n\ndependent variable ;\n2 area / amount / intensity of stain remaining on clothes\ntime for stain to be removed\n\n3 and 4 detail of method ;;\n• method of, changing / maintaining, temperature\n• method of washing\n\n5, 6 and 7 constant variables ;;;\nmax three from:\n• volume / concentration, of washing powder\n• type / brand, of washing powder\n• size / type / colour, of cloth\n• time\n• pH\n• type of stain\n• amount of staining / AW\n\n8 two or more replicates at each temperature / repeat the investigation at least two more times ;\n\n9 relevant safety precaution ;\n[6]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "independent variable: 1 at least three temperatures",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "dependent variable: 2 area / amount / intensity of stain remaining on clothes or time for stain to be removed",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "3 and 4 detail of method: method of, changing / maintaining, temperature",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "3 and 4 detail of method: method of washing",
+      "marks": 1,
+      "id": "p4"
+     },
+     {
+      "point": "5, 6 and 7 constant variables (max three from): volume / concentration, of washing powder",
+      "marks": 1,
+      "id": "p5"
+     },
+     {
+      "point": "5, 6 and 7 constant variables (max three from): type / brand, of washing powder",
+      "marks": 1,
+      "id": "p6"
+     },
+     {
+      "point": "5, 6 and 7 constant variables (max three from): size / type / colour, of cloth",
+      "marks": 1,
+      "id": "p7"
+     },
+     {
+      "point": "5, 6 and 7 constant variables (max three from): time",
+      "marks": 1,
+      "id": "p8"
+     },
+     {
+      "point": "5, 6 and 7 constant variables (max three from): pH",
+      "marks": 1,
+      "id": "p9"
+     },
+     {
+      "point": "5, 6 and 7 constant variables (max three from): type of stain",
+      "marks": 1,
+      "id": "p10"
+     },
+     {
+      "point": "5, 6 and 7 constant variables (max three from): amount of staining / AW",
+      "marks": 1,
+      "owtte": true,
+      "id": "p11"
+     },
+     {
+      "point": "8 two or more replicates at each temperature / repeat the investigation at least two more times",
+      "marks": 1,
+      "id": "p12"
+     },
+     {
+      "point": "9 relevant safety precaution",
+      "marks": 1,
+      "id": "p13"
+     }
+    ],
+    "marks": 6,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p3"
+         },
+         {
+          "kind": "point",
+          "point_id": "p4"
+         }
+        ],
+        "cap": 2
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p5"
+         },
+         {
+          "kind": "point",
+          "point_id": "p6"
+         },
+         {
+          "kind": "point",
+          "point_id": "p7"
+         },
+         {
+          "kind": "point",
+          "point_id": "p8"
+         },
+         {
+          "kind": "point",
+          "point_id": "p9"
+         },
+         {
+          "kind": "point",
+          "point_id": "p10"
+         },
+         {
+          "kind": "point",
+          "point_id": "p11"
+         }
+        ],
+        "cap": 3
+       },
+       {
+        "kind": "point",
+        "point_id": "p12"
+       },
+       {
+        "kind": "point",
+        "point_id": "p13"
+       }
+      ],
+      "cap": 6
+     }
+    },
+    "notes": "Planning question, 6 marks from 9 numbered marking points: 1 independent variable; 2 dependent variable (the ';' is printed after the italic heading 'dependent variable'; the two printed lines 'area / amount / intensity of stain remaining on clothes' and 'time for stain to be removed' are alternatives for the one mark, printed without an 'or'); 3 and 4 detail of method ;; = the two bullets, one mark each; 5, 6 and 7 constant variables ;;; = max three from seven bullets (cap 3); 8 replicates; 9 safety. Total capped at 6. The italic headings are repeated on every point they govern."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7",
+      "p8",
+      "p9",
+      "p10",
+      "p11",
+      "p12",
+      "p13"
+     ],
+     "expect": 6
+    },
+    {
+     "awarded": [
+      "p5",
+      "p6",
+      "p7",
+      "p8",
+      "p9"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p5",
+      "p13"
+     ],
+     "expect": 5
+    },
+    {
+     "awarded": [
+      "p3",
+      "p4",
+      "p12"
+     ],
+     "expect": 3
+    }
+   ]
+  },
+  {
+   "question_id": "2a_i",
+   "class": "split_marks",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_w24_ms_53.json",
+   "base_leaf_sha256": "71d01976a7c9e046d550c091fc73517cc2e04491dfde0246608de4dfe1e53730",
+   "base_state": "det refusal: det leaf defect: split_marks",
+   "parent_id": "2a",
+   "leaf_marks": 3,
+   "pdf_page": 7,
+   "printed_text": "line AB is 32 mm ±1 mm ;\n0.15 ;;\n[3]\nGuidance: MP1 correct measurement for AB\nMP2 correct manipulation of equation: 32 ÷ 210\nMP3 correct rounding of answer to 2 significant figures\n\necf from previous step if workings shown\n\nAB of 31 mm gives 0.15\nAB of 33 mm gives 0.16",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "line AB is 32 mm ±1 mm: correct measurement for AB (MP1)",
+      "marks": 1,
+      "tolerance": "±1 mm",
+      "id": "p1"
+     },
+     {
+      "point": "correct manipulation of equation: 32 ÷ 210 (MP2, ecf from previous step if workings shown)",
+      "marks": 1,
+      "accept": [
+       "0.15",
+       "0.15 if AB measured as 31 mm",
+       "0.16 if AB measured as 33 mm"
+      ],
+      "id": "p2"
+     },
+     {
+      "point": "0.15: correct rounding of answer to 2 significant figures (MP3, ecf from previous step if workings shown)",
+      "marks": 1,
+      "accept": [
+       "0.15 if AB measured as 31 mm",
+       "0.16 if AB measured as 33 mm"
+      ],
+      "id": "p3"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "notes": "Guidance: MP1 correct measurement for AB; MP2 correct manipulation of equation: 32 ÷ 210; MP3 correct rounding of answer to 2 significant figures; ecf from previous step if workings shown; AB of 31 mm gives 0.15; AB of 33 mm gives 0.16. (QP answer line in mm.)\n'0.15 ;;' is two marks (MP2 and MP3), split into two 1-mark points as in the corpus precedent 0610_m23_ms_62 2c_i. A correctly rounded answer for the candidate's measurement also shows the division by 210, so it is listed as accepted for MP2; an unrounded value earns MP2 only."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "2a_ii",
+   "class": "lead_in",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_w24_ms_53.json",
+   "base_leaf_sha256": "465d0e181c11b3b7bd8c8c13e0da37628d1480db71c794cca721d115613b1cbc",
+   "base_state": "det refusal: det leaf defect: lead_in",
+   "parent_id": "2a",
+   "leaf_marks": 2,
+   "pdf_page": 7,
+   "printed_text": "any two from:\n(in Fig. 2.2 the villus has:)\ndistinct (goblet) cells / pale circular structures around the outside ;\nno indentations / smoother outline / has a smaller surface area ;\ntop is rounded (Fig. 2.1 is pointed / has gaps) ;\nmore nuclei / black dots ;\nis smaller ;\nis wider towards the base (Fig. 2.1 is wider towards the top) ;\nbends to the left ;\n[2]\nGuidance: AW throughout and correct terminology is not expected for descriptions of the parts",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "(in Fig. 2.2 the villus has:) distinct (goblet) cells / pale circular structures around the outside",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": true,
+      "id": "p1"
+     },
+     {
+      "point": "(in Fig. 2.2 the villus has:) no indentations / smoother outline / has a smaller surface area",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": true,
+      "id": "p2"
+     },
+     {
+      "point": "(in Fig. 2.2 the villus has:) top is rounded (Fig. 2.1 is pointed / has gaps)",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": true,
+      "id": "p3"
+     },
+     {
+      "point": "(in Fig. 2.2 the villus has:) more nuclei / black dots",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": true,
+      "id": "p4"
+     },
+     {
+      "point": "(in Fig. 2.2 the villus has:) is smaller",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": true,
+      "id": "p5"
+     },
+     {
+      "point": "(in Fig. 2.2 the villus has:) is wider towards the base (Fig. 2.1 is wider towards the top)",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": true,
+      "id": "p6"
+     },
+     {
+      "point": "(in Fig. 2.2 the villus has:) bends to the left",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": true,
+      "id": "p7"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       },
+       {
+        "kind": "point",
+        "point_id": "p7"
+       }
+      ],
+      "cap": 2
+     }
+    },
+    "notes": "Guidance: AW throughout and correct terminology is not expected for descriptions of the parts.\n'any two from:' -> seven 1-mark points capped at 2 (QP answer lines 1 and 2, either order). The italic lead-in '(in Fig. 2.2 the villus has:)' is repeated on every row it governs."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p5"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p7"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p6"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "2b_i",
+   "class": "bold_and",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_w24_ms_53.json",
+   "base_leaf_sha256": "ae1db44442e37bd3bca5a9abe3ce85f7b4416a2e3314fc42cb5f60d967197673",
+   "base_state": "det refusal: det leaf defect: bold_and",
+   "parent_id": "2b",
+   "leaf_marks": 4,
+   "pdf_page": 7,
+   "printed_text": "axes labelled as type of animal and (small) intestine length divided by body length ;\n\nlinear scale on one axis and animal names on the other axis, and occupies at least half the grid in both directions ;\n\nall bars plotted accurate to ± half small square ;\n\nbars of equal width and not touching and with equal space between the bars ;\n[4]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "axes labelled as type of animal and (small) intestine length divided by body length",
+      "marks": 1,
+      "condition": "'and' is printed in bold: both axis labels (type of animal and (small) intestine length divided by body length) are required for the mark",
+      "id": "p1"
+     },
+     {
+      "point": "linear scale on one axis and animal names on the other axis, and occupies at least half the grid in both directions",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "all bars plotted accurate to ± half small square",
+      "marks": 1,
+      "underlined_required": [
+       "all"
+      ],
+      "tolerance": "± half small square",
+      "id": "p3"
+     },
+     {
+      "point": "bars of equal width and not touching and with equal space between the bars",
+      "marks": 1,
+      "condition": "both 'and's are printed in bold: all three parts (equal width, not touching, equal space between the bars) are required for the mark",
+      "id": "p4"
+     }
+    ],
+    "marks": 4,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       }
+      ]
+     }
+    },
+    "notes": "Four 1-mark points. 'all' is underlined in point 3. The bold 'and' in point 1 and the two bold 'and's in point 4 join required parts (kept as conditions)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p2",
+      "p4"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "2b_ii",
+   "class": "lost_underline",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_w24_ms_53.json",
+   "base_leaf_sha256": "78c4edafaf04ba03ee04e64d5f635f7af3fee6321925131e69f59e05d0b5033e",
+   "base_state": "det refusal: det leaf defect: lost_underline",
+   "parent_id": "2b",
+   "leaf_marks": 1,
+   "pdf_page": 7,
+   "printed_text": "(small), intestine length and body length / intestine length divided by body length ;\n[1]\nGuidance: A ratio of intestine length to body length",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "(small), intestine length and body length / intestine length divided by body length",
+      "marks": 1,
+      "accept": [
+       "ratio of intestine length to body length"
+      ],
+      "condition": "'and' is underlined in the first alternative: when that alternative is used, both intestine length and body length must be stated",
+      "id": "p1"
+     }
+    ],
+    "marks": 1,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    },
+    "notes": "Guidance: A ratio of intestine length to body length (moved into accept). The underlined 'and' belongs to the first alternative only, so it is a condition, not underlined_required."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "2b_v",
+   "class": "list_as_one_point",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_w24_ms_53.json",
+   "base_leaf_sha256": "62415112d1931aa4936f0d8b534c5284822997d9d2768d59b27c14b95b7f8472",
+   "base_state": "det refusal: det leaf defect: list_as_one_point",
+   "parent_id": "2b",
+   "leaf_marks": 1,
+   "pdf_page": 8,
+   "printed_text": "any one from:\n(different types of) animals have different body sizes / lengths ;\nto be able to compare animals of different sizes / lengths ;\n[1]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "(different types of) animals have different body sizes / lengths",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p1"
+     },
+     {
+      "point": "to be able to compare animals of different sizes / lengths",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p2"
+     }
+    ],
+    "marks": 1,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ],
+      "cap": 1
+     }
+    },
+    "notes": "'any one from:' -> two 1-mark points capped at 1 (the det leaf kept the whole list, with the lead-in, as one point)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "2b_vi",
+   "class": "cap_not_carried",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_w24_ms_53.json",
+   "base_leaf_sha256": "9c9f38d8ef661ceeadb5f5f1a04abaa59ea80d51f62d99ca56160f47573cb053",
+   "base_state": "det refusal: det leaf defect: cap_not_carried",
+   "parent_id": "2b",
+   "leaf_marks": 2,
+   "pdf_page": 8,
+   "printed_text": "any two from:\nuse greater range of animals / use more than five different types ;\ntake measurements from more than one of each type of animal ;\nuse more omnivores / AW ;\nmake sure all animals same age ;\nensure same sex of animals used ;\nmake sure animals are healthy / AW ;\n[2]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "use greater range of animals / use more than five different types",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p1"
+     },
+     {
+      "point": "take measurements from more than one of each type of animal",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p2"
+     },
+     {
+      "point": "use more omnivores / AW",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": true,
+      "id": "p3"
+     },
+     {
+      "point": "make sure all animals same age",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p4"
+     },
+     {
+      "point": "ensure same sex of animals used",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p5"
+     },
+     {
+      "point": "make sure animals are healthy / AW",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": true,
+      "id": "p6"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       }
+      ],
+      "cap": 2
+     }
+    },
+    "notes": "'any two from:' -> six 1-mark points with an explicit cap of 2 (the det leaf had no scoring rule)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p6"
+     ],
+     "expect": 1
+    }
+   ]
+  }
+ ]
+}

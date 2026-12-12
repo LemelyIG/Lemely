@@ -1,0 +1,889 @@
+{
+ "format": "l8r-overlay-1",
+ "stem": "0610_m24_ms_52",
+ "ms_pdf": "0610_m24_ms_52.pdf",
+ "ms_pdf_sha256": "e2e6bcb4dde076ab5a726ff18ebab8a9288daadb08e8989b3b84130c4d3efb57",
+ "entries": [
+  {
+   "question_id": "1a_iv",
+   "class": "split_marks",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_m24_ms_52.json",
+   "base_leaf_sha256": "4524b77bb311f2e65020496fa5620e341ac725f079f8f0083dd5ea80259e2627",
+   "base_state": "det refusal: det leaf defect: split_marks",
+   "parent_id": "1a",
+   "leaf_marks": 1,
+   "pdf_page": 5,
+   "printed_text": "any one from:\ntemperature ;\nvolume / population / type, of yeast ;\ntotal volume of, solution / glucose and water / AW ;\ntime for equilibration / AW ;\nvolume / concentration / number of drops, of methylene blue ;\nheight / type, of oil ;\n[1]\nGuidance: A concentration of yeast",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "temperature",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": false,
+      "id": "p1"
+     },
+     {
+      "point": "volume / population / type, of yeast",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": false,
+      "accept": [
+       "concentration of yeast"
+      ],
+      "id": "p2"
+     },
+     {
+      "point": "total volume of, solution / glucose and water / AW",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": true,
+      "id": "p3"
+     },
+     {
+      "point": "time for equilibration / AW",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": true,
+      "id": "p4"
+     },
+     {
+      "point": "volume / concentration / number of drops, of methylene blue",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": false,
+      "id": "p5"
+     },
+     {
+      "point": "height / type, of oil",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": false,
+      "id": "p6"
+     }
+    ],
+    "marks": 1,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       }
+      ],
+      "cap": 1
+     }
+    },
+    "notes": "Guidance: A concentration of yeast (an alternative to 'volume / population / type, of yeast', listed as accepted on p2).\n'any one from', six ';' rows (1 mark each, cap 1); the det leaf kept all rows as one point. The words 'total' and 'equilibration' carry a wavy (proofing-style) underline in the PDF, not the Cambridge solid underline, so they are not encoded as required words."
+   },
+   "doubts": [
+    "RESOLVED by the unit lead from the page image: the wavy lines under 'total' and 'equilibration' are spell-check squiggles (same artefact as in 0610_m23_ms_52 and 0610_s23_ms_43, resolved the same way in u1), not Cambridge's solid underline; no required word.",
+    "wavy underlines under 'total' and 'equilibration' read as proofing marks, not required words (a similar stray wavy mark sits under the 'er' of 'higher' in 1(c)(iv) on page 7); if the examiners meant them as underlines, 'total' and 'equilibration' would be required words"
+   ],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2",
+      "p5"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "1a_v",
+   "class": "split_marks",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_m24_ms_52.json",
+   "base_leaf_sha256": "1edb175c28ccb74de76183f1f8a3042bc2210a37a160c8b6d950abc63dc961d7",
+   "base_state": "det refusal: det leaf defect: split_marks",
+   "parent_id": "1a",
+   "leaf_marks": 1,
+   "pdf_page": 5,
+   "printed_text": "any one from:\nidea of uniform distribution (of yeast cells) / dispersing foam / AW ;\nidea of ensuring each volume (in step 6) of yeast suspension has the same, number of cells / AW ;\n[1]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "idea of uniform distribution (of yeast cells) / dispersing foam / AW",
+      "marks": 1,
+      "owtte": true,
+      "is_optional": true,
+      "id": "p1"
+     },
+     {
+      "point": "idea of ensuring each volume (in step 6) of yeast suspension has the same, number of cells / AW",
+      "marks": 1,
+      "owtte": true,
+      "is_optional": true,
+      "id": "p2"
+     }
+    ],
+    "marks": 1,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ],
+      "cap": 1
+     }
+    },
+    "notes": "'any one from', two ';' rows (cap 1); 'idea of' is italic. The det leaf kept both rows as one point."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "1b_i",
+   "class": "avp",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_m24_ms_52.json",
+   "base_leaf_sha256": "14b5daba7a7281f6892f885ff02a0949ac46d9731ec5d7a9b6d553ac74bd3d20",
+   "base_state": "det refusal: det leaf defect: avp",
+   "parent_id": "1b",
+   "leaf_marks": 2,
+   "pdf_page": 6,
+   "printed_text": "any two from\nrepeat at each concentration / AW ;\nmethod to identify end point e.g. colour, chart / standard / use of reference tube ;\nkeep timing beyond 600 s for first tube / no 10-minute cut-off / AW ;\nmeasure the volume of methylene blue with more precision (than one drop) / AW ;\nuse, clean / different, glass rods for each test-tube / clean the glass rod between use (in different test-tubes) / AW ;\nmeasure the time for different concentrations at different times / individually / AW ;\nuse a thermostatically controlled water bath ;\nAVP ;\n[2]\nGuidance (AVP): e.g. negative control / boiled yeast / use of pH buffer",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "repeat at each concentration / AW",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": true,
+      "id": "p1"
+     },
+     {
+      "point": "method to identify end point e.g. colour, chart / standard / use of reference tube",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": false,
+      "id": "p2"
+     },
+     {
+      "point": "keep timing beyond 600 s for first tube / no 10-minute cut-off / AW",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": true,
+      "id": "p3"
+     },
+     {
+      "point": "measure the volume of methylene blue with more precision (than one drop) / AW",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": true,
+      "id": "p4"
+     },
+     {
+      "point": "use, clean / different, glass rods for each test-tube / clean the glass rod between use (in different test-tubes) / AW",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": true,
+      "id": "p5"
+     },
+     {
+      "point": "measure the time for different concentrations at different times / individually / AW",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": true,
+      "id": "p6"
+     },
+     {
+      "point": "use a thermostatically controlled water bath",
+      "marks": 1,
+      "is_optional": true,
+      "owtte": false,
+      "id": "p7"
+     },
+     {
+      "point": "AVP (e.g. negative control / boiled yeast / use of pH buffer)",
+      "marks": 1,
+      "is_optional": true,
+      "avp": true,
+      "id": "p8"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       },
+       {
+        "kind": "point",
+        "point_id": "p7"
+       },
+       {
+        "kind": "point",
+        "point_id": "p8"
+       }
+      ],
+      "cap": 2
+     }
+    },
+    "notes": "Guidance (AVP): e.g. negative control / boiled yeast / use of pH buffer.\n'any two from', 1 mark each, capped at 2. The det leaf did not mark the AVP row as AVP."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7",
+      "p8"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p8"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p8"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "1c_i",
+   "class": "split_marks",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_m24_ms_52.json",
+   "base_leaf_sha256": "52b6df99ff71370f93ea2ac4c5f5bd1595e6a15e4591932e74a5107eaf305158",
+   "base_state": "det refusal: det leaf defect: split_marks",
+   "parent_id": "1c",
+   "leaf_marks": 1,
+   "pdf_page": 6,
+   "printed_text": "any one from:\nupturned measuring cylinder with delivery tube ;\ncollect it over water with a measuring cylinder ;\ngas syringe ;\n[1]\nGuidance: A labelled diagram",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "upturned measuring cylinder with delivery tube",
+      "marks": 1,
+      "accept": [
+       "labelled diagram"
+      ],
+      "is_optional": true,
+      "id": "p1"
+     },
+     {
+      "point": "collect it over water with a measuring cylinder",
+      "marks": 1,
+      "accept": [
+       "labelled diagram"
+      ],
+      "is_optional": true,
+      "id": "p2"
+     },
+     {
+      "point": "gas syringe",
+      "marks": 1,
+      "accept": [
+       "labelled diagram"
+      ],
+      "underlined_required": [
+       "gas"
+      ],
+      "is_optional": true,
+      "id": "p3"
+     }
+    ],
+    "marks": 1,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ],
+      "cap": 1
+     }
+    },
+    "notes": "Guidance: A labelled diagram (of the apparatus, for any row).\n'any one from', three ';' rows (cap 1); 'gas' is underlined in the print. The det leaf kept all rows as one point."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "1c_iii",
+   "class": "lost_accept",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_m24_ms_52.json",
+   "base_leaf_sha256": "435fb9c02d263a2e36d7f41e86286212cb4fd822a80cef172aaaba702197717b",
+   "base_state": "det refusal: det leaf defect: lost_accept",
+   "parent_id": "1c",
+   "leaf_marks": 1,
+   "pdf_page": 6,
+   "printed_text": "did not include, sample 2 / anomalous value OR used only samples 1 and 3 / AW (in the calculation of the mean) ;\n[1]\nGuidance: A (1.8 + 2.0) / 2 = 1.9",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "did not include, sample 2 / anomalous value OR used only samples 1 and 3 / AW (in the calculation of the mean)",
+      "marks": 1,
+      "owtte": true,
+      "accept": [
+       "(1.8 + 2.0) / 2 = 1.9"
+      ],
+      "id": "p1"
+     }
+    ],
+    "marks": 1,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    },
+    "notes": "Guidance: A (1.8 + 2.0) / 2 = 1.9 (moved from notes into accept)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "2a_i",
+   "class": "lost_underline",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_m24_ms_52.json",
+   "base_leaf_sha256": "31721b4cab58e1f5a395832b14673f0019ef52175e1e0653c2e8b9d2b3eb446d",
+   "base_state": "det refusal: det leaf defect: lost_underline",
+   "parent_id": "2a",
+   "leaf_marks": 4,
+   "pdf_page": 8,
+   "printed_text": "outline – single clear line no shading ;\nsize – equal to or greater than 80 mm long ;\ndetail 1: bumps drawn directly below nucleus ;\ndetail 2: two projections on right drawn, with lower projection at least twice as long and pointy (compared with upper projection) and cell wall drawn ;\n[4]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "outline – single clear line no shading",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "size – equal to or greater than 80 mm long",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "detail 1: bumps drawn directly below nucleus",
+      "marks": 1,
+      "id": "p3"
+     },
+     {
+      "point": "detail 2: two projections on right drawn, with lower projection at least twice as long and pointy (compared with upper projection) and cell wall drawn",
+      "marks": 1,
+      "underlined_required": [
+       "and"
+      ],
+      "condition": "underlined 'and': both the two projections (lower at least twice as long and pointy) and the cell wall must be drawn for this mark",
+      "id": "p4"
+     }
+    ],
+    "marks": 4,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       }
+      ]
+     }
+    },
+    "notes": "Four 1-mark drawing criteria (question: draw a large diagram of cell X in Fig. 2.1). In detail 2 the word 'and' is underlined in the print (the projections and the cell wall are both needed); the det leaf lost that underline. Every row already carries its own label."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p2",
+      "p4"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "2a_ii",
+   "class": "split_marks",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_m24_ms_52.json",
+   "base_leaf_sha256": "3eabbfd4892b35457a6017a84fe1fffb81a16bedd3ef0c3896f376abd99ddc48",
+   "base_state": "det refusal: det leaf defect: split_marks",
+   "parent_id": "2a",
+   "leaf_marks": 3,
+   "pdf_page": 8,
+   "printed_text": "0.226 / 0.229 / 0.232 ;;;\n[3]\nGuidance: MP1 correct measurement\nMP2 correct calculation of actual size\nMP3 correct rounding to 3 significant figures\necf MP2 / MP3 from error in previous step",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "answer line 'length of PQ': correct measurement of line PQ (77 / 78 / 79 mm, the lengths that give the printed answers at ×340) (MP1)",
+      "marks": 1,
+      "accept": [
+       "0.226 / 0.229 / 0.232"
+      ],
+      "id": "p1"
+     },
+     {
+      "point": "correct calculation of actual size: their measurement of PQ ÷ 340 (MP2, ecf from error in previous step)",
+      "marks": 1,
+      "accept": [
+       "0.226 / 0.229 / 0.232"
+      ],
+      "id": "p2"
+     },
+     {
+      "point": "0.226 / 0.229 / 0.232: correct rounding to 3 significant figures (MP3, ecf from error in previous step)",
+      "marks": 1,
+      "id": "p3"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "notes": "Guidance: MP1 correct measurement; MP2 correct calculation of actual size; MP3 correct rounding to 3 significant figures; ecf MP2 / MP3 from error in previous step.\n'0.226 / 0.229 / 0.232 ;;;' is three marks, encoded as in the corpus precedent 0610_m23_ms_62 2c_i. Question: measure line PQ on Fig. 2.1 (mm), then actual length = length of PQ ÷ magnification (×340), to three significant figures (answer in mm). The mark scheme does not print the measurement; the three accepted answers are exactly 77, 78 and 79 mm ÷ 340, and line PQ measures about 78 mm on the question paper (78.5 mm including the end bars at 254 dpi; 307 px = 78.0 mm at 100 dpi), so 'correct measurement' is 77 / 78 / 79 mm, written on the answer line 'length of PQ ... mm'. A correct final answer earns all three marks, so the printed answers are also listed as accepted for p1 and p2; an unrounded answer earns MP1 and MP2 only."
+   },
+   "doubts": [
+    "RESOLVED by the unit lead: 77 / 78 / 79 mm are exactly the lengths that give the three printed answers at x340 (77/340=0.2265, 78/340=0.2294, 79/340=0.2324) and PQ measures 78 mm on the question paper; the point keeps the printed 'correct measurement' and names the derived lengths as derived.",
+    "MP1 measurement range 77 / 78 / 79 mm is derived from the printed answers (÷340) and a measurement of PQ on the question paper; the mark scheme prints only 'MP1 correct measurement'"
+   ],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "2b",
+   "class": "lead_in",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u3/partials/0610_m24_ms_52.json",
+   "base_leaf_sha256": "7bd0558edd6f2e9f96d259de67191bf7fd2a63eac0284c7b68503da5e578c298",
+   "base_state": "det refusal: det leaf defect: lead_in",
+   "parent_id": "2",
+   "leaf_marks": 6,
+   "pdf_page": 9,
+   "printed_text": "independent variable:\n1 (at least) two different concentrations of sodium chloride solution / sodium chloride solution and distilled water ;\n\ndetail of measuring dependent variable:\n2 cutting cylinders / pieces, of plant tissue ;\n3 leave cylinders / pieces, into sodium chloride (solution) for suitable length of time (for osmosis to occur) ;\n4 measuring length / mass / angle, before and after immersion ;\n5 extra detail of method e.g. surface dry the tissue before weighing / method to keep the (floating) tissue pieces submerged ;\n\n6 & 7 variables kept constant ;;\nmax two from:\n• variety of plant or type of tissue\n• immersion time\n• temperature\n• use of stoppers / AW, to prevent evaporation\n• initial, surface area / length / mass\n• volume of (immersion) solution\n\n8 two or more (additional) repeats (at each concentration) ;\n\n9 relevant safety precaution e.g. ref to cutting on a flat surface / cutting away from hand ;\n[6]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "independent variable: (at least) two different concentrations of sodium chloride solution / sodium chloride solution and distilled water",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p1"
+     },
+     {
+      "point": "detail of measuring dependent variable: cutting cylinders / pieces, of plant tissue",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p2"
+     },
+     {
+      "point": "detail of measuring dependent variable: leave cylinders / pieces, into sodium chloride (solution) for suitable length of time (for osmosis to occur)",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p3"
+     },
+     {
+      "point": "detail of measuring dependent variable: measuring length / mass / angle, before and after immersion",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p4"
+     },
+     {
+      "point": "detail of measuring dependent variable: extra detail of method e.g. surface dry the tissue before weighing / method to keep the (floating) tissue pieces submerged",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p5"
+     },
+     {
+      "point": "variables kept constant: variety of plant or type of tissue",
+      "marks": 1,
+      "owtte": false,
+      "is_optional": true,
+      "id": "p6"
+     },
+     {
+      "point": "variables kept constant: immersion time",
+      "marks": 1,
+      "owtte": false,
+      "is_optional": true,
+      "id": "p7"
+     },
+     {
+      "point": "variables kept constant: temperature",
+      "marks": 1,
+      "owtte": false,
+      "is_optional": true,
+      "id": "p8"
+     },
+     {
+      "point": "variables kept constant: use of stoppers / AW, to prevent evaporation",
+      "marks": 1,
+      "owtte": true,
+      "is_optional": true,
+      "id": "p9"
+     },
+     {
+      "point": "variables kept constant: initial, surface area / length / mass",
+      "marks": 1,
+      "owtte": false,
+      "is_optional": true,
+      "id": "p10"
+     },
+     {
+      "point": "variables kept constant: volume of (immersion) solution",
+      "marks": 1,
+      "owtte": false,
+      "is_optional": true,
+      "id": "p11"
+     },
+     {
+      "point": "two or more (additional) repeats (at each concentration)",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p12"
+     },
+     {
+      "point": "relevant safety precaution e.g. ref to cutting on a flat surface / cutting away from hand",
+      "marks": 1,
+      "is_optional": true,
+      "id": "p13"
+     }
+    ],
+    "marks": 6,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p6"
+         },
+         {
+          "kind": "point",
+          "point_id": "p7"
+         },
+         {
+          "kind": "point",
+          "point_id": "p8"
+         },
+         {
+          "kind": "point",
+          "point_id": "p9"
+         },
+         {
+          "kind": "point",
+          "point_id": "p10"
+         },
+         {
+          "kind": "point",
+          "point_id": "p11"
+         }
+        ],
+        "cap": 2
+       },
+       {
+        "kind": "point",
+        "point_id": "p12"
+       },
+       {
+        "kind": "point",
+        "point_id": "p13"
+       }
+      ],
+      "cap": 6
+     }
+    },
+    "notes": "Nine marking points (1-9) for 6 marks, capped at 6. Points 6 & 7 are 'variables kept constant ;; max two from' the bulleted list (group cap 2; the det rule already carried it). The italic lead-ins 'independent variable:', 'detail of measuring dependent variable:' (points 2-5) and 'variables kept constant' (every bullet) are repeated on every row they govern."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7",
+      "p8",
+      "p9",
+      "p10",
+      "p11",
+      "p12",
+      "p13"
+     ],
+     "expect": 6
+    },
+    {
+     "awarded": [
+      "p6",
+      "p7",
+      "p8",
+      "p9"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1",
+      "p6",
+      "p7",
+      "p8",
+      "p12"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p2",
+      "p3",
+      "p4",
+      "p5"
+     ],
+     "expect": 4
+    }
+   ]
+  }
+ ]
+}
