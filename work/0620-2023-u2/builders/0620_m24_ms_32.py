@@ -30,4 +30,6 @@ E.append(entry("6e_vi", "6e", 1, 9,
     base_state="det leaf with no answer points: the printed answer is a drawn glyph (⇌) that text extraction drops"))
 from fixes_v2 import FIX
 E += FIX["0620_m24_ms_32"]
+from fixes_v3 import FIX3
+E += FIX3["0620_m24_ms_32"]
 write("0620_m24_ms_32", E)

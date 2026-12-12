@@ -51,3 +51,9 @@ Blocking findings fixed (builders/fixes_v3.py, edits in the w24_31/w24_32 builde
 - w24_32 3e: same for '(only) pure water boils at 100 °C' with ['pure']; note no longer mentions 'lower' (not printed here).
 - w24_33 1a_i split into 1a_i Zn [1] and 1a_ii Ca [1] (printed label '1a(ii)'), per QP.
 Should-fix items in SUMMARY.md not touched.
+
+## Integrator fixes (draft PR 538 hold), 2026-12-12
+builders/fixes_v3.py FIX3 additions; 4 stems re-assembled (s24_32 post script re-run, 6d_ii/6e intact), leafdiff shows only these leaves changed, defect scan adds no hits:
+- s24_31 8b_i: temperature / pressure lines labelled.
+- m24_32 4f_i: equation blanks labelled (reactant blank after C₂H₄ +, product blank after →).
+- from / to colour change: s24_31 3d_iii (pink / red → yellow), s24_32 3d_iii (blue → colourless), s24_33 3b_iii (blue → red / pink).

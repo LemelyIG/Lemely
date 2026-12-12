@@ -349,6 +349,148 @@
      "expect": 0
     }
    ]
+  },
+  {
+   "question_id": "8b_i",
+   "class": "answer_line_label",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": "2915a98c64676580268fb23cd7e1d76c7d76ddf3adfae67638aaa6863f9c6a4e",
+   "base_state": "det leaf: bare values not tied to the temperature / pressure lines",
+   "parent_id": "8b",
+   "leaf_marks": 2,
+   "pdf_page": 10,
+   "printed_text": "300 (°C)(1)\n60 (atm) (1)",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "temperature: 300 (°C)",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "pressure: 60 (atm)",
+      "marks": 1
+     }
+    ],
+    "marks": 2,
+    "notes": "QP 8(b)(i): state the temperature and pressure for the catalytic addition of steam to ethene; answer lines 'temperature ... °C' and 'pressure ... atm'. Each value scores only on its own line.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "3d_iii",
+   "class": "answer_line_label",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": "73b84ce0039014df16235e1bbf1648a6d3be36f6f6f9a702521ef56e93e65f92",
+   "base_state": "det leaf: the 'from' colour was not labelled",
+   "parent_id": "3d",
+   "leaf_marks": 2,
+   "pdf_page": 7,
+   "printed_text": "pink / red (1)\nto yellow (1)",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "from: pink / red",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "to: yellow",
+      "marks": 1
+     }
+    ],
+    "marks": 2,
+    "notes": "QP 3(d)(iii): state the colour change of the methyl orange as dilute sodium hydroxide is added to it in acid until the sodium hydroxide is in excess; answer line 'from ... to ...'. pink / red scores only as the 'from' colour and yellow only as the 'to' colour.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
   }
  ]
 }
