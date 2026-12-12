@@ -153,12 +153,28 @@ class MemoryFailureTests(unittest.TestCase):
             with (
                 self.subTest(target=target, failure=label),
                 patch.object(where, target, side_effect=failure),
-                self.assertRaises(type(failure)),
+                self.assertRaises(type(failure)) as caught,
             ):
                 canonical_pdf_bytes(data)
+            self.assertIs(caught.exception, failure)
 
     def test_a_memory_failure_opening_the_pdf_propagates(self) -> None:
-        self._assert_memory_propagates("open", where=pdf_canonical.pymupdf)
+        """Patched inside MuPDF's open, below ``pymupdf.open``, which wraps
+        the failure in ``FileDataError``: the failure itself must come out,
+        not "uncheckable" (#525 review)."""
+        from pymupdf import mupdf
+
+        self._assert_memory_propagates("fz_open_document_with_stream_and_dir", where=mupdf)
+
+    def test_a_memory_failure_found_down_a_cyclic_chain_ends(self) -> None:
+        """The chain walk is bounded and cycle-safe."""
+        first, second = RuntimeError("a"), RuntimeError("b")
+        first.__cause__, second.__cause__ = second, first
+        self.assertIsNone(pdf_canonical._memory_failure(first))
+        failure = MemoryError()
+        wrapped = RuntimeError("Failed to open stream")
+        wrapped.__cause__ = failure
+        self.assertIs(pdf_canonical._memory_failure(wrapped), failure)
 
     def test_a_memory_failure_in_the_content_check_propagates(self) -> None:
         self._assert_memory_propagates("check_pdf_content")

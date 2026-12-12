@@ -63,17 +63,51 @@ def open_checked_pdf(pdf: bytes | PrescannedPdf) -> pymupdf.Document:
     return pymupdf.open(stream=scanned.data, filetype="pdf")  # type: ignore[no-untyped-call]
 
 
-def _is_memory_failure(exc: BaseException) -> bool:
-    """Whether ``exc`` is memory running out, which says nothing about the file (#292, #295).
+#: How many links of an exception's ``__cause__`` / ``__context__`` chain
+#: :func:`_memory_failure` reads before giving up.
+_MAX_CHAINED_EXCEPTIONS = 16
+
+
+def _memory_failure(exc: BaseException) -> BaseException | None:
+    """The memory failure in ``exc`` or the errors it wraps, which says nothing about the file (#292, #295).
 
     A ``MemoryError``, or MuPDF's or pdfium's own report of a failed
-    allocation (:func:`~lemely.runtime.sandbox._is_allocation_failure`). The
-    handlers here that read "cannot open" or "cannot check" as a verdict on
-    the file re-raise these instead, so the sandbox worker reports a memory
-    failure (``SandboxMemory``, with its allocation size) rather than ``ok``
-    or an "uncheckable" refusal.
+    allocation (:func:`~lemely.runtime.sandbox._is_allocation_failure`),
+    found on ``exc`` itself or down its ``__cause__`` and ``__context__``
+    links: PyMuPDF 1.28 raises ``FileDataError("Failed to open stream")``
+    for any error inside its open, with MuPDF's own as the cause, so a
+    malloc failure during the open reaches us wrapped. The walk is bounded
+    (:data:`_MAX_CHAINED_EXCEPTIONS`) and skips an exception it has seen,
+    so a cyclic chain ends. ``None`` when there is none.
     """
-    return isinstance(exc, MemoryError) or sandbox._is_allocation_failure(exc)
+    pending: list[BaseException] = [exc]
+    seen: set[int] = set()
+    while pending and len(seen) < _MAX_CHAINED_EXCEPTIONS:
+        current = pending.pop(0)
+        if id(current) in seen:
+            continue
+        seen.add(id(current))
+        if isinstance(current, MemoryError) or sandbox._is_allocation_failure(current):
+            return current
+        pending.extend(link for link in (current.__cause__, current.__context__) if link is not None)
+    return None
+
+
+def _raise_memory_failure(exc: BaseException) -> None:
+    """Raise the memory failure in ``exc``'s chain (:func:`_memory_failure`), if there is one.
+
+    The handlers here that read "cannot open" or "cannot check" as a verdict
+    on the file call this first. The failure itself is raised, not the error
+    wrapping it, so the sandbox worker, which judges the exception it
+    catches, reports a memory failure (``SandboxMemory``, with its
+    allocation size) rather than an error, ``ok`` or an "uncheckable" refusal.
+    """
+    failure = _memory_failure(exc)
+    if failure is None:
+        return
+    if failure is exc:
+        raise exc
+    raise failure from exc
 
 
 def _check_opened(
@@ -107,14 +141,16 @@ def _check_opened(
     except ScanRejectedError:
         raise  # the pre-scan's refusal (open_checked_pdf), never "cannot open"
     except Exception as exc:
-        if _is_memory_failure(exc):
-            raise  # #292: says nothing about the file, so never a pass
+        _raise_memory_failure(exc)  # #292: says nothing about the file, so never a pass
         if pdfium_pages:
             raise ScanRejectedError(
                 _PAGE_COUNT_UNREADABLE_MESSAGE, reason="reader_disagreement"
             ) from exc
         return
     try:
+        # #292: an open password hides the content from both checks. A file
+        # encrypted only for its permissions (no open password) opens and is
+        # checked like any other, so it still passes, by design.
         if doc.needs_pass:
             # #292: nothing here can read it, and extraction, the preview and
             # the crop all fail on it later; refused now, as extraction does.
@@ -125,8 +161,7 @@ def _check_opened(
     except ScanRejectedError:
         raise
     except Exception as exc:
-        if _is_memory_failure(exc):
-            raise  # #292, #295: a memory failure, not an uncheckable file
+        _raise_memory_failure(exc)  # #292, #295: a memory failure, not an uncheckable file
         raise ScanRejectedError(_UNCHECKABLE_MESSAGE, reason="uncheckable") from exc
     finally:
         doc.close()  # type: ignore[no-untyped-call]
@@ -237,11 +272,10 @@ def canonical_pdf_bytes(data: bytes, *, max_pages: int = MAX_SCAN_PAGES) -> byte
     except ScanRejectedError:
         raise
     except Exception as exc:
-        if _is_memory_failure(exc):
-            raise  # #295: a memory failure, not an uncheckable file
+        _raise_memory_failure(exc)  # #295: a memory failure, not an uncheckable file
         raise ScanRejectedError(_UNCHECKABLE_MESSAGE, reason="uncheckable") from exc
     try:
-        if doc.needs_pass:
+        if doc.needs_pass:  # #292, as in _check_opened
             raise ScanRejectedError(_UNCHECKABLE_MESSAGE, reason="uncheckable")
         try:
             check_pdf_content(doc, max_pages=max_pages)
@@ -252,8 +286,7 @@ def canonical_pdf_bytes(data: bytes, *, max_pages: int = MAX_SCAN_PAGES) -> byte
         except ScanRejectedError:
             raise
         except Exception as exc:
-            if _is_memory_failure(exc):
-                raise  # #295
+            _raise_memory_failure(exc)  # #295
             raise ScanRejectedError(_UNCHECKABLE_MESSAGE, reason="uncheckable") from exc
         if page_count == 0:
             if _pdfium_page_count(data):
@@ -266,8 +299,7 @@ def canonical_pdf_bytes(data: bytes, *, max_pages: int = MAX_SCAN_PAGES) -> byte
         except ScanRejectedError:
             raise  # the prune's bound (#274 review)
         except Exception as exc:
-            if _is_memory_failure(exc):
-                raise  # #295
+            _raise_memory_failure(exc)  # #295
             raise ScanRejectedError(_UNCHECKABLE_MESSAGE, reason="uncheckable") from exc
     finally:
         doc.close()  # type: ignore[no-untyped-call]
@@ -633,14 +665,12 @@ def _pdfium_page_count(data: bytes) -> int:
     try:
         pdf = pdfium.PdfDocument(data)
     except Exception as exc:
-        if _is_memory_failure(exc):
-            raise
+        _raise_memory_failure(exc)
         return 0
     try:
         return len(pdf)
     except Exception as exc:
-        if _is_memory_failure(exc):
-            raise
+        _raise_memory_failure(exc)
         return 0
     finally:
         pdf.close()
@@ -660,8 +690,7 @@ def _pdfium_plan(data: bytes) -> int | None:
     try:
         pdf = pdfium.PdfDocument(data)
     except Exception as exc:
-        if _is_memory_failure(exc):
-            raise  # #292: "cannot open" would skip the readers' page-count check
+        _raise_memory_failure(exc)  # #292: "cannot open" would skip the readers' page-count check
         return None
     count: int | None = None
     try:
@@ -670,8 +699,7 @@ def _pdfium_plan(data: bytes) -> int | None:
     except ScanTooLargeError:
         raise
     except Exception as exc:
-        if _is_memory_failure(exc):
-            raise
+        _raise_memory_failure(exc)
         return count
     finally:
         pdf.close()
