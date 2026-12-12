@@ -28,5 +28,5 @@ every PDF is still Version 1, November 2026).
 
 `exam_dates.subject_code` references `subjects.code`, so the 0610 and 0620
 rows load only once those subjects exist in the target database (their
-catalogues are imported), and only once `scripts/ingest_exam_dates.py` accepts
-the two codes.
+catalogues are imported). `scripts/ingest_exam_dates.py` accepts both codes
+(T0.3d).
