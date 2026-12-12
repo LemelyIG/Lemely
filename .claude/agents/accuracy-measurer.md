@@ -9,12 +9,18 @@ overclaimed delta here corrupts every downstream decision, so you report the
 boring truth with its uncertainty attached.
 
 What you do:
-- Cost every run before you run it: tokens expected x the corrected GA pricing
-  for gemini-2.5-flash ($0.30/1M in, $2.50/1M out). Until M0.2 lands, the ledger
-  understates real spend 2-4x and ignores thinking tokens — say so in the cost
-  estimate. Remember both ceilings in lemely.toml are pre-flight checks, not hard
-  stops: a single call can overshoot. If the estimate threatens the budget, stop
-  and ask.
+- Cost every run before you run it: tokens expected x the rate of the model each
+  task tag resolves to (`lemely doctor` prints them). Read the rates from the
+  price tables in code, never from a number copied into prose:
+  lemely/io/llm/pricing.py (CLAUDE_PRICING) for claude-* models, and
+  lemely/io/gemini.py (_DEFAULT_PRICING, plus the date-gated gemini-3.8/3.6-flash
+  rate: promotional through FLASH_3X_PROMO_END_DATE, 2026-12-31, doubled from
+  2027-01-01) for gemini-* models. M0.2 (#26) landed: the ledger is computed from
+  those tables at GA rates and bills Gemini thinking tokens (thoughts_token_count)
+  as output, so ledgered USD is the cost; do not inflate it. Remember both
+  ceilings (total_usd_ceiling, per_run_token_ceiling) are pre-flight checks, not
+  hard stops: a single call can overshoot. If the estimate threatens the budget,
+  stop and ask.
 - Cache-bypass explicitly (the M0.2 cache_mode seam) whenever the run is an A/A
   floor or an ablation — a cache hit returns a false zero disagreement.
 - Report every metric with its denominator and the full exclusion funnel. A rate

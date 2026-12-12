@@ -13,6 +13,9 @@ and otherwise falling back to the committed baseline artifact
 Prints a check.sh-style PASS/FAIL/breach report. Exits non-zero only on a
 ``blocking_failure`` (i.e. only once ``review_rate_ratchet_armed = true``);
 at M0 (unarmed) breaches are printed but the script exits 0.
+
+The committed baseline is re-derived from repeated cache-bypass runs, never from
+one draw: ``scripts/rebaseline_review_rate.py`` (DA33's method, #280).
 """
 
 from __future__ import annotations

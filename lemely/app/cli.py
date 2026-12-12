@@ -1880,8 +1880,14 @@ def main(argv: list[str] | None = None) -> int:
     # and bind only at the point of use, after the group has reconfigured it.
     configure_logging()
     try:
-        cli.main(args=argv, standalone_mode=False, prog_name="lemely")
-        return 0
+        # #279: in non-standalone mode Click (8.2+) RETURNS the code of a
+        # ``click.exceptions.Exit`` raised by a command (``ctx.exit(n)``, ``raise Exit(n)``)
+        # instead of raising it, so dropping the return value turned "Targets missed" into
+        # exit 0. No command callback returns a value, so an int here is that exit code;
+        # anything else (``None``) is a command that finished normally. The ``except Exit``
+        # below still serves Click versions that raise it.
+        rv = cli.main(args=argv, standalone_mode=False, prog_name="lemely")
+        return rv if isinstance(rv, int) and not isinstance(rv, bool) else 0
     except click.UsageError as exc:
         click.echo(f"Error: {exc.format_message()}", err=True)
         return 2
