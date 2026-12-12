@@ -251,8 +251,8 @@
     "keywords": [
       "second order",
       "d2y",
-      "general solution",
-      "particular solution"
+      "d2x",
+      "constant coefficients"
     ]
   },
   {
@@ -270,8 +270,8 @@
     "keywords": [
       "substitution",
       "transforms",
-      "general solution",
-      "second order"
+      "second order",
+      "equation in x"
     ]
   },
   {

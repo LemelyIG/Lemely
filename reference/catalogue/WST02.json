@@ -230,10 +230,9 @@
     ],
     "keywords": [
       "approximation",
-      "binomial",
-      "poisson",
       "normal",
-      "suitable approximation"
+      "continuity",
+      "approximate"
     ]
   },
   {

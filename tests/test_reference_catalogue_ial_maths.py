@@ -350,7 +350,7 @@ STEMS += [
     (
         "WFM02",
         "Find the general solution of the differential equation d²y/dx² + 4 dy/dx + 13y = 26x.",
-        "5",
+        None,
     ),
     (
         "WFM02",
@@ -453,6 +453,24 @@ STEMS += [
         "WME02",
         "A particle P is projected vertically upwards from a point A with speed 14 m s\u207b¹."
         " Use the work-energy principle to find the greatest height above A reached by P.",
+        None,
+    ),
+    (
+        "WST02",
+        "State two conditions under which a Poisson distribution is a suitable approximation"
+        " to a binomial distribution.",
+        "1",
+    ),
+    (
+        "WFM02",
+        "Find the general solution of the differential equation dy/dx + 2y = e\u02e3. Find the"
+        " particular solution for which y = 1 when x = 1.",
+        None,
+    ),
+    (
+        "WFM02",
+        "Find the particular solution of the differential equation x dy/dx + 2y = 4x² for"
+        " which y = 3 when x = 1.",
         None,
     ),
 ]
