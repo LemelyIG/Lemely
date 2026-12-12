@@ -2168,7 +2168,7 @@
           "id": "4d",
           "parent_id": "4",
           "marks": 3,
-          "type": "recall",
+          "type": "table",
           "question_command": null,
           "assessment_objectives": [],
           "topic_hint": null,
@@ -2176,7 +2176,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "fuel for cars",
+              "point": "use of gasoline / petrol: fuel for cars",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -2194,7 +2194,7 @@
             },
             {
               "id": "p2",
-              "point": "kerosene / paraffin",
+              "point": "name of the component used as jet fuel: kerosene / paraffin",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -2212,7 +2212,7 @@
             },
             {
               "id": "p3",
-              "point": "(making) roads",
+              "point": "use of bitumen: (making) roads",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -2229,6 +2229,27 @@
               "calculated_answer": null
             }
           ],
+          "scoring_rule": {
+            "version": 1,
+            "root": {
+              "kind": "sum",
+              "children": [
+                {
+                  "kind": "point",
+                  "point_id": "p1"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p2"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p3"
+                }
+              ],
+              "cap": null
+            }
+          },
           "select_count": null,
           "penalty_rules": null,
           "mcq_answer": null,
@@ -2247,7 +2268,7 @@
           "plot_requirements": null,
           "rejected_answers": [],
           "ignored_answers": [],
-          "notes": null,
+          "notes": "QP 4(d), Table 4.1 (name | use): the row 'gasoline / petrol' needs its use, the row with use 'jet fuel' needs its name, and the row 'bitumen' needs its use. Each answer scores only in its own cell.",
           "parts": []
         }
       ]

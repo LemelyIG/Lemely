@@ -34,3 +34,4 @@ Unverified: a separate verifier thread checks these.
 - 06:54Z 0620_s25_ms_32: complete; verifier fix: 3c 310 alone scores 2
 - 11:57Z 0620_w25_ms_52: complete; integrator fixes (PR 538): answer-line / blank labels
 - 11:57Z 0620_w25_ms_32: complete; integrator fixes (PR 538): answer-line / blank labels
+- 11:57Z 0620_m25_ms_32: complete; integrator fixes (PR 538): answer-line / blank labels
