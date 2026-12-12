@@ -943,6 +943,11 @@ _HEADED = (
     "heart: letter in fig. 7.1 B, function pumps blood ;\n"
     "lungs: letter in fig. 7.1 E, function excretes carbon dioxide ;"
 )
+#: The same two rows with a header that holds no number ("letter in figure", "function").
+_HEADED_WORDS = (
+    "heart: letter in figure B, function pumps blood ;\n"
+    "lungs: letter in figure E, function excretes carbon dioxide ;"
+)
 
 
 @pytest.mark.parametrize(
@@ -954,9 +959,9 @@ _HEADED = (
         ("lipase: fats / oils / lipids, fatty acid and glycerol", _ENZYMES),  # glued headers
         ("trypsin: protein, amino acids / peptides", _ENZYMES),
         ("maltase: maltose, glucose", _ENZYMES),
-        ("heart: B", _HEADED),  # a repeated header with a number in it
-        ("lungs: E", _HEADED),
-        ("heart: B, pumps blood", _HEADED),  # two stretches skipped, both repeated
+        ("heart: B", _HEADED_WORDS),  # a repeated header of words
+        ("lungs: E", _HEADED_WORDS),
+        ("heart: B, pumps blood", _HEADED_WORDS),  # two stretches skipped, both repeated
         (
             "Information is transported by neurones. ✓",
             "Information is transported by neurones.: ✓ ;",
@@ -990,6 +995,18 @@ def test_a_reply_that_differs_from_the_cell_only_by_joiners_or_glued_headers_is_
         ("heart: valve", "heart: not valve ;\nlungs: not valve ;"),  # a rule word is never skipped
         ("heart: valve", "heart: only valve ;\nlungs: only valve ;"),
         ("heart: valve", "heart: 1 2 valve ;\nlungs: 1 2 valve ;"),  # only numbers are no header
+        # review of #491: a skipped stretch with a number in it is never a header, even repeated
+        ("heart: B", _HEADED),  # "letter in fig. 7.1" holds a number
+        ("heart: B, pumps blood", _HEADED),
+        ("temperature rate fast", "temperature 30 degrees rate fast ;\ntemperature 30 degrees rate fast ;"),
+        # review of #491: words that flip what a row credits are never skipped
+        ("heat energy", "heat wrong energy ; light wrong energy ;"),
+        (
+            "A gains no credit",
+            "A: incorrect answer gains no credit ; B: incorrect answer gains no credit ;",
+        ),
+        ("heat energy", "heat partial energy ;\nlight partial energy ;"),
+        ("heat energy", "heat but energy ;\nlight but energy ;"),
         ("heart: valve", "heart: a an valve ;\nlungs: a an valve ;"),  # no word of three letters
         ("heart blood", "lungs ;"),  # nothing of the reply is in the cell
     ],
@@ -1013,7 +1030,7 @@ def test_a_long_reply_is_not_an_exponential_search() -> None:
 
 
 def _headed_cell() -> Any:
-    return cell_of(refusal(_HEADED, qid="7a", marks=2, reason="table_cells"))
+    return cell_of(refusal(_HEADED_WORDS, qid="7a", marks=2, reason="table_cells"))
 
 
 def test_a_table_read_without_its_glued_headers_is_accepted_as_a_cell() -> None:

@@ -513,10 +513,22 @@ _NEVER_SKIPPED = frozenset(
         "two",
         "three",
         "four",
+        "wrong",
+        "incorrect",
+        "error",
+        "errors",
+        "mistake",
+        "false",
+        "partial",
+        "partially",
+        "half",
+        "but",
         "✓",
         "✔",
     ]
 )
+#: A token that holds a number: a skipped stretch with one is never a header (a value, not a label).
+_HAS_DIGIT = re.compile(r"\d")
 #: How many cell words may stand between two of the reply's words (a glued column header).
 _MAX_SKIPPED_RUN = 12
 #: How far back from a match a negation is looked for, in cell words.
@@ -531,7 +543,8 @@ def _printed_by_tokens(folded: str, source: str) -> bool:
     header ("uterus: A") has every word, in the cell's order. It passes when its words are the
     cell's words in the same order and every stretch of the cell skipped between two of them is
     printed at least twice in the cell (a header repeats down the rows), holds no word of
-    :data:`_NEVER_SKIPPED`, holds a word of three letters and is not only numbers. A word the cell
+    :data:`_NEVER_SKIPPED`, holds a word of three letters and holds no number at all (a figure
+    reference such as "fig. 7.1" is given up with it: a skipped value would change the answer). A word the cell
     does not print, a word moved, a number or a sign changed, a tick the cell does not print, and a
     match that starts straight after a negation never pass.
     """
@@ -549,7 +562,7 @@ def _printed_by_tokens(folded: str, source: str) -> bool:
             width = len(run)
             repeats[start, end] = (
                 not any(word in _NEVER_SKIPPED for word in run)
-                and not all(word[0].isdigit() for word in run)
+                and not any(_HAS_DIGIT.search(word) for word in run)
                 and any(len(word) >= 3 and word.isalpha() for word in run)
                 and sum(1 for k in range(len(cell) - width + 1) if cell[k : k + width] == run) >= 2
             )
