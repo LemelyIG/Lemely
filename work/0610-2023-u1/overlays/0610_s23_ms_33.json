@@ -215,6 +215,71 @@
    ]
   },
   {
+   "question_id": "1b_i",
+   "class": "verifier_fix",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_s23_ms_33.json",
+   "base_leaf_sha256": "cb7c2b40bdad3e8c6fc0d8fc750b41145c59589c0b7a91df50798a4314ee7975",
+   "base_state": "det refusal: det leaf defect: verifier_fix",
+   "parent_id": "1b",
+   "leaf_marks": 2,
+   "pdf_page": 6,
+   "printed_text": "1(b)(i) inherited ; reproduce ; [2]",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "blank 'An adaptive feature is an ____ feature': inherited",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "blank 'helps an organism to survive and ____ in its environment': reproduce",
+      "marks": 1,
+      "id": "p2"
+     }
+    ],
+    "marks": 2,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "notes": "Integrator fix: each point names the blank it fills (wording from the question paper), so an answer is credited only in its own blank."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
    "question_id": "2a_i",
    "class": "refused_cell",
    "mode": "replace_leaf",

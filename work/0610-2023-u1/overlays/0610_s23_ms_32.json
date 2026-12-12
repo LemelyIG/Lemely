@@ -5,6 +5,82 @@
  "ms_pdf_sha256": "f9720a7102b5e7489633df3f1194614b26a72b2cf2276b155b0050ae9ceb3099",
  "entries": [
   {
+   "question_id": "1b_i",
+   "class": "verifier_fix",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u2/partials/0610_s23_ms_32.json",
+   "base_leaf_sha256": "6f4f4dd8ede6d09aa75f5b977815195d7245c67990d73a4f94dff1881bca7185",
+   "base_state": "det refusal: det leaf defect: verifier_fix",
+   "parent_id": "1b",
+   "leaf_marks": 3,
+   "pdf_page": 5,
+   "printed_text": "1(b)(i) inherited ; survive ; reproduce / breed (described) ; [3]\nGuidance: A MP2 and MP3 in either order",
+   "replace": {
+    "answer_points": [
+     {
+      "point": "first blank 'An adaptive feature is an ____ feature': inherited",
+      "marks": 1,
+      "id": "p1"
+     },
+     {
+      "point": "either of the last two blanks 'helps an organism to ____ and ____ in its environment': survive",
+      "marks": 1,
+      "id": "p2"
+     },
+     {
+      "point": "either of the last two blanks 'helps an organism to ____ and ____ in its environment': reproduce / breed (described)",
+      "marks": 1,
+      "id": "p3"
+     }
+    ],
+    "marks": 3,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "notes": "A MP2 and MP3 in either order (the last two blanks only; 'inherited' must be in the first blank).\nIntegrator fix: each point names the blank it fills (wording from the question paper), so an answer is credited only in its own blank."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
    "question_id": "1b_ii",
    "class": "list_as_one_point",
    "mode": "replace_leaf",

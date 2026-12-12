@@ -1,7 +1,7 @@
 {
  "args": {
   "stems": "all",
-  "out": "/tmp/u2/final",
+  "out": "/tmp/u2/final-new",
   "det_run": "/tmp/u2/det-run",
   "pdf_dir": "/tmp/u2/pdfs",
   "ai_run": [],
@@ -25,7 +25,7 @@
   "complete_det": 0,
   "complete_ai_read": 16,
   "blocked_by_kind (cells/entries counted once per stem and kind)": {},
-  "overlay_applied": 173,
+  "overlay_applied": 182,
   "overlay_failed": 0,
   "overlay_held_doubt": 0,
   "held_back_S-f_leaves": 23
@@ -57,6 +57,13 @@
     {
      "question_id": "4d",
      "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "5c",
+     "class": "verifier_fix",
      "mode": "replace_leaf",
      "doubt": false,
      "rebased": false
@@ -129,6 +136,7 @@
      "2a_ii",
      "3b",
      "4d",
+     "5c",
      "6b",
      "6e",
      "6f_ii",
@@ -399,6 +407,13 @@
    "ai_cells_unused": [],
    "overlay_applied": [
     {
+     "question_id": "1b_i",
+     "class": "verifier_fix",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
      "question_id": "1b_ii",
      "class": "list_as_one_point",
      "mode": "replace_leaf",
@@ -547,6 +562,7 @@
    "leaf_origins": {
     "ai_read": [],
     "overlay": [
+     "1b_i",
      "1b_ii",
      "2a",
      "2b_i",
@@ -587,6 +603,13 @@
     {
      "question_id": "1a_iii",
      "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "1b_i",
+     "class": "verifier_fix",
      "mode": "replace_leaf",
      "doubt": false,
      "rebased": false
@@ -665,6 +688,7 @@
     "overlay": [
      "1a_ii",
      "1a_iii",
+     "1b_i",
      "2a_i",
      "3b_i",
      "4a",
@@ -690,6 +714,13 @@
     {
      "question_id": "1a",
      "class": "refused_cell",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "2a",
+     "class": "verifier_fix",
      "mode": "replace_leaf",
      "doubt": false,
      "rebased": false
@@ -816,6 +847,7 @@
     "ai_read": [],
     "overlay": [
      "1a",
+     "2a",
      "2b",
      "2c_i",
      "2c_iii",
@@ -1360,6 +1392,13 @@
      "rebased": false
     },
     {
+     "question_id": "6a_ii",
+     "class": "verifier_fix",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
      "question_id": "7a",
      "class": "refused_cell",
      "mode": "replace_leaf",
@@ -1456,6 +1495,7 @@
      "4a_i",
      "4a_ii",
      "5a",
+     "6a_ii",
      "7a",
      "7b",
      "8a_i",
@@ -1478,6 +1518,20 @@
     {
      "question_id": "2b_i",
      "class": "split_marks",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "3c_iii",
+     "class": "verifier_fix",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "3c_iv",
+     "class": "verifier_fix",
      "mode": "replace_leaf",
      "doubt": false,
      "rebased": false
@@ -1562,6 +1616,8 @@
     "ai_read": [],
     "overlay": [
      "2b_i",
+     "3c_iii",
+     "3c_iv",
      "4a",
      "5d_ii",
      "6a",
@@ -1628,8 +1684,22 @@
      "rebased": false
     },
     {
+     "question_id": "3b_iv",
+     "class": "verifier_fix",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
      "question_id": "3c_iii",
      "class": "lost_underline",
+     "mode": "replace_leaf",
+     "doubt": false,
+     "rebased": false
+    },
+    {
+     "question_id": "4a",
+     "class": "verifier_fix",
      "mode": "replace_leaf",
      "doubt": false,
      "rebased": false
@@ -1690,7 +1760,9 @@
      "2b",
      "3a_i",
      "3a_ii",
+     "3b_iv",
      "3c_iii",
+     "4a",
      "4b_ii",
      "4c_ii",
      "5c_v",

@@ -88,3 +88,20 @@ is now its own one-row alternative; a false positive).
    repeated on p2-p7; underlines on one alternative carried as a condition on the point: w23_32 2b 'starch', w23_43
    1b_i 'ovule' / 'ovary', 6d 'biodiversity'; w23_52 3a_ii 'R if incorrect unit given with the answer' is now a
    condition on p2.
+
+## Integrator gate-scan fixes (Dec 12, after verifier 9929574b)
+
+Integrator's gate scan on batch 2 flagged leaves that would score a wrong answer. Fixed from the printed QP/MS pages (overlay class integrator_fix); 12 leaves changed, no ids or metadata changed, every paper still sums to its maximum.
+
+- Unlabelled blanks now named from the QP sentence (a swapped answer no longer scores):
+  - s23_32 1b_i: first blank "inherited" fixed; only the last two blanks (survive, reproduce) are either-order.
+  - s23_33 1b_i: inherited, reproduce named to their blanks.
+  - s23_43 2a: mesophyll (cells), diffuses (out of the leaves).
+  - w23_43 4a: homeostasis, negative feedback.
+- Defect class (5), printed "must match" pairs scored independently, now paired:
+  - w23_43 3b_iv: function point credited only when it is a function of cartilage at the location written on the 'location' line.
+  - w23_43 6b: each explanation credited only as the explanation of the feature on its own line; S(S(features, cap 2), S(explanations, cap 2)).
+- w23_43 3a_i: MP1 "2 correct numbers" also awarded when 3 or all 4 are correct.
+- Low-risk pairs where content shows which line is which: m23_32 5c (letter H + a digestion type at that part), w23_31 1b ('cell' line C + reasons), w23_32 6a_ii ('name' root hair cell + 'adaptation'), w23_33 3c_iii ('letter' V + 'name' guard cell), w23_33 3c_iv ('name' cuticle + function, AVP split out).
+- Must-match scan of both units (phrase scan of MS text + review): only s23_33 1a_iii (already paired), w23_43 3b_iv, w23_43 6b, and u2 s24_53 1a_vi print a matching rule. "Consistent with results/graph" items are conclusion/graph-reading items, and "linked to" items are matching-line penalty leaves, not pairs.
+- Re-assemble: 16/16 complete, 0 blocked, 182 overlays applied, 0 failed. Defect scan hits identical to the verified state (14, all previously reviewed). No penalty leaf changed, so penalty-leaf-proof.txt stands.
