@@ -1,5 +1,18 @@
 # Verification: 0625 2023+ u1 (independent verifier thread, cloud, unsigned)
 
+## Re-check at 99e2d99a (fixes after b009a715): all 6 verified papers pass
+
+Leafdiff against b009a715: only w23_51 1b/2a_iv, w23_61 1b/2a_v, m24_52 2a_iii and m24_62 2c_i/2c_ii changed; every
+paper still sums to 40. Each changed leaf checked against the printed MS and the QP table:
+- w23_51 2a_iv, w23_61 2a_v, m24_52 2a_iii, m24_62 2c_ii: each unit now tied to its Table 2.1 column heading.
+- m24_62 2c_i: R values tied to Circuits A, B, C (checked against the QP's V and I).
+- w23_51 1b, w23_61 1b: the actual-readings-scale note is a condition on p2-p4, as printed (scan S7 now a false positive).
+- m23_52 1b, m23_62 1b (unchanged): the fixer is right to keep 'check equal' / 'take average' in notes. They sit in
+  open 'e.g.' examples of a suitable means; requiring them would reject other suitable means. Downgraded to nit.
+Defect sweep on all 7 papers: (1) no penalty or zero-point leaves; (2) every labelled answer line, from/to line and
+column-heading leaf carries its labels; (4) no M/A rows (practical papers). w23_31 stays blocked for the owner.
+
+
 Branch commit checked: 1650700e (schemes as in 8fdd91a7). All 14 PDFs (7 MS + 7 QP) re-fetched from the URLs in
 progress.md; every sha256 matches. Packets from make_packets.py (tools/scheme-pipeline-import @ 9ba003a24) with
 --check-all: every leaf compared with the printed page image (QP where a leaf depends on a table or figure). No model
