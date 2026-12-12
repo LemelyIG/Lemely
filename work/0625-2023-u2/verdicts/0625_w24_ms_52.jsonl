@@ -1,0 +1,24 @@
+{"stem": "0625_w24_ms_52", "question_id": "1a", "verdict": "ok", "reason": "'l = 7.6 ± 0.2 (cm), w = 2.5 ± 0.2 (cm), h = 1.2 ± 0.2 (cm)' [1] and 'all values to nearest millimetre' [1] match, tolerances and labels kept.", "answer_misgraded": ""}
+{"stem": "0625_w24_ms_52", "question_id": "1b_i", "verdict": "ok", "reason": "'M recorded to the nearest 0.1 g' [1] matches.", "answer_misgraded": ""}
+{"stem": "0625_w24_ms_52", "question_id": "1b_ii", "verdict": "ok", "reason": "'density calculation correct' [1], 'unit correct' [1] match.", "answer_misgraded": ""}
+{"stem": "0625_w24_ms_52", "question_id": "1c_i", "verdict": "ok", "reason": "'N1 correctly calculated' [1], 'answer rounded to the nearest integer' [1] match.", "answer_misgraded": ""}
+{"stem": "0625_w24_ms_52", "question_id": "1c_ii", "verdict": "ok", "reason": "'N2 correct' [1] matches.", "answer_misgraded": ""}
+{"stem": "0625_w24_ms_52", "question_id": "1d", "verdict": "ok", "reason": "'statement matches candidate’s results' [1], '10% difference calculation shown using candidate’s values' [1] match.", "answer_misgraded": ""}
+{"stem": "0625_w24_ms_52", "question_id": "1e", "verdict": "ok", "reason": "'slides not all the same mass / slides not all the same thickness / the tape adds to the mass of the stack' [1] matches.", "answer_misgraded": ""}
+{"stem": "0625_w24_ms_52", "question_id": "2a", "verdict": "ok", "reason": "'VPQ recorded' [1] matches (capital subscript written plainly per convention).", "answer_misgraded": ""}
+{"stem": "0625_w24_ms_52", "question_id": "2b", "verdict": "ok", "reason": "'VQR recorded reading to at least 0.1 V' [1] matches.", "answer_misgraded": ""}
+{"stem": "0625_w24_ms_52", "question_id": "2c", "verdict": "ok", "reason": "'I calculation correct' [1] matches.", "answer_misgraded": ""}
+{"stem": "0625_w24_ms_52", "question_id": "2d_i", "verdict": "ok", "reason": "'calculation correct' [1], 'answer expressed to 2 / 3 significant figures' [1] match; underline (examiner condition) noted.", "answer_misgraded": ""}
+{"stem": "0625_w24_ms_52", "question_id": "2d_ii", "verdict": "ok", "reason": "'V, V, A' [1] matches.", "answer_misgraded": ""}
+{"stem": "0625_w24_ms_52", "question_id": "2e", "verdict": "ok", "reason": "'full set of values present' [1], 'RLED increasing' [1] match.", "answer_misgraded": ""}
+{"stem": "0625_w24_ms_52", "question_id": "2f", "verdict": "ok", "reason": "'as the current decreases VLED decreases (or reverse)' [1], 'and RLED increases / decreases' [1] match.", "answer_misgraded": ""}
+{"stem": "0625_w24_ms_52", "question_id": "2g", "verdict": "ok", "reason": "'diode / power supply connected the wrong way around / voltmeter connected in series' [1] matches.", "answer_misgraded": ""}
+{"stem": "0625_w24_ms_52", "question_id": "3a", "verdict": "ok", "reason": "'v recorded to the nearest 0.1 cm' [1] matches.", "answer_misgraded": ""}
+{"stem": "0625_w24_ms_52", "question_id": "3b_i", "verdict": "ok", "reason": "'image drawn inverted and magnified' [1] matches; underlined 'and' noted.", "answer_misgraded": ""}
+{"stem": "0625_w24_ms_52", "question_id": "3b_ii", "verdict": "ok", "reason": "'candidate’s value of v / u for u = 20.0 cm' [1] matches.", "answer_misgraded": ""}
+{"stem": "0625_w24_ms_52", "question_id": "3c", "verdict": "ok", "reason": "'remaining values of v present and decreasing' [1] matches; underlined 'and' noted.", "answer_misgraded": ""}
+{"stem": "0625_w24_ms_52", "question_id": "3d", "verdict": "ok", "reason": "Three 1-mark rows 'axes labelled with units', 'plots correct to ± ½ small square', 'good best-fit curve judgement, thin, continuous line' match.", "answer_misgraded": ""}
+{"stem": "0625_w24_ms_52", "question_id": "3e", "verdict": "ok", "reason": "'method shown on graph' [1], 'candidate’s value of v for u = 30.0 cm read correctly from the graph to ± ½ small square' [1] match.", "answer_misgraded": ""}
+{"stem": "0625_w24_ms_52", "question_id": "3f", "verdict": "ok", "reason": "'f in the range 13.0 (cm) to 17.0 (cm) inclusive' [1] matches.", "answer_misgraded": ""}
+{"stem": "0625_w24_ms_52", "question_id": "3g", "verdict": "should-fix", "reason": "Print: 'move screen slowly / to and fro (owtte) / ...' with 'screen' underlined (a word the candidate must write); leaf records it only in notes, no underlined_required on p1 (u1 lesson: candidate-written underlined words belong in underlined_required).", "answer_misgraded": ""}
+{"stem": "0625_w24_ms_52", "question_id": "4", "verdict": "should-fix", "reason": "Marks and split correct (printed 'method' row [2] split into MP2/MP3 1 each; total 7, all text verbatim). But candidate-written underlined words are only in notes: MP4 'initial temperature of the water / beaker' ('initial' underlined) and MP6 'plot graphs of temperature against time' (the 's' underlined); neither is in underlined_required (u1 lesson).", "answer_misgraded": ""}

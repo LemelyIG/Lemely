@@ -1,0 +1,27 @@
+{"stem": "0625_w24_ms_63", "question_id": "1a_i", "verdict": "ok", "reason": "'θR = 22(°C )' [1] matches.", "answer_misgraded": ""}
+{"stem": "0625_w24_ms_63", "question_id": "1a_ii", "verdict": "ok", "reason": "'view temperature scale perpendicularly' [1] matches.", "answer_misgraded": ""}
+{"stem": "0625_w24_ms_63", "question_id": "1b", "verdict": "ok", "reason": "'source of inaccuracy e.g: 75 cm³ difficult to estimate with large graduations on beakers' [1] matches, superscript kept.", "answer_misgraded": ""}
+{"stem": "0625_w24_ms_63", "question_id": "1c", "verdict": "ok", "reason": "'statement matching readings in table' [1] and 'justification with comparison of temperature changes over 180 s, matching statement' [1] match.", "answer_misgraded": ""}
+{"stem": "0625_w24_ms_63", "question_id": "1d", "verdict": "ok", "reason": "'one suitable variable not referencing apparatus e.g.: volume of water, initial temperature, room / air / surrounding / environmental temperature' [1] matches; bold 'one' noted.", "answer_misgraded": ""}
+{"stem": "0625_w24_ms_63", "question_id": "1e", "verdict": "ok", "reason": "'x = 0.0917' [1], 'with unit °C / s' [1] match; underlined 'with' is an examiner condition, noted.", "answer_misgraded": ""}
+{"stem": "0625_w24_ms_63", "question_id": "1f_i", "verdict": "ok", "reason": "'appropriate additional experiment: e.g. repeat for beaker B with lid / cover on top or with insulation on sides' [1] matches.", "answer_misgraded": ""}
+{"stem": "0625_w24_ms_63", "question_id": "1f_ii", "verdict": "ok", "reason": "'cooling rate < x' [1]; 'with lid – cooling rate < x/2 OR with sides insulated – cooling rate > x/2 (but < x)' [1] match.", "answer_misgraded": ""}
+{"stem": "0625_w24_ms_63", "question_id": "2a", "verdict": "ok", "reason": "'correct voltmeter symbol in parallel with resistor' [1] matches.", "answer_misgraded": ""}
+{"stem": "0625_w24_ms_63", "question_id": "2b", "verdict": "ok", "reason": "'V0 = 3.2(V)' [1] matches, subscript kept.", "answer_misgraded": ""}
+{"stem": "0625_w24_ms_63", "question_id": "2c", "verdict": "ok", "reason": "'I = 0.18(A) recorded in Table 2.1' [1] matches.", "answer_misgraded": ""}
+{"stem": "0625_w24_ms_63", "question_id": "2d", "verdict": "ok", "reason": "Unmarked 'graph:' heading prefixed to the four 1-mark bullets, all verbatim; underlined 'and' noted.", "answer_misgraded": ""}
+{"stem": "0625_w24_ms_63", "question_id": "2e_i", "verdict": "ok", "reason": "'G present and triangle method seen on graph' [1] matches; underlined 'and' / 'on graph' are examiner conditions, noted.", "answer_misgraded": ""}
+{"stem": "0625_w24_ms_63", "question_id": "2e_ii", "verdict": "ok", "reason": "'R in range 4.8 (Ω) to 5.8 (Ω)' [1] matches.", "answer_misgraded": ""}
+{"stem": "0625_w24_ms_63", "question_id": "2f", "verdict": "ok", "reason": "Source-of-inaccuracy row [1] verbatim.", "answer_misgraded": ""}
+{"stem": "0625_w24_ms_63", "question_id": "2g", "verdict": "ok", "reason": "'suitable improvement e.g: reduce e.m.f. of power supply / thinner resistance wire / use of additional series / protective resistor to reduce current' [1] verbatim.", "answer_misgraded": ""}
+{"stem": "0625_w24_ms_63", "question_id": "3a_i", "verdict": "ok", "reason": "'normal correct' [1] matches.", "answer_misgraded": ""}
+{"stem": "0625_w24_ms_63", "question_id": "3a_ii", "verdict": "ok", "reason": "'θ1 = 15°±1°' [1] matches, tolerance kept.", "answer_misgraded": ""}
+{"stem": "0625_w24_ms_63", "question_id": "3b_i", "verdict": "ok", "reason": "'d = 3.5 (cm)' [1] matches.", "answer_misgraded": ""}
+{"stem": "0625_w24_ms_63", "question_id": "3b_ii", "verdict": "ok", "reason": "'separation not suitable and pin separation should be as large as possible / pin separation is too small / owtte' [1] matches.", "answer_misgraded": ""}
+{"stem": "0625_w24_ms_63", "question_id": "3c", "verdict": "ok", "reason": "'all lines present and in correct positions' [1] matches.", "answer_misgraded": ""}
+{"stem": "0625_w24_ms_63", "question_id": "3d_i", "verdict": "ok", "reason": "'a = 6.1 (cm) and b = 4.2 (cm)' [1] matches (both labels kept).", "answer_misgraded": ""}
+{"stem": "0625_w24_ms_63", "question_id": "3d_ii", "verdict": "ok", "reason": "'n = 1.5 / ecf and no unit' [1] matches.", "answer_misgraded": ""}
+{"stem": "0625_w24_ms_63", "question_id": "3e_i", "verdict": "ok", "reason": "'α = 23° ± 2°' [1] matches.", "answer_misgraded": ""}
+{"stem": "0625_w24_ms_63", "question_id": "3e_ii", "verdict": "ok", "reason": "'statement matching results' [1], 'justification matching statement e.g. within limits of experimental accuracy / owtte with values to support' [1] match.", "answer_misgraded": ""}
+{"stem": "0625_w24_ms_63", "question_id": "3f", "verdict": "ok", "reason": "'one valid technique e.g.: thin lines / use sharp pencil, look at base of pins / keep pins vertical, thin pins' [1] matches.", "answer_misgraded": ""}
+{"stem": "0625_w24_ms_63", "question_id": "4", "verdict": "ok", "reason": "MP1-MP7 each 1 mark, verbatim incl. '(one from)' lists and underlined 'and' in MP1/MP7 noted; sums to 7.", "answer_misgraded": ""}

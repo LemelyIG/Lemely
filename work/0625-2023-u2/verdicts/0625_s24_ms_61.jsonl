@@ -1,0 +1,20 @@
+{"stem": "0625_s24_ms_61", "question_id": "1a", "verdict": "ok", "reason": "Printed lead row 'keep ruler close to spring OR use a set square (or pointer) OR view scale at right angles OR lay spring on bench OR use calipers' has an empty Marks cell (no mark) and is kept in notes; the two 1-mark rows 'technique above described in words' / 'diagram including ruler to show a correct method - this may be shown on Fig. 1.1' match p1/p2.", "answer_misgraded": ""}
+{"stem": "0625_s24_ms_61", "question_id": "1b", "verdict": "ok", "reason": "Printed '21.6' [1] matches p1.", "answer_misgraded": ""}
+{"stem": "0625_s24_ms_61", "question_id": "1c", "verdict": "ok", "reason": "Four 1-mark bullets under 'graph:' match p1-p4 verbatim; underlined 'and' (examiner condition) recorded in notes.", "answer_misgraded": ""}
+{"stem": "0625_s24_ms_61", "question_id": "1d", "verdict": "ok", "reason": "'triangle method clearly shown on graph' [1] and 'using at least half of distance between extreme plots' [1] match.", "answer_misgraded": ""}
+{"stem": "0625_s24_ms_61", "question_id": "1e", "verdict": "ok", "reason": "'k = G and to 2 or 3 significant figures' [1], 'N / cm' [1] match.", "answer_misgraded": ""}
+{"stem": "0625_s24_ms_61", "question_id": "2a_i", "verdict": "ok", "reason": "'I = 0.36' [1] and 'V50 = 1.4' [1] match, subscript kept.", "answer_misgraded": ""}
+{"stem": "0625_s24_ms_61", "question_id": "2a_ii", "verdict": "ok", "reason": "'R50 = 3.9 / 3.89 (Ω)' [1] and 'units A, V seen correctly used in (i)' [1] match.", "answer_misgraded": ""}
+{"stem": "0625_s24_ms_61", "question_id": "2a_iii", "verdict": "ok", "reason": "'r1 = 0.078' [1], 'unit Ω / cm' [1] match.", "answer_misgraded": ""}
+{"stem": "0625_s24_ms_61", "question_id": "2b_i", "verdict": "ok", "reason": "'statement to match results' [1], 'justification to match statement and results.' [1] match; labels statement/justification are in the points.", "answer_misgraded": ""}
+{"stem": "0625_s24_ms_61", "question_id": "2b_ii", "verdict": "ok", "reason": "'at least three additional values' [1], 'all values quoted are more than 0 and up to 100 cm' [1] match.", "answer_misgraded": ""}
+{"stem": "0625_s24_ms_61", "question_id": "2c", "verdict": "ok", "reason": "'correct symbol for variable resistor' [1] matches.", "answer_misgraded": ""}
+{"stem": "0625_s24_ms_61", "question_id": "3a", "verdict": "ok", "reason": "'1.6 / 16 as appropriate' [1], 'matching unit (cm or mm)' [1] match.", "answer_misgraded": ""}
+{"stem": "0625_s24_ms_61", "question_id": "3b_i", "verdict": "ok", "reason": "'2.0 cm / 20 mm' [1] matches.", "answer_misgraded": ""}
+{"stem": "0625_s24_ms_61", "question_id": "3b_ii", "verdict": "ok", "reason": "'10' [1] matches.", "answer_misgraded": ""}
+{"stem": "0625_s24_ms_61", "question_id": "3c_i", "verdict": "ok", "reason": "'6.2 (cm) / 62 mm' [1] matches.", "answer_misgraded": ""}
+{"stem": "0625_s24_ms_61", "question_id": "3c_ii", "verdict": "ok", "reason": "'62 (cm) / 620 mm' [1] matches.", "answer_misgraded": ""}
+{"stem": "0625_s24_ms_61", "question_id": "3d", "verdict": "ok", "reason": "'f = 15.1 (cm)' [1], 'answer is given to 2 or 3 significant figures' [1] match.", "answer_misgraded": ""}
+{"stem": "0625_s24_ms_61", "question_id": "3e", "verdict": "ok", "reason": "'darkened room / bright object' [1], 'move screen slowly / back and forth / approach clearest position from both directions (and average)' [1] match.", "answer_misgraded": ""}
+{"stem": "0625_s24_ms_61", "question_id": "3f", "verdict": "ok", "reason": "'upside down triangle' [1] matches.", "answer_misgraded": ""}
+{"stem": "0625_s24_ms_61", "question_id": "4", "verdict": "ok", "reason": "MP1-MP7 each 1 mark, 7 summed points, wording verbatim incl. conditional MP4 '(if varying length mentioned in MP3)'; bold headings are examiner labels, not candidate words.", "answer_misgraded": ""}
