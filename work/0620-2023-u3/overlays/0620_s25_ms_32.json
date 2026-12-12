@@ -1,0 +1,585 @@
+{
+ "format": "l8r-overlay-1",
+ "stem": "0620_s25_ms_32",
+ "ms_pdf": "0620_s25_ms_32.pdf",
+ "ms_pdf_sha256": "e554c25b2293b1a0cc48e9f06beb893acb01321137525e7322da9d5d0d223387",
+ "entries": [
+  {
+   "question_id": "3a_ii",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: table_cells (the answer is a grid)",
+   "parent_id": "3a",
+   "leaf_marks": 3,
+   "pdf_page": 8,
+   "printed_text": "table: rows ³¹₁₅P and ³²₁₅P; columns protons / neutrons / electrons\n³¹₁₅P: 15 | 16 | 15\n³²₁₅P: 15 | 17 | 15\n(1) under each column",
+   "replace": {
+    "type": "table",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "protons: 15 (for ³¹₁₅P) and 15 (for ³²₁₅P)",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "neutrons: 16 (for ³¹₁₅P) and 17 (for ³²₁₅P)",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "electrons: 15 (for ³¹₁₅P) and 15 (for ³²₁₅P)",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "marks": 3,
+    "notes": "One mark per column of the table, both rows correct: protons 15, 15; neutrons 16, 17; electrons 15, 15."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "4a_ii",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: unmarked_rows (a multi-mark point over printed rows with no mark beside any row)",
+   "parent_id": "4a",
+   "leaf_marks": 4,
+   "pdf_page": 9,
+   "printed_text": "separation technique: fractional distillation (1)\nhow it works: (1 mark for any 2 points) (2)\n• petroleum is heated / vapourised / evaporated\n• fractionating column has a temperature gradient / column is hot at bottom and cold at top\n• fractions condense (when they get to their boiling points)\n• fractions are piped off as liquids\nproperty: have different boiling points (1) ('different' underlined)",
+   "replace": {
+    "type": "explanation",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "separation technique: fractional distillation",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "how it works: all four of: petroleum is heated / vapourised / evaporated; fractionating column has a temperature gradient / column is hot at bottom and cold at top; fractions condense (when they get to their boiling points); fractions are piped off as liquids",
+      "marks": 2
+     },
+     {
+      "id": "p3",
+      "point": "how it works: any two or three of: petroleum is heated / vapourised / evaporated; fractionating column has a temperature gradient / column is hot at bottom and cold at top; fractions condense (when they get to their boiling points); fractions are piped off as liquids",
+      "marks": 1
+     },
+     {
+      "id": "p4",
+      "point": "property: have different boiling points",
+      "marks": 1,
+      "underlined_required": [
+       "different"
+      ]
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "best",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p2"
+         },
+         {
+          "kind": "point",
+          "point_id": "p3"
+         }
+        ]
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       }
+      ]
+     }
+    },
+    "marks": 4,
+    "notes": "separation technique: fractional distillation (1). How it works: 1 mark for any 2 of the four points (petroleum heated / vapourised; column has a temperature gradient, hot at bottom and cold at top; fractions condense at their boiling points; fractions piped off as liquids), so all four = 2 and two or three = 1 (credit the 2-mark or the 1-mark point, not both). Property: have different boiling points (1), 'different' underlined."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p3",
+      "p4"
+     ],
+     "expect": 3
+    }
+   ]
+  },
+  {
+   "question_id": "4a_iii",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: unmarked_rows (a multi-mark point over printed rows with no mark beside any row)",
+   "parent_id": "4a",
+   "leaf_marks": 2,
+   "pdf_page": 9,
+   "printed_text": "kerosene – jet fuel\nbitumen – making roads\ngasoline – fuel for cars\nAll 3 correct = 2 marks\n1 correct = 1 mark",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "all three correct: kerosene – jet fuel; bitumen – making roads; gasoline – fuel for cars",
+      "marks": 2
+     },
+     {
+      "id": "p2",
+      "point": "one or two of: kerosene – jet fuel; bitumen – making roads; gasoline – fuel for cars",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "marks": 2,
+    "notes": "All 3 pairings correct = 2 marks; 1 correct = 1 mark (credit the 2-mark or the 1-mark point, not both)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "4b_ii",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: unmarked_rows (a multi-mark point over printed rows with no mark beside any row)",
+   "parent_id": "4b",
+   "leaf_marks": 2,
+   "pdf_page": 10,
+   "printed_text": "1 mark for any 2 points:\n• high temperature / 300 (°C)\n• high pressure / 6000 kPa / 60 atm\n• acid catalyst ('acid' underlined)",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "high temperature / 300 (°C)",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "high pressure / 6000 kPa / 60 atm",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "acid catalyst",
+      "marks": 1,
+      "underlined_required": [
+       "acid"
+      ]
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ],
+      "cap": 2
+     }
+    },
+    "marks": 2,
+    "notes": "Two conditions, 1 mark each for any 2 of the three. The scheme prints '1 mark for any 2 points' on a 2-mark cell (the question asks for two conditions, [2])."
+   },
+   "doubts": [
+    "Printed '1 mark for any 2 points' with three points cannot reach the cell's 2 marks; encoded as 1 mark each for any 2 (QP asks for two conditions, [2])."
+   ],
+   "status": "doubt",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "5a_iii",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: unmarked_rows (a multi-mark point over printed rows with no mark beside any row)",
+   "parent_id": "5a",
+   "leaf_marks": 2,
+   "pdf_page": 10,
+   "printed_text": "1 mark each for any 2 of:\n• evaporate to point of crystallisation OR evaporate until saturated solution is formed OR heat until crystals just appear ('point of crystallisation', 'saturated', 'crystals just', 'appear' underlined)\n• filter off crystals / pick out crystals\n• dry with filter paper",
+   "replace": {
+    "type": "explanation",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "evaporate to point of crystallisation OR evaporate until saturated solution is formed OR heat until crystals just appear",
+      "marks": 1,
+      "underlined_required": [
+       "point of crystallisation",
+       "saturated",
+       "crystals just",
+       "appear"
+      ]
+     },
+     {
+      "id": "p2",
+      "point": "filter off crystals / pick out crystals",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "dry with filter paper",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ],
+      "cap": 2
+     }
+    },
+    "marks": 2,
+    "notes": "1 mark each for any 2 of the three."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "6a_ii",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: unmarked_rows (a multi-mark point over printed rows with no mark beside any row)",
+   "parent_id": "6a",
+   "leaf_marks": 2,
+   "pdf_page": 11,
+   "printed_text": "1 mark each for any two of:\n• decrease temperature\n• decrease concentration (of acid)\n• decrease (surface) area of metal / larger pieces of metal",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "decrease temperature",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "decrease concentration (of acid)",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "decrease (surface) area of metal / larger pieces of metal",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ],
+      "cap": 2
+     }
+    },
+    "marks": 2,
+    "notes": "1 mark each for any two of the three."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "7b",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: other (the answer is the single symbol ⇌)",
+   "parent_id": "7",
+   "leaf_marks": 1,
+   "pdf_page": 11,
+   "printed_text": "⇌",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "⇌",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    },
+    "marks": 1,
+    "notes": "The reversible-reaction sign ⇌."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "8a",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: unmarked_rows (a multi-mark point over printed rows with no mark beside any row)",
+   "parent_id": "8",
+   "leaf_marks": 2,
+   "pdf_page": 12,
+   "printed_text": "addition of carbon – to remove tastes / odours\nsedimentation – to remove solids\nchlorination – to kill microbes\nall 3 correct = 2 marks\n1 correct = 1 mark",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "all three correct: addition of carbon – to remove tastes / odours; sedimentation – to remove solids; chlorination – to kill microbes",
+      "marks": 2
+     },
+     {
+      "id": "p2",
+      "point": "one or two of: addition of carbon – to remove tastes / odours; sedimentation – to remove solids; chlorination – to kill microbes",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "marks": 2,
+    "notes": "All 3 pairings correct = 2 marks; 1 correct = 1 mark (credit the 2-mark or the 1-mark point, not both)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  }
+ ]
+}

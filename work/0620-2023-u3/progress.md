@@ -8,3 +8,4 @@ Unverified: a separate verifier thread checks these.
 
 - 04:29Z 0620_m25_ms_32: BLOCKED; 4(b)(ii) (1 mark) is printed only as a drawn displayed formula (H-C-C-Cl with H atoms) with no words; overlays for refused 2a and 8d written
 - 04:30Z 0620_s25_ms_31: BLOCKED; 4(c) (1 mark) is printed only as a drawn displayed formula (ethane, H3C-CH3 with all bonds) with no words; overlays for refused 3a_ii and 5a_ii written
+- 04:31Z 0620_s25_ms_32: BLOCKED; 4(b)(i) (2 marks) is a drawn displayed formula of ethanol (with 'whole molecule correct = 2 / no covalent bond between O-H = 1'); 4(b)(ii) prints '1 mark for any 2 points' on a 2-mark cell with three points (held as a doubt); overlays for the other 7 refused cells written
