@@ -8,6 +8,8 @@
       distribution statement printed "5.1" is 6.1; FP1 section 5 is "Matrix algebra".
 - [x] Registry profiles for the 14 IAL units, the 3 legacy IAL units (WMA01, WMA02, WDM01) and
       8MA0 / 9MA0 / 8FM0 / 9FM0, with `tests/test_pearson_advanced_profile.py`.
-- [ ] PR 1 (IAL catalogues + profiles) merged.
-- [ ] PR 2: GCE catalogues 8MA0, 9MA0, 8FM0, 9FM0.
+- [x] PR 1 (IAL catalogues + profiles) merged: #520, after three review rounds on topic words.
+- [x] GCE catalogues 8MA0, 9MA0, 8FM0, 9FM0 from the 2017 specifications, `active: false`,
+      with `tests/test_reference_catalogue_gce_maths.py`. Topic and paper encoding in unit-codes.md.
+- [ ] PR 2 (GCE catalogues) merged.
 - Open: legacy GCE modular units in scope? Legacy IAL C12/C34 catalogues? (unit-codes.md)

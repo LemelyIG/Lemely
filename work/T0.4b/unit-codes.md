@@ -83,8 +83,19 @@ June series only. Printed paper references:
 | AS Further Mathematics | 8FM0 | 8FM0/01 Core Pure (1h40, 80); Paper 2 options printed as sections 8FM0/21 FP1, /22 FP2, /23 FS1, /24 FS2, /25 FM1, /26 FM2, /27 D1, /28 D2 (40 marks each, about 50 min) |
 | A Level Further Mathematics | 9FM0 | 9FM0/01, 9FM0/02 Core Pure (1h30, 75 each); options 3A FP1, 3B FS1, 3C FM1, 3D D1, 4A FP2, 4B FS2, 4C FM2, 4D D2 (1h30, 75 each), printed "9FM0/3A" |
 
-Proposed encoding (not implemented): 9FM0 options as `paper_number` 3 or 4 with
-`paper_variant` 1-4 for A-D; 8FM0 sections as `paper_number` 21-28.
+The AS Further Mathematics Paper 2 is one sitting of 1h40 and 80 marks taken as one of
+ten two-option routes (2A FP1+FP2, 2B FP1+FS1, 2C FP1+FM1, 2D FP1+D1, 2E FS1+FM1, 2F FS1+D1,
+2G FS1+FS2, 2H FM1+D1, 2J FM1+FM2, 2K D1+D2), but each option is printed as its own paper,
+8FM0/21 to 8FM0/28, of 40 marks. No time per option is printed; the catalogue gives each 50
+minutes, half the sitting.
+
+Catalogue encoding (PR 2):
+- Paper numbers: 8FM0 options keep their printed 21-28; 9FM0 options 3A-3D are 31-34 and
+  4A-4D are 41-44 (the paper and its option letter, as CAIE's paper and variant).
+- Topic codes stay numeric. Mathematics: Pure keeps the specification's numbers; Statistics
+  and Mechanics topic n (printed 1-9 in Paper 3) become 10 + n. Further Mathematics: Core
+  Pure keeps its numbers; options take blocks of ten (FP1 1x, FP2 2x, FS1 3x, FS2 4x, FM1
+  5x, FM2 6x, D1 7x, D2 8x) and their section names end with the option, "Groups (FP2)".
 
 ## Pearson file URL patterns seen
 
