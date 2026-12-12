@@ -7,7 +7,9 @@ import { useCallback, useEffect, useRef, type RefObject } from "react"
  *   - on open: remember `document.activeElement`, then focus the panel's
  *     `[data-autofocus]` element (the iOS action sheet's Cancel row, which is
  *     not first in DOM order) or else its first focusable element, one frame
- *     later so the panel is in the DOM;
+ *     later so the panel is in the DOM. If focus is already inside the panel
+ *     by then (the person clicked or typed into a field first), it stays put:
+ *     moving it would send their next keystrokes somewhere else;
  *   - the returned handler cycles Tab and Shift+Tab inside the panel (wire it
  *     to the panel's `onKeyDown`; it ignores every other key);
  *   - on close: focus returns to the remembered element.
@@ -31,6 +33,7 @@ export function useDialogFocus(
 
     const raf = requestAnimationFrame(() => {
       const panel = panelRef.current
+      if (panel?.contains(document.activeElement)) return
       const preferred =
         panel?.querySelector<HTMLElement>(AUTOFOCUS_SELECTOR) ?? panel?.querySelector<HTMLElement>(FOCUSABLE_SELECTOR)
       ;(preferred ?? panel)?.focus()
