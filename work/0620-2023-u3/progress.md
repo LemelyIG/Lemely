@@ -20,3 +20,4 @@ Unverified: a separate verifier thread checks these.
 - 04:41Z 0620_s25_ms_33: complete; re-done: 3e_i formula inline with subscripts
 - 04:41Z 0620_w25_ms_31: complete; re-done: 3a_ii, 4a, 4f_i formulas inline with subscripts
 - 04:42Z 0620_w25_ms_32: complete; unblocked: 4h_i drawn ethanol described with the printed marks kept; 4a and 7c formulas inline with subscripts
+- 04:42Z 0620_w25_ms_33: complete; unblocked: 4h ethanoic acid and 5g dot-and-cross written as faithful descriptions with printed marks kept; 2a/2b/4e_i/5c tables recovered; 4e_ii-4h and 5d-5g plus 7f recreated (det refusals had swallowed them; group nodes 4f/5d/5e added by post/0620_w25_ms_33.py); 6c_i marks 2 -> 1 (question paper [1], Q6 = 11); 6b_iii capped; 4a formula inline
