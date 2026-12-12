@@ -1393,8 +1393,26 @@
             },
             {
               "id": "p2",
-              "point": "M2 nitrate / NO3⁻\nFe(NO3)3 = 2",
+              "point": "M2 nitrate / NO₃⁻",
               "marks": 1,
+              "marks_defaulted": false,
+              "math_mark_type": null,
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p3",
+              "point": "Fe(NO₃)₃",
+              "marks": 2,
               "marks_defaulted": false,
               "math_mark_type": null,
               "is_alternative": false,
@@ -1410,6 +1428,32 @@
               "calculated_answer": null
             }
           ],
+          "scoring_rule": {
+            "version": 1,
+            "root": {
+              "kind": "best",
+              "children": [
+                {
+                  "kind": "sum",
+                  "children": [
+                    {
+                      "kind": "point",
+                      "point_id": "p1"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p2"
+                    }
+                  ],
+                  "cap": null
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p3"
+                }
+              ]
+            }
+          },
           "select_count": null,
           "penalty_rules": null,
           "mcq_answer": null,
@@ -1428,7 +1472,7 @@
           "plot_requirements": null,
           "rejected_answers": [],
           "ignored_answers": [],
-          "notes": null,
+          "notes": "The scheme prints the two ion marks (1 each) and then 'Fe(NO3)3 = 2': the correct formula alone scores both marks. Encoded as best(cation + anion, formula worth 2).",
           "parts": []
         }
       ]
