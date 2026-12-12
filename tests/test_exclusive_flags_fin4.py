@@ -103,7 +103,7 @@ def _subset_scores(
 def test_the_selection_covers_the_expected_files_and_groups() -> None:
     # 45 fin4-offline schemes + the 23 ai_read schemes of launch wave 1 + the 14 of wave 2
     # + the 7 added in wave 3 + the 9 added in wave 4 (theory Biology/Chemistry)
-    # + the 100 later ai_read additions already on develop (0620 s23/w22-m25, 0610 and 0620 extended)
+    # + the 100 later ai_read additions already on develop (0620 s23 and w22-m25, 0610, 0620 ext.)
     # + the 35 0620 2023+ papers 3 and 5 of ingest batch 1.
     # The ai_read schemes join the scope on purpose (no exclusive rows, no unreviewed either/or
     # group reaching its cap), so the selection below is unchanged.
