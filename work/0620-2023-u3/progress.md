@@ -26,3 +26,4 @@ Unverified: a separate verifier thread checks these.
 - 06:41Z 0620_m25_ms_32: complete; page fix for 2b overlay (p6)
 - 06:53Z 0620_s25_ms_52: complete; verifier fixes: 2e/2h formula = 2 restored; 1e lithium carbonate misprint noted
 - 06:53Z 0620_w25_ms_53: complete; verifier fix: 2g formula = 2 restored
+- 06:53Z 0620_w25_ms_52: complete; verifier fix: 2d formula = 2 restored
