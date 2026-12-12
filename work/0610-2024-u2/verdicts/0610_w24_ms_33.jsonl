@@ -1,0 +1,42 @@
+{"stem": "0610_w24_ms_33", "question_id": "1a_i", "verdict": "ok", "reason": "Two ';' rows 'because there are more (oxygen) molecules on the outside ... / ora ;' and '(diffusion occurs) molecules or oxygen move, from high to low concentration / down the concentration gradient ;' verbatim.", "answer_misgraded": ""}
+{"stem": "0610_w24_ms_33", "question_id": "1a_ii", "verdict": "ok", "reason": "'from, kinetic energy / random movement (of molecules / particles) ;' verbatim.", "answer_misgraded": ""}
+{"stem": "0610_w24_ms_33", "question_id": "1b_i", "verdict": "ok", "reason": "'red blood (cells) ;' verbatim.", "answer_misgraded": ""}
+{"stem": "0610_w24_ms_33", "question_id": "1b_ii", "verdict": "ok", "reason": "'haemoglobin ;' verbatim.", "answer_misgraded": ""}
+{"stem": "0610_w24_ms_33", "question_id": "1c", "verdict": "ok", "reason": "Table 1.1 one ';' per row: 'low temperature' decreases, 'increase in the diffusion distance' decreases, 'increase in the surface area of the cell membrane' increases; factor labels kept.", "answer_misgraded": ""}
+{"stem": "0610_w24_ms_33", "question_id": "1d", "verdict": "ok", "reason": "Three ';' rows (movement through membrane / low to high concentration / using energy from respiration) verbatim.", "answer_misgraded": ""}
+{"stem": "0610_w24_ms_33", "question_id": "2a", "verdict": "ok", "reason": "'G ; F ; C ;' tied to QP Table 2.1 rows 'site of fertilisation' / 'site of implantation of the fertilised egg cell' / 'the place where egg cells develop' in order.", "answer_misgraded": ""}
+{"stem": "0610_w24_ms_33", "question_id": "2b", "verdict": "ok", "reason": "'nuclei ; zygote ;' tied to the QP fertilisation-sentence blanks in order.", "answer_misgraded": ""}
+{"stem": "0610_w24_ms_33", "question_id": "2c_i", "verdict": "ok", "reason": "'(day) 1 (to day) 8 ;' verbatim.", "answer_misgraded": ""}
+{"stem": "0610_w24_ms_33", "question_id": "2c_ii", "verdict": "ok", "reason": "'(day) 22 (to day) 28 ;' with 'A day 22 to day 1'.", "answer_misgraded": ""}
+{"stem": "0610_w24_ms_33", "question_id": "2d", "verdict": "ok", "reason": "'name: testosterone ;' plus italic 'role max two from:' three ';' rows (cap 2) with 'role:' repeated; QP answer lines 'name' / 'role' confirmed.", "answer_misgraded": ""}
+{"stem": "0610_w24_ms_33", "question_id": "3a_i", "verdict": "ok", "reason": "'11 (cups) ;;;' split into MP1 conversion 2700 (cm3) or 0.25 (dm3), MP2 2700 / 250 = 10.8, MP3 rounding, ecf from previous step; final answer 11 accepted for MP1/MP2 so it scores 3.", "answer_misgraded": ""}
+{"stem": "0610_w24_ms_33", "question_id": "3a_ii", "verdict": "ok", "reason": "'any two from: digestion ; excretion ; transport ; AVP ;' cap 2; no AVP example printed.", "answer_misgraded": ""}
+{"stem": "0610_w24_ms_33", "question_id": "3b_i", "verdict": "ok", "reason": "'X small intestine / ileum ; Y large intestine / colon ;' labels kept.", "answer_misgraded": ""}
+{"stem": "0610_w24_ms_33", "question_id": "3b_ii", "verdict": "ok", "reason": "'circles around amino acids and glucose ;;' with 'R each additional circle': two points, penalty allowed 2 with two extras (base max 2): full = 2, full + 1 extra = 1, 1 right + 1 wrong = 1.", "answer_misgraded": ""}
+{"stem": "0610_w24_ms_33", "question_id": "3b_iii", "verdict": "ok", "reason": "'any two from:' five ';' rows -> five optional points capped by leaf marks 2.", "answer_misgraded": ""}
+{"stem": "0610_w24_ms_33", "question_id": "3c", "verdict": "ok", "reason": "'assimilation ;' verbatim.", "answer_misgraded": ""}
+{"stem": "0610_w24_ms_33", "question_id": "4a_i", "verdict": "ok", "reason": "'vascular bundle ;' verbatim.", "answer_misgraded": ""}
+{"stem": "0610_w24_ms_33", "question_id": "4a_ii", "verdict": "ok", "reason": "Table 4.1 four ';' cells: B air space / gas exchange / AW; C epidermal cell / (upper)epidermis / allows light through / protective layer / prevents water loss / produces the cuticle; row letter and column heading on each point.", "answer_misgraded": ""}
+{"stem": "0610_w24_ms_33", "question_id": "4b", "verdict": "ok", "reason": "'water + carbon dioxide -> ; glucose + oxygen ;' reactants and products split at the printed arrow.", "answer_misgraded": ""}
+{"stem": "0610_w24_ms_33", "question_id": "4c", "verdict": "ok", "reason": "'large surface area ;' with 'A large vacuoles'.", "answer_misgraded": ""}
+{"stem": "0610_w24_ms_33", "question_id": "4d", "verdict": "ok", "reason": "'any three from:' five rows plus 'AVP ;', cap 3; 'idea of:' kept; no AVP example printed.", "answer_misgraded": ""}
+{"stem": "0610_w24_ms_33", "question_id": "5a_i", "verdict": "ok", "reason": "'15 (s) ;' verbatim.", "answer_misgraded": ""}
+{"stem": "0610_w24_ms_33", "question_id": "5a_ii", "verdict": "ok", "reason": "'(at 0 seconds) 0.8 (mmol per dm3) and (at 20 seconds) 5.4 (mmol per dm3) ;' one mark with bold 'and' as condition; '4.6 (mmol per dm3) ;' with 'ecf from MP1' on the increase line; QP answer lines confirmed.", "answer_misgraded": ""}
+{"stem": "0610_w24_ms_33", "question_id": "5a_iii", "verdict": "ok", "reason": "'one statement ticked: The lactic acid concentration increased between 45 and 55 seconds ;' with 'R each additional tick': 1-mark penalty with one extras point is enough.", "answer_misgraded": ""}
+{"stem": "0610_w24_ms_33", "question_id": "5b", "verdict": "ok", "reason": "'oxygen ; mitochondria ; more ;' tied to the QP respiration blanks in order; 'A greater' on the 'more' row where printed.", "answer_misgraded": ""}
+{"stem": "0610_w24_ms_33", "question_id": "5c", "verdict": "ok", "reason": "'any three from:' six rows plus 'AVP ;' cap 3; 'A movement' on muscle contraction; AVP example 'metabolism / maintenance of (a constant) body temperature' kept.", "answer_misgraded": ""}
+{"stem": "0610_w24_ms_33", "question_id": "6a", "verdict": "ok", "reason": "'chlamydia, gonorrhoea, syphilis ;' verbatim.", "answer_misgraded": ""}
+{"stem": "0610_w24_ms_33", "question_id": "6b_i", "verdict": "ok", "reason": "'any substance taken into the body ; that modifies / affects, (chemical) reactions in the body ;' two points.", "answer_misgraded": ""}
+{"stem": "0610_w24_ms_33", "question_id": "6b_ii", "verdict": "ok", "reason": "'bacteria / pathogens, become resistant (to the antibiotic) ;' verbatim.", "answer_misgraded": ""}
+{"stem": "0610_w24_ms_33", "question_id": "6c", "verdict": "ok", "reason": "'lines from HIV to: breastfeeding ; sharing needles ;' with 'R each additional line': penalty allowed 2 with two extras (base max 2): full = 2, full + 1 extra = 1.", "answer_misgraded": ""}
+{"stem": "0610_w24_ms_33", "question_id": "6d_i", "verdict": "ok", "reason": "'gonorrhoea ;' verbatim.", "answer_misgraded": ""}
+{"stem": "0610_w24_ms_33", "question_id": "6d_ii", "verdict": "ok", "reason": "'chlamydia ;' verbatim.", "answer_misgraded": ""}
+{"stem": "0610_w24_ms_33", "question_id": "6e", "verdict": "ok", "reason": "'any three from:' seven rows plus 'AVP ;', cap 3.", "answer_misgraded": ""}
+{"stem": "0610_w24_ms_33", "question_id": "7a_i", "verdict": "ok", "reason": "'touch ;' with 'A pain / pressure'.", "answer_misgraded": ""}
+{"stem": "0610_w24_ms_33", "question_id": "7a_ii", "verdict": "ok", "reason": "'any four from:' seven ';' rows -> seven optional points capped by leaf marks 4.", "answer_misgraded": ""}
+{"stem": "0610_w24_ms_33", "question_id": "7b_i", "verdict": "ok", "reason": "'pupil drawn smaller than in Fig. 7.2 ;' verbatim.", "answer_misgraded": ""}
+{"stem": "0610_w24_ms_33", "question_id": "7b_ii", "verdict": "ok", "reason": "'iris ;' verbatim.", "answer_misgraded": ""}
+{"stem": "0610_w24_ms_33", "question_id": "7b_iii", "verdict": "ok", "reason": "'retina ;' verbatim.", "answer_misgraded": ""}
+{"stem": "0610_w24_ms_33", "question_id": "8a", "verdict": "ok", "reason": "'organisms that make (their own organic) nutrients ; using energy from sun or light / through photosynthesis ;' two points.", "answer_misgraded": ""}
+{"stem": "0610_w24_ms_33", "question_id": "8b", "verdict": "ok", "reason": "'any three from:' six ';' rows -> six optional points capped by leaf marks 3.", "answer_misgraded": ""}
+{"stem": "0610_w24_ms_33", "question_id": "8c", "verdict": "ok", "reason": "'any two from: herbicides ; insects / pests ; (named) environmental factors ; AVP ;' cap 2 with 'e.g. drought / salt / cold' and 'e.g. pathogens / (named) disease / parasites'; either blank (printed as any two).", "answer_misgraded": ""}
