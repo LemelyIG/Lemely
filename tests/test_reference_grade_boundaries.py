@@ -2,8 +2,8 @@
 
 The files are the console's "import" input for the ``grade_boundaries`` dataset: the
 sessions the automated ingest cannot verify (November 2022, the March series of 2023 to
-2025), every 2026 series, all of 5070, every published 0620 series from 2016, and every
-published 0625 series from 2016. Each row was read from the official Cambridge document for
+2025), every 2026 series, all of 5070, and every published 0580, 0620 and 0625 series
+from 2016. Each row was read from the official Cambridge document for
 its session; ``sourceUrl`` names the copy that was read, and
 ``reference/grade_boundaries/sources/<code>.json`` records its sha256.
 """
@@ -58,8 +58,9 @@ EXTRA_0610_SESSIONS = {
     (2025, "may_june"),
     (2025, "oct_nov"),
 }
-#: 0625's coverage window starts in 2016, so its file holds every series Cambridge published
-#: from March 2016 to June 2026. June 2020 was never held, so it has no thresholds.
+#: The 0580 and 0625 coverage windows start in 2016, so their files hold every series
+#: Cambridge published from March 2016 to June 2026. June 2020 was never held, so it has
+#: no thresholds.
 WINDOW_2016_SESSIONS = {
     (year, month)
     for year in range(2016, 2026)
@@ -67,7 +68,7 @@ WINDOW_2016_SESSIONS = {
     if (year, month) != (2020, "may_june")
 } | {(2026, "feb_mar"), (2026, "may_june")}
 EXPECTED_CAIE_SESSIONS = {
-    "0580": CAIE_SESSIONS,
+    "0580": WINDOW_2016_SESSIONS,
     "0610": CAIE_SESSIONS | EXTRA_0610_SESSIONS,
     "0625": WINDOW_2016_SESSIONS,
 }
@@ -209,7 +210,7 @@ def test_0620_cites_one_hashed_document_per_session() -> None:
         )
 
 
-@pytest.mark.parametrize("code", ["0620", "0625"])
+@pytest.mark.parametrize("code", ["0580", "0620", "0625"])
 def test_june_2020_is_a_documented_exception(code: str) -> None:
     body = json.loads((ROOT / "corpus" / "coverage-exceptions.json").read_text(encoding="utf-8"))
     entries = [
@@ -222,9 +223,10 @@ def test_june_2020_is_a_documented_exception(code: str) -> None:
     assert entries[0]["reason"]
 
 
-def test_0625_cites_one_hashed_document_per_session_from_2016_to_2025() -> None:
+@pytest.mark.parametrize("code", ["0580", "0625"])
+def test_cites_one_hashed_document_per_session_from_2016_to_2025(code: str) -> None:
     """The manifest names the copy read for each series; rows read from it cite it."""
-    manifest = json.loads((SOURCES / "0625.json").read_text(encoding="utf-8"))
+    manifest = json.loads((SOURCES / f"{code}.json").read_text(encoding="utf-8"))
     documents = manifest["documents"]
     by_session = {(d["sessionYear"], d["sessionMonth"]): d for d in documents}
     assert len(by_session) == len(documents)
@@ -232,10 +234,35 @@ def test_0625_cites_one_hashed_document_per_session_from_2016_to_2025() -> None:
     for document in documents:
         assert len(document["sha256"]) == 64
         assert str(document["sourceUrl"]).startswith("https://")
-    for row in _rows("0625"):
+    for row in _rows(code):
         document = by_session.get((row["sessionYear"], row["sessionMonth"]))
         if document is not None and "papacambridge" in str(row["sourceUrl"]):
             assert row["sourceUrl"] == document["sourceUrl"]
+
+
+def test_0580_window_sessions_hold_every_component_and_option_the_document_prints() -> None:
+    """Each 0580 series has papers 1 to 4 in its variants and the options built from them.
+
+    March sits variant 2 only. Component 50 with its P1 option is printed only from June 2022
+    to June 2025; November 2025 prints neither.
+    """
+    rows = _rows("0580")
+    with_p1 = {(y, m) for y in (2022, 2023, 2024) for m in ("may_june", "oct_nov")} | {
+        (2025, "may_june")
+    }
+    for session in {s for s in WINDOW_2016_SESSIONS if s[0] < 2026}:
+        in_session = [r for r in rows if (r["sessionYear"], r["sessionMonth"]) == session]
+        components = {
+            (r["paperNumber"], r["paperVariant"]) for r in in_session if r["kind"] == "component"
+        }
+        options = {r["optionCode"] for r in in_session if r["kind"] == "option"}
+        if session[1] == "feb_mar":
+            assert {(p, 2) for p in range(1, 5)} <= components, session
+            assert {"AY", "BY"} <= options, session
+            continue
+        assert {(p, v) for p in range(1, 5) for v in (1, 2, 3)} <= components, session
+        assert {"AX", "AY", "AZ", "BX", "BY", "BZ"} <= options, session
+        assert ((5, 0) in components) == ("P1" in options) == (session in with_p1), session
 
 
 def test_0625_window_sessions_hold_every_component_and_option_the_document_prints() -> None:

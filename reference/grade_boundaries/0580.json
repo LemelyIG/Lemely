@@ -2,6 +2,5254 @@
   {
     "board": "caie",
     "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2016,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_m16_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 36,
+      "D": 30,
+      "E": 24,
+      "F": 16,
+      "G": 8
+    },
+    "maxMark": 56,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2016,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_m16_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 60,
+      "B": 50,
+      "C": 41,
+      "D": 33,
+      "E": 25
+    },
+    "maxMark": 70,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2016,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_m16_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 59,
+      "D": 46,
+      "E": 33,
+      "F": 23,
+      "G": 13
+    },
+    "maxMark": 104,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2016,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_m16_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 104,
+      "B": 86,
+      "C": 67,
+      "D": 54,
+      "E": 41
+    },
+    "maxMark": 130,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2016,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_m16_gt.pdf",
+    "kind": "option",
+    "optionCode": "AY",
+    "componentNumbers": [
+      12,
+      32
+    ],
+    "thresholds": {
+      "C": 95,
+      "D": 76,
+      "E": 57,
+      "F": 39,
+      "G": 21
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2016,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_m16_gt.pdf",
+    "kind": "option",
+    "optionCode": "BY",
+    "componentNumbers": [
+      22,
+      42
+    ],
+    "thresholds": {
+      "A*": 184,
+      "A": 164,
+      "B": 136,
+      "C": 108,
+      "D": 87,
+      "E": 66
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2016,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s16_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 1,
+    "thresholds": {
+      "C": 34,
+      "D": 28,
+      "E": 22,
+      "F": 15,
+      "G": 8
+    },
+    "maxMark": 56,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2016,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s16_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 34,
+      "D": 28,
+      "E": 23,
+      "F": 17,
+      "G": 11
+    },
+    "maxMark": 56,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2016,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s16_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 3,
+    "thresholds": {
+      "C": 31,
+      "D": 25,
+      "E": 20,
+      "F": 14,
+      "G": 8
+    },
+    "maxMark": 56,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2016,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s16_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 56,
+      "B": 46,
+      "C": 37,
+      "D": 30,
+      "E": 23
+    },
+    "maxMark": 70,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2016,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s16_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 44,
+      "B": 34,
+      "C": 24,
+      "D": 19,
+      "E": 15
+    },
+    "maxMark": 70,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2016,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s16_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 54,
+      "B": 43,
+      "C": 33,
+      "D": 26,
+      "E": 19
+    },
+    "maxMark": 70,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2016,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s16_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 1,
+    "thresholds": {
+      "C": 58,
+      "D": 49,
+      "E": 41,
+      "F": 29,
+      "G": 17
+    },
+    "maxMark": 104,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2016,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s16_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 62,
+      "D": 53,
+      "E": 43,
+      "F": 28,
+      "G": 13
+    },
+    "maxMark": 104,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2016,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s16_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 3,
+    "thresholds": {
+      "C": 63,
+      "D": 55,
+      "E": 47,
+      "F": 32,
+      "G": 17
+    },
+    "maxMark": 104,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2016,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s16_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 88,
+      "B": 72,
+      "C": 55,
+      "D": 43,
+      "E": 32
+    },
+    "maxMark": 130,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2016,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s16_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 106,
+      "B": 81,
+      "C": 57,
+      "D": 45,
+      "E": 32
+    },
+    "maxMark": 130,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2016,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s16_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 93,
+      "B": 76,
+      "C": 58,
+      "D": 46,
+      "E": 34
+    },
+    "maxMark": 130,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2016,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s16_gt.pdf",
+    "kind": "option",
+    "optionCode": "AX",
+    "componentNumbers": [
+      11,
+      31
+    ],
+    "thresholds": {
+      "C": 92,
+      "D": 77,
+      "E": 63,
+      "F": 44,
+      "G": 25
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2016,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s16_gt.pdf",
+    "kind": "option",
+    "optionCode": "AY",
+    "componentNumbers": [
+      12,
+      32
+    ],
+    "thresholds": {
+      "C": 96,
+      "D": 81,
+      "E": 66,
+      "F": 45,
+      "G": 24
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2016,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s16_gt.pdf",
+    "kind": "option",
+    "optionCode": "AZ",
+    "componentNumbers": [
+      13,
+      33
+    ],
+    "thresholds": {
+      "C": 94,
+      "D": 80,
+      "E": 67,
+      "F": 46,
+      "G": 25
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2016,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s16_gt.pdf",
+    "kind": "option",
+    "optionCode": "BX",
+    "componentNumbers": [
+      21,
+      41
+    ],
+    "thresholds": {
+      "A*": 170,
+      "A": 144,
+      "B": 118,
+      "C": 92,
+      "D": 73,
+      "E": 55
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2016,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s16_gt.pdf",
+    "kind": "option",
+    "optionCode": "BY",
+    "componentNumbers": [
+      22,
+      42
+    ],
+    "thresholds": {
+      "A*": 177,
+      "A": 150,
+      "B": 115,
+      "C": 81,
+      "D": 64,
+      "E": 47
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2016,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s16_gt.pdf",
+    "kind": "option",
+    "optionCode": "BZ",
+    "componentNumbers": [
+      23,
+      43
+    ],
+    "thresholds": {
+      "A*": 175,
+      "A": 147,
+      "B": 119,
+      "C": 91,
+      "D": 72,
+      "E": 53
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2016,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w16_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 1,
+    "thresholds": {
+      "C": 36,
+      "D": 29,
+      "E": 23,
+      "F": 20,
+      "G": 17
+    },
+    "maxMark": 56,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2016,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w16_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 39,
+      "D": 32,
+      "E": 25,
+      "F": 20,
+      "G": 15
+    },
+    "maxMark": 56,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2016,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w16_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 3,
+    "thresholds": {
+      "C": 38,
+      "D": 31,
+      "E": 25,
+      "F": 19,
+      "G": 13
+    },
+    "maxMark": 56,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2016,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w16_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 56,
+      "B": 45,
+      "C": 35,
+      "D": 29,
+      "E": 23
+    },
+    "maxMark": 70,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2016,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w16_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 60,
+      "B": 51,
+      "C": 43,
+      "D": 38,
+      "E": 34
+    },
+    "maxMark": 70,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2016,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w16_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 53,
+      "B": 41,
+      "C": 29,
+      "D": 23,
+      "E": 18
+    },
+    "maxMark": 70,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2016,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w16_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 1,
+    "thresholds": {
+      "C": 69,
+      "D": 57,
+      "E": 45,
+      "F": 37,
+      "G": 29
+    },
+    "maxMark": 104,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2016,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w16_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 66,
+      "D": 55,
+      "E": 44,
+      "F": 35,
+      "G": 26
+    },
+    "maxMark": 104,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2016,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w16_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 3,
+    "thresholds": {
+      "C": 66,
+      "D": 53,
+      "E": 40,
+      "F": 30,
+      "G": 20
+    },
+    "maxMark": 104,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2016,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w16_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 96,
+      "B": 78,
+      "C": 60,
+      "D": 48,
+      "E": 36
+    },
+    "maxMark": 130,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2016,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w16_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 103,
+      "B": 86,
+      "C": 70,
+      "D": 61,
+      "E": 51
+    },
+    "maxMark": 130,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2016,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w16_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 85,
+      "B": 64,
+      "C": 44,
+      "D": 34,
+      "E": 24
+    },
+    "maxMark": 130,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2016,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w16_gt.pdf",
+    "kind": "option",
+    "optionCode": "AX",
+    "componentNumbers": [
+      11,
+      31
+    ],
+    "thresholds": {
+      "C": 104,
+      "D": 86,
+      "E": 68,
+      "F": 57,
+      "G": 46
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2016,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w16_gt.pdf",
+    "kind": "option",
+    "optionCode": "AY",
+    "componentNumbers": [
+      12,
+      32
+    ],
+    "thresholds": {
+      "C": 104,
+      "D": 86,
+      "E": 69,
+      "F": 55,
+      "G": 41
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2016,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w16_gt.pdf",
+    "kind": "option",
+    "optionCode": "AZ",
+    "componentNumbers": [
+      13,
+      33
+    ],
+    "thresholds": {
+      "C": 103,
+      "D": 84,
+      "E": 65,
+      "F": 49,
+      "G": 33
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2016,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w16_gt.pdf",
+    "kind": "option",
+    "optionCode": "BX",
+    "componentNumbers": [
+      21,
+      41
+    ],
+    "thresholds": {
+      "A*": 179,
+      "A": 151,
+      "B": 123,
+      "C": 95,
+      "D": 77,
+      "E": 59
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2016,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w16_gt.pdf",
+    "kind": "option",
+    "optionCode": "BY",
+    "componentNumbers": [
+      22,
+      42
+    ],
+    "thresholds": {
+      "A*": 187,
+      "A": 162,
+      "B": 137,
+      "C": 113,
+      "D": 99,
+      "E": 85
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2016,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w16_gt.pdf",
+    "kind": "option",
+    "optionCode": "BZ",
+    "componentNumbers": [
+      23,
+      43
+    ],
+    "thresholds": {
+      "A*": 169,
+      "A": 137,
+      "B": 105,
+      "C": 73,
+      "D": 57,
+      "E": 42
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2017,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_m17_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 39,
+      "D": 33,
+      "E": 27,
+      "F": 21,
+      "G": 15
+    },
+    "maxMark": 56,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2017,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_m17_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 57,
+      "B": 49,
+      "C": 41,
+      "D": 35,
+      "E": 29
+    },
+    "maxMark": 70,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2017,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_m17_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 66,
+      "D": 54,
+      "E": 43,
+      "F": 31,
+      "G": 19
+    },
+    "maxMark": 104,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2017,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_m17_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 103,
+      "B": 83,
+      "C": 64,
+      "D": 53,
+      "E": 43
+    },
+    "maxMark": 130,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2017,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_m17_gt.pdf",
+    "kind": "option",
+    "optionCode": "AY",
+    "componentNumbers": [
+      12,
+      32
+    ],
+    "thresholds": {
+      "C": 105,
+      "D": 87,
+      "E": 70,
+      "F": 52,
+      "G": 34
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2017,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_m17_gt.pdf",
+    "kind": "option",
+    "optionCode": "BY",
+    "componentNumbers": [
+      22,
+      42
+    ],
+    "thresholds": {
+      "A*": 181,
+      "A": 160,
+      "B": 132,
+      "C": 105,
+      "D": 88,
+      "E": 72
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2017,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s17_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 1,
+    "thresholds": {
+      "C": 28,
+      "D": 24,
+      "E": 20,
+      "F": 16,
+      "G": 12
+    },
+    "maxMark": 56,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2017,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s17_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 35,
+      "D": 29,
+      "E": 24,
+      "F": 19,
+      "G": 14
+    },
+    "maxMark": 56,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2017,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s17_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 3,
+    "thresholds": {
+      "C": 36,
+      "D": 32,
+      "E": 28,
+      "F": 24,
+      "G": 20
+    },
+    "maxMark": 56,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2017,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s17_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 56,
+      "B": 47,
+      "C": 38,
+      "D": 30,
+      "E": 23
+    },
+    "maxMark": 70,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2017,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s17_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 56,
+      "B": 47,
+      "C": 38,
+      "D": 32,
+      "E": 26
+    },
+    "maxMark": 70,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2017,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s17_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 56,
+      "B": 48,
+      "C": 40,
+      "D": 34,
+      "E": 29
+    },
+    "maxMark": 70,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2017,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s17_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 1,
+    "thresholds": {
+      "C": 57,
+      "D": 49,
+      "E": 41,
+      "F": 33,
+      "G": 25
+    },
+    "maxMark": 104,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2017,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s17_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 72,
+      "D": 63,
+      "E": 53,
+      "F": 43,
+      "G": 33
+    },
+    "maxMark": 104,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2017,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s17_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 3,
+    "thresholds": {
+      "C": 59,
+      "D": 49,
+      "E": 40,
+      "F": 30,
+      "G": 20
+    },
+    "maxMark": 104,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2017,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s17_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 95,
+      "B": 76,
+      "C": 58,
+      "D": 45,
+      "E": 32
+    },
+    "maxMark": 130,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2017,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s17_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 102,
+      "B": 81,
+      "C": 61,
+      "D": 49,
+      "E": 37
+    },
+    "maxMark": 130,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2017,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s17_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 95,
+      "B": 79,
+      "C": 64,
+      "D": 51,
+      "E": 37
+    },
+    "maxMark": 130,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2017,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s17_gt.pdf",
+    "kind": "option",
+    "optionCode": "AX",
+    "componentNumbers": [
+      11,
+      31
+    ],
+    "thresholds": {
+      "C": 85,
+      "D": 73,
+      "E": 61,
+      "F": 49,
+      "G": 37
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2017,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s17_gt.pdf",
+    "kind": "option",
+    "optionCode": "AY",
+    "componentNumbers": [
+      12,
+      32
+    ],
+    "thresholds": {
+      "C": 107,
+      "D": 92,
+      "E": 77,
+      "F": 62,
+      "G": 47
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2017,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s17_gt.pdf",
+    "kind": "option",
+    "optionCode": "AZ",
+    "componentNumbers": [
+      13,
+      33
+    ],
+    "thresholds": {
+      "C": 95,
+      "D": 81,
+      "E": 68,
+      "F": 54,
+      "G": 40
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2017,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s17_gt.pdf",
+    "kind": "option",
+    "optionCode": "BX",
+    "componentNumbers": [
+      21,
+      41
+    ],
+    "thresholds": {
+      "A*": 179,
+      "A": 151,
+      "B": 123,
+      "C": 96,
+      "D": 75,
+      "E": 55
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2017,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s17_gt.pdf",
+    "kind": "option",
+    "optionCode": "BY",
+    "componentNumbers": [
+      22,
+      42
+    ],
+    "thresholds": {
+      "A*": 179,
+      "A": 158,
+      "B": 128,
+      "C": 99,
+      "D": 81,
+      "E": 63
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2017,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s17_gt.pdf",
+    "kind": "option",
+    "optionCode": "BZ",
+    "componentNumbers": [
+      23,
+      43
+    ],
+    "thresholds": {
+      "A*": 175,
+      "A": 151,
+      "B": 127,
+      "C": 104,
+      "D": 85,
+      "E": 66
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2017,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w17_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 1,
+    "thresholds": {
+      "C": 37,
+      "D": 31,
+      "E": 25,
+      "F": 19,
+      "G": 13
+    },
+    "maxMark": 56,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2017,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w17_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 39,
+      "D": 32,
+      "E": 25,
+      "F": 18,
+      "G": 11
+    },
+    "maxMark": 56,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2017,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w17_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 3,
+    "thresholds": {
+      "C": 38,
+      "D": 32,
+      "E": 26,
+      "F": 20,
+      "G": 14
+    },
+    "maxMark": 56,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2017,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w17_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 59,
+      "B": 49,
+      "C": 39,
+      "D": 33,
+      "E": 28
+    },
+    "maxMark": 70,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2017,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w17_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 64,
+      "B": 56,
+      "C": 48,
+      "D": 43,
+      "E": 38
+    },
+    "maxMark": 70,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2017,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w17_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 53,
+      "B": 41,
+      "C": 30,
+      "D": 24,
+      "E": 18
+    },
+    "maxMark": 70,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2017,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w17_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 1,
+    "thresholds": {
+      "C": 67,
+      "D": 56,
+      "E": 46,
+      "F": 36,
+      "G": 26
+    },
+    "maxMark": 104,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2017,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w17_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 81,
+      "D": 68,
+      "E": 56,
+      "F": 45,
+      "G": 34
+    },
+    "maxMark": 104,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2017,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w17_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 3,
+    "thresholds": {
+      "C": 68,
+      "D": 55,
+      "E": 42,
+      "F": 30,
+      "G": 18
+    },
+    "maxMark": 104,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2017,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w17_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 94,
+      "B": 76,
+      "C": 59,
+      "D": 48,
+      "E": 36
+    },
+    "maxMark": 130,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2017,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w17_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 108,
+      "B": 91,
+      "C": 74,
+      "D": 64,
+      "E": 54
+    },
+    "maxMark": 130,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2017,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w17_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 83,
+      "B": 63,
+      "C": 44,
+      "D": 33,
+      "E": 23
+    },
+    "maxMark": 130,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2017,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w17_gt.pdf",
+    "kind": "option",
+    "optionCode": "AX",
+    "componentNumbers": [
+      11,
+      31
+    ],
+    "thresholds": {
+      "C": 104,
+      "D": 87,
+      "E": 71,
+      "F": 55,
+      "G": 39
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2017,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w17_gt.pdf",
+    "kind": "option",
+    "optionCode": "AY",
+    "componentNumbers": [
+      12,
+      32
+    ],
+    "thresholds": {
+      "C": 120,
+      "D": 100,
+      "E": 81,
+      "F": 63,
+      "G": 45
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2017,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w17_gt.pdf",
+    "kind": "option",
+    "optionCode": "AZ",
+    "componentNumbers": [
+      13,
+      33
+    ],
+    "thresholds": {
+      "C": 106,
+      "D": 87,
+      "E": 68,
+      "F": 50,
+      "G": 32
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2017,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w17_gt.pdf",
+    "kind": "option",
+    "optionCode": "BX",
+    "componentNumbers": [
+      21,
+      41
+    ],
+    "thresholds": {
+      "A*": 179,
+      "A": 152,
+      "B": 125,
+      "C": 98,
+      "D": 81,
+      "E": 64
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2017,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w17_gt.pdf",
+    "kind": "option",
+    "optionCode": "BY",
+    "componentNumbers": [
+      22,
+      42
+    ],
+    "thresholds": {
+      "A*": 189,
+      "A": 171,
+      "B": 146,
+      "C": 122,
+      "D": 107,
+      "E": 92
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2017,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w17_gt.pdf",
+    "kind": "option",
+    "optionCode": "BZ",
+    "componentNumbers": [
+      23,
+      43
+    ],
+    "thresholds": {
+      "A*": 166,
+      "A": 135,
+      "B": 104,
+      "C": 74,
+      "D": 57,
+      "E": 41
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2018,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_m18_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 38,
+      "D": 31,
+      "E": 24,
+      "F": 16,
+      "G": 8
+    },
+    "maxMark": 56,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2018,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_m18_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 60,
+      "B": 53,
+      "C": 46,
+      "D": 39,
+      "E": 32
+    },
+    "maxMark": 70,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2018,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_m18_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 62,
+      "D": 51,
+      "E": 40,
+      "F": 29,
+      "G": 18
+    },
+    "maxMark": 104,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2018,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_m18_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 107,
+      "B": 85,
+      "C": 63,
+      "D": 51,
+      "E": 40
+    },
+    "maxMark": 130,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2018,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_m18_gt.pdf",
+    "kind": "option",
+    "optionCode": "AY",
+    "componentNumbers": [
+      12,
+      32
+    ],
+    "thresholds": {
+      "C": 100,
+      "D": 82,
+      "E": 64,
+      "F": 45,
+      "G": 26
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2018,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_m18_gt.pdf",
+    "kind": "option",
+    "optionCode": "BY",
+    "componentNumbers": [
+      22,
+      42
+    ],
+    "thresholds": {
+      "A*": 185,
+      "A": 167,
+      "B": 138,
+      "C": 109,
+      "D": 90,
+      "E": 72
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2018,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s18_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 1,
+    "thresholds": {
+      "C": 27,
+      "D": 22,
+      "E": 17,
+      "F": 12,
+      "G": 7
+    },
+    "maxMark": 56,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2018,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s18_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 37,
+      "D": 31,
+      "E": 26,
+      "F": 21,
+      "G": 16
+    },
+    "maxMark": 56,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2018,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s18_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 3,
+    "thresholds": {
+      "C": 36,
+      "D": 30,
+      "E": 25,
+      "F": 19,
+      "G": 13
+    },
+    "maxMark": 56,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2018,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s18_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 56,
+      "B": 48,
+      "C": 39,
+      "D": 31,
+      "E": 22
+    },
+    "maxMark": 70,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2018,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s18_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 57,
+      "B": 47,
+      "C": 37,
+      "D": 30,
+      "E": 23
+    },
+    "maxMark": 70,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2018,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s18_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 58,
+      "B": 50,
+      "C": 42,
+      "D": 36,
+      "E": 30
+    },
+    "maxMark": 70,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2018,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s18_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 1,
+    "thresholds": {
+      "C": 50,
+      "D": 42,
+      "E": 34,
+      "F": 27,
+      "G": 20
+    },
+    "maxMark": 104,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2018,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s18_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 67,
+      "D": 56,
+      "E": 44,
+      "F": 32,
+      "G": 20
+    },
+    "maxMark": 104,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2018,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s18_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 3,
+    "thresholds": {
+      "C": 74,
+      "D": 66,
+      "E": 57,
+      "F": 48,
+      "G": 39
+    },
+    "maxMark": 104,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2018,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s18_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 95,
+      "B": 78,
+      "C": 62,
+      "D": 49,
+      "E": 37
+    },
+    "maxMark": 130,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2018,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s18_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 105,
+      "B": 82,
+      "C": 59,
+      "D": 46,
+      "E": 33
+    },
+    "maxMark": 130,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2018,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s18_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 99,
+      "B": 83,
+      "C": 68,
+      "D": 53,
+      "E": 39
+    },
+    "maxMark": 130,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2018,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s18_gt.pdf",
+    "kind": "option",
+    "optionCode": "AX",
+    "componentNumbers": [
+      11,
+      31
+    ],
+    "thresholds": {
+      "C": 77,
+      "D": 64,
+      "E": 51,
+      "F": 39,
+      "G": 27
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2018,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s18_gt.pdf",
+    "kind": "option",
+    "optionCode": "AY",
+    "componentNumbers": [
+      12,
+      32
+    ],
+    "thresholds": {
+      "C": 104,
+      "D": 87,
+      "E": 70,
+      "F": 53,
+      "G": 36
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2018,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s18_gt.pdf",
+    "kind": "option",
+    "optionCode": "AZ",
+    "componentNumbers": [
+      13,
+      33
+    ],
+    "thresholds": {
+      "C": 110,
+      "D": 96,
+      "E": 82,
+      "F": 67,
+      "G": 52
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2018,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s18_gt.pdf",
+    "kind": "option",
+    "optionCode": "BX",
+    "componentNumbers": [
+      21,
+      41
+    ],
+    "thresholds": {
+      "A*": 176,
+      "A": 151,
+      "B": 126,
+      "C": 101,
+      "D": 80,
+      "E": 59
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2018,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s18_gt.pdf",
+    "kind": "option",
+    "optionCode": "BY",
+    "componentNumbers": [
+      22,
+      42
+    ],
+    "thresholds": {
+      "A*": 182,
+      "A": 162,
+      "B": 129,
+      "C": 96,
+      "D": 76,
+      "E": 56
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2018,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s18_gt.pdf",
+    "kind": "option",
+    "optionCode": "BZ",
+    "componentNumbers": [
+      23,
+      43
+    ],
+    "thresholds": {
+      "A*": 181,
+      "A": 157,
+      "B": 133,
+      "C": 110,
+      "D": 89,
+      "E": 69
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2018,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w18_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 1,
+    "thresholds": {
+      "C": 37,
+      "D": 31,
+      "E": 25,
+      "F": 20,
+      "G": 15
+    },
+    "maxMark": 56,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2018,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w18_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 42,
+      "D": 35,
+      "E": 28,
+      "F": 21,
+      "G": 14
+    },
+    "maxMark": 56,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2018,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w18_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 3,
+    "thresholds": {
+      "C": 40,
+      "D": 34,
+      "E": 29,
+      "F": 23,
+      "G": 17
+    },
+    "maxMark": 56,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2018,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w18_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 59,
+      "B": 50,
+      "C": 41,
+      "D": 35,
+      "E": 29
+    },
+    "maxMark": 70,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2018,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w18_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 65,
+      "B": 57,
+      "C": 49,
+      "D": 43,
+      "E": 38
+    },
+    "maxMark": 70,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2018,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w18_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 56,
+      "B": 44,
+      "C": 33,
+      "D": 27,
+      "E": 21
+    },
+    "maxMark": 70,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2018,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w18_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 1,
+    "thresholds": {
+      "C": 64,
+      "D": 53,
+      "E": 42,
+      "F": 32,
+      "G": 22
+    },
+    "maxMark": 104,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2018,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w18_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 74,
+      "D": 64,
+      "E": 55,
+      "F": 46,
+      "G": 37
+    },
+    "maxMark": 104,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2018,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w18_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 3,
+    "thresholds": {
+      "C": 72,
+      "D": 61,
+      "E": 49,
+      "F": 37,
+      "G": 25
+    },
+    "maxMark": 104,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2018,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w18_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 102,
+      "B": 83,
+      "C": 65,
+      "D": 51,
+      "E": 37
+    },
+    "maxMark": 130,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2018,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w18_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 103,
+      "B": 87,
+      "C": 72,
+      "D": 63,
+      "E": 54
+    },
+    "maxMark": 130,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2018,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w18_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 98,
+      "B": 78,
+      "C": 58,
+      "D": 46,
+      "E": 34
+    },
+    "maxMark": 130,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2018,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w18_gt.pdf",
+    "kind": "option",
+    "optionCode": "AX",
+    "componentNumbers": [
+      11,
+      31
+    ],
+    "thresholds": {
+      "C": 101,
+      "D": 84,
+      "E": 67,
+      "F": 52,
+      "G": 37
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2018,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w18_gt.pdf",
+    "kind": "option",
+    "optionCode": "AY",
+    "componentNumbers": [
+      12,
+      32
+    ],
+    "thresholds": {
+      "C": 116,
+      "D": 99,
+      "E": 83,
+      "F": 67,
+      "G": 51
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2018,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w18_gt.pdf",
+    "kind": "option",
+    "optionCode": "AZ",
+    "componentNumbers": [
+      13,
+      33
+    ],
+    "thresholds": {
+      "C": 112,
+      "D": 95,
+      "E": 78,
+      "F": 60,
+      "G": 42
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2018,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w18_gt.pdf",
+    "kind": "option",
+    "optionCode": "BX",
+    "componentNumbers": [
+      21,
+      41
+    ],
+    "thresholds": {
+      "A*": 183,
+      "A": 161,
+      "B": 133,
+      "C": 106,
+      "D": 86,
+      "E": 66
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2018,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w18_gt.pdf",
+    "kind": "option",
+    "optionCode": "BY",
+    "componentNumbers": [
+      22,
+      42
+    ],
+    "thresholds": {
+      "A*": 187,
+      "A": 168,
+      "B": 144,
+      "C": 121,
+      "D": 106,
+      "E": 92
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2018,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w18_gt.pdf",
+    "kind": "option",
+    "optionCode": "BZ",
+    "componentNumbers": [
+      23,
+      43
+    ],
+    "thresholds": {
+      "A*": 180,
+      "A": 154,
+      "B": 122,
+      "C": 91,
+      "D": 73,
+      "E": 55
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2019,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_m19_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 36,
+      "D": 29,
+      "E": 22,
+      "F": 15,
+      "G": 8
+    },
+    "maxMark": 56,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2019,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_m19_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 59,
+      "B": 52,
+      "C": 45,
+      "D": 37,
+      "E": 29
+    },
+    "maxMark": 70,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2019,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_m19_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 66,
+      "D": 54,
+      "E": 42,
+      "F": 30,
+      "G": 18
+    },
+    "maxMark": 104,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2019,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_m19_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 112,
+      "B": 91,
+      "C": 70,
+      "D": 59,
+      "E": 48
+    },
+    "maxMark": 130,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2019,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_m19_gt.pdf",
+    "kind": "option",
+    "optionCode": "AY",
+    "componentNumbers": [
+      12,
+      32
+    ],
+    "thresholds": {
+      "C": 102,
+      "D": 83,
+      "E": 64,
+      "F": 45,
+      "G": 26
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2019,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_m19_gt.pdf",
+    "kind": "option",
+    "optionCode": "BY",
+    "componentNumbers": [
+      22,
+      42
+    ],
+    "thresholds": {
+      "A*": 187,
+      "A": 171,
+      "B": 143,
+      "C": 115,
+      "D": 96,
+      "E": 77
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2019,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s19_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 1,
+    "thresholds": {
+      "C": 36,
+      "D": 31,
+      "E": 26,
+      "F": 20,
+      "G": 14
+    },
+    "maxMark": 56,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2019,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s19_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 35,
+      "D": 29,
+      "E": 24,
+      "F": 19,
+      "G": 14
+    },
+    "maxMark": 56,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2019,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s19_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 3,
+    "thresholds": {
+      "C": 36,
+      "D": 30,
+      "E": 25,
+      "F": 19,
+      "G": 13
+    },
+    "maxMark": 56,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2019,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s19_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 53,
+      "B": 45,
+      "C": 38,
+      "D": 29,
+      "E": 21
+    },
+    "maxMark": 70,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2019,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s19_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 55,
+      "B": 46,
+      "C": 38,
+      "D": 31,
+      "E": 25
+    },
+    "maxMark": 70,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2019,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s19_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 57,
+      "B": 48,
+      "C": 40,
+      "D": 34,
+      "E": 28
+    },
+    "maxMark": 70,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2019,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s19_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 1,
+    "thresholds": {
+      "C": 67,
+      "D": 59,
+      "E": 52,
+      "F": 45,
+      "G": 38
+    },
+    "maxMark": 104,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2019,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s19_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 62,
+      "D": 51,
+      "E": 40,
+      "F": 30,
+      "G": 20
+    },
+    "maxMark": 104,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2019,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s19_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 3,
+    "thresholds": {
+      "C": 71,
+      "D": 63,
+      "E": 55,
+      "F": 48,
+      "G": 41
+    },
+    "maxMark": 104,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2019,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s19_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 88,
+      "B": 72,
+      "C": 56,
+      "D": 46,
+      "E": 35
+    },
+    "maxMark": 130,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2019,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s19_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 108,
+      "B": 87,
+      "C": 66,
+      "D": 53,
+      "E": 40
+    },
+    "maxMark": 130,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2019,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s19_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 94,
+      "B": 78,
+      "C": 61,
+      "D": 46,
+      "E": 32
+    },
+    "maxMark": 130,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2019,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s19_gt.pdf",
+    "kind": "option",
+    "optionCode": "AX",
+    "componentNumbers": [
+      11,
+      31
+    ],
+    "thresholds": {
+      "C": 103,
+      "D": 90,
+      "E": 78,
+      "F": 65,
+      "G": 52
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2019,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s19_gt.pdf",
+    "kind": "option",
+    "optionCode": "AY",
+    "componentNumbers": [
+      12,
+      32
+    ],
+    "thresholds": {
+      "C": 97,
+      "D": 80,
+      "E": 64,
+      "F": 49,
+      "G": 34
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2019,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s19_gt.pdf",
+    "kind": "option",
+    "optionCode": "AZ",
+    "componentNumbers": [
+      13,
+      33
+    ],
+    "thresholds": {
+      "C": 107,
+      "D": 93,
+      "E": 80,
+      "F": 67,
+      "G": 54
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2019,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s19_gt.pdf",
+    "kind": "option",
+    "optionCode": "BX",
+    "componentNumbers": [
+      21,
+      41
+    ],
+    "thresholds": {
+      "A*": 165,
+      "A": 141,
+      "B": 117,
+      "C": 94,
+      "D": 75,
+      "E": 56
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2019,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s19_gt.pdf",
+    "kind": "option",
+    "optionCode": "BY",
+    "componentNumbers": [
+      22,
+      42
+    ],
+    "thresholds": {
+      "A*": 183,
+      "A": 163,
+      "B": 133,
+      "C": 104,
+      "D": 84,
+      "E": 65
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2019,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s19_gt.pdf",
+    "kind": "option",
+    "optionCode": "BZ",
+    "componentNumbers": [
+      23,
+      43
+    ],
+    "thresholds": {
+      "A*": 176,
+      "A": 151,
+      "B": 126,
+      "C": 101,
+      "D": 80,
+      "E": 60
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2019,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w19_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 1,
+    "thresholds": {
+      "C": 40,
+      "D": 34,
+      "E": 28,
+      "F": 23,
+      "G": 18
+    },
+    "maxMark": 56,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2019,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w19_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 39,
+      "D": 32,
+      "E": 25,
+      "F": 19,
+      "G": 13
+    },
+    "maxMark": 56,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2019,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w19_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 3,
+    "thresholds": {
+      "C": 41,
+      "D": 35,
+      "E": 29,
+      "F": 23,
+      "G": 17
+    },
+    "maxMark": 56,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2019,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w19_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 56,
+      "B": 46,
+      "C": 36,
+      "D": 30,
+      "E": 25
+    },
+    "maxMark": 70,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2019,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w19_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 58,
+      "B": 49,
+      "C": 41,
+      "D": 36,
+      "E": 31
+    },
+    "maxMark": 70,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2019,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w19_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 56,
+      "B": 46,
+      "C": 37,
+      "D": 30,
+      "E": 24
+    },
+    "maxMark": 70,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2019,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w19_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 1,
+    "thresholds": {
+      "C": 69,
+      "D": 57,
+      "E": 45,
+      "F": 34,
+      "G": 23
+    },
+    "maxMark": 104,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2019,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w19_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 71,
+      "D": 60,
+      "E": 49,
+      "F": 39,
+      "G": 29
+    },
+    "maxMark": 104,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2019,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w19_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 3,
+    "thresholds": {
+      "C": 71,
+      "D": 59,
+      "E": 47,
+      "F": 34,
+      "G": 21
+    },
+    "maxMark": 104,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2019,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w19_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 95,
+      "B": 77,
+      "C": 60,
+      "D": 49,
+      "E": 38
+    },
+    "maxMark": 130,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2019,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w19_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 102,
+      "B": 87,
+      "C": 72,
+      "D": 63,
+      "E": 54
+    },
+    "maxMark": 130,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2019,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w19_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 95,
+      "B": 77,
+      "C": 58,
+      "D": 46,
+      "E": 33
+    },
+    "maxMark": 130,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2019,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w19_gt.pdf",
+    "kind": "option",
+    "optionCode": "AX",
+    "componentNumbers": [
+      11,
+      31
+    ],
+    "thresholds": {
+      "C": 109,
+      "D": 91,
+      "E": 73,
+      "F": 57,
+      "G": 41
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2019,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w19_gt.pdf",
+    "kind": "option",
+    "optionCode": "AY",
+    "componentNumbers": [
+      12,
+      32
+    ],
+    "thresholds": {
+      "C": 110,
+      "D": 92,
+      "E": 74,
+      "F": 58,
+      "G": 42
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2019,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w19_gt.pdf",
+    "kind": "option",
+    "optionCode": "AZ",
+    "componentNumbers": [
+      13,
+      33
+    ],
+    "thresholds": {
+      "C": 112,
+      "D": 94,
+      "E": 76,
+      "F": 57,
+      "G": 38
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2019,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w19_gt.pdf",
+    "kind": "option",
+    "optionCode": "BX",
+    "componentNumbers": [
+      21,
+      41
+    ],
+    "thresholds": {
+      "A*": 176,
+      "A": 151,
+      "B": 123,
+      "C": 96,
+      "D": 79,
+      "E": 63
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2019,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w19_gt.pdf",
+    "kind": "option",
+    "optionCode": "BY",
+    "componentNumbers": [
+      22,
+      42
+    ],
+    "thresholds": {
+      "A*": 181,
+      "A": 160,
+      "B": 136,
+      "C": 113,
+      "D": 99,
+      "E": 85
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2019,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w19_gt.pdf",
+    "kind": "option",
+    "optionCode": "BZ",
+    "componentNumbers": [
+      23,
+      43
+    ],
+    "thresholds": {
+      "A*": 176,
+      "A": 151,
+      "B": 123,
+      "C": 95,
+      "D": 76,
+      "E": 57
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2020,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_m20_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 34,
+      "D": 28,
+      "E": 22,
+      "F": 15,
+      "G": 8
+    },
+    "maxMark": 56,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2020,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_m20_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 53,
+      "B": 46,
+      "C": 39,
+      "D": 33,
+      "E": 27
+    },
+    "maxMark": 70,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2020,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_m20_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 66,
+      "D": 54,
+      "E": 42,
+      "F": 30,
+      "G": 18
+    },
+    "maxMark": 104,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2020,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_m20_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 105,
+      "B": 85,
+      "C": 65,
+      "D": 54,
+      "E": 43
+    },
+    "maxMark": 130,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2020,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_m20_gt.pdf",
+    "kind": "option",
+    "optionCode": "AY",
+    "componentNumbers": [
+      12,
+      32
+    ],
+    "thresholds": {
+      "C": 100,
+      "D": 82,
+      "E": 64,
+      "F": 45,
+      "G": 26
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2020,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_m20_gt.pdf",
+    "kind": "option",
+    "optionCode": "BY",
+    "componentNumbers": [
+      22,
+      42
+    ],
+    "thresholds": {
+      "A*": 179,
+      "A": 158,
+      "B": 131,
+      "C": 104,
+      "D": 87,
+      "E": 70
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2020,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w20_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 1,
+    "thresholds": {
+      "C": 29,
+      "D": 23,
+      "E": 17,
+      "F": 11,
+      "G": 5
+    },
+    "maxMark": 56,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2020,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w20_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 35,
+      "D": 28,
+      "E": 22,
+      "F": 16,
+      "G": 10
+    },
+    "maxMark": 56,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2020,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w20_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 3,
+    "thresholds": {
+      "C": 29,
+      "D": 23,
+      "E": 18,
+      "F": 13,
+      "G": 8
+    },
+    "maxMark": 56,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2020,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w20_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 50,
+      "B": 41,
+      "C": 32,
+      "D": 26,
+      "E": 21
+    },
+    "maxMark": 70,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2020,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w20_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 56,
+      "B": 47,
+      "C": 39,
+      "D": 33,
+      "E": 27
+    },
+    "maxMark": 70,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2020,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w20_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 47,
+      "B": 36,
+      "C": 26,
+      "D": 20,
+      "E": 14
+    },
+    "maxMark": 70,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2020,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w20_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 1,
+    "thresholds": {
+      "C": 55,
+      "D": 44,
+      "E": 34,
+      "F": 24,
+      "G": 14
+    },
+    "maxMark": 104,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2020,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w20_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 64,
+      "D": 52,
+      "E": 40,
+      "F": 28,
+      "G": 16
+    },
+    "maxMark": 104,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2020,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w20_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 3,
+    "thresholds": {
+      "C": 62,
+      "D": 49,
+      "E": 35,
+      "F": 22,
+      "G": 9
+    },
+    "maxMark": 104,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2020,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w20_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 73,
+      "B": 57,
+      "C": 41,
+      "D": 33,
+      "E": 24
+    },
+    "maxMark": 130,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2020,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w20_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 87,
+      "B": 74,
+      "C": 61,
+      "D": 52,
+      "E": 43
+    },
+    "maxMark": 130,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2020,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w20_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 76,
+      "B": 60,
+      "C": 43,
+      "D": 32,
+      "E": 21
+    },
+    "maxMark": 130,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2020,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w20_gt.pdf",
+    "kind": "option",
+    "optionCode": "AX",
+    "componentNumbers": [
+      11,
+      31
+    ],
+    "thresholds": {
+      "C": 84,
+      "D": 67,
+      "E": 51,
+      "F": 35,
+      "G": 19
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2020,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w20_gt.pdf",
+    "kind": "option",
+    "optionCode": "AY",
+    "componentNumbers": [
+      12,
+      32
+    ],
+    "thresholds": {
+      "C": 99,
+      "D": 80,
+      "E": 62,
+      "F": 44,
+      "G": 26
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2020,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w20_gt.pdf",
+    "kind": "option",
+    "optionCode": "AZ",
+    "componentNumbers": [
+      13,
+      33
+    ],
+    "thresholds": {
+      "C": 91,
+      "D": 72,
+      "E": 53,
+      "F": 35,
+      "G": 17
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2020,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w20_gt.pdf",
+    "kind": "option",
+    "optionCode": "BX",
+    "componentNumbers": [
+      21,
+      41
+    ],
+    "thresholds": {
+      "A*": 148,
+      "A": 123,
+      "B": 98,
+      "C": 73,
+      "D": 59,
+      "E": 45
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2020,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w20_gt.pdf",
+    "kind": "option",
+    "optionCode": "BY",
+    "componentNumbers": [
+      22,
+      42
+    ],
+    "thresholds": {
+      "A*": 165,
+      "A": 143,
+      "B": 121,
+      "C": 100,
+      "D": 85,
+      "E": 70
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2020,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w20_gt.pdf",
+    "kind": "option",
+    "optionCode": "BZ",
+    "componentNumbers": [
+      23,
+      43
+    ],
+    "thresholds": {
+      "A*": 150,
+      "A": 123,
+      "B": 96,
+      "C": 69,
+      "D": 52,
+      "E": 35
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2021,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_m21_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 29,
+      "D": 23,
+      "E": 18,
+      "F": 13,
+      "G": 8
+    },
+    "maxMark": 56,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2021,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_m21_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 44,
+      "B": 33,
+      "C": 23,
+      "D": 18,
+      "E": 14
+    },
+    "maxMark": 70,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2021,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_m21_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 57,
+      "D": 45,
+      "E": 32,
+      "F": 20,
+      "G": 8
+    },
+    "maxMark": 104,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2021,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_m21_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 78,
+      "B": 59,
+      "C": 39,
+      "D": 33,
+      "E": 27
+    },
+    "maxMark": 130,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2021,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_m21_gt.pdf",
+    "kind": "option",
+    "optionCode": "AY",
+    "componentNumbers": [
+      12,
+      32
+    ],
+    "thresholds": {
+      "C": 86,
+      "D": 68,
+      "E": 50,
+      "F": 33,
+      "G": 16
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2021,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_m21_gt.pdf",
+    "kind": "option",
+    "optionCode": "BY",
+    "componentNumbers": [
+      22,
+      42
+    ],
+    "thresholds": {
+      "A*": 152,
+      "A": 122,
+      "B": 92,
+      "C": 62,
+      "D": 51,
+      "E": 41
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2021,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s21_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 1,
+    "thresholds": {
+      "C": 27,
+      "D": 21,
+      "E": 16,
+      "F": 11,
+      "G": 6
+    },
+    "maxMark": 56,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2021,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s21_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 27,
+      "D": 21,
+      "E": 16,
+      "F": 11,
+      "G": 6
+    },
+    "maxMark": 56,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2021,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s21_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 3,
+    "thresholds": {
+      "C": 30,
+      "D": 23,
+      "E": 17,
+      "F": 11,
+      "G": 5
+    },
+    "maxMark": 56,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2021,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s21_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 46,
+      "B": 35,
+      "C": 25,
+      "D": 18,
+      "E": 12
+    },
+    "maxMark": 70,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2021,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s21_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 42,
+      "B": 33,
+      "C": 24,
+      "D": 18,
+      "E": 13
+    },
+    "maxMark": 70,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2021,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s21_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 44,
+      "B": 35,
+      "C": 26,
+      "D": 20,
+      "E": 14
+    },
+    "maxMark": 70,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2021,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s21_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 1,
+    "thresholds": {
+      "C": 51,
+      "D": 41,
+      "E": 30,
+      "F": 20,
+      "G": 10
+    },
+    "maxMark": 104,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2021,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s21_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 53,
+      "D": 43,
+      "E": 32,
+      "F": 21,
+      "G": 10
+    },
+    "maxMark": 104,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2021,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s21_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 3,
+    "thresholds": {
+      "C": 61,
+      "D": 51,
+      "E": 41,
+      "F": 31,
+      "G": 21
+    },
+    "maxMark": 104,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2021,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s21_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 80,
+      "B": 63,
+      "C": 46,
+      "D": 36,
+      "E": 25
+    },
+    "maxMark": 130,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2021,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s21_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 71,
+      "B": 54,
+      "C": 37,
+      "D": 28,
+      "E": 19
+    },
+    "maxMark": 130,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2021,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s21_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 79,
+      "B": 63,
+      "C": 48,
+      "D": 34,
+      "E": 21
+    },
+    "maxMark": 130,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2021,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s21_gt.pdf",
+    "kind": "option",
+    "optionCode": "AX",
+    "componentNumbers": [
+      11,
+      31
+    ],
+    "thresholds": {
+      "C": 78,
+      "D": 62,
+      "E": 46,
+      "F": 31,
+      "G": 16
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2021,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s21_gt.pdf",
+    "kind": "option",
+    "optionCode": "AY",
+    "componentNumbers": [
+      12,
+      32
+    ],
+    "thresholds": {
+      "C": 80,
+      "D": 64,
+      "E": 48,
+      "F": 32,
+      "G": 16
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2021,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s21_gt.pdf",
+    "kind": "option",
+    "optionCode": "AZ",
+    "componentNumbers": [
+      13,
+      33
+    ],
+    "thresholds": {
+      "C": 91,
+      "D": 74,
+      "E": 58,
+      "F": 42,
+      "G": 26
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2021,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s21_gt.pdf",
+    "kind": "option",
+    "optionCode": "BX",
+    "componentNumbers": [
+      21,
+      41
+    ],
+    "thresholds": {
+      "A*": 154,
+      "A": 126,
+      "B": 98,
+      "C": 71,
+      "D": 54,
+      "E": 37
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2021,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s21_gt.pdf",
+    "kind": "option",
+    "optionCode": "BY",
+    "componentNumbers": [
+      22,
+      42
+    ],
+    "thresholds": {
+      "A*": 139,
+      "A": 113,
+      "B": 87,
+      "C": 61,
+      "D": 46,
+      "E": 32
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2021,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s21_gt.pdf",
+    "kind": "option",
+    "optionCode": "BZ",
+    "componentNumbers": [
+      23,
+      43
+    ],
+    "thresholds": {
+      "A*": 148,
+      "A": 123,
+      "B": 98,
+      "C": 74,
+      "D": 54,
+      "E": 35
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2021,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w21_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 1,
+    "thresholds": {
+      "C": 25,
+      "D": 20,
+      "E": 15,
+      "F": 10,
+      "G": 5
+    },
+    "maxMark": 56,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2021,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w21_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 35,
+      "D": 28,
+      "E": 22,
+      "F": 16,
+      "G": 10
+    },
+    "maxMark": 56,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2021,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w21_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 3,
+    "thresholds": {
+      "C": 33,
+      "D": 27,
+      "E": 22,
+      "F": 16,
+      "G": 10
+    },
+    "maxMark": 56,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2021,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w21_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 43,
+      "B": 33,
+      "C": 24,
+      "D": 18,
+      "E": 13
+    },
+    "maxMark": 70,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2021,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w21_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 51,
+      "B": 42,
+      "C": 34,
+      "D": 29,
+      "E": 25
+    },
+    "maxMark": 70,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2021,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w21_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 46,
+      "B": 36,
+      "C": 26,
+      "D": 18,
+      "E": 11
+    },
+    "maxMark": 70,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2021,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w21_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 1,
+    "thresholds": {
+      "C": 52,
+      "D": 41,
+      "E": 31,
+      "F": 21,
+      "G": 11
+    },
+    "maxMark": 104,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2021,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w21_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 59,
+      "D": 48,
+      "E": 37,
+      "F": 26,
+      "G": 15
+    },
+    "maxMark": 104,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2021,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w21_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 3,
+    "thresholds": {
+      "C": 63,
+      "D": 49,
+      "E": 35,
+      "F": 22,
+      "G": 9
+    },
+    "maxMark": 104,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2021,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w21_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 72,
+      "B": 56,
+      "C": 39,
+      "D": 31,
+      "E": 23
+    },
+    "maxMark": 130,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2021,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w21_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 86,
+      "B": 70,
+      "C": 54,
+      "D": 44,
+      "E": 33
+    },
+    "maxMark": 130,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2021,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w21_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 73,
+      "B": 54,
+      "C": 36,
+      "D": 25,
+      "E": 13
+    },
+    "maxMark": 130,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2021,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w21_gt.pdf",
+    "kind": "option",
+    "optionCode": "AX",
+    "componentNumbers": [
+      11,
+      31
+    ],
+    "thresholds": {
+      "C": 77,
+      "D": 61,
+      "E": 46,
+      "F": 31,
+      "G": 16
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2021,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w21_gt.pdf",
+    "kind": "option",
+    "optionCode": "AY",
+    "componentNumbers": [
+      12,
+      32
+    ],
+    "thresholds": {
+      "C": 94,
+      "D": 76,
+      "E": 59,
+      "F": 42,
+      "G": 25
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2021,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w21_gt.pdf",
+    "kind": "option",
+    "optionCode": "AZ",
+    "componentNumbers": [
+      13,
+      33
+    ],
+    "thresholds": {
+      "C": 96,
+      "D": 76,
+      "E": 57,
+      "F": 38,
+      "G": 19
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2021,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w21_gt.pdf",
+    "kind": "option",
+    "optionCode": "BX",
+    "componentNumbers": [
+      21,
+      41
+    ],
+    "thresholds": {
+      "A*": 141,
+      "A": 115,
+      "B": 89,
+      "C": 63,
+      "D": 49,
+      "E": 36
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2021,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w21_gt.pdf",
+    "kind": "option",
+    "optionCode": "BY",
+    "componentNumbers": [
+      22,
+      42
+    ],
+    "thresholds": {
+      "A*": 162,
+      "A": 137,
+      "B": 112,
+      "C": 88,
+      "D": 73,
+      "E": 58
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2021,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w21_gt.pdf",
+    "kind": "option",
+    "optionCode": "BZ",
+    "componentNumbers": [
+      23,
+      43
+    ],
+    "thresholds": {
+      "A*": 148,
+      "A": 119,
+      "B": 90,
+      "C": 62,
+      "D": 43,
+      "E": 24
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2022,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_m22_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 31,
+      "D": 26,
+      "E": 21,
+      "F": 16,
+      "G": 11
+    },
+    "maxMark": 56,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2022,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_m22_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 50,
+      "B": 37,
+      "C": 25,
+      "D": 20,
+      "E": 16
+    },
+    "maxMark": 70,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2022,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_m22_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 53,
+      "D": 41,
+      "E": 30,
+      "F": 19,
+      "G": 8
+    },
+    "maxMark": 104,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2022,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_m22_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 81,
+      "B": 60,
+      "C": 39,
+      "D": 31,
+      "E": 22
+    },
+    "maxMark": 130,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2022,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_m22_gt.pdf",
+    "kind": "option",
+    "optionCode": "AY",
+    "componentNumbers": [
+      12,
+      32
+    ],
+    "thresholds": {
+      "C": 84,
+      "D": 67,
+      "E": 51,
+      "F": 35,
+      "G": 19
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "feb_mar",
+    "sessionYear": 2022,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_m22_gt.pdf",
+    "kind": "option",
+    "optionCode": "BY",
+    "componentNumbers": [
+      22,
+      42
+    ],
+    "thresholds": {
+      "A*": 165,
+      "A": 131,
+      "B": 97,
+      "C": 64,
+      "D": 51,
+      "E": 38
+    },
+    "maxMarkAfterWeighting": null,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2022,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s22_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 1,
+    "thresholds": {
+      "C": 24,
+      "D": 19,
+      "E": 15,
+      "F": 10,
+      "G": 5
+    },
+    "maxMark": 56,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2022,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s22_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 29,
+      "D": 23,
+      "E": 17,
+      "F": 12,
+      "G": 7
+    },
+    "maxMark": 56,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2022,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s22_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 3,
+    "thresholds": {
+      "C": 29,
+      "D": 24,
+      "E": 20,
+      "F": 15,
+      "G": 10
+    },
+    "maxMark": 56,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2022,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s22_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 39,
+      "B": 30,
+      "C": 21,
+      "D": 16,
+      "E": 11
+    },
+    "maxMark": 70,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2022,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s22_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 47,
+      "B": 36,
+      "C": 26,
+      "D": 19,
+      "E": 13
+    },
+    "maxMark": 70,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2022,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s22_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 44,
+      "B": 36,
+      "C": 29,
+      "D": 21,
+      "E": 14
+    },
+    "maxMark": 70,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2022,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s22_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 1,
+    "thresholds": {
+      "C": 49,
+      "D": 39,
+      "E": 29,
+      "F": 20,
+      "G": 11
+    },
+    "maxMark": 104,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2022,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s22_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 50,
+      "D": 40,
+      "E": 31,
+      "F": 21,
+      "G": 11
+    },
+    "maxMark": 104,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2022,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s22_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 3,
+    "thresholds": {
+      "C": 51,
+      "D": 43,
+      "E": 34,
+      "F": 26,
+      "G": 18
+    },
+    "maxMark": 104,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2022,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s22_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 67,
+      "B": 49,
+      "C": 31,
+      "D": 22,
+      "E": 14
+    },
+    "maxMark": 130,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2022,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s22_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 80,
+      "B": 59,
+      "C": 37,
+      "D": 27,
+      "E": 17
+    },
+    "maxMark": 130,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2022,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s22_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 82,
+      "B": 62,
+      "C": 42,
+      "D": 32,
+      "E": 21
+    },
+    "maxMark": 130,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2022,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s22_gt.pdf",
+    "kind": "component",
+    "paperNumber": 5,
+    "paperVariant": 0,
+    "thresholds": {
+      "A": 67,
+      "B": 58,
+      "C": 49,
+      "D": 40,
+      "E": 31,
+      "F": 22,
+      "G": 13
+    },
+    "maxMark": 90,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2022,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s22_gt.pdf",
+    "kind": "option",
+    "optionCode": "AX",
+    "componentNumbers": [
+      11,
+      31
+    ],
+    "thresholds": {
+      "C": 73,
+      "D": 58,
+      "E": 44,
+      "F": 30,
+      "G": 16
+    },
+    "maxMarkAfterWeighting": 160,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2022,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s22_gt.pdf",
+    "kind": "option",
+    "optionCode": "AY",
+    "componentNumbers": [
+      12,
+      32
+    ],
+    "thresholds": {
+      "C": 79,
+      "D": 63,
+      "E": 48,
+      "F": 33,
+      "G": 18
+    },
+    "maxMarkAfterWeighting": 160,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2022,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s22_gt.pdf",
+    "kind": "option",
+    "optionCode": "AZ",
+    "componentNumbers": [
+      13,
+      33
+    ],
+    "thresholds": {
+      "C": 80,
+      "D": 67,
+      "E": 54,
+      "F": 41,
+      "G": 28
+    },
+    "maxMarkAfterWeighting": 160,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2022,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s22_gt.pdf",
+    "kind": "option",
+    "optionCode": "BX",
+    "componentNumbers": [
+      21,
+      41
+    ],
+    "thresholds": {
+      "A*": 133,
+      "A": 106,
+      "B": 79,
+      "C": 52,
+      "D": 38,
+      "E": 25
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2022,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s22_gt.pdf",
+    "kind": "option",
+    "optionCode": "BY",
+    "componentNumbers": [
+      22,
+      42
+    ],
+    "thresholds": {
+      "A*": 159,
+      "A": 127,
+      "B": 95,
+      "C": 63,
+      "D": 46,
+      "E": 30
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2022,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s22_gt.pdf",
+    "kind": "option",
+    "optionCode": "BZ",
+    "componentNumbers": [
+      23,
+      43
+    ],
+    "thresholds": {
+      "A*": 154,
+      "A": 126,
+      "B": 98,
+      "C": 71,
+      "D": 53,
+      "E": 35
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2022,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s22_gt.pdf",
+    "kind": "option",
+    "optionCode": "P1",
+    "componentNumbers": [
+      50
+    ],
+    "thresholds": {
+      "A*": 76,
+      "A": 67,
+      "B": 58,
+      "C": 49,
+      "D": 40,
+      "E": 31,
+      "F": 22,
+      "G": 13
+    },
+    "maxMarkAfterWeighting": 90,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
     "sessionMonth": "oct_nov",
     "sessionYear": 2022,
     "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/mathematics-0580/2022/0580_w22_gt.pdf",
@@ -386,6 +5634,30 @@
   {
     "board": "caie",
     "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2022,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w22_gt.pdf",
+    "kind": "option",
+    "optionCode": "P1",
+    "componentNumbers": [
+      50
+    ],
+    "thresholds": {
+      "A*": 76,
+      "A": 67,
+      "B": 58,
+      "C": 49,
+      "D": 40,
+      "E": 31,
+      "F": 22,
+      "G": 13
+    },
+    "maxMarkAfterWeighting": 90,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
     "sessionMonth": "feb_mar",
     "sessionYear": 2023,
     "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/mathematics-0580/2023/0580_m23_gt.pdf",
@@ -502,6 +5774,822 @@
       "E": 43
     },
     "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2023,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 1,
+    "thresholds": {
+      "C": 26,
+      "D": 21,
+      "E": 17,
+      "F": 13,
+      "G": 9
+    },
+    "maxMark": 56,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2023,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 31,
+      "D": 24,
+      "E": 18,
+      "F": 12,
+      "G": 6
+    },
+    "maxMark": 56,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2023,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 3,
+    "thresholds": {
+      "C": 32,
+      "D": 26,
+      "E": 21,
+      "F": 16,
+      "G": 11
+    },
+    "maxMark": 56,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2023,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 46,
+      "B": 36,
+      "C": 27,
+      "D": 23,
+      "E": 19
+    },
+    "maxMark": 70,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2023,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 55,
+      "B": 44,
+      "C": 33,
+      "D": 26,
+      "E": 19
+    },
+    "maxMark": 70,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2023,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 54,
+      "B": 44,
+      "C": 34,
+      "D": 26,
+      "E": 19
+    },
+    "maxMark": 70,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2023,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 1,
+    "thresholds": {
+      "C": 45,
+      "D": 37,
+      "E": 29,
+      "F": 22,
+      "G": 15
+    },
+    "maxMark": 104,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2023,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 63,
+      "D": 52,
+      "E": 41,
+      "F": 31,
+      "G": 21
+    },
+    "maxMark": 104,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2023,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 3,
+    "thresholds": {
+      "C": 52,
+      "D": 44,
+      "E": 35,
+      "F": 27,
+      "G": 19
+    },
+    "maxMark": 104,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2023,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 86,
+      "B": 70,
+      "C": 54,
+      "D": 39,
+      "E": 25
+    },
+    "maxMark": 130,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2023,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 93,
+      "B": 69,
+      "C": 45,
+      "D": 35,
+      "E": 25
+    },
+    "maxMark": 130,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2023,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 92,
+      "B": 73,
+      "C": 54,
+      "D": 40,
+      "E": 26
+    },
+    "maxMark": 130,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2023,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 5,
+    "paperVariant": 0,
+    "thresholds": {
+      "A": 67,
+      "B": 57,
+      "C": 47,
+      "D": 38,
+      "E": 30,
+      "F": 21,
+      "G": 12
+    },
+    "maxMark": 90,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2023,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s23_gt.pdf",
+    "kind": "option",
+    "optionCode": "AX",
+    "componentNumbers": [
+      11,
+      31
+    ],
+    "thresholds": {
+      "C": 71,
+      "D": 58,
+      "E": 46,
+      "F": 35,
+      "G": 24
+    },
+    "maxMarkAfterWeighting": 160,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2023,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s23_gt.pdf",
+    "kind": "option",
+    "optionCode": "AY",
+    "componentNumbers": [
+      12,
+      32
+    ],
+    "thresholds": {
+      "C": 94,
+      "D": 76,
+      "E": 59,
+      "F": 43,
+      "G": 27
+    },
+    "maxMarkAfterWeighting": 160,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2023,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s23_gt.pdf",
+    "kind": "option",
+    "optionCode": "AZ",
+    "componentNumbers": [
+      13,
+      33
+    ],
+    "thresholds": {
+      "C": 84,
+      "D": 70,
+      "E": 56,
+      "F": 43,
+      "G": 30
+    },
+    "maxMarkAfterWeighting": 160,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2023,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s23_gt.pdf",
+    "kind": "option",
+    "optionCode": "BX",
+    "componentNumbers": [
+      21,
+      41
+    ],
+    "thresholds": {
+      "A*": 158,
+      "A": 132,
+      "B": 106,
+      "C": 81,
+      "D": 62,
+      "E": 44
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2023,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s23_gt.pdf",
+    "kind": "option",
+    "optionCode": "BY",
+    "componentNumbers": [
+      22,
+      42
+    ],
+    "thresholds": {
+      "A*": 174,
+      "A": 148,
+      "B": 113,
+      "C": 78,
+      "D": 61,
+      "E": 44
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2023,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s23_gt.pdf",
+    "kind": "option",
+    "optionCode": "BZ",
+    "componentNumbers": [
+      23,
+      43
+    ],
+    "thresholds": {
+      "A*": 173,
+      "A": 146,
+      "B": 117,
+      "C": 88,
+      "D": 66,
+      "E": 45
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2023,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s23_gt.pdf",
+    "kind": "option",
+    "optionCode": "P1",
+    "componentNumbers": [
+      50
+    ],
+    "thresholds": {
+      "A*": 77,
+      "A": 67,
+      "B": 57,
+      "C": 47,
+      "D": 38,
+      "E": 30,
+      "F": 21,
+      "G": 12
+    },
+    "maxMarkAfterWeighting": 90,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2023,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 1,
+    "thresholds": {
+      "C": 31,
+      "D": 26,
+      "E": 20,
+      "F": 15,
+      "G": 10
+    },
+    "maxMark": 56,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2023,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 37,
+      "D": 30,
+      "E": 23,
+      "F": 16,
+      "G": 9
+    },
+    "maxMark": 56,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2023,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 3,
+    "thresholds": {
+      "C": 30,
+      "D": 25,
+      "E": 21,
+      "F": 15,
+      "G": 9
+    },
+    "maxMark": 56,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2023,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 56,
+      "B": 46,
+      "C": 37,
+      "D": 31,
+      "E": 26
+    },
+    "maxMark": 70,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2023,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 59,
+      "B": 50,
+      "C": 42,
+      "D": 36,
+      "E": 31
+    },
+    "maxMark": 70,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2023,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 53,
+      "B": 43,
+      "C": 34,
+      "D": 27,
+      "E": 21
+    },
+    "maxMark": 70,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2023,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 1,
+    "thresholds": {
+      "C": 60,
+      "D": 48,
+      "E": 37,
+      "F": 25,
+      "G": 13
+    },
+    "maxMark": 104,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2023,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 72,
+      "D": 60,
+      "E": 48,
+      "F": 36,
+      "G": 24
+    },
+    "maxMark": 104,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2023,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 3,
+    "thresholds": {
+      "C": 60,
+      "D": 48,
+      "E": 36,
+      "F": 26,
+      "G": 16
+    },
+    "maxMark": 104,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2023,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 90,
+      "B": 72,
+      "C": 54,
+      "D": 43,
+      "E": 31
+    },
+    "maxMark": 130,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2023,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 87,
+      "B": 68,
+      "C": 49,
+      "D": 40,
+      "E": 31
+    },
+    "maxMark": 130,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2023,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 90,
+      "B": 69,
+      "C": 47,
+      "D": 38,
+      "E": 28
+    },
+    "maxMark": 130,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2023,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w23_gt.pdf",
+    "kind": "component",
+    "paperNumber": 5,
+    "paperVariant": 0,
+    "thresholds": {
+      "A": 67,
+      "B": 57,
+      "C": 47,
+      "D": 38,
+      "E": 30,
+      "F": 21,
+      "G": 12
+    },
+    "maxMark": 90,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2023,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w23_gt.pdf",
+    "kind": "option",
+    "optionCode": "AX",
+    "componentNumbers": [
+      11,
+      31
+    ],
+    "thresholds": {
+      "C": 91,
+      "D": 74,
+      "E": 57,
+      "F": 40,
+      "G": 23
+    },
+    "maxMarkAfterWeighting": 160,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2023,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w23_gt.pdf",
+    "kind": "option",
+    "optionCode": "AY",
+    "componentNumbers": [
+      12,
+      32
+    ],
+    "thresholds": {
+      "C": 109,
+      "D": 90,
+      "E": 71,
+      "F": 52,
+      "G": 33
+    },
+    "maxMarkAfterWeighting": 160,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2023,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w23_gt.pdf",
+    "kind": "option",
+    "optionCode": "AZ",
+    "componentNumbers": [
+      13,
+      33
+    ],
+    "thresholds": {
+      "C": 90,
+      "D": 73,
+      "E": 57,
+      "F": 41,
+      "G": 25
+    },
+    "maxMarkAfterWeighting": 160,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2023,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w23_gt.pdf",
+    "kind": "option",
+    "optionCode": "BX",
+    "componentNumbers": [
+      21,
+      41
+    ],
+    "thresholds": {
+      "A*": 173,
+      "A": 146,
+      "B": 118,
+      "C": 91,
+      "D": 74,
+      "E": 57
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2023,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w23_gt.pdf",
+    "kind": "option",
+    "optionCode": "BY",
+    "componentNumbers": [
+      22,
+      42
+    ],
+    "thresholds": {
+      "A*": 173,
+      "A": 146,
+      "B": 118,
+      "C": 91,
+      "D": 76,
+      "E": 62
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2023,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w23_gt.pdf",
+    "kind": "option",
+    "optionCode": "BZ",
+    "componentNumbers": [
+      23,
+      43
+    ],
+    "thresholds": {
+      "A*": 171,
+      "A": 143,
+      "B": 112,
+      "C": 81,
+      "D": 65,
+      "E": 49
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2023,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w23_gt.pdf",
+    "kind": "option",
+    "optionCode": "P1",
+    "componentNumbers": [
+      50
+    ],
+    "thresholds": {
+      "A*": 77,
+      "A": 67,
+      "B": 57,
+      "C": 47,
+      "D": 38,
+      "E": 30,
+      "F": 21,
+      "G": 12
+    },
+    "maxMarkAfterWeighting": 90,
     "parseIncomplete": false
   },
   {
@@ -628,6 +6716,822 @@
   {
     "board": "caie",
     "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2024,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 1,
+    "thresholds": {
+      "C": 27,
+      "D": 22,
+      "E": 18,
+      "F": 13,
+      "G": 8
+    },
+    "maxMark": 56,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2024,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 31,
+      "D": 25,
+      "E": 19,
+      "F": 13,
+      "G": 7
+    },
+    "maxMark": 56,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2024,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 3,
+    "thresholds": {
+      "C": 34,
+      "D": 28,
+      "E": 23,
+      "F": 18,
+      "G": 13
+    },
+    "maxMark": 56,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2024,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 45,
+      "B": 35,
+      "C": 25,
+      "D": 21,
+      "E": 18
+    },
+    "maxMark": 70,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2024,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 56,
+      "B": 44,
+      "C": 33,
+      "D": 26,
+      "E": 20
+    },
+    "maxMark": 70,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2024,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 52,
+      "B": 41,
+      "C": 31,
+      "D": 25,
+      "E": 19
+    },
+    "maxMark": 70,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2024,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 1,
+    "thresholds": {
+      "C": 50,
+      "D": 41,
+      "E": 32,
+      "F": 23,
+      "G": 14
+    },
+    "maxMark": 104,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2024,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 58,
+      "D": 47,
+      "E": 36,
+      "F": 25,
+      "G": 14
+    },
+    "maxMark": 104,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2024,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 3,
+    "thresholds": {
+      "C": 59,
+      "D": 51,
+      "E": 42,
+      "F": 33,
+      "G": 24
+    },
+    "maxMark": 104,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2024,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 80,
+      "B": 63,
+      "C": 47,
+      "D": 35,
+      "E": 22
+    },
+    "maxMark": 130,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2024,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 94,
+      "B": 73,
+      "C": 52,
+      "D": 40,
+      "E": 28
+    },
+    "maxMark": 130,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2024,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 92,
+      "B": 73,
+      "C": 54,
+      "D": 40,
+      "E": 26
+    },
+    "maxMark": 130,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2024,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 5,
+    "paperVariant": 0,
+    "thresholds": {
+      "A": 67,
+      "B": 57,
+      "C": 47,
+      "D": 38,
+      "E": 30,
+      "F": 21,
+      "G": 12
+    },
+    "maxMark": 90,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2024,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s24_gt.pdf",
+    "kind": "option",
+    "optionCode": "AX",
+    "componentNumbers": [
+      11,
+      31
+    ],
+    "thresholds": {
+      "C": 77,
+      "D": 63,
+      "E": 50,
+      "F": 36,
+      "G": 22
+    },
+    "maxMarkAfterWeighting": 160,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2024,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s24_gt.pdf",
+    "kind": "option",
+    "optionCode": "AY",
+    "componentNumbers": [
+      12,
+      32
+    ],
+    "thresholds": {
+      "C": 89,
+      "D": 72,
+      "E": 55,
+      "F": 38,
+      "G": 21
+    },
+    "maxMarkAfterWeighting": 160,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2024,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s24_gt.pdf",
+    "kind": "option",
+    "optionCode": "AZ",
+    "componentNumbers": [
+      13,
+      33
+    ],
+    "thresholds": {
+      "C": 93,
+      "D": 79,
+      "E": 65,
+      "F": 51,
+      "G": 37
+    },
+    "maxMarkAfterWeighting": 160,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2024,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s24_gt.pdf",
+    "kind": "option",
+    "optionCode": "BX",
+    "componentNumbers": [
+      21,
+      41
+    ],
+    "thresholds": {
+      "A*": 152,
+      "A": 125,
+      "B": 98,
+      "C": 72,
+      "D": 56,
+      "E": 40
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2024,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s24_gt.pdf",
+    "kind": "option",
+    "optionCode": "BY",
+    "componentNumbers": [
+      22,
+      42
+    ],
+    "thresholds": {
+      "A*": 175,
+      "A": 150,
+      "B": 117,
+      "C": 85,
+      "D": 66,
+      "E": 48
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2024,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s24_gt.pdf",
+    "kind": "option",
+    "optionCode": "BZ",
+    "componentNumbers": [
+      23,
+      43
+    ],
+    "thresholds": {
+      "A*": 172,
+      "A": 144,
+      "B": 114,
+      "C": 85,
+      "D": 65,
+      "E": 45
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2024,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s24_gt.pdf",
+    "kind": "option",
+    "optionCode": "P1",
+    "componentNumbers": [
+      50
+    ],
+    "thresholds": {
+      "A*": 77,
+      "A": 67,
+      "B": 57,
+      "C": 47,
+      "D": 38,
+      "E": 30,
+      "F": 21,
+      "G": 12
+    },
+    "maxMarkAfterWeighting": 90,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2024,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 1,
+    "thresholds": {
+      "C": 27,
+      "D": 22,
+      "E": 18,
+      "F": 13,
+      "G": 8
+    },
+    "maxMark": 56,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2024,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 38,
+      "D": 32,
+      "E": 26,
+      "F": 20,
+      "G": 14
+    },
+    "maxMark": 56,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2024,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 3,
+    "thresholds": {
+      "C": 38,
+      "D": 32,
+      "E": 26,
+      "F": 20,
+      "G": 14
+    },
+    "maxMark": 56,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2024,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 50,
+      "B": 39,
+      "C": 29,
+      "D": 24,
+      "E": 19
+    },
+    "maxMark": 70,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2024,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 58,
+      "B": 50,
+      "C": 43,
+      "D": 36,
+      "E": 29
+    },
+    "maxMark": 70,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2024,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 58,
+      "B": 46,
+      "C": 34,
+      "D": 26,
+      "E": 19
+    },
+    "maxMark": 70,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2024,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 1,
+    "thresholds": {
+      "C": 61,
+      "D": 48,
+      "E": 35,
+      "F": 22,
+      "G": 9
+    },
+    "maxMark": 104,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2024,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 65,
+      "D": 55,
+      "E": 46,
+      "F": 37,
+      "G": 28
+    },
+    "maxMark": 104,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2024,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 3,
+    "thresholds": {
+      "C": 70,
+      "D": 58,
+      "E": 47,
+      "F": 36,
+      "G": 25
+    },
+    "maxMark": 104,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2024,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 90,
+      "B": 73,
+      "C": 55,
+      "D": 42,
+      "E": 30
+    },
+    "maxMark": 130,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2024,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 102,
+      "B": 80,
+      "C": 57,
+      "D": 46,
+      "E": 35
+    },
+    "maxMark": 130,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2024,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 91,
+      "B": 69,
+      "C": 47,
+      "D": 37,
+      "E": 26
+    },
+    "maxMark": 130,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2024,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w24_gt.pdf",
+    "kind": "component",
+    "paperNumber": 5,
+    "paperVariant": 0,
+    "thresholds": {
+      "A": 67,
+      "B": 57,
+      "C": 47,
+      "D": 38,
+      "E": 30,
+      "F": 21,
+      "G": 12
+    },
+    "maxMark": 90,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2024,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w24_gt.pdf",
+    "kind": "option",
+    "optionCode": "AX",
+    "componentNumbers": [
+      11,
+      31
+    ],
+    "thresholds": {
+      "C": 88,
+      "D": 70,
+      "E": 53,
+      "F": 35,
+      "G": 17
+    },
+    "maxMarkAfterWeighting": 160,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2024,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w24_gt.pdf",
+    "kind": "option",
+    "optionCode": "AY",
+    "componentNumbers": [
+      12,
+      32
+    ],
+    "thresholds": {
+      "C": 103,
+      "D": 87,
+      "E": 72,
+      "F": 57,
+      "G": 42
+    },
+    "maxMarkAfterWeighting": 160,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2024,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w24_gt.pdf",
+    "kind": "option",
+    "optionCode": "AZ",
+    "componentNumbers": [
+      13,
+      33
+    ],
+    "thresholds": {
+      "C": 108,
+      "D": 90,
+      "E": 73,
+      "F": 56,
+      "G": 39
+    },
+    "maxMarkAfterWeighting": 160,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2024,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w24_gt.pdf",
+    "kind": "option",
+    "optionCode": "BX",
+    "componentNumbers": [
+      21,
+      41
+    ],
+    "thresholds": {
+      "A*": 168,
+      "A": 140,
+      "B": 112,
+      "C": 84,
+      "D": 66,
+      "E": 49
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2024,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w24_gt.pdf",
+    "kind": "option",
+    "optionCode": "BY",
+    "componentNumbers": [
+      22,
+      42
+    ],
+    "thresholds": {
+      "A*": 180,
+      "A": 160,
+      "B": 130,
+      "C": 100,
+      "D": 82,
+      "E": 64
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2024,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w24_gt.pdf",
+    "kind": "option",
+    "optionCode": "BZ",
+    "componentNumbers": [
+      23,
+      43
+    ],
+    "thresholds": {
+      "A*": 174,
+      "A": 149,
+      "B": 115,
+      "C": 81,
+      "D": 63,
+      "E": 45
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2024,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w24_gt.pdf",
+    "kind": "option",
+    "optionCode": "P1",
+    "componentNumbers": [
+      50
+    ],
+    "thresholds": {
+      "A*": 77,
+      "A": 67,
+      "B": 57,
+      "C": 47,
+      "D": 38,
+      "E": 30,
+      "F": 21,
+      "G": 12
+    },
+    "maxMarkAfterWeighting": 90,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
     "sessionMonth": "feb_mar",
     "sessionYear": 2025,
     "sourceUrl": "https://bestexamhelp.com/exam/cambridge-igcse/mathematics-0580/2025/0580_m25_gt.pdf",
@@ -742,6 +7646,777 @@
       "C": 95,
       "D": 78,
       "E": 62
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 1,
+    "thresholds": {
+      "C": 43,
+      "D": 36,
+      "E": 29,
+      "F": 23,
+      "G": 17
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 43,
+      "D": 34,
+      "E": 26,
+      "F": 17,
+      "G": 8
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 3,
+    "thresholds": {
+      "C": 44,
+      "D": 37,
+      "E": 29,
+      "F": 22,
+      "G": 15
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 64,
+      "B": 51,
+      "C": 38,
+      "D": 32,
+      "E": 26
+    },
+    "maxMark": 100,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 76,
+      "B": 59,
+      "C": 43,
+      "D": 34,
+      "E": 26
+    },
+    "maxMark": 100,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 78,
+      "B": 63,
+      "C": 49,
+      "D": 37,
+      "E": 26
+    },
+    "maxMark": 100,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 1,
+    "thresholds": {
+      "C": 43,
+      "D": 36,
+      "E": 30,
+      "F": 23,
+      "G": 16
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 43,
+      "D": 34,
+      "E": 25,
+      "F": 17,
+      "G": 9
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 3,
+    "thresholds": {
+      "C": 48,
+      "D": 40,
+      "E": 33,
+      "F": 26,
+      "G": 19
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 67,
+      "B": 55,
+      "C": 43,
+      "D": 36,
+      "E": 29
+    },
+    "maxMark": 100,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 76,
+      "B": 60,
+      "C": 43,
+      "D": 34,
+      "E": 25
+    },
+    "maxMark": 100,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 79,
+      "B": 64,
+      "C": 48,
+      "D": 37,
+      "E": 26
+    },
+    "maxMark": 100,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 5,
+    "paperVariant": 0,
+    "thresholds": {
+      "A": 67,
+      "B": 57,
+      "C": 47,
+      "D": 38,
+      "E": 30,
+      "F": 21,
+      "G": 12
+    },
+    "maxMark": 90,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s25_gt.pdf",
+    "kind": "option",
+    "optionCode": "AX",
+    "componentNumbers": [
+      11,
+      31
+    ],
+    "thresholds": {
+      "C": 86,
+      "D": 72,
+      "E": 59,
+      "F": 46,
+      "G": 33
+    },
+    "maxMarkAfterWeighting": 160,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s25_gt.pdf",
+    "kind": "option",
+    "optionCode": "AY",
+    "componentNumbers": [
+      12,
+      32
+    ],
+    "thresholds": {
+      "C": 86,
+      "D": 68,
+      "E": 51,
+      "F": 34,
+      "G": 17
+    },
+    "maxMarkAfterWeighting": 160,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s25_gt.pdf",
+    "kind": "option",
+    "optionCode": "AZ",
+    "componentNumbers": [
+      13,
+      33
+    ],
+    "thresholds": {
+      "C": 92,
+      "D": 77,
+      "E": 62,
+      "F": 48,
+      "G": 34
+    },
+    "maxMarkAfterWeighting": 160,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s25_gt.pdf",
+    "kind": "option",
+    "optionCode": "BX",
+    "componentNumbers": [
+      21,
+      41
+    ],
+    "thresholds": {
+      "A*": 156,
+      "A": 131,
+      "B": 106,
+      "C": 81,
+      "D": 68,
+      "E": 55
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s25_gt.pdf",
+    "kind": "option",
+    "optionCode": "BY",
+    "componentNumbers": [
+      22,
+      42
+    ],
+    "thresholds": {
+      "A*": 176,
+      "A": 152,
+      "B": 119,
+      "C": 86,
+      "D": 68,
+      "E": 51
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s25_gt.pdf",
+    "kind": "option",
+    "optionCode": "BZ",
+    "componentNumbers": [
+      23,
+      43
+    ],
+    "thresholds": {
+      "A*": 178,
+      "A": 157,
+      "B": 127,
+      "C": 97,
+      "D": 74,
+      "E": 52
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2025,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_s25_gt.pdf",
+    "kind": "option",
+    "optionCode": "P1",
+    "componentNumbers": [
+      50
+    ],
+    "thresholds": {
+      "A*": 77,
+      "A": 67,
+      "B": 57,
+      "C": 47,
+      "D": 38,
+      "E": 30,
+      "F": 21,
+      "G": 12
+    },
+    "maxMarkAfterWeighting": 90,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2025,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 1,
+    "thresholds": {
+      "C": 50,
+      "D": 42,
+      "E": 34,
+      "F": 26,
+      "G": 18
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2025,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 44,
+      "D": 35,
+      "E": 26,
+      "F": 17,
+      "G": 8
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2025,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 1,
+    "paperVariant": 3,
+    "thresholds": {
+      "C": 55,
+      "D": 47,
+      "E": 40,
+      "F": 32,
+      "G": 24
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2025,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 74,
+      "B": 59,
+      "C": 43,
+      "D": 34,
+      "E": 25
+    },
+    "maxMark": 100,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2025,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 69,
+      "B": 55,
+      "C": 41,
+      "D": 33,
+      "E": 25
+    },
+    "maxMark": 100,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2025,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 2,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 77,
+      "B": 60,
+      "C": 44,
+      "D": 34,
+      "E": 25
+    },
+    "maxMark": 100,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2025,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 1,
+    "thresholds": {
+      "C": 42,
+      "D": 34,
+      "E": 26,
+      "F": 18,
+      "G": 10
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2025,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 2,
+    "thresholds": {
+      "C": 45,
+      "D": 38,
+      "E": 32,
+      "F": 26,
+      "G": 20
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2025,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 3,
+    "paperVariant": 3,
+    "thresholds": {
+      "C": 57,
+      "D": 49,
+      "E": 40,
+      "F": 32,
+      "G": 24
+    },
+    "maxMark": 80,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2025,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 1,
+    "thresholds": {
+      "A": 70,
+      "B": 55,
+      "C": 41,
+      "D": 32,
+      "E": 23
+    },
+    "maxMark": 100,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2025,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 2,
+    "thresholds": {
+      "A": 71,
+      "B": 56,
+      "C": 41,
+      "D": 33,
+      "E": 25
+    },
+    "maxMark": 100,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2025,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w25_gt.pdf",
+    "kind": "component",
+    "paperNumber": 4,
+    "paperVariant": 3,
+    "thresholds": {
+      "A": 78,
+      "B": 62,
+      "C": 46,
+      "D": 37,
+      "E": 27
+    },
+    "maxMark": 100,
+    "verified": true
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2025,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w25_gt.pdf",
+    "kind": "option",
+    "optionCode": "AX",
+    "componentNumbers": [
+      11,
+      31
+    ],
+    "thresholds": {
+      "C": 92,
+      "D": 76,
+      "E": 60,
+      "F": 44,
+      "G": 28
+    },
+    "maxMarkAfterWeighting": 160,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2025,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w25_gt.pdf",
+    "kind": "option",
+    "optionCode": "AY",
+    "componentNumbers": [
+      12,
+      32
+    ],
+    "thresholds": {
+      "C": 89,
+      "D": 73,
+      "E": 58,
+      "F": 43,
+      "G": 28
+    },
+    "maxMarkAfterWeighting": 160,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2025,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w25_gt.pdf",
+    "kind": "option",
+    "optionCode": "AZ",
+    "componentNumbers": [
+      13,
+      33
+    ],
+    "thresholds": {
+      "C": 112,
+      "D": 96,
+      "E": 80,
+      "F": 64,
+      "G": 48
+    },
+    "maxMarkAfterWeighting": 160,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2025,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w25_gt.pdf",
+    "kind": "option",
+    "optionCode": "BX",
+    "componentNumbers": [
+      21,
+      41
+    ],
+    "thresholds": {
+      "A*": 172,
+      "A": 144,
+      "B": 114,
+      "C": 84,
+      "D": 66,
+      "E": 48
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2025,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w25_gt.pdf",
+    "kind": "option",
+    "optionCode": "BY",
+    "componentNumbers": [
+      22,
+      42
+    ],
+    "thresholds": {
+      "A*": 169,
+      "A": 140,
+      "B": 111,
+      "C": 82,
+      "D": 66,
+      "E": 50
+    },
+    "maxMarkAfterWeighting": 200,
+    "parseIncomplete": false
+  },
+  {
+    "board": "caie",
+    "subjectCode": "0580",
+    "sessionMonth": "oct_nov",
+    "sessionYear": 2025,
+    "sourceUrl": "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload/0580_w25_gt.pdf",
+    "kind": "option",
+    "optionCode": "BZ",
+    "componentNumbers": [
+      23,
+      43
+    ],
+    "thresholds": {
+      "A*": 177,
+      "A": 155,
+      "B": 122,
+      "C": 90,
+      "D": 71,
+      "E": 52
     },
     "maxMarkAfterWeighting": 200,
     "parseIncomplete": false
