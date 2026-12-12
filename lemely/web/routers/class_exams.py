@@ -50,6 +50,7 @@ from lemely.db.class_repo import (
 )
 from lemely.db.exam_cells_repo import ExamCellsRepository
 from lemely.db.models.enums import Role
+from lemely.db.review_repo import visible_rosters
 from lemely.web.deps import (
     AuthContext,
     get_class_exclusion_repository,
@@ -402,6 +403,15 @@ def get_student_paper(
         _not_found(f"No paper {attempt_id} for this student")
     identity = identity_of(record)
     questions = cells.paper_questions(attempt_id)
+    # The paper itself stays open to the teacher, unshared or not (it is listed
+    # as ``unshared`` on the exam screens). Its review items are a different
+    # matter: the queue hides them once the paper is unshared from every one of
+    # the caller's classes that rosters the student, so the count does too and
+    # never asks for work the queue won't list (#394).
+    _, student_classes = visible_rosters(service, auth.user_id, auth.role)
+    hidden = attempt_id in cells.unshared_from_all(
+        [attempt_id], student_classes.get(entry.student_id, set())
+    )
     return StudentPaperDTO(
         studentId=student_id,
         displayName=entry.display_name,
@@ -414,7 +424,7 @@ def get_student_paper(
         percentage=record.percentage,
         grade=record.grade,
         recordedAt=record.recorded_at,
-        answersToReview=sum(1 for q in questions if q.review_item_id is not None),
+        answersToReview=0 if hidden else sum(1 for q in questions if q.review_item_id is not None),
         questions=[
             StudentPaperQuestionDTO(
                 questionResultId=q.question_result_id,
