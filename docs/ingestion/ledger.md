@@ -31,23 +31,23 @@ Status values: queued · running · verifying · integrating · merged · blocke
 | P1.0620.MS.2019-22 | — | queued | 0/54 | — | T0.1, T0.2 |
 | P1.0620.MS.2016-18 | — | queued | 0/126 | — | T0.1, T0.2, T0.3a |
 | P1.0620.GB | — | queued | 0/31 series | — | no 0620.json on develop |
-| P1.0620.CAT | — | queued | — | — | no `reference/catalogue/0620.json` on develop; check branches `content/0620-*` |
-| P1.0620.DATES | — | queued | — | — | no 0620 rows for 2027 |
+| P1.0620.CAT | CAT+DATES thread (cmsg_01AK4ZcSS8bSsSZxRJUKBQVWDzL2QzwcJYSAm8M39fiazF) | merged | 0620.json (2026–28, active:false) | #515 | owner: import + publish in console |
+| P1.0620.DATES | CAT+DATES thread (cmsg_01AK4ZcSS8bSsSZxRJUKBQVWDzL2QzwcJYSAm8M39fiazF) | integrating | June 2027, 7 zones | #517 | Mar/Nov 2027 timetables not published (checked 2026-12-12) |
 | P1.0620.DONE | — | queued | — | — | — |
 | P1.0610.QP | — | queued | 0/264 | — | — |
 | P1.0610.MS.2023+ | — | queued | 0/62 | — | T0.1 |
 | P1.0610.MS.2019-22 | — | queued | 0/111 | — | T0.1, T0.2, T0.3a (0610 window starts 2023) |
 | P1.0610.MS.2016-18 | — | queued | 0/126 | — | T0.1, T0.2, T0.3a |
 | P1.0610.GB | — | queued | 12/31 series present | — | 2016–s22 missing |
-| P1.0610.CAT | — | queued | present, `active:false` | — | check it is current |
-| P1.0610.DATES | — | queued | — | — | no 0610 rows for 2027 |
+| P1.0610.CAT | CAT+DATES thread (cmsg_01AK4ZcSS8bSsSZxRJUKBQVWDzL2QzwcJYSAm8M39fiazF) | done | already matches 2026–28 v3 syllabus | — | — |
+| P1.0610.DATES | CAT+DATES thread (cmsg_01AK4ZcSS8bSsSZxRJUKBQVWDzL2QzwcJYSAm8M39fiazF) | integrating | June 2027, 7 zones | #517 | Mar/Nov 2027 timetables not published (checked 2026-12-12) |
 | P1.0610.DONE | — | queued | — | — | — |
 | P1.0625.QP | — | queued | 0/206 | — | — |
 | P1.0625.MS.2023+ | — | queued | 0/42 | — | T0.1 |
 | P1.0625.MS.2019-22 | — | queued | 0/45 | — | T0.1, T0.2 |
 | P1.0625.MS.2016-18 | — | queued | 0/126 | — | T0.1, T0.2, T0.3a |
 | P1.0625.GB | — | queued | 6/31 series in repo file | — | thresholds automation loads 0625 into the DB; repo file holds only what it could not verify |
-| P1.0625.CAT | — | queued | no repo file | — | live subject; catalogue not in `reference/catalogue/` |
+| P1.0625.CAT | CAT+DATES thread (cmsg_01AK4ZcSS8bSsSZxRJUKBQVWDzL2QzwcJYSAm8M39fiazF) | merged | 0625.json (2026–28, stays active) | #516 | open question to owner: P6 practical flag |
 | P1.0625.DATES | — | queued | June 2027 present (7 zones) | — | Mar/Nov 2027 not loaded |
 | P1.0625.DONE | — | queued | — | — | — |
 | P1.0580.QP | — | queued | 0/91 | — | — |
@@ -160,7 +160,7 @@ holes go to the subject's GB unit. Phantom suspects are left out of the stem lis
 | P1.0610.MS.2023+.u2 (m24, s24, w24) | — | queued | 15 MS / 7 QP to do | — | T0.1, T0.3b (P5) |
 | P1.0610.MS.2023+.u3 (m25, s25, w25) | — | queued | 17 MS / 7 QP to do | — | T0.1, T0.3b (P5) |
 | P1.0610.MS.2023+.u4 (m26, s26) | — | queued | 14 MS / 6 QP to do | — | T0.1, T0.3b (P5) |
-| P1.0625.MS.2023+.u1 (m23, w23, m24) | — | queued | 8 MS / 8 QP to do | — | T0.1, T0.3b (P5) |
+| P1.0625.MS.2023+.u1 (m23, w23, m24) | CAT+DATES thread (cmsg_01AK4ZcSS8bSsSZxRJUKBQVWDzL2QzwcJYSAm8M39fiazF) | verifying | 7/8 MS done, 1 blocked; 8 QP fetched | branch ingest/w/0625-m23-w23-m24 @ 8fdd91a7 | 0625_w23_ms_31: printed scheme totals 79/80 (7(c)) |
 | P1.0625.MS.2023+.u2 (s24, w24, m25) | — | queued | 12 MS / 12 QP to do | — | T0.1, T0.3b (P5) |
 | P1.0625.MS.2023+.u3 (s25, w25, m26) | — | queued | 13 MS / 10 QP to do | — | T0.1, T0.3b (P5) |
 | P1.0625.MS.2023+.u4 (s26) | — | queued | 9 MS / 9 QP to do | — | T0.1, T0.3b (P5) |
