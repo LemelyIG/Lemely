@@ -26,24 +26,24 @@ Status values: queued · running · verifying · integrating · merged · blocke
 | T0.4a Pearson January series plumbing | — | queued | — | — | — |
 | T0.4b IAL + 8MA0/9MA0 profiles and catalogues | — | queued | — | — | — |
 | T0.5 baseline + work queue | this thread | done | 1628 components checked | — | — |
-| P1.0620.QP (QP + page counts 2016→s26) | — | queued | 0/251 | — | per-unit QP lists below |
-| P1.0620.MS.2023+ | — | queued | 0/46 | — | T0.1 |
+| P1.0620.QP (QP + page counts 2016→s26) | — | queued | 0/250 | — | per-unit QP lists below |
+| P1.0620.MS.2023+ | — | queued | 0/43 | — | T0.1 |
 | P1.0620.MS.2019-22 | — | queued | 0/54 | — | T0.1, T0.2 |
 | P1.0620.MS.2016-18 | — | queued | 0/126 | — | T0.1, T0.2, T0.3a |
 | P1.0620.GB | — | queued | 0/31 series | — | no 0620.json on develop |
 | P1.0620.CAT | — | queued | — | — | no `reference/catalogue/0620.json` on develop; check branches `content/0620-*` |
 | P1.0620.DATES | — | queued | — | — | no 0620 rows for 2027 |
 | P1.0620.DONE | — | queued | — | — | — |
-| P1.0610.QP | — | queued | 0/263 | — | — |
-| P1.0610.MS.2023+ | — | queued | 0/60 | — | T0.1 |
-| P1.0610.MS.2019-22 | — | queued | 0/112 | — | T0.1, T0.2 |
+| P1.0610.QP | — | queued | 0/264 | — | — |
+| P1.0610.MS.2023+ | — | queued | 0/62 | — | T0.1 |
+| P1.0610.MS.2019-22 | — | queued | 0/111 | — | T0.1, T0.2, T0.3a (0610 window starts 2023) |
 | P1.0610.MS.2016-18 | — | queued | 0/126 | — | T0.1, T0.2, T0.3a |
 | P1.0610.GB | — | queued | 12/31 series present | — | 2016–s22 missing |
 | P1.0610.CAT | — | queued | present, `active:false` | — | check it is current |
 | P1.0610.DATES | — | queued | — | — | no 0610 rows for 2027 |
 | P1.0610.DONE | — | queued | — | — | — |
-| P1.0625.QP | — | queued | 0/204 | — | — |
-| P1.0625.MS.2023+ | — | queued | 0/40 | — | T0.1 |
+| P1.0625.QP | — | queued | 0/206 | — | — |
+| P1.0625.MS.2023+ | — | queued | 0/42 | — | T0.1 |
 | P1.0625.MS.2019-22 | — | queued | 0/45 | — | T0.1, T0.2 |
 | P1.0625.MS.2016-18 | — | queued | 0/126 | — | T0.1, T0.2, T0.3a |
 | P1.0625.GB | — | queued | 6/31 series in repo file | — | thresholds automation loads 0625 into the DB; repo file holds only what it could not verify |
@@ -126,12 +126,21 @@ out-of-scope entries exist to remove.
 - **Under-expected**: May/June 2026 has variant 7 for papers 1 and 2 (`_17`, `_27`). The 0610 and
   0625 s26 boundary files list components 17 and 27, and the corpus has `0620_s26_ms_17/27` (no QPs).
   `corpus_coverage.py` never expects variant 7, so these are invisible today. Queued in the s26 units.
+  On papacambridge the MS PDFs exist for 0610 and 0625 `s26_ms_17/27`, but every `s26_qp_17/27`
+  (0610, 0620, 0625) returns 404, so those QPs need another official source. No variant 7 for 0580 s26 or 0610 s25.
 - **Pearson**: `parse_subject` accepts four-digit codes only, so 4MA1/4WM/IAL/GCE codes cannot be
   run at all today. All Pearson components are uncovered (0 corpus files).
 - Feb/Mar already expects variant 2 only, so there are no m-variant-1/3 phantoms in this baseline.
 - Phantom suspects (expected by the table but not on papacambridge, checked 2026-12-12 with a
-  byte-range request on 127 stems so far (probe still running) of: all P5 cells, Feb/Mar 2016–18 and every red 0580 cell; confirm before T0.3c drops them):
+  byte-range request on 360 stems; confirm before T0.3c drops them; they are left out of the units):
+- 0620_w23_*_51 (papacambridge: 404)
+- 0620_w24_*_51 (papacambridge: 404)
+- 0620_w25_*_51 (papacambridge: 404)
 - 0610_w21_*_53 (papacambridge: 404)
+  The three 0620 cells are 404 for both QP and MS; 0620 w16–w22 do have `qp_51`, so Oct/Nov P5 likely
+  dropped variant 1 from 2023 and these are probably real phantoms. `0610_w21_qp_53` is a lone gap
+  (w20 and w22 have 53), so it is more likely a missing file: look on another source first.
+  Every other probed cell (Feb/Mar 2016–18 for all three sciences, every P5 cell, every red 0580 cell) has a PDF.
 
 ## Work queue (priority order)
 
@@ -141,9 +150,9 @@ holes go to the subject's GB unit. Phantom suspects are left out of the stem lis
 
 | unit | thread | status | stems done/blocked | PR | blockers |
 |---|---|---|---|---|---|
-| P1.0620.MS.2023+.u1 (m23, s23, w23) | — | queued | 13 MS / 17 QP to do | — | T0.1, T0.3b (P5) |
-| P1.0620.MS.2023+.u2 (m24, s24, w24) | — | queued | 14 MS / 18 QP to do | — | T0.1, T0.3b (P5) |
-| P1.0620.MS.2023+.u3 (m25, s25, w25) | — | queued | 11 MS / 16 QP to do | — | T0.1, T0.3b (P5) |
+| P1.0620.MS.2023+.u1 (m23, s23, w23) | — | queued | 12 MS / 16 QP to do | — | T0.1, T0.3b (P5) |
+| P1.0620.MS.2023+.u2 (m24, s24, w24) | — | queued | 13 MS / 17 QP to do | — | T0.1, T0.3b (P5) |
+| P1.0620.MS.2023+.u3 (m25, s25, w25) | — | queued | 10 MS / 15 QP to do | — | T0.1, T0.3b (P5) |
 | P1.0620.MS.2023+.u4 (m26, s26) | — | queued | 8 MS / 10 QP to do | — | T0.1, T0.3b (P5) |
 | P1.0580.MS.2023+.u1 (m23, s23, s24) | — | queued | 4 MS / 0 QP to do | — | T0.1 |
 | P1.0580.MS.2023+.u2 (s25, w25, s26) | — | queued | 4 MS / 2 QP to do | — | T0.1 |
@@ -161,12 +170,12 @@ holes go to the subject's GB unit. Phantom suspects are left out of the stem lis
 | P1.0620.MS.2019-22.u4 (m22, s22, w22) | — | queued | 12 MS / 24 QP to do | — | T0.1, T0.2, T0.3b (P5) |
 | P1.0580.MS.2019-22.u1 (w19, w20, s21) | — | queued | 5 MS / 4 QP to do | — | T0.1, T0.2 |
 | P1.0580.MS.2019-22.u2 (w22) | — | queued | 1 MS / 1 QP to do | — | T0.1, T0.2 |
-| P1.0610.MS.2019-22.u1 (m19, s19) | — | queued | 16 MS / 16 QP to do | — | T0.1, T0.2, T0.3b (P5) |
-| P1.0610.MS.2019-22.u2 (w19, m20) | — | queued | 16 MS / 16 QP to do | — | T0.1, T0.2, T0.3b (P5) |
-| P1.0610.MS.2019-22.u3 (s20, w20) | — | queued | 24 MS / 24 QP to do | — | T0.1, T0.2, T0.3b (P5) |
-| P1.0610.MS.2019-22.u4 (m21, s21) | — | queued | 16 MS / 16 QP to do | — | T0.1, T0.2, T0.3b (P5) |
-| P1.0610.MS.2019-22.u5 (w21, m22) | — | queued | 15 MS / 15 QP to do | — | T0.1, T0.2, T0.3b (P5) |
-| P1.0610.MS.2019-22.u6 (s22, w22) | — | queued | 24 MS / 24 QP to do | — | T0.1, T0.2, T0.3b (P5) |
+| P1.0610.MS.2019-22.u1 (m19, s19) | — | queued | 16 MS / 16 QP to do | — | T0.1, T0.2, T0.3a, T0.3b (P5) |
+| P1.0610.MS.2019-22.u2 (w19, m20) | — | queued | 16 MS / 16 QP to do | — | T0.1, T0.2, T0.3a, T0.3b (P5) |
+| P1.0610.MS.2019-22.u3 (s20, w20) | — | queued | 24 MS / 24 QP to do | — | T0.1, T0.2, T0.3a, T0.3b (P5) |
+| P1.0610.MS.2019-22.u4 (m21, s21) | — | queued | 16 MS / 16 QP to do | — | T0.1, T0.2, T0.3a, T0.3b (P5) |
+| P1.0610.MS.2019-22.u5 (w21, m22) | — | queued | 15 MS / 15 QP to do | — | T0.1, T0.2, T0.3a, T0.3b (P5) |
+| P1.0610.MS.2019-22.u6 (s22, w22) | — | queued | 24 MS / 24 QP to do | — | T0.1, T0.2, T0.3a, T0.3b (P5) |
 | P1.0625.MS.2019-22.u1 (m19, s19, w19) | — | queued | 13 MS / 12 QP to do | — | T0.1, T0.2, T0.3b (P5) |
 | P1.0625.MS.2019-22.u2 (m20, s20, w20) | — | queued | 9 MS / 9 QP to do | — | T0.1, T0.2, T0.3b (P5) |
 | P1.0625.MS.2019-22.u3 (s21, w21, m22) | — | queued | 8 MS / 7 QP to do | — | T0.1, T0.2, T0.3b (P5) |
@@ -199,20 +208,20 @@ holes go to the subject's GB unit. Phantom suspects are left out of the stem lis
 
 ### P1.0620.MS.2023+.u1 (m23, s23, w23)
 
-- MS (13): 0620_m23_ms_{32,52}; 0620_s23_ms_{31,32,33,51,53}; 0620_w23_ms_{31,32,33,51,52,53}
-- QP (17): 0620_m23_qp_{12,22,32,42,52,62}; 0620_s23_qp_{31,32,33,51,53}; 0620_w23_qp_{31,32,33,51,52,53}
+- MS (12): 0620_m23_ms_{32,52}; 0620_s23_ms_{31,32,33,51,53}; 0620_w23_ms_{31,32,33,52,53}
+- QP (16): 0620_m23_qp_{12,22,32,42,52,62}; 0620_s23_qp_{31,32,33,51,53}; 0620_w23_qp_{31,32,33,52,53}
 - GB series missing from `reference/grade_boundaries/0620.json`: m23, s23, w23
 
 ### P1.0620.MS.2023+.u2 (m24, s24, w24)
 
-- MS (14): 0620_m24_ms_{32,52}; 0620_s24_ms_{31,32,33,51,52,53}; 0620_w24_ms_{31,32,33,51,52,53}
-- QP (18): 0620_m24_qp_{12,22,32,42,52,62}; 0620_s24_qp_{31,32,33,51,52,53}; 0620_w24_qp_{31,32,33,51,52,53}
+- MS (13): 0620_m24_ms_{32,52}; 0620_s24_ms_{31,32,33,51,52,53}; 0620_w24_ms_{31,32,33,52,53}
+- QP (17): 0620_m24_qp_{12,22,32,42,52,62}; 0620_s24_qp_{31,32,33,51,52,53}; 0620_w24_qp_{31,32,33,52,53}
 - GB series missing from `reference/grade_boundaries/0620.json`: m24, s24, w24
 
 ### P1.0620.MS.2023+.u3 (m25, s25, w25)
 
-- MS (11): 0620_m25_ms_{32}; 0620_s25_ms_{31,32,33,52}; 0620_w25_ms_{31,32,33,51,52,53}
-- QP (16): 0620_m25_qp_{12,22,32,42,52,62}; 0620_s25_qp_{31,32,33,52}; 0620_w25_qp_{31,32,33,51,52,53}
+- MS (10): 0620_m25_ms_{32}; 0620_s25_ms_{31,32,33,52}; 0620_w25_ms_{31,32,33,52,53}
+- QP (15): 0620_m25_qp_{12,22,32,42,52,62}; 0620_s25_qp_{31,32,33,52}; 0620_w25_qp_{31,32,33,52,53}
 - GB series missing from `reference/grade_boundaries/0620.json`: m25, s25, w25
 
 ### P1.0620.MS.2023+.u4 (m26, s26)
