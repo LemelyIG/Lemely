@@ -5,8 +5,10 @@ from __future__ import annotations
 import io
 import itertools
 import pickle
+import struct
 import tempfile
 import unittest
+import zlib
 from pathlib import Path
 from typing import cast
 from unittest.mock import patch
@@ -236,13 +238,55 @@ def _png(image: Image.Image, **params: object) -> bytes:
     return buf.getvalue()
 
 
+def _low_bit_grey_png(
+    bits: int, size: tuple[int, int], canvas: int, ink: int, ink_box: tuple[int, int, int, int]
+) -> bytes:
+    """A ``bits``-deep grey PNG (IHDR colour type 0) whose ``tRNS`` key is ``canvas``.
+
+    Written by hand: Pillow saves grey at 8 bits only. ``canvas`` and ``ink``
+    are raw samples (0 to ``2**bits - 1``), ``ink`` filling ``ink_box``.
+    """
+    width, height = size
+    left, top, right, bottom = ink_box
+    rows = bytearray()
+    for y in range(height):
+        acc, held, row = 0, 0, bytearray(b"\x00")
+        for x in range(width):
+            acc = (acc << bits) | (ink if left <= x < right and top <= y < bottom else canvas)
+            held += bits
+            if held == 8:
+                row.append(acc)
+                acc, held = 0, 0
+        if held:
+            row.append((acc << (8 - held)) & 0xFF)
+        rows += row
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return (
+            struct.pack(">I", len(data))
+            + kind
+            + data
+            + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+        )
+
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, bits, 0, 0, 0, 0))
+        + chunk(b"tRNS", struct.pack(">H", canvas))
+        + chunk(b"IDAT", zlib.compress(bytes(rows)))
+        + chunk(b"IEND", b"")
+    )
+
+
 def _transparent_scans() -> dict[str, bytes]:
     """Dark ink on a transparent canvas whose hidden colour is black, one per way of saying so.
 
     A drawing or tablet app exports its canvas as black under alpha 0; a
     palette, grey or RGB PNG names a transparent index or sample instead
     (``tRNS``). The 16-bit one holds 12-bit samples: its canvas, 4000, is
-    the key, and would be grey 249 if it were not composited.
+    the key, and would be grey 249 if it were not composited. The 2- and
+    4-bit ones key a mid-grey canvas (sample 1 and 5, both grey 85 once
+    Pillow scales them) around black ink (#291).
     """
     size, ink = _CANVAS_SIZE, _CANVAS_INK
     rgba = Image.new("RGBA", size, (0, 0, 0, 0))
@@ -268,6 +312,8 @@ def _transparent_scans() -> dict[str, bytes]:
             ),
             transparency=4000,
         ),
+        "L;2 tRNS": _low_bit_grey_png(2, size, 1, 0, ink),
+        "L;4 tRNS": _low_bit_grey_png(4, size, 5, 0, ink),
     }
 
 
@@ -510,6 +556,67 @@ def test_a_crop_is_the_answer_unframed_while_the_page_view_is_outlined() -> None
     pdf_page = Image.open(io.BytesIO(page_pdf_scan(pdf, 0, box))).convert("RGB")
     assert outline_pixels(pdf_crop) == 0
     assert outline_pixels(pdf_page) > 0
+
+
+def _multi_frame(image_format: str, frames: list[Image.Image]) -> bytes:
+    buf = io.BytesIO()
+    frames[0].save(buf, format=image_format, save_all=True, append_images=frames[1:])
+    return buf.getvalue()
+
+
+def _inked(size: tuple[int, int], ink: tuple[int, int, int, int] | None) -> Image.Image:
+    page = Image.new("RGB", size, (255, 255, 255))
+    if ink is not None:
+        page.paste((0, 0, 0), ink)
+    return page
+
+
+class MultiPageTiffTests(unittest.TestCase):
+    """#304: a scanner writes a multi-page scan as one TIFF, a frame a page.
+    Extraction read frame 0 only, so a student's later pages scored nothing,
+    and the crop could not show them."""
+
+    def setUp(self) -> None:
+        self.scan = _multi_frame(
+            "TIFF", [_inked(_CANVAS_SIZE, None), _inked(_CANVAS_SIZE, _CANVAS_INK)]
+        )
+
+    def _pages(self, scan: bytes) -> list[Image.Image]:
+        with tempfile.TemporaryDirectory() as scratch:
+            path = Path(scratch) / "scan"
+            path.write_bytes(scan)
+            return [_grey(page.png_bytes) for page in iter_scan_pages(path, 200.0)]
+
+    def test_every_frame_is_a_page_for_the_marker(self) -> None:
+        pages = self._pages(self.scan)
+
+        self.assertEqual(len(pages), 2)
+        self.assertEqual(pages[0].getextrema(), (255, 255))
+        self.assertLess(cast("int", pages[1].getpixel((100, 75))), 64)
+        self.assertEqual(pages[1].getpixel((350, 250)), 255)
+
+    def test_the_crop_cuts_from_the_page_the_box_names(self) -> None:
+        self.assertEqual(_grey(crop_image_scan(self.scan, _INK_BOX)).getextrema(), (255, 255))
+        ink_low, _ = cast(
+            "tuple[int, int]", _grey(crop_image_scan(self.scan, _INK_BOX, page=1)).getextrema()
+        )
+        self.assertLess(ink_low, 64)
+
+        with self.assertRaises(RenderRefused) as caught:
+            crop_image_scan(self.scan, _INK_BOX, page=2)
+        self.assertEqual(caught.exception.reason, "page_out_of_range")
+
+    def test_a_phone_photos_second_frame_is_not_a_page(self) -> None:
+        """An MPO's second frame is a phone's depth or gain map, not a page."""
+        photo = _multi_frame("MPO", [_inked(_CANVAS_SIZE, None), _inked(_CANVAS_SIZE, _CANVAS_INK)])
+        with Image.open(io.BytesIO(photo)) as opened:
+            self.assertEqual((opened.format, getattr(opened, "n_frames", 1)), ("MPO", 2))
+
+        (page,) = self._pages(photo)
+
+        self.assertEqual(page.getextrema(), (255, 255))
+        with self.assertRaises(RenderRefused):
+            crop_image_scan(photo, _INK_BOX, page=1)
 
 
 if __name__ == "__main__":

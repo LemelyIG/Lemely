@@ -19,6 +19,7 @@ import os
 import subprocess
 import symtable
 import sys
+import tempfile
 import textwrap
 import unittest
 import warnings
@@ -36,6 +37,7 @@ import lemely.io.pdf_content_walk as pdf_content_walk
 import lemely.io.pdf_prescan as pdf_prescan
 import lemely.io.scan_limits as scan_limits
 from lemely.io.scan_limits import (
+    EXTRACTION_DPI,
     MAX_DECODE_PX,
     MAX_DECODE_PX_GREY,
     MAX_DECODE_PX_WEBP,
@@ -56,6 +58,7 @@ from lemely.io.scan_limits import (
 from tests.pdf_fakes import (
     bilevel_png,
     declared_image,
+    duplicated_page_box_pdf,
     encrypted_pdf_bytes,
     ico_wrapping,
     pdf_with_inflated_count,
@@ -347,6 +350,90 @@ class ScanTotalPixelTests(unittest.TestCase):
     def test_the_reviewer_aggregate_shape_passes_the_upload_check(self) -> None:
         """It fits once downscaled, so the upload must not refuse it."""
         check_scan_bytes(_pdf_bytes(*([(1439.0, 1439.0)] * MAX_SCAN_PAGES)))
+
+
+def _tiff_pages(*sizes: tuple[int, int]) -> bytes:
+    """A multi-page TIFF, a white RGB frame of each size."""
+    frames = [Image.new("RGB", size, (255, 255, 255)) for size in sizes]
+    buf = io.BytesIO()
+    frames[0].save(buf, format="TIFF", save_all=True, append_images=frames[1:])
+    return buf.getvalue()
+
+
+class MultiPageTiffUploadTests(unittest.TestCase):
+    """#304: every page of a multi-page TIFF is extracted, so the upload
+    sizes every page, as it sizes a PDF's, and nothing it accepts is first
+    refused at render. All from the headers: no frame is decoded."""
+
+    def _check(self, data: bytes) -> None:
+        from PIL import TiffImagePlugin
+
+        with patch.object(
+            TiffImagePlugin.TiffImageFile, "load", side_effect=AssertionError("decoded")
+        ):
+            check_scan_bytes(data)
+
+    def test_a_later_page_over_its_decode_cap_is_refused(self) -> None:
+        with patch.object(_scan_common, "MAX_DECODE_PX", 40 * 60):
+            self._check(_tiff_pages((40, 60), (40, 60)))
+            with self.assertRaises(ScanTooLargeError) as caught:
+                self._check(_tiff_pages((40, 60), (41, 60)))
+        self.assertEqual(caught.exception.reason, "image_px")
+
+    def test_more_pages_than_the_cap_are_refused(self) -> None:
+        self._check(_tiff_pages(*[(4, 4)] * MAX_SCAN_PAGES))
+        with self.assertRaises(ScanTooLargeError) as caught:
+            self._check(_tiff_pages(*[(4, 4)] * (MAX_SCAN_PAGES + 1)))
+        self.assertEqual(caught.exception.reason, "page_cap")
+
+    def test_pages_whose_pixels_together_are_over_the_budget_are_refused(self) -> None:
+        with patch.object(_scan_common, "MAX_SCAN_TOTAL_PX", 2 * 40 * 60):
+            self._check(_tiff_pages((40, 60), (40, 60)))
+            with self.assertRaises(ScanTooLargeError) as caught:
+                self._check(_tiff_pages((40, 60), (40, 60), (1, 1)))
+        self.assertEqual(caught.exception.reason, "scan_px")
+
+    def test_only_a_tiffs_frames_are_pages(self) -> None:
+        """An MPO's second frame (a phone's depth or gain map) is no page."""
+        frames = [Image.new("RGB", (40, 60)), Image.new("RGB", (40, 60))]
+        buf = io.BytesIO()
+        frames[0].save(buf, format="MPO", save_all=True, append_images=frames[1:])
+        with Image.open(io.BytesIO(buf.getvalue())) as opened:
+            self.assertEqual(scan_limits.image_scan_page_count(opened), 1)
+        with Image.open(io.BytesIO(_tiff_pages((4, 4), (4, 4), (4, 4)))) as opened:
+            self.assertEqual(scan_limits.image_scan_page_count(opened), 3)
+
+
+class UploadPlansWhatExtractionRendersTests(unittest.TestCase):
+    """#286: a page object defined twice is sized by MuPDF from the first
+    definition and by pdfium, on the raw bytes, from the last. Extraction
+    renders MuPDF's rewrite, so the upload sized a page nothing renders:
+    it accepted a scan extraction then refused, and refused one extraction
+    would render. The upload and extraction must agree, both ways."""
+
+    HUGE = b"[0 0 14400 14400]"
+    A4 = b"[0 0 595 842]"
+
+    def _extracted(self, data: bytes) -> int:
+        from lemely.io.rasterise import iter_scan_pages
+
+        with tempfile.TemporaryDirectory() as scratch:
+            path = Path(scratch) / "scan.pdf"
+            path.write_bytes(data)
+            return len(list(iter_scan_pages(path, EXTRACTION_DPI)))
+
+    def test_a_page_mupdf_sizes_too_large_is_refused_at_upload(self) -> None:
+        data = duplicated_page_box_pdf(self.HUGE, self.A4)
+        with self.assertRaises(ScanTooLargeError) as extraction:
+            self._extracted(data)
+        with self.assertRaises(ScanTooLargeError) as upload:
+            check_scan_bytes(data)
+        self.assertEqual(upload.exception.reason, extraction.exception.reason)
+
+    def test_a_page_only_raw_pdfium_sizes_too_large_is_accepted(self) -> None:
+        data = duplicated_page_box_pdf(self.A4, self.HUGE)
+        self.assertEqual(self._extracted(data), 1)
+        check_scan_bytes(data)
 
 
 class CheckScanBytesTests(unittest.TestCase):

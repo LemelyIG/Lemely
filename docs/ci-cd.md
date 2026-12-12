@@ -580,8 +580,11 @@ The service sets no `--concurrency` flag.
 The limits and timeouts are settings, so each can be changed with an
 environment variable (and a line in `env_vars`, as described above). The
 defaults are the measured values. A timeout bounds one call, including any
-wait for a busy worker; the extraction timeout is 180 s because the slowest
-extraction measured takes 33 s. Starting a worker's child is not counted in
+wait for a busy worker, with two exceptions: a scheme parse on the grading
+path and a marking run's scan render each wait for the worker for up to the
+extraction timeout, and their own timeout then runs from the moment they
+have it (#294: a busy worker is not a bad scan). The extraction timeout is
+180 s because the slowest extraction measured takes 33 s. Starting a worker's child is not counted in
 a call's timeout; it has its own bound.
 
 | Environment variable | Default |
