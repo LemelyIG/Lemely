@@ -5,6 +5,7 @@
   "method": "Parsed with lemely.io.threshold_pdf, cross-checked cell by cell against poppler pdftotext, then against the rendered page images. Pre-June-2022 option tables print no maximum-mark column; maxMarkAfterWeighting is the 200 stated in each document's sentence 'The maximum total mark for this syllabus, after weighting has been applied, is 200'. The parser drops the P1 option row (component 50) of June 2022 and November 2022; both rows were entered by hand from the printed table.",
   "documents": [
     {
+      "stem": "0610_m16_gt",
       "session": "m16",
       "sessionYear": 2016,
       "sessionMonth": "feb_mar",
@@ -13,6 +14,7 @@
       "bytes": 27816
     },
     {
+      "stem": "0610_s16_gt",
       "session": "s16",
       "sessionYear": 2016,
       "sessionMonth": "may_june",
@@ -21,6 +23,7 @@
       "bytes": 34102
     },
     {
+      "stem": "0610_w16_gt",
       "session": "w16",
       "sessionYear": 2016,
       "sessionMonth": "oct_nov",
@@ -29,6 +32,7 @@
       "bytes": 94097
     },
     {
+      "stem": "0610_m17_gt",
       "session": "m17",
       "sessionYear": 2017,
       "sessionMonth": "feb_mar",
@@ -37,6 +41,7 @@
       "bytes": 92903
     },
     {
+      "stem": "0610_s17_gt",
       "session": "s17",
       "sessionYear": 2017,
       "sessionMonth": "may_june",
@@ -45,6 +50,7 @@
       "bytes": 103101
     },
     {
+      "stem": "0610_w17_gt",
       "session": "w17",
       "sessionYear": 2017,
       "sessionMonth": "oct_nov",
@@ -53,6 +59,7 @@
       "bytes": 125417
     },
     {
+      "stem": "0610_m18_gt",
       "session": "m18",
       "sessionYear": 2018,
       "sessionMonth": "feb_mar",
@@ -61,6 +68,7 @@
       "bytes": 113532
     },
     {
+      "stem": "0610_s18_gt",
       "session": "s18",
       "sessionYear": 2018,
       "sessionMonth": "may_june",
@@ -69,6 +77,7 @@
       "bytes": 121910
     },
     {
+      "stem": "0610_w18_gt",
       "session": "w18",
       "sessionYear": 2018,
       "sessionMonth": "oct_nov",
@@ -77,6 +86,7 @@
       "bytes": 122574
     },
     {
+      "stem": "0610_m19_gt",
       "session": "m19",
       "sessionYear": 2019,
       "sessionMonth": "feb_mar",
@@ -85,6 +95,7 @@
       "bytes": 113634
     },
     {
+      "stem": "0610_s19_gt",
       "session": "s19",
       "sessionYear": 2019,
       "sessionMonth": "may_june",
@@ -93,6 +104,7 @@
       "bytes": 107032
     },
     {
+      "stem": "0610_w19_gt",
       "session": "w19",
       "sessionYear": 2019,
       "sessionMonth": "oct_nov",
@@ -101,6 +113,7 @@
       "bytes": 122316
     },
     {
+      "stem": "0610_m20_gt",
       "session": "m20",
       "sessionYear": 2020,
       "sessionMonth": "feb_mar",
@@ -109,6 +122,7 @@
       "bytes": 123098
     },
     {
+      "stem": "0610_w20_gt",
       "session": "w20",
       "sessionYear": 2020,
       "sessionMonth": "oct_nov",
@@ -117,6 +131,7 @@
       "bytes": 131800
     },
     {
+      "stem": "0610_m21_gt",
       "session": "m21",
       "sessionYear": 2021,
       "sessionMonth": "feb_mar",
@@ -125,6 +140,7 @@
       "bytes": 132233
     },
     {
+      "stem": "0610_s21_gt",
       "session": "s21",
       "sessionYear": 2021,
       "sessionMonth": "may_june",
@@ -133,6 +149,7 @@
       "bytes": 140392
     },
     {
+      "stem": "0610_w21_gt",
       "session": "w21",
       "sessionYear": 2021,
       "sessionMonth": "oct_nov",
@@ -141,6 +158,7 @@
       "bytes": 141351
     },
     {
+      "stem": "0610_m22_gt",
       "session": "m22",
       "sessionYear": 2022,
       "sessionMonth": "feb_mar",
@@ -149,6 +167,7 @@
       "bytes": 132221
     },
     {
+      "stem": "0610_s22_gt",
       "session": "s22",
       "sessionYear": 2022,
       "sessionMonth": "may_june",
@@ -157,6 +176,7 @@
       "bytes": 138761
     },
     {
+      "stem": "0610_w22_gt",
       "session": "w22",
       "sessionYear": 2022,
       "sessionMonth": "oct_nov",
@@ -165,6 +185,7 @@
       "bytes": 143547
     },
     {
+      "stem": "0610_m23_gt",
       "session": "m23",
       "sessionYear": 2023,
       "sessionMonth": "feb_mar",
@@ -173,6 +194,7 @@
       "bytes": 132393
     },
     {
+      "stem": "0610_s23_gt",
       "session": "s23",
       "sessionYear": 2023,
       "sessionMonth": "may_june",
@@ -181,6 +203,7 @@
       "bytes": 115418
     },
     {
+      "stem": "0610_w23_gt",
       "session": "w23",
       "sessionYear": 2023,
       "sessionMonth": "oct_nov",
@@ -189,6 +212,7 @@
       "bytes": 116971
     },
     {
+      "stem": "0610_m24_gt",
       "session": "m24",
       "sessionYear": 2024,
       "sessionMonth": "feb_mar",
@@ -197,6 +221,7 @@
       "bytes": 117728
     },
     {
+      "stem": "0610_s24_gt",
       "session": "s24",
       "sessionYear": 2024,
       "sessionMonth": "may_june",
@@ -205,6 +230,7 @@
       "bytes": 105712
     },
     {
+      "stem": "0610_w24_gt",
       "session": "w24",
       "sessionYear": 2024,
       "sessionMonth": "oct_nov",
@@ -213,6 +239,7 @@
       "bytes": 80511
     },
     {
+      "stem": "0610_m25_gt",
       "session": "m25",
       "sessionYear": 2025,
       "sessionMonth": "feb_mar",
@@ -221,6 +248,7 @@
       "bytes": 125779
     },
     {
+      "stem": "0610_s25_gt",
       "session": "s25",
       "sessionYear": 2025,
       "sessionMonth": "may_june",
@@ -229,6 +257,7 @@
       "bytes": 126523
     },
     {
+      "stem": "0610_w25_gt",
       "session": "w25",
       "sessionYear": 2025,
       "sessionMonth": "oct_nov",
@@ -237,6 +266,7 @@
       "bytes": 127872
     },
     {
+      "stem": "0610_m26_gt",
       "session": "m26",
       "sessionYear": 2026,
       "sessionMonth": "feb_mar",
@@ -245,6 +275,7 @@
       "bytes": 126068
     },
     {
+      "stem": "0610_s26_gt",
       "session": "s26",
       "sessionYear": 2026,
       "sessionMonth": "may_june",
