@@ -1,0 +1,55 @@
+{"stem": "0620_s24_ms_33", "question_id": "1a_i", "verdict": "ok", "reason": "p5 prints 1(a)(i) C [1]; leaf p1 C, 1 mark.", "answer_misgraded": ""}
+{"stem": "0620_s24_ms_33", "question_id": "1a_ii", "verdict": "ok", "reason": "p5 prints 1(a)(ii) A [1]; leaf matches.", "answer_misgraded": ""}
+{"stem": "0620_s24_ms_33", "question_id": "1a_iii", "verdict": "ok", "reason": "p5 prints 1(a)(iii) D [1]; leaf matches.", "answer_misgraded": ""}
+{"stem": "0620_s24_ms_33", "question_id": "1a_iv", "verdict": "ok", "reason": "p5 prints 1(a)(iv) G [1]; leaf matches.", "answer_misgraded": ""}
+{"stem": "0620_s24_ms_33", "question_id": "1a_v", "verdict": "ok", "reason": "p5 prints 1(a)(v) C [1]; leaf matches.", "answer_misgraded": ""}
+{"stem": "0620_s24_ms_33", "question_id": "1a_vi", "verdict": "ok", "reason": "p5 prints 1(a)(vi) G [1]; leaf matches.", "answer_misgraded": ""}
+{"stem": "0620_s24_ms_33", "question_id": "1b", "verdict": "ok", "reason": "p5 prints two (1) rows: bonding pair between Cl and H; 6 non-bonding electrons on chlorine and no extra on H; leaf has both, 2 marks.", "answer_misgraded": ""}
+{"stem": "0620_s24_ms_33", "question_id": "2a_i", "verdict": "ok", "reason": "p5 prints calcium [1]; leaf matches.", "answer_misgraded": ""}
+{"stem": "0620_s24_ms_33", "question_id": "2a_ii", "verdict": "ok", "reason": "p5 prints hydrogen carbonate [1]; leaf matches.", "answer_misgraded": ""}
+{"stem": "0620_s24_ms_33", "question_id": "2b", "verdict": "ok", "reason": "p5 first 2(b) row: (add acidified) barium chloride (1) / white precipitate (1) [2]; QP 2(b) is the sulfate test [2]; leaf matches.", "answer_misgraded": ""}
+{"stem": "0620_s24_ms_33", "question_id": "2c", "verdict": "ok", "reason": "p5 prints NH4Cl [1]; leaf NH4Cl (subscript flattened, digit kept).", "answer_misgraded": ""}
+{"stem": "0620_s24_ms_33", "question_id": "2d", "verdict": "ok", "reason": "p5 prints 2nd box down ticked (lead chloride) [1]; QP p5 list: copper(II) nitrate, lead(II) chloride, potassium nitrate, sodium chloride, so box 2 is lead(II) chloride; leaf matches.", "answer_misgraded": ""}
+{"stem": "0620_s24_ms_33", "question_id": "2e", "verdict": "nit", "reason": "p5 prints hardness: values between 0.25 and 0.65 (MPa) (inclusive of these values) (1) / observations: bubbles form extremely rapidly and flame / bubbles form more rapidly (than for potassium) and flame / explodes (1). Leaf p2 keeps a PDF line break inside the text (\"and\\nflame / explodes\"); wording and marks otherwise match.", "answer_misgraded": ""}
+{"stem": "0620_s24_ms_33", "question_id": "2f", "verdict": "nit", "reason": "p5 prints a second row labelled \"2(b)\" with H2 (1) / 2 (NaH) (1) [2]; QP p5 numbers this 2(f) [2] (2Na + ... -> ...NaH), so the rename to 2f is correct and points/marks match. No note records the CAIE misprinted label; consider adding one for provenance.", "answer_misgraded": ""}
+{"stem": "0620_s24_ms_33", "question_id": "3a_i", "verdict": "ok", "reason": "p6 prints decomposition of an ionic compound / breaking down of an ionic compound (1) with ionic underlined in both alternatives; by an electric current (1); leaf flags ionic underlined; matches.", "answer_misgraded": ""}
+{"stem": "0620_s24_ms_33", "question_id": "3a_ii", "verdict": "ok", "reason": "p6 prints platinum [1]; leaf matches.", "answer_misgraded": ""}
+{"stem": "0620_s24_ms_33", "question_id": "3a_iii", "verdict": "ok", "reason": "p6 prints positive electrode: bromine (1) / negative electrode: calcium (1); each point keeps its electrode label, so a swapped answer will not match.", "answer_misgraded": ""}
+{"stem": "0620_s24_ms_33", "question_id": "3b_i", "verdict": "ok", "reason": "p6 prints hydroxide [1]; leaf matches.", "answer_misgraded": ""}
+{"stem": "0620_s24_ms_33", "question_id": "3b_ii", "verdict": "ok", "reason": "p6 prints pH 9 [1]; leaf matches.", "answer_misgraded": ""}
+{"stem": "0620_s24_ms_33", "question_id": "3b_iii", "verdict": "ok", "reason": "p6 prints blue (1) / to red / pink (1); leaf matches; QP blanks from ... to ... keep order via \"to\".", "answer_misgraded": ""}
+{"stem": "0620_s24_ms_33", "question_id": "3c_i", "verdict": "ok", "reason": "p6 prints carbon dioxide [1]; leaf matches.", "answer_misgraded": ""}
+{"stem": "0620_s24_ms_33", "question_id": "3c_ii", "verdict": "ok", "reason": "p6 prints (thermal) decomposition [1]; leaf matches.", "answer_misgraded": ""}
+{"stem": "0620_s24_ms_33", "question_id": "4a_i", "verdict": "ok", "reason": "p6 prints glucose (1) / oxygen (1); leaf matches.", "answer_misgraded": ""}
+{"stem": "0620_s24_ms_33", "question_id": "4a_ii", "verdict": "ok", "reason": "p6 prints light [1]; leaf matches.", "answer_misgraded": ""}
+{"stem": "0620_s24_ms_33", "question_id": "4b_i", "verdict": "ok", "reason": "p6 prints chromatography [1]; leaf matches.", "answer_misgraded": ""}
+{"stem": "0620_s24_ms_33", "question_id": "4b_ii", "verdict": "ok", "reason": "p6 prints so that it doesn’t run up the paper / ink would run up the paper [1]; leaf matches.", "answer_misgraded": ""}
+{"stem": "0620_s24_ms_33", "question_id": "4b_iii", "verdict": "ok", "reason": "p6 prints mixture of one or more solutes dissolved in a solvent with dissolved underlined; leaf flags dissolved; matches.", "answer_misgraded": ""}
+{"stem": "0620_s24_ms_33", "question_id": "4c", "verdict": "ok", "reason": "p6 prints circle around the -O–H group attached to second C atom down [1]; leaf matches.", "answer_misgraded": ""}
+{"stem": "0620_s24_ms_33", "question_id": "5a", "verdict": "ok", "reason": "p7 prints five (1) rows: protons and neutrons in nucleus; electrons outside the nucleus; 16 neutrons; 15 protons; 2.8.5; leaf has five 1-mark points, 5 marks.", "answer_misgraded": ""}
+{"stem": "0620_s24_ms_33", "question_id": "5b", "verdict": "ok", "reason": "p7 prints 4 (P) (1) / 5 (O2) (1); leaf matches, blanks identified by (P) and (O2).", "answer_misgraded": ""}
+{"stem": "0620_s24_ms_33", "question_id": "5c", "verdict": "ok", "reason": "p7 prints P3N3Cl6 [1]; leaf P3N3Cl6 (subscripts flattened, digits kept).", "answer_misgraded": ""}
+{"stem": "0620_s24_ms_33", "question_id": "5d", "verdict": "ok", "reason": "p7 prints 164 (2) / if 2 marks not scored 1 mark for (4 x 16 =) 64 for O; leaf best(164 = 2, 64 for O capped 1); matches.", "answer_misgraded": ""}
+{"stem": "0620_s24_ms_33", "question_id": "5e", "verdict": "ok", "reason": "p7 prints fertilisers / detergents [1]; leaf matches.", "answer_misgraded": ""}
+{"stem": "0620_s24_ms_33", "question_id": "6a", "verdict": "ok", "reason": "p7 prints aqueous / dissolved in water [1]; leaf matches.", "answer_misgraded": ""}
+{"stem": "0620_s24_ms_33", "question_id": "6b_i", "verdict": "ok", "reason": "p7 prints 4.6 g [1]; leaf matches.", "answer_misgraded": ""}
+{"stem": "0620_s24_ms_33", "question_id": "6b_ii", "verdict": "ok", "reason": "p7 prints line levels off above 0 g / line levels off at 1 g [1]; leaf matches.", "answer_misgraded": ""}
+{"stem": "0620_s24_ms_33", "question_id": "6b_iii", "verdict": "ok", "reason": "p7 prints curve steeper and starting at 10 g (1) / line levels off at 1 g and before 4.8 min (1); leaf matches.", "answer_misgraded": ""}
+{"stem": "0620_s24_ms_33", "question_id": "6c_i", "verdict": "ok", "reason": "p7 prints (rate) decreases / rate slows / slower (reaction) [1]; leaf matches.", "answer_misgraded": ""}
+{"stem": "0620_s24_ms_33", "question_id": "6c_ii", "verdict": "ok", "reason": "p7 prints mol / dm3 (superscript 3) [1]; leaf mol / dm³; matches.", "answer_misgraded": ""}
+{"stem": "0620_s24_ms_33", "question_id": "6d", "verdict": "ok", "reason": "p8 prints 1 mark each for any 3 of: six bullets (diffusion; particles move / collide / travel; (movement of) particles is random / in every direction; particles spread out / particles mix; particles hit filter paper; (particles spread) from higher concentration to lower concentration); leaf six 1-mark points, sum cap 3, heading not a point; matches.", "answer_misgraded": ""}
+{"stem": "0620_s24_ms_33", "question_id": "6e", "verdict": "ok", "reason": "p8 prints (reaction which) takes in thermal energy (from the surroundings) [1]; leaf matches.", "answer_misgraded": ""}
+{"stem": "0620_s24_ms_33", "question_id": "7a", "verdict": "ok", "reason": "p8 prints 1 mark each for any three of: lustrous / shiny; malleable; sonorous; conducts electricity / conducts heat; leaf four 1-mark points, sum cap 3; matches.", "answer_misgraded": ""}
+{"stem": "0620_s24_ms_33", "question_id": "7b_i", "verdict": "ok", "reason": "p8 prints hydrated (1) / iron(III) oxide (1); leaf matches.", "answer_misgraded": ""}
+{"stem": "0620_s24_ms_33", "question_id": "7b_ii", "verdict": "ok", "reason": "p8 prints air / oxygen and water (1) / oxygen or water can’t reach the surface (of the object) (1); leaf matches.", "answer_misgraded": ""}
+{"stem": "0620_s24_ms_33", "question_id": "7c", "verdict": "ok", "reason": "p8 prints chromium sulfate (1) / hydrogen (1); leaf matches.", "answer_misgraded": ""}
+{"stem": "0620_s24_ms_33", "question_id": "7d", "verdict": "ok", "reason": "p8 prints calcium, aluminium, zinc, iron, copper (2) as one list with a single (2) and no partial-credit line; QP 7(d) [2] asks for order, most reactive at top; leaf one 2-mark ordered point, no partial credit; matches the print.", "answer_misgraded": ""}
+{"stem": "0620_s24_ms_33", "question_id": "7e", "verdict": "ok", "reason": "p8 prints zinc oxide loses oxygen [1]; leaf matches.", "answer_misgraded": ""}
+{"stem": "0620_s24_ms_33", "question_id": "8a_i", "verdict": "ok", "reason": "p9 prints alkane(s) [1]; leaf matches.", "answer_misgraded": ""}
+{"stem": "0620_s24_ms_33", "question_id": "8a_ii", "verdict": "ok", "reason": "p9 prints increase [1]; leaf matches.", "answer_misgraded": ""}
+{"stem": "0620_s24_ms_33", "question_id": "8a_iii", "verdict": "ok", "reason": "re-checked at 002b7d23 (leaf replaced by the author's second pass): now matches the printed MS. Earlier finding at 0e0b68fa: blocking: p9 prints CnH2n+2 (subscripts n and 2n+2) [1]; leaf p1 is \"C H\\nn 2n+2\": the subscripts sit on a second line, so the point no longer states the general formula.", "answer_misgraded": ""}
+{"stem": "0620_s24_ms_33", "question_id": "8b", "verdict": "ok", "reason": "p9 prints water (1) / carbon dioxide (1); leaf matches.", "answer_misgraded": ""}
+{"stem": "0620_s24_ms_33", "question_id": "8c_i", "verdict": "ok", "reason": "p9 prints high temperature (1) / catalyst (1); leaf matches.", "answer_misgraded": ""}
+{"stem": "0620_s24_ms_33", "question_id": "8c_ii", "verdict": "ok", "reason": "p9 prints fuel (for diesel engines) [1]; leaf matches.", "answer_misgraded": ""}
+{"stem": "0620_s24_ms_33", "question_id": "8c_iii", "verdict": "ok", "reason": "p9 prints large (molecules) (1) / (built up from) many monomers / (built up from) many small molecules (1); leaf matches.", "answer_misgraded": ""}
+{"stem": "0620_s24_ms_33", "question_id": "*", "verdict": "should-fix", "reason": "defect in a sample leaf: check the whole scheme (8a_iii split subscripts C H\\nn 2n+2 for printed CnH2n+2, p9; 2e stray line break, p5)", "answer_misgraded": ""}
