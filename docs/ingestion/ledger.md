@@ -156,7 +156,7 @@ holes go to the subject's GB unit. Phantom suspects are left out of the stem lis
 | P1.0620.MS.2023+.u4 (m26, s26) | — | queued | 8 MS / 10 QP to do | — | T0.1, T0.3b (P5) |
 | P1.0580.MS.2023+.u1 (m23, s23, s24) | MS 0580 2023+ u1 (cmsg_01AK4ZcSS8bSsSZxRJUKBQVWEowgcp1bUfR1M5v9348PgK) | MS drafted, awaiting verifier | MS 4/4 done, 0 blocked, on branch ingest/w/0580-m23-s23-s24 (overlays + progress in work/0580-2023-u1/); no QP in this unit | — | verifier thread; integration after T0.1; GB s23/s24 belongs to P1.0580.GB |
 | P1.0580.MS.2023+.u2 (s25, w25, s26) | — | queued | 4 MS / 2 QP to do | — | T0.1 |
-| P1.0610.MS.2023+.u1 (m23, s23, w23) | — | queued | 16 MS / 7 QP to do | — | T0.1, T0.3b (P5) |
+| P1.0610.MS.2023+.u1 (m23, s23, w23) | cmsg_01AK4ZcSS8bSsSZxRJUKBQVW5n8hiMWmPAStzVJ8w8oySz | encoded, awaiting verifier | 16/16 MS complete, 0 blocked (67 refused cells overlaid); 7 P5 QPs fetched, not placed | branch `ingest/w/0610-m23-s23-w23` @ 3881e184 | verifier thread, then integrator (manifest + QP provenance) |
 | P1.0610.MS.2023+.u2 (m24, s24, w24) | — | queued | 15 MS / 7 QP to do | — | T0.1, T0.3b (P5) |
 | P1.0610.MS.2023+.u3 (m25, s25, w25) | — | queued | 17 MS / 7 QP to do | — | T0.1, T0.3b (P5) |
 | P1.0610.MS.2023+.u4 (m26, s26) | — | queued | 14 MS / 6 QP to do | — | T0.1, T0.3b (P5) |
