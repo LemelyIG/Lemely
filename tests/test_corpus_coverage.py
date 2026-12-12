@@ -131,7 +131,7 @@ def test_may_june_2026_science_mcq_papers_print_a_variant_7(code: str) -> None:
         assert got["s25"] == {1, 2, 3}  # not before 2026
         assert got["m26"] == {2}
     for paper in (3, 4, 5, 6):  # only the multiple-choice papers
-        assert variants_by_series(code, paper, from_year=2026, through="s26")["s26"] <= {1, 2, 3}
+        assert variants_by_series(code, paper, from_year=2026, through="s26")["s26"] == {1, 2, 3}
     stems = [c.stem("ms") for c in cov.expected_components(code, (1,), through="s26")]
     assert f"{code}_s26_ms_17" in stems
 
