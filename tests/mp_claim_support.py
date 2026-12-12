@@ -62,6 +62,10 @@ def inputs_of(record: Upload | TeacherPaper) -> life.CurrentInputs:
     return life.CurrentInputs(photos=record.original_filename or "")
 
 
+def no_reservation(session: Session, admitted: mpc.Admitted) -> None:
+    """The billing hook of tests that are not about billing: reserve nothing."""
+
+
 def known_early(
     missing: tuple[str, ...] = MISSING, evidence_version: str = EVIDENCE
 ) -> mpc.KnownEarly:
@@ -90,7 +94,6 @@ class World:
         photos: str = PHOTOS,
         digest: str | None = None,
         actor_id: uuid.UUID | None = None,
-        actor_role: Role | None = None,
         venue: str | None = None,
         **over: Any,
     ) -> mpc.ClaimRequest:
@@ -104,7 +107,6 @@ class World:
             )
         values: dict[str, Any] = {
             "actor_id": actor_id or self.actor,
-            "actor_role": actor_role or self.role,
             "upload_id": self.ids.get("upload_id"),
             "paper_id": self.ids.get("paper_id"),
             "photos": photos,

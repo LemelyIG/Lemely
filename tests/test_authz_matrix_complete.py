@@ -302,6 +302,9 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     ("POST", "/api/admin/missing-pages/switches/{name}"): PLATFORM_ADMIN,
     ("GET", "/api/admin/missing-pages/switches/{name}/drain-preview"): PLATFORM_ADMIN,
     ("POST", "/api/admin/missing-pages/switches/{name}/drain"): PLATFORM_ADMIN,
+    # Claiming a missing-pages run: only the owner, so the guard is the roles an owner may hold.
+    ("POST", "/api/student/uploads/{upload_id}/missing-pages/claim"): STUDENT,
+    ("POST", "/api/papers/{paper_id}/missing-pages/claim"): STAFF,
     # ── TEACHER_OR_SCHOOL_ADMIN (7) ────────────────────
     ("GET", "/api/teacher/announcements"): TEACHER_OR_SCHOOL_ADMIN,
     ("POST", "/api/teacher/announcements"): TEACHER_OR_SCHOOL_ADMIN,
@@ -521,7 +524,7 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     # bearer credential than the link's opaque token, so it is scoped to the
     # caller's own session rather than redeemable by anyone who has it.
     ("POST", "/api/auth/verify-email/code"): AUTH_ANY,
-    # ── STAFF (58) ────────────────────
+    # ── STAFF (59) ────────────────────
     ("GET", "/api/classes/{class_id}"): STAFF,
     ("GET", "/api/classes/{class_id}/analytics"): STAFF,
     ("GET", "/api/classes/{class_id}/analytics/exams"): STAFF,
@@ -618,7 +621,7 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     ("GET", "/api/marking/{paper_id}/progress"): STUDENT_OR_STAFF,
     ("GET", "/api/marking/{paper_id}/events"): STUDENT_OR_STAFF,
     ("GET", "/api/marking/{paper_id}/pdf"): STUDENT_OR_STAFF,
-    # ── STUDENT (98) ────────────────────
+    # ── STUDENT (99) ────────────────────
     # Tutoring S1-S5, S14, S15 (SPEC §c.1): the caller's own bookings only (O5); a
     # parent reads them through PA1-PA3. S15 records the safety notice (row 16 ii).
     ("GET", "/api/student/bookings"): STUDENT,
