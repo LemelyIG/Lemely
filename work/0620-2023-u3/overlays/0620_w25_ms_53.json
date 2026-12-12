@@ -277,6 +277,95 @@
      "expect": 6
     }
    ]
+  },
+  {
+   "question_id": "2g",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u1/pipe/cache/partial/0620_w25_ms_53.json",
+   "base_leaf_sha256": "d88fdc71bfdf4a50cf665a0cc7755e3144dc18a57213e86d2923627a391cc9ca",
+   "base_state": "det refusal: unmarked_rows (a multi-mark point over printed rows with no mark beside any row)",
+   "parent_id": "2",
+   "leaf_marks": 2,
+   "pdf_page": 8,
+   "printed_text": "M1 iron(III) / Fe³⁺ (1)\nM2 nitrate / NO₃⁻ (1)\nFe(NO3)3 = 2",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "M1 iron(III) / Fe³⁺",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "M2 nitrate / NO₃⁻",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "Fe(NO₃)₃",
+      "marks": 2
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p1"
+         },
+         {
+          "kind": "point",
+          "point_id": "p2"
+         }
+        ]
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "marks": 2,
+    "notes": "The scheme prints the two ion marks (1 each) and then 'Fe(NO3)3 = 2': the correct formula alone scores both marks. Encoded as best(cation + anion, formula worth 2)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
   }
  ]
 }

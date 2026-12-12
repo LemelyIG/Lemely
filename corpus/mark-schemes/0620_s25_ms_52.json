@@ -455,7 +455,9 @@
               "is_optional": false,
               "owtte": false,
               "avp": false,
-              "accept": [],
+              "accept": [
+                "twice as much lithium chloride dissolved / used (so twice as much energy given out)"
+              ],
               "required_with": null,
               "underlined_required": [],
               "tolerance": null,
@@ -464,6 +466,23 @@
               "calculated_answer": null
             }
           ],
+          "scoring_rule": {
+            "version": 1,
+            "root": {
+              "kind": "sum",
+              "children": [
+                {
+                  "kind": "point",
+                  "point_id": "p1"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p2"
+                }
+              ],
+              "cap": null
+            }
+          },
           "select_count": null,
           "penalty_rules": null,
           "mcq_answer": null,
@@ -482,7 +501,7 @@
           "plot_requirements": null,
           "rejected_answers": [],
           "ignored_answers": [],
-          "notes": null,
+          "notes": "The scheme prints 'lithium carbonate' in the second point, but the experiment dissolves lithium chloride (1(a) and the question paper use lithium chloride throughout); this reads as a misprint, so the chloride wording is accepted. Printed text kept as is.",
           "parts": []
         },
         {
@@ -983,8 +1002,26 @@
             },
             {
               "id": "p2",
-              "point": "iodide / I⁻\nFeI2 = 2",
+              "point": "iodide / I⁻",
               "marks": 1,
+              "marks_defaulted": false,
+              "math_mark_type": null,
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p3",
+              "point": "FeI₂",
+              "marks": 2,
               "marks_defaulted": false,
               "math_mark_type": null,
               "is_alternative": false,
@@ -1000,6 +1037,32 @@
               "calculated_answer": null
             }
           ],
+          "scoring_rule": {
+            "version": 1,
+            "root": {
+              "kind": "best",
+              "children": [
+                {
+                  "kind": "sum",
+                  "children": [
+                    {
+                      "kind": "point",
+                      "point_id": "p1"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p2"
+                    }
+                  ],
+                  "cap": null
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p3"
+                }
+              ]
+            }
+          },
           "select_count": null,
           "penalty_rules": null,
           "mcq_answer": null,
@@ -1018,7 +1081,7 @@
           "plot_requirements": null,
           "rejected_answers": [],
           "ignored_answers": [],
-          "notes": null,
+          "notes": "The scheme prints the two ion marks (1 each) and then 'FeI2 = 2': the correct formula alone scores both marks. Encoded as best(cation + anion, formula worth 2).",
           "parts": []
         },
         {
@@ -1301,8 +1364,26 @@
             },
             {
               "id": "p2",
-              "point": "nitrate / NO3⁻\nKNO3 = 2",
+              "point": "nitrate / NO₃⁻",
               "marks": 1,
+              "marks_defaulted": false,
+              "math_mark_type": null,
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p3",
+              "point": "KNO₃",
+              "marks": 2,
               "marks_defaulted": false,
               "math_mark_type": null,
               "is_alternative": false,
@@ -1318,6 +1399,32 @@
               "calculated_answer": null
             }
           ],
+          "scoring_rule": {
+            "version": 1,
+            "root": {
+              "kind": "best",
+              "children": [
+                {
+                  "kind": "sum",
+                  "children": [
+                    {
+                      "kind": "point",
+                      "point_id": "p1"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p2"
+                    }
+                  ],
+                  "cap": null
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p3"
+                }
+              ]
+            }
+          },
           "select_count": null,
           "penalty_rules": null,
           "mcq_answer": null,
@@ -1336,7 +1443,7 @@
           "plot_requirements": null,
           "rejected_answers": [],
           "ignored_answers": [],
-          "notes": null,
+          "notes": "The scheme prints the two ion marks (1 each) and then 'KNO3 = 2': the correct formula alone scores both marks. Encoded as best(cation + anion, formula worth 2).",
           "parts": []
         }
       ]

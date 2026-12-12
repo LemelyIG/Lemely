@@ -24,3 +24,4 @@ Unverified: a separate verifier thread checks these.
 - 06:41Z 0620_m25_ms_32: complete; unblocked: 4b_ii drawn chloroethane written as a faithful description; 4a_ii and 6e formulas inline with subscripts; 2b capped
 - 06:41Z 0620_s25_ms_31: complete; unblocked: 4c drawn ethane written as a faithful description; 4e_i formula inline with subscripts; 4d_i capped
 - 06:41Z 0620_m25_ms_32: complete; page fix for 2b overlay (p6)
+- 06:53Z 0620_s25_ms_52: complete; verifier fixes: 2e/2h formula = 2 restored; 1e lithium carbonate misprint noted

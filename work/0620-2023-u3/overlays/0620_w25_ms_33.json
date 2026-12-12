@@ -1210,6 +1210,98 @@
      "expect": 1
     }
    ]
+  },
+  {
+   "question_id": "6b_i",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u1/pipe/cache/partial/0620_w25_ms_33.json",
+   "base_leaf_sha256": "f687cd29c957b4397e3f2834408a4afeeacd5097f4a8ef12bbf26d861df6d909",
+   "base_state": "det refusal: unmarked_rows (a multi-mark point over printed rows with no mark beside any row)",
+   "parent_id": "6b",
+   "leaf_marks": 1,
+   "pdf_page": 11,
+   "printed_text": "the zinc oxide loses oxygen [Marks column prints 2]",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "the zinc oxide loses oxygen",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    },
+    "marks": 1,
+    "notes": "The scheme's Marks column prints 2, but the question paper gives 6(b)(i) [1] and there is one answer; encoded as 1 mark per the question paper."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "6d",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u1/pipe/cache/partial/0620_w25_ms_33.json",
+   "base_leaf_sha256": "8adb546dc879452d22becf6bffa187dce4808dd43cefba9339fe247fa20d3c57",
+   "base_state": "det refusal: unmarked_rows (a multi-mark point over printed rows with no mark beside any row)",
+   "parent_id": "6",
+   "leaf_marks": 2,
+   "pdf_page": 11,
+   "printed_text": "W → Fe → Mg → Ba [Marks column prints 1]",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "W → Fe → Mg → Ba",
+      "marks": 2
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    },
+    "marks": 2,
+    "notes": "The scheme's Marks column prints 1, but the question paper gives 6(d) [2] (Q6 totals 11). The scheme prints one order with no partial credit, so it is one all-or-nothing point worth 2."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 2
+    }
+   ]
   }
  ]
 }

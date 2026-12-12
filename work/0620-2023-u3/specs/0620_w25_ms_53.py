@@ -18,4 +18,8 @@ M3 = ["MP1 find mass of duralumin", "MP2 add (dilute) nitric acid", "MP3 acid in
 cell(st, "3", None, 6, 8, "any six from:\n" + "\n".join(M3), [P(m) for m in M3], qtype="explanation",
      notes="Plan: any six from MP1-MP7, 1 mark each, max 6 (det gave the points with no cap).",
      tests=[(["p1", "p2", "p3", "p4", "p5", "p6", "p7"], 6)], base_leaf=True)
+cell(st, "2g", "2", 2, 8, 'M1 iron(III) / Fe³⁺ (1)\nM2 nitrate / NO₃⁻ (1)\nFe(NO3)3 = 2',
+     [P('M1 iron(III) / Fe³⁺'), P('M2 nitrate / NO₃⁻'), P('Fe(NO₃)₃', 2)], rule=B(S(1, 2), 3),
+     notes="The scheme prints the two ion marks (1 each) and then 'Fe(NO3)3 = 2': the correct formula alone scores both marks. Encoded as best(cation + anion, formula worth 2).",
+     tests=[(["p3"], 2), (["p1"], 1), (["p2"], 1)], base_leaf=True)
 write(st)

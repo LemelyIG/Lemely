@@ -36,4 +36,12 @@ cell(st, "4h_i", "4h", 2, 9,
      qtype="diagram", base_leaf=True,
      notes="The scheme prints a drawing of the displayed formula of ethanol with the two printed marks '2 carbons AND 1 OH group (1)' and 'all structure is correct (1)'; the points keep those words and describe what the drawing shows.",
      tests=[(["p1"], 1)])
+cell(st, "5g", "5", 3, 11,
+     "[drawn dot-and-cross diagram: [Na]+ with shells of 2 and 8 crosses; [F]– with shells of 2 and 8, the outer shell 7 dots and 1 cross]\nNa⁺ ion correct (1)\nF⁻ ion correct (1)\nboth charges are correct (1)",
+     [P("Na⁺ ion correct: sodium ion drawn with shells of 2 and 8 electrons (no outer electron left)"),
+      P("F⁻ ion correct: fluoride ion drawn with shells of 2 and 8 electrons, the outer shell of 8 including the one electron gained from sodium (7 dots and 1 cross)"),
+      P("both charges are correct: + on the sodium ion and – on the fluoride ion")],
+     qtype="diagram", base_state="det leaf: marking points with the drawing as captions only",
+     notes="The scheme prints a dot-and-cross diagram of sodium fluoride with the three printed marks 'Na⁺ ion correct', 'F⁻ ion correct' and 'both charges are correct'; the points describe what the drawing shows for each.",
+     tests=[(["p3"], 1)], base_leaf=True)
 write(st)

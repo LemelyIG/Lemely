@@ -57,4 +57,8 @@ cell(st, "4b_i", "4b", 2, 9,
      rule=B(1, 2), qtype="diagram", base_state="det refusal: unmarked_rows (the answer is a drawn structure)",
      notes="The scheme prints a drawing of the displayed formula of ethanol with 'whole molecule correct = 2 marks' and 'no covalent bond between O-H = 1 mark'; the points keep those words and describe the drawing. Credit one of the two, not both.",
      tests=[(["p2"], 1), (["p1", "p2"], 2)])
+cell(st, "3c", "3", 2, 8, "Ca = (3 × 40) = 120 OR P = (2 × 31) = 62 (1)\n310 (1)",
+     [P("310", 2), P("Ca = (3 × 40) = 120 OR P = (2 × 31) = 62")], rule=B(1, 2), qtype="calculation",
+     notes="Calculation: the correct answer 310 scores 2 with or without working; otherwise 1 for either working step (120 for Ca or 62 for P).",
+     tests=[(["p2"], 1)], base_leaf=True)
 write(st)

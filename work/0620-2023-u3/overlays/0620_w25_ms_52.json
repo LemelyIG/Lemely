@@ -194,6 +194,95 @@
      "expect": 5
     }
    ]
+  },
+  {
+   "question_id": "2d",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u1/pipe/cache/partial/0620_w25_ms_52.json",
+   "base_leaf_sha256": "18a7ca11c444dac718716c9e82ae0d6d5e8dc43ff00ef7445ae6ae43c1234784",
+   "base_state": "det refusal: unmarked_rows (a multi-mark point over printed rows with no mark beside any row)",
+   "parent_id": "2",
+   "leaf_marks": 2,
+   "pdf_page": 8,
+   "printed_text": "M1 ammonium / NH₄⁺ (1)\nM2 sulfate / SO₄²⁻ (1)\n(NH4)2SO4 = 2",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "M1 ammonium / NH₄⁺",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "M2 sulfate / SO₄²⁻",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "(NH₄)₂SO₄",
+      "marks": 2
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p1"
+         },
+         {
+          "kind": "point",
+          "point_id": "p2"
+         }
+        ]
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "marks": 2,
+    "notes": "The scheme prints the two ion marks (1 each) and then '(NH4)2SO4 = 2': the correct formula alone scores both marks. Encoded as best(cation + anion, formula worth 2)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
   }
  ]
 }

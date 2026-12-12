@@ -585,6 +585,78 @@
      "expect": 1
     }
    ]
+  },
+  {
+   "question_id": "5h",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u1/pipe/cache/partial/0620_w25_ms_31.json",
+   "base_leaf_sha256": "ff5dab2a68f012267026c3529009e3451fbe0cf6022310fa51b58ae5931971c5",
+   "base_state": "det leaf: marking points with the drawing as captions only",
+   "parent_id": "5",
+   "leaf_marks": 3,
+   "pdf_page": 10,
+   "printed_text": "[drawn dot-and-cross diagram: [K]+ with shells of 2, 8 and 8 crosses; [Cl]– with shells of 2, 8 and 8, the outer shell 7 dots and 1 cross]\nK⁺ ion correct (1)\nCl⁻ ion correct (1)\nboth charges correct (1)",
+   "replace": {
+    "type": "diagram",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "K⁺ ion correct: potassium ion drawn with shells of 2, 8 and 8 electrons (no outer electron left)",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "Cl⁻ ion correct: chloride ion drawn with shells of 2, 8 and 8 electrons, the outer shell of 8 including the one electron gained from potassium (7 dots and 1 cross)",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "both charges correct: + on the potassium ion and – on the chloride ion",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "marks": 3,
+    "notes": "The scheme prints a dot-and-cross diagram of potassium chloride with the three printed marks 'K⁺ ion correct', 'Cl⁻ ion correct' and 'both charges correct'; the points describe what the drawing shows for each."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    }
+   ]
   }
  ]
 }

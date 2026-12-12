@@ -43,4 +43,12 @@ cell(st, "4a", "4", 1, 8, "C10H16O2", [P("C₁₀H₁₆O₂")],
      notes="Printed C10H16O2 with the numbers as subscripts (and the charge as a superscript where shown); det had split them onto a second line.", tests=[(["p1"], 1)], base_leaf=True)
 cell(st, "4f_i", "4f", 1, 9, "C7H16", [P("C₇H₁₆")],
      notes="Printed C7H16 with the numbers as subscripts (and the charge as a superscript where shown); det had split them onto a second line.", tests=[(["p1"], 1)], base_leaf=True)
+cell(st, "5h", "5", 3, 10,
+     "[drawn dot-and-cross diagram: [K]+ with shells of 2, 8 and 8 crosses; [Cl]– with shells of 2, 8 and 8, the outer shell 7 dots and 1 cross]\nK⁺ ion correct (1)\nCl⁻ ion correct (1)\nboth charges correct (1)",
+     [P("K⁺ ion correct: potassium ion drawn with shells of 2, 8 and 8 electrons (no outer electron left)"),
+      P("Cl⁻ ion correct: chloride ion drawn with shells of 2, 8 and 8 electrons, the outer shell of 8 including the one electron gained from potassium (7 dots and 1 cross)"),
+      P("both charges correct: + on the potassium ion and – on the chloride ion")],
+     qtype="diagram", base_state="det leaf: marking points with the drawing as captions only",
+     notes="The scheme prints a dot-and-cross diagram of potassium chloride with the three printed marks 'K⁺ ion correct', 'Cl⁻ ion correct' and 'both charges correct'; the points describe what the drawing shows for each.",
+     tests=[(["p3"], 1)], base_leaf=True)
 write(st)

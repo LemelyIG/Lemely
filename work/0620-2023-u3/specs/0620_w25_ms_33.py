@@ -60,4 +60,10 @@ cell(st, "7f", "7", 2, 12,
      qtype="table", base_state=MISS,
      notes="Matching lines with one 2-mark tariff and no per-line marker or partial credit printed: one all-or-nothing point worth 2.")
 cell(st, "4a", "4", 1, 8, "C10H12O", [P("C₁₀H₁₂O")], notes="Printed C10H12O with the numbers as subscripts; det had split them onto a second line.", base_leaf=True)
+cell(st, "6b_i", "6b", 1, 11, "the zinc oxide loses oxygen [Marks column prints 2]", [P("the zinc oxide loses oxygen")],
+     notes="The scheme's Marks column prints 2, but the question paper gives 6(b)(i) [1] and there is one answer; encoded as 1 mark per the question paper.",
+     base_leaf=True)
+cell(st, "6d", "6", 2, 11, "W → Fe → Mg → Ba [Marks column prints 1]", [P("W → Fe → Mg → Ba", 2)],
+     notes="The scheme's Marks column prints 1, but the question paper gives 6(d) [2] (Q6 totals 11). The scheme prints one order with no partial credit, so it is one all-or-nothing point worth 2.",
+     base_leaf=True)
 write(st)

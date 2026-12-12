@@ -14,4 +14,8 @@ cell(st, "3", None, 6, 9, printed, pts, qtype="explanation",
      rule=S(1, 2, 3, B(S(4, 5, 6, 7), S(8, 9, 10, 11)), cap=6),
      notes="Plan: any 6 from MP1-MP3 plus MP4-MP7 of one approach. Two OR routes (heat to a set temperature, p4-p7; heat for a set time, p8-p11), MP1-MP3 plus the better route, max 6.",
      tests=[(["p1", "p2", "p3", "p4", "p5", "p6", "p7"], 6), (["p4", "p9"], 1), (["p1", "p8", "p9", "p10", "p11"], 5)])
+cell(st, "2d", "2", 2, 8, 'M1 ammonium / NH₄⁺ (1)\nM2 sulfate / SO₄²⁻ (1)\n(NH4)2SO4 = 2',
+     [P('M1 ammonium / NH₄⁺'), P('M2 sulfate / SO₄²⁻'), P('(NH₄)₂SO₄', 2)], rule=B(S(1, 2), 3),
+     notes="The scheme prints the two ion marks (1 each) and then '(NH4)2SO4 = 2': the correct formula alone scores both marks. Encoded as best(cation + anion, formula worth 2).",
+     tests=[(["p3"], 2), (["p1"], 1), (["p2"], 1)], base_leaf=True)
 write(st)

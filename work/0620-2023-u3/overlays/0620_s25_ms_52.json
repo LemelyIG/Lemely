@@ -124,6 +124,243 @@
      "expect": 1
     }
    ]
+  },
+  {
+   "question_id": "2e",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u1/pipe/cache/partial/0620_s25_ms_52.json",
+   "base_leaf_sha256": "72c5fae18c12ef8719456f223661f0dfe41492b524be336714f0580623e97440",
+   "base_state": "det refusal: unmarked_rows (a multi-mark point over printed rows with no mark beside any row)",
+   "parent_id": "2",
+   "leaf_marks": 2,
+   "pdf_page": 7,
+   "printed_text": "iron(II) / Fe²⁺ (1)\niodide / I⁻ (1)\nFeI2 = 2",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "iron(II) / Fe²⁺",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "iodide / I⁻",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "FeI₂",
+      "marks": 2
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p1"
+         },
+         {
+          "kind": "point",
+          "point_id": "p2"
+         }
+        ]
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "marks": 2,
+    "notes": "The scheme prints the two ion marks (1 each) and then 'FeI2 = 2': the correct formula alone scores both marks. Encoded as best(cation + anion, formula worth 2)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "2h",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u1/pipe/cache/partial/0620_s25_ms_52.json",
+   "base_leaf_sha256": "b3421f32dfcc5faf0f86889674fe9f1a69cc434bde6572e886f98e7b5812b84c",
+   "base_state": "det refusal: unmarked_rows (a multi-mark point over printed rows with no mark beside any row)",
+   "parent_id": "2",
+   "leaf_marks": 2,
+   "pdf_page": 7,
+   "printed_text": "potassium / K⁺ (1)\nnitrate / NO₃⁻ (1)\nKNO3 = 2",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "potassium / K⁺",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "nitrate / NO₃⁻",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "KNO₃",
+      "marks": 2
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p1"
+         },
+         {
+          "kind": "point",
+          "point_id": "p2"
+         }
+        ]
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "marks": 2,
+    "notes": "The scheme prints the two ion marks (1 each) and then 'KNO3 = 2': the correct formula alone scores both marks. Encoded as best(cation + anion, formula worth 2)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "1e",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u1/pipe/cache/partial/0620_s25_ms_52.json",
+   "base_leaf_sha256": "5bc15101e33f532398e08f1c8c9f59e717eec1b1a366ae3e979b3ac51915ebcf",
+   "base_state": "det refusal: unmarked_rows (a multi-mark point over printed rows with no mark beside any row)",
+   "parent_id": "1",
+   "leaf_marks": 2,
+   "pdf_page": 6,
+   "printed_text": "temperature change which is twice temperature change stated in table for Experiment 1 (1)\ntwice as much lithium carbonate dissolved / used (so twice as much energy given out) (1)",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "temperature change which is twice temperature change stated in table for Experiment 1",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "twice as much lithium carbonate dissolved / used (so twice as much energy given out)",
+      "marks": 1,
+      "accept": [
+       "twice as much lithium chloride dissolved / used (so twice as much energy given out)"
+      ]
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "marks": 2,
+    "notes": "The scheme prints 'lithium carbonate' in the second point, but the experiment dissolves lithium chloride (1(a) and the question paper use lithium chloride throughout); this reads as a misprint, so the chloride wording is accepted. Printed text kept as is."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    }
+   ]
   }
  ]
 }

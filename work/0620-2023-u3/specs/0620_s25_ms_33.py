@@ -36,4 +36,9 @@ cell(st, "8d", "8", 2, 13,
      notes="1 mark each for any 2 of the four.", tests=[(["p4"], 1)])
 cell(st, "3e_i", "3e", 1, 9, "C7H12O4", [P("C₇H₁₂O₄")],
      notes="Printed C7H12O4 with the numbers as subscripts (and the charge as a superscript where shown); det had split them onto a second line.", tests=[(["p1"], 1)], base_leaf=True)
+cell(st, "2a_i", "2a", 1, 7, "magnesium sulfate", [P("magnesium sulfate")],
+     notes="The scheme prints 2(a)(i), (a)(ii) and (a)(iii) as three 1-mark rows; det had merged them into one 3-mark leaf.", base_leaf=True)
+cell(st, "2a_ii", "2a", 1, 7, "15.2 (g)", [P("15.2 (g)")], base_state="det merged this row into 2a_i")
+cell(st, "2a_iii", "2a", 1, 7, "4th box down ticked (sodium hydroxide)", [P("4th box down ticked (sodium hydroxide)")],
+     base_state="det merged this row into 2a_i")
 write(st)
