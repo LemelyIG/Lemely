@@ -3,7 +3,8 @@
 Ported from the owner's local `l8r` tooling (branch `tools/scheme-pipeline-import`, 9ba003a24) with every
 machine path replaced by a workspace, CLI arguments or repo-relative paths. Behaviour is unchanged: the
 `l8r-overlay-1` format, `validate_leaf`, the blocked kinds, the S-f hold, the coverage filter and the
-`GATES:` line are as they were. `leafdiff.py --multi-mark` is new (see below).
+`GATES:` line are as they were. `leafdiff.py --multi-mark` is new (see below), and since the follow-up port
+`validate_leaf` and the blocked kind `no_marking_points` also reject a written-answer leaf with no answer points.
 
 Run everything from the repo root with the repo venv:
 
@@ -73,11 +74,12 @@ Read what is left: `python3 -c "import json;d=json.load(open('run1/assemble-repo
 Blocked kinds in the report: `refused_not_accepted`, `precheck_flagged`, `precheck_pending`, `parent_missing`,
 `held_back_S-f`, `overlay_failed`, `overlay_doubt_held`, `no_marking_points`, `reconcile_failed`, `assemble_error`.
 
-`no_marking_points`: a leaf with marks whose type is a written answer (anything but `mcq`, `levels_based`,
-`indicative_content`, `diagram`, `graph_draw`) and that has no answer points. It blocks the stem whatever the
-leaf's origin, det included, and is listed under `no_points` in the stem report. An overlay that writes such
-a leaf fails as `invalid`. A drawn answer described only in notes is still no marking point: write the
-printed marking points as answer points.
+`no_marking_points`: a leaf with marks, no answer points and no other marking content (an MCQ letter, level
+descriptors, indicative content, drawing criteria or plot requirements), whose type is not `mcq`,
+`levels_based`, `indicative_content`, `diagram` or `graph_draw`. It blocks the stem whatever the leaf's
+origin, det included, and is listed under `no_points` in the stem report. An overlay that writes such a leaf
+fails as `invalid`. In a written-answer leaf, an answer described only in notes (a drawn formula, say) is
+still no marking point: write the printed marking points as answer points.
 
 ## Notes
 - The partial-tree cache is keyed on PDF sha and parser git head; a different parser head recomputes it (`prefetch.py` logs are noisy: `grep -E '^(done|FAIL)'`).

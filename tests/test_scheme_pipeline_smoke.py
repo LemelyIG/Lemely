@@ -349,7 +349,13 @@ def test_written_answer_leaf_without_points_is_blocked(tmp_path: Path) -> None:
     base = json.loads((ws / "det-run" / f"{STEM}.json").read_text())
     leaf_1b = _leaf(base, "1b")
     assert leaf_1b["answer_points"]
-    assert leaf_1b["type"] not in {"mcq", "levels_based", "indicative_content", "diagram"}
+    assert leaf_1b["type"] not in {
+        "mcq",
+        "levels_based",
+        "indicative_content",
+        "diagram",
+        "graph_draw",
+    }
 
     # an overlay that empties the points and only describes the answer in notes fails
     drawn = {
@@ -391,3 +397,6 @@ def test_no_points_reason_exempts_types_that_need_no_points() -> None:
     assert asm.no_points_reason(dict(leaf, discounted=True)) is None
     assert asm.no_points_reason(dict(leaf, parts=[{"id": "1a"}])) is None
     assert asm.no_points_reason(dict(leaf, answer_points=[{"id": "p1"}])) is None
+    banded = dict(leaf, type="fieldwork", level_descriptors=[{"level": 1}])
+    assert asm.no_points_reason(banded) is None
+    assert asm.no_points_reason(dict(leaf, notes="formula drawn as printed")) is not None

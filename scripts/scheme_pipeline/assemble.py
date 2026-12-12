@@ -135,6 +135,14 @@ def has_penalty(rule) -> bool:
 # descriptors, indicative content, or drawing/plot criteria. Every other type is a
 # written answer, and a written answer with marks but no answer point cannot be marked.
 NO_POINTS_OK = {"mcq", "levels_based", "indicative_content", "diagram", "graph_draw"}
+# Marking content other than answer points, whatever the leaf's type.
+NO_POINTS_CONTENT = (
+    "mcq_answer",
+    "level_descriptors",
+    "indicative_content",
+    "drawing_criteria",
+    "plot_requirements",
+)
 
 
 def no_points_reason(leaf: dict) -> str | None:
@@ -147,6 +155,8 @@ def no_points_reason(leaf: dict) -> str | None:
     if leaf.get("parts") or leaf.get("discounted") or not leaf.get("marks"):
         return None
     if leaf.get("type") in NO_POINTS_OK or leaf.get("answer_points"):
+        return None
+    if any(leaf.get(k) for k in NO_POINTS_CONTENT):
         return None
     return f"{leaf.get('type')} leaf with {leaf['marks']} marks has no answer points"
 
