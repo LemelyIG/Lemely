@@ -123,8 +123,21 @@ def test_biology_and_physics_keep_an_oct_nov_paper_51(code: str) -> None:
     assert variants_by_series(code, 5, from_year=2023, through="w25")["w25"] == {1, 2, 3}
 
 
+@pytest.mark.parametrize("code", ["0610", "0620", "0625"])
+def test_may_june_2026_science_mcq_papers_print_a_variant_7(code: str) -> None:
+    for paper in (1, 2):
+        got = variants_by_series(code, paper, from_year=2025, through="s26")
+        assert got["s26"] == {1, 2, 3, 7}
+        assert got["s25"] == {1, 2, 3}  # not before 2026
+        assert got["m26"] == {2}
+    for paper in (3, 4, 5, 6):  # only the multiple-choice papers
+        assert variants_by_series(code, paper, from_year=2026, through="s26")["s26"] <= {1, 2, 3}
+    stems = [c.stem("ms") for c in cov.expected_components(code, (1,), through="s26")]
+    assert f"{code}_s26_ms_17" in stems
+
+
 def test_cambridge_subjects_without_an_entry_keep_decision_120() -> None:
-    for code in ("0580", "0606", "0610", "0625"):
+    for code in ("0580", "0606"):
         assert code not in cov.SERIES_BY_SUBJECT
         assert cov.series_rule(code) is cov.CAIE_SERIES
 
