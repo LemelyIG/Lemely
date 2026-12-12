@@ -16,7 +16,7 @@ cell(st, "3", None, 6, 7, printed,
      [P("MP1 react metal(s) with hydrochloric acid in a suitable container (beaker / flask / test-tube)"),
       P("fair test: MP2 same / specified / stated / known volume of acid"),
       P("fair test: MP3 some / known / stated concentration of acid"),
-      P("fair test: MP4 same / known / stated / measured (start) temperature of acid"),
+      P("fair test: MP4 same / known / stated / measured (start) temperature of acid", underlined_required=["of acid"]),
       P("fair test: MP5 same / stated / specified mass or moles of metal"),
       P("measurement: MP6 time until all solid gone"),
       P("conclusion: MP7 shortest time is most reactive"),
@@ -31,6 +31,6 @@ cell(st, "3", None, 6, 7, printed,
      notes="Plan: MP1 (1); fair test MP2–MP5, max 3; measurement MP6 and conclusion MP7 for one method "
            "(time until solid gone, time for a set volume of gas, volume of gas after a set time, or temperature). "
            "If more than one method given, marks are awarded for the highest scoring method. max 6. "
-           "MP3 is printed 'some / known / stated concentration' (kept as printed).",
+           "MP3 is printed 'some / known / stated concentration' (kept as printed; 'some' is a misprint for 'same'). In MP4 'of acid' is printed in bold, flagged with underlined_required as the scheme's emphasis.",
      tests=[(["p1", "p2", "p3", "p4", "p5"], 4), (["p6", "p11"], 1), (["p10", "p11", "p1"], 3)])
 write(st)

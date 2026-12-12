@@ -532,6 +532,110 @@
      "expect": 2
     }
    ]
+  },
+  {
+   "question_id": "7c_ii",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u1/pipe/cache/partial/0620_s23_ms_32.json",
+   "base_leaf_sha256": "d0cb4e5616d1a74415785a6bba2c663ce1a29b613fffa431f6bdfb3e21977f92",
+   "base_state": "det refusal: unmarked_rows (a multi-mark point over printed rows with no mark beside any row)",
+   "parent_id": "7c",
+   "leaf_marks": 1,
+   "pdf_page": 10,
+   "printed_text": "C8H18",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "C₈H₁₈",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    },
+    "marks": 1,
+    "notes": "Printed C8H18 with the numbers and n terms as subscripts. The det parser had split the subscripts onto a second line; the formula is written inline with subscripts intact."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "8b_ii",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u1/pipe/cache/partial/0620_s23_ms_32.json",
+   "base_leaf_sha256": "f1bfad5151b041802b897a18aed0f46ede0f3400801b73f52d8f186f9fa567b3",
+   "base_state": "det refusal: unmarked_rows (a multi-mark point over printed rows with no mark beside any row)",
+   "parent_id": "8b",
+   "leaf_marks": 1,
+   "pdf_page": 11,
+   "printed_text": "CnH2n+2",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "CₙH₂ₙ₊₂",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    },
+    "marks": 1,
+    "notes": "Printed CnH2n+2 with the numbers and n terms as subscripts. The det parser had split the subscripts onto a second line; the formula is written inline with subscripts intact."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
   }
  ]
 }

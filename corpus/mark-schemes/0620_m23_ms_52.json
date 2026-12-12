@@ -1481,7 +1481,9 @@
           "avp": false,
           "accept": [],
           "required_with": null,
-          "underlined_required": [],
+          "underlined_required": [
+            "of acid"
+          ],
           "tolerance": null,
           "condition": null,
           "is_correct": null,
@@ -1764,7 +1766,7 @@
       "plot_requirements": null,
       "rejected_answers": [],
       "ignored_answers": [],
-      "notes": "Plan: MP1 (1); fair test MP2–MP5, max 3; measurement MP6 and conclusion MP7 for one method (time until solid gone, time for a set volume of gas, volume of gas after a set time, or temperature). If more than one method given, marks are awarded for the highest scoring method. max 6. MP3 is printed 'some / known / stated concentration' (kept as printed).",
+      "notes": "Plan: MP1 (1); fair test MP2–MP5, max 3; measurement MP6 and conclusion MP7 for one method (time until solid gone, time for a set volume of gas, volume of gas after a set time, or temperature). If more than one method given, marks are awarded for the highest scoring method. max 6. MP3 is printed 'some / known / stated concentration' (kept as printed; 'some' is a misprint for 'same'). In MP4 'of acid' is printed in bold, flagged with underlined_required as the scheme's emphasis.",
       "parts": []
     }
   ]

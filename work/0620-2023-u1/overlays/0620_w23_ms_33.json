@@ -475,6 +475,97 @@
      "expect": 1
     }
    ]
+  },
+  {
+   "question_id": "4c",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u1/pipe/cache/partial/0620_w23_ms_33.json",
+   "base_leaf_sha256": "a3fb7157657404f16ba63c5db3658cae92fa12861c7bb5b844033c7d3f24eef5",
+   "base_state": "det refusal: unmarked_rows (a multi-mark point over printed rows with no mark beside any row)",
+   "parent_id": "4",
+   "leaf_marks": 4,
+   "pdf_page": 7,
+   "printed_text": "solid nitrogen\narrangement: regular / fixed pattern (1)\nseparation: touching / close together (1)\nnitrogen gas\narrangement: irregular / no (particular) arrangement (1)\nseparation: far apart / long way from each other (1)",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "solid nitrogen: arrangement: regular / fixed pattern",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "solid nitrogen: separation: touching / close together",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "nitrogen gas: arrangement: irregular / no (particular) arrangement",
+      "marks": 1
+     },
+     {
+      "id": "p4",
+      "point": "nitrogen gas: separation: far apart / long way from each other",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       }
+      ]
+     }
+    },
+    "marks": 4,
+    "notes": "Two state headings (solid nitrogen / nitrogen gas) each govern two printed rows; the heading is repeated on every row it governs so an answer for the wrong state does not score."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    }
+   ]
   }
  ]
 }

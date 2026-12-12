@@ -1681,7 +1681,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "solid tin\nseparation: touching / close together",
+              "point": "solid tin: separation: touching / close together",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -1699,7 +1699,7 @@
             },
             {
               "id": "p2",
-              "point": "motion: vibrating",
+              "point": "solid tin: motion: vibrating",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -1717,7 +1717,7 @@
             },
             {
               "id": "p3",
-              "point": "liquid tin\nseparation: close together",
+              "point": "liquid tin: separation: close together",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -1735,7 +1735,7 @@
             },
             {
               "id": "p4",
-              "point": "motion: sliding (over each other) OR moving over each other",
+              "point": "liquid tin: motion: sliding (over each other) OR moving over each other",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -1752,6 +1752,31 @@
               "calculated_answer": null
             }
           ],
+          "scoring_rule": {
+            "version": 1,
+            "root": {
+              "kind": "sum",
+              "children": [
+                {
+                  "kind": "point",
+                  "point_id": "p1"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p2"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p3"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p4"
+                }
+              ],
+              "cap": null
+            }
+          },
           "select_count": null,
           "penalty_rules": null,
           "mcq_answer": null,
@@ -1770,7 +1795,7 @@
           "plot_requirements": null,
           "rejected_answers": [],
           "ignored_answers": [],
-          "notes": null,
+          "notes": "Two state headings (solid tin / liquid tin) each govern two printed rows; the heading is repeated on every row it governs so an answer for the wrong state does not score.",
           "parts": []
         },
         {
@@ -3529,7 +3554,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "C H OH\nn 2n+1",
+                  "point": "CₙH₂ₙ₊₁OH",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -3546,6 +3571,19 @@
                   "calculated_answer": null
                 }
               ],
+              "scoring_rule": {
+                "version": 1,
+                "root": {
+                  "kind": "sum",
+                  "children": [
+                    {
+                      "kind": "point",
+                      "point_id": "p1"
+                    }
+                  ],
+                  "cap": null
+                }
+              },
               "select_count": null,
               "penalty_rules": null,
               "mcq_answer": null,
@@ -3564,7 +3602,7 @@
               "plot_requirements": null,
               "rejected_answers": [],
               "ignored_answers": [],
-              "notes": null,
+              "notes": "Printed CnH2n+1OH with the numbers and n terms as subscripts. The det parser had split the subscripts onto a second line; the formula is written inline with subscripts intact.",
               "parts": []
             },
             {

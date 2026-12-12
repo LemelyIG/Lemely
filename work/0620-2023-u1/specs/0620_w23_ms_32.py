@@ -20,4 +20,10 @@ cell(st, "7b", "7", 2, 10, "150 (2)\nif two marks not scored, one mark for H = (
 cell(st, "7d_iii", "7d", 2, 10, "one mark each for any two of:\n• 300 °C\n• 6000 kPa / 60 atm\n• (acid) catalyst",
      [P("300 °C"), P("6000 kPa / 60 atm"), P("(acid) catalyst")],
      notes="One mark each for any two of the three conditions.", tests=[(["p3"], 1)])
+cell(st, "7d_ii", "7d", 1, 10, "CnH2n+1OH", [P("CₙH₂ₙ₊₁OH")],
+     notes="Printed CnH2n+1OH with the numbers and n terms as subscripts. The det parser had split the subscripts onto a second line; the formula is written inline with subscripts intact.", tests=[(["p1"], 1)], base_leaf=True)
+cell(st, "4c", "4", 4, 8, "solid tin\nseparation: touching / close together (1)\nmotion: vibrating (1)\nliquid tin\nseparation: close together (1)\nmotion: sliding (over each other) OR moving over each other (1)",
+     [P("solid tin: separation: touching / close together"), P("solid tin: motion: vibrating"), P("liquid tin: separation: close together"), P("liquid tin: motion: sliding (over each other) OR moving over each other")],
+     notes="Two state headings (solid tin / liquid tin) each govern two printed rows; the heading is repeated on every row it governs so an answer for the wrong state does not score.",
+     tests=[(["p1", "p2", "p3", "p4"], 4), (["p3"], 1)], base_leaf=True)
 write(st)

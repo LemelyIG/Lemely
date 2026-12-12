@@ -45,4 +45,13 @@ cell(st, "8c_v", "8c", 3, 10,
       P("(movement of) particles is random / particles (move) in every direction"), P("particles spread out / particles mix"),
       P("(particles spread) from higher concentration to lower concentration / down concentration gradient")],
      qtype="explanation", notes="1 mark each for any 3 of the six points.", tests=[(["p1", "p2"], 2)])
+cell(st, "7b_i", "7b", 1, 9, "CnH2n+1OH", [P("CₙH₂ₙ₊₁OH")],
+     notes="Printed CnH2n+1OH with the numbers and n terms as subscripts. The det parser had split the subscripts onto a second line; the formula is written inline with subscripts intact.", tests=[(["p1"], 1)], base_leaf=True)
+cell(st, "4d_ii", "4d", 4, 7,
+     "product at anode: bromine (1)\nobservations at anode: red-brown fumes / brown gas / (red-brown) bubbles (1)\nproduct at cathode: lead (1)\nobservations at anode: grey solid / grey deposit / silver solid / silver deposit (1)",
+     [P("product at anode: bromine"), P("observations at anode: red-brown fumes / brown gas / (red-brown) bubbles"),
+      P("product at cathode: lead"),
+      P("observations at cathode (printed as 'observations at anode'): grey solid / grey deposit / silver solid / silver deposit")],
+     notes="The fourth row is printed 'observations at anode' but it follows 'product at cathode: lead' and the question asks for the negative electrode, so it is the cathode observation (a misprint in the scheme). Printed text kept; the point is labelled for the cathode.",
+     tests=[(["p1", "p2", "p3", "p4"], 4), (["p4"], 1)], base_leaf=True)
 write(st)

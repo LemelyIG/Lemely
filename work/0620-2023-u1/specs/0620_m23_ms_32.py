@@ -36,4 +36,6 @@ cell(st, "7d_ii", "7d", 2, 10,
      [P("evaporate to point of crystallisation / evaporate until saturated solution formed"), P("leave to crystalise"),
       P("filter off crystals / pick out crystals"), P("dry with filter paper")],
      notes="1 mark each for any 2 of the four steps.", tests=[(["p4"], 1)])
+cell(st, "6c", "6", 1, 8, "CnH2n", [P("CₙH₂ₙ")],
+     notes="Printed CnH2n with the numbers and n terms as subscripts. The det parser had split the subscripts onto a second line; the formula is written inline with subscripts intact.", tests=[(["p1"], 1)], base_leaf=True)
 write(st)

@@ -68,4 +68,13 @@ cell(st, "3", None, 6, 8, printed, pts,
            "excess solute, find mass that dissolves; fixed mass of solute, add water until all dissolves), each with MP1–MP7; "
            "any 6 from one method, max 6. 'volume' is underlined in MP1 of the first three methods and 'mass' in MP2 of the fourth.",
      tests=[(["p1", "p2", "p3", "p4", "p5", "p6", "p7"], 6), (["p22", "p23", "p24"], 3), (["p1", "p9", "p16"], 1)])
+cell(st, "1b", "1", 5, 6,
+     "M1 appropriate vertical scale so that points and extrapolation to maximum extend over halfway up scale\nM2 and M3 all points plotted correctly\nM4 two suitable straight lines\nM5 straight lines extended so that they cross / meet ('straight' underlined in M5)",
+     [P("M1 appropriate vertical scale so that points and extrapolation to maximum extend over halfway up scale"),
+      P("M2 and M3 all points plotted correctly", 2),
+      P("M4 two suitable straight lines"),
+      P("M5 straight lines extended so that they cross / meet", underlined_required=["straight"])],
+     qtype="graph_draw",
+     notes="Graph: M1 (1); M2 and M3 all points plotted correctly (2); M4 (1); M5 (1). 'straight' is underlined only in M5.",
+     tests=[(["p1", "p2", "p3", "p4"], 5), (["p2"], 2)], base_leaf=True)
 write(st)

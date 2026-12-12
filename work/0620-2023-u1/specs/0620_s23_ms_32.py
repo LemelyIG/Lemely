@@ -32,4 +32,8 @@ cell(st, "8c_iii", "8c", 3, 11,
       P("molecules hit filter paper / reach filter paper"),
       P("(molecules spread) from higher concentration to lower concentration / down concentration gradient")],
      qtype="explanation", notes="1 mark each for any 3 of the six points.", tests=[(["p1", "p2"], 2)])
+cell(st, "7c_ii", "7c", 1, 10, "C8H18", [P("C₈H₁₈")],
+     notes="Printed C8H18 with the numbers and n terms as subscripts. The det parser had split the subscripts onto a second line; the formula is written inline with subscripts intact.", tests=[(["p1"], 1)], base_leaf=True)
+cell(st, "8b_ii", "8b", 1, 11, "CnH2n+2", [P("CₙH₂ₙ₊₂")],
+     notes="Printed CnH2n+2 with the numbers and n terms as subscripts. The det parser had split the subscripts onto a second line; the formula is written inline with subscripts intact.", tests=[(["p1"], 1)], base_leaf=True)
 write(st)

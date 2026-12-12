@@ -30,4 +30,8 @@ cell(st, "7f", "7", 1, 10, "[drawn displayed formula: H and H on the left carbon
      [P("displayed formula of ethene: two carbon atoms joined by a C=C double bond, each carbon bonded to two H atoms, all bonds shown")],
      notes="The scheme prints this answer as a drawing of the displayed formula of ethene (C=C with two H on each carbon, every bond drawn); the point text describes that drawing.",
      base_leaf=True, cls="C11", base_state="det leaf with no answer points: the printed answer is a drawn structure")
+cell(st, "4c", "4", 4, 7, "solid nitrogen\narrangement: regular / fixed pattern (1)\nseparation: touching / close together (1)\nnitrogen gas\narrangement: irregular / no (particular) arrangement (1)\nseparation: far apart / long way from each other (1)",
+     [P("solid nitrogen: arrangement: regular / fixed pattern"), P("solid nitrogen: separation: touching / close together"), P("nitrogen gas: arrangement: irregular / no (particular) arrangement"), P("nitrogen gas: separation: far apart / long way from each other")],
+     notes="Two state headings (solid nitrogen / nitrogen gas) each govern two printed rows; the heading is repeated on every row it governs so an answer for the wrong state does not score.",
+     tests=[(["p1", "p2", "p3", "p4"], 4), (["p3"], 1)], base_leaf=True)
 write(st)

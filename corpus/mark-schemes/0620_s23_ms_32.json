@@ -3341,7 +3341,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "C H\n8 18",
+                  "point": "C₈H₁₈",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -3358,6 +3358,19 @@
                   "calculated_answer": null
                 }
               ],
+              "scoring_rule": {
+                "version": 1,
+                "root": {
+                  "kind": "sum",
+                  "children": [
+                    {
+                      "kind": "point",
+                      "point_id": "p1"
+                    }
+                  ],
+                  "cap": null
+                }
+              },
               "select_count": null,
               "penalty_rules": null,
               "mcq_answer": null,
@@ -3376,7 +3389,7 @@
               "plot_requirements": null,
               "rejected_answers": [],
               "ignored_answers": [],
-              "notes": null,
+              "notes": "Printed C8H18 with the numbers and n terms as subscripts. The det parser had split the subscripts onto a second line; the formula is written inline with subscripts intact.",
               "parts": []
             }
           ]
@@ -3840,7 +3853,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "C H\nn 2n+2",
+                  "point": "CₙH₂ₙ₊₂",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -3857,6 +3870,19 @@
                   "calculated_answer": null
                 }
               ],
+              "scoring_rule": {
+                "version": 1,
+                "root": {
+                  "kind": "sum",
+                  "children": [
+                    {
+                      "kind": "point",
+                      "point_id": "p1"
+                    }
+                  ],
+                  "cap": null
+                }
+              },
               "select_count": null,
               "penalty_rules": null,
               "mcq_answer": null,
@@ -3875,7 +3901,7 @@
               "plot_requirements": null,
               "rejected_answers": [],
               "ignored_answers": [],
-              "notes": null,
+              "notes": "Printed CnH2n+2 with the numbers and n terms as subscripts. The det parser had split the subscripts onto a second line; the formula is written inline with subscripts intact.",
               "parts": []
             },
             {

@@ -356,6 +356,149 @@
      "expect": 1
     }
    ]
+  },
+  {
+   "question_id": "7d_ii",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u1/pipe/cache/partial/0620_w23_ms_32.json",
+   "base_leaf_sha256": "57b48c8760a7f58a94b81eb3eaf65f89d759839ce7a8e0910e788f1e5e37593e",
+   "base_state": "det refusal: unmarked_rows (a multi-mark point over printed rows with no mark beside any row)",
+   "parent_id": "7d",
+   "leaf_marks": 1,
+   "pdf_page": 10,
+   "printed_text": "CnH2n+1OH",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "CₙH₂ₙ₊₁OH",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    },
+    "marks": 1,
+    "notes": "Printed CnH2n+1OH with the numbers and n terms as subscripts. The det parser had split the subscripts onto a second line; the formula is written inline with subscripts intact."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "4c",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u1/pipe/cache/partial/0620_w23_ms_32.json",
+   "base_leaf_sha256": "1c09eeb9a578086ab18a7640c4a96b398e5cb2715b2bbf49f1c48fe0f38a5b04",
+   "base_state": "det refusal: unmarked_rows (a multi-mark point over printed rows with no mark beside any row)",
+   "parent_id": "4",
+   "leaf_marks": 4,
+   "pdf_page": 8,
+   "printed_text": "solid tin\nseparation: touching / close together (1)\nmotion: vibrating (1)\nliquid tin\nseparation: close together (1)\nmotion: sliding (over each other) OR moving over each other (1)",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "solid tin: separation: touching / close together",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "solid tin: motion: vibrating",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "liquid tin: separation: close together",
+      "marks": 1
+     },
+     {
+      "id": "p4",
+      "point": "liquid tin: motion: sliding (over each other) OR moving over each other",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       }
+      ]
+     }
+    },
+    "marks": 4,
+    "notes": "Two state headings (solid tin / liquid tin) each govern two printed rows; the heading is repeated on every row it governs so an answer for the wrong state does not score."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    }
+   ]
   }
  ]
 }
