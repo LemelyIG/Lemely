@@ -18,7 +18,7 @@ Leaf totals match the paper maxima on every stem.
 | 0620_s24_ms_32 | BLOCKED | 6e_ii, 6f |
 | 0620_s24_ms_33 | pass (nits) | |
 | 0620_s24_ms_51 | pass (1 should-fix) | |
-| 0620_s24_ms_52 | BLOCKED | 2g |
+| 0620_s24_ms_52 | BLOCKED | 2g, 2f, 2j |
 | 0620_s24_ms_53 | pass (2 should-fix) | |
 | 0620_w24_ms_31 | BLOCKED | 3d_i |
 | 0620_w24_ms_32 | BLOCKED | 3e |
@@ -47,7 +47,9 @@ Leaf totals match the paper maxima on every stem.
 
 Unflagged bold words where the word is already in the point text: s24_31 3d_ii "colour", 4b_iii "dissolves",
 6e_ii "flue gas", 8a_ii "only"; s24_51 2d_ii "not"; s24_52 2c_ii "not", 3 aqueous MP6 "solution";
-s24_53 1d / 1g "and"; w24_31 4a_ii "only"; w24_32 7b_iv "energy", 8c "far". Other: s24_31 5d point "430(2)" keeps
+s24_53 1d / 1g "and"; w24_31 4a_ii "only"; w24_32 7b_iv "energy", 8c "far". Raised to blocking after u3 (same class as s25_52 2e/2h): s24_52 2f "BaCO3 scores both marks" and 2j
+"NH4Cl = 2 marks" sit in p2's 1-mark text with no best route, so the formula alone gets 1 instead of 2; encode
+best(sum(M1, M2), formula = 2). Other: s24_31 5d point "430(2)" keeps
 the tariff (should read 430); s24_52 2f "BaCO3 scores both marks" and 2j "NH4Cl = 2 marks" sit inside p2 only, not
 in notes; s24_52 3 "A correct formula" / "R adding acid to filtrate" only in point text; w24_53 1f "oC/s" should be
 "°C / s"; w24_53 1g notes cite another paper's "mark in pairs" instead of the printed "Any 2 pairs from:".
