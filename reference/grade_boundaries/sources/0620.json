@@ -250,5 +250,21 @@
       "sha256": "53cc17586f2e0b206b9febea93bce6ac8adb97f3fe335c2cd0c2eaa73e6f40e2",
       "bytes": 396283
     }
+  ],
+  "notPublished": [
+    {
+      "stem": "0620_s20_gt",
+      "sessionYear": 2020,
+      "sessionMonth": "may_june",
+      "reason": "May/June 2020 exams were cancelled; see corpus/coverage-exceptions.json grade_boundary_exceptions."
+    }
+  ],
+  "notYetPublished": [
+    {
+      "stem": "0620_w26_gt",
+      "sessionYear": 2026,
+      "sessionMonth": "oct_nov",
+      "reason": "November 2026 results are released in January 2027."
+    }
   ]
 }

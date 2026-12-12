@@ -14,4 +14,13 @@ Unit: CAIE IGCSE 0620 Chemistry grade boundaries, every series 2016 to latest (m
 
 ## Page-image check (every value)
 - [x] m16 m17 m18 m19 m20 m21 m22 m23 m24 m25 m26
-- [x] s16 s17 s18 s19
+- [x] s16 s17 s18 s19 s21 s22 s23 s24 s25 s26
+- [x] w16 w17 w18 w19 w20 w21 w22 w23 w24 w25 (all 31 documents checked)
+
+## Exceptions
+- s20 recorded in corpus/coverage-exceptions.json under grade_boundary_exceptions (a separate key:
+  scripts/corpus_coverage.py rejects stems that are not QP/MS components in "exceptions").
+
+## Tests
+- tests/test_reference_grade_boundaries.py: 0620 added; console import preview: 709 added, 0 issues
+  (local Postgres throwaway DB).
