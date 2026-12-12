@@ -1,5 +1,12 @@
 # 0620 2023+ u3 verification (independent verifier thread, 2026-12-12)
 
+## Re-check at 8d249a1e (PR 538 blank labels): 6 leaves, all pass
+Changed leaves: w25_52 2f_ii and 2f_iii (dropwise / in excess), w25_32 4h_ii (reactant / temperature / pressure),
+w25_32 5f_i (from / to), m25_32 4d (Table 4.1 cells; type now table), s25_33 7a (first and third boxes of Fig. 7.1).
+Each point names its own line or box and scores only there; text and marks unchanged. Leafdiff against 524f1e44
+touches only these 6 leaves. Scan: only the known S6 on w25_52 1a.
+
+
 ## Re-verification at 3f028fc2 (all 10 stems pass)
 
 All 12 blocking leaves are fixed, checked against the printed MS and QP pages:
