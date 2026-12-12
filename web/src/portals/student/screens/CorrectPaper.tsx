@@ -11,7 +11,7 @@ import { FixCrop } from "@/components/scan/FixCrop"
 import { InlineAlert } from "@/components/scan/InlineAlert"
 import { MarkingStates } from "@/components/scan/MarkingStates"
 import { PagesReady } from "@/components/scan/PagesReady"
-import type { PaperPickerProps } from "@/components/scan/PaperPicker"
+import { toSubjectOptions, type PaperPickerProps } from "@/components/scan/PaperPicker"
 import { PAGES_GRID_ID, PagesReview } from "@/components/scan/PagesReview"
 import { ScannerCamera } from "@/components/scan/ScannerCamera"
 import { SharedFile } from "@/components/scan/SharedFile"
@@ -44,6 +44,7 @@ import { useAutoOrder } from "@/lib/scan/pageNumbers"
 import { addPagesTipDone, markAddPagesTipDone } from "@/lib/scan/addPagesTip"
 import { choiceOf } from "@/lib/scan/paperChoice"
 import { splitPicked } from "@/lib/scan/acceptFiles"
+import { useNormalisedPages } from "@/lib/scan/useNormalisedPages"
 import { useCameraAllowed } from "@/lib/scan/entryMode"
 import { flowReducer, initialFlow, replacedCopy } from "@/lib/scan/flowMachine"
 import { reportClientError } from "@/lib/clientErrors"
@@ -78,6 +79,8 @@ export function CorrectPaper() {
   const wantsFile = new URLSearchParams(location.search).get("source") === "file"
   const [flow, send] = useReducer(flowReducer, undefined, () => initialFlow(camera && !wantsFile ? "camera" : "upload"))
   const [capture, dispatch] = useReducer(captureReducer, initialCapture)
+  // Each page is made ready in the background as it is picked or shot, so Send has little left to wait for.
+  const assembleScan = useNormalisedPages(capture.pages)
   const [cameraTapped, setCameraTapped] = useState(false)
   const [sheetOpen, setSheetOpen] = useState(false)
   const [sheetError, setSheetError] = useState<string | null>(null)
@@ -227,9 +230,7 @@ export function CorrectPaper() {
 
   async function buildScan(): Promise<File> {
     if (flow.file) return flow.file
-    const { assemblePagesToPdf } = await import("@/lib/pdf/assemblePages")
-    const blobs = await Promise.all(capture.pages.map((p) => fetch(p.url).then((r) => r.blob())))
-    return assemblePagesToPdf(blobs, { filename: "scan.pdf" })
+    return assembleScan("scan.pdf")
   }
 
   // One send at a time, and only from a step the reducer lets leave: a second Next, or one drawn from a
@@ -350,7 +351,8 @@ export function CorrectPaper() {
   async function downloadServerPdf() {
     if (!flow.paperId) return
     try {
-      downloadUrl(await fetchMarkingPdf(flow.paperId), "scan.pdf")
+      const pdf = await fetchMarkingPdf(flow.paperId)
+      downloadUrl(pdf.url, pdf.filename ?? "scan.pdf")
     } catch {
       toast({ title: "Couldn’t download the PDF", description: "Check your connection and try again.", variant: "error" })
     }
@@ -379,7 +381,7 @@ export function CorrectPaper() {
   const kept = flow.file ? pdf.total : capture.pages.length
   const picker: PaperPickerProps | null = flow.paperId
     ? {
-        subjects: (reference.data?.subjects ?? []).map((s) => ({ code: s.code, name: s.name, papers: s.papers.map((p) => ({ number: p.number })) })),
+        subjects: toSubjectOptions(reference.data?.subjects),
         loading: reference.isPending,
         onRetry: () => void reference.refetch(),
         initial: pickPaper ? choiceOf(pickPaper) : null,

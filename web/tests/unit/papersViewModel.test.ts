@@ -13,6 +13,7 @@ import {
   lostMarks,
   lowestStudents,
   needsItems,
+  paperQuestionStatus,
   questionBars,
   sparseLine,
   studentRows,
@@ -134,14 +135,16 @@ describe("histogramColumns", () => {
     expect(histogramColumns(ladder({ B: 3 }), extended).map((c) => c.grade)).toEqual(["A*", "A", "B", "C", "D", "E", "U"])
     expect(histogramColumns(ladder({ F: 1 }), extended).map((c) => c.grade)).toContain("F")
   })
-  it("shows only awarded grades while the served vocabulary is still loading", () => {
-    expect(histogramColumns(ladder({ B: 3, C: 1 })).map((c) => c.grade)).toEqual(["B", "C"])
+  it("falls back to the full A* to U ladder when the catalogue has no vocabulary for the paper", () => {
+    expect(histogramColumns(ladder({ B: 3, C: 1 })).map((c) => c.grade)).toEqual(["A*", "A", "B", "C", "D", "E", "F", "G", "U"])
+    expect(histogramColumns(ladder({ B: 3 }), []).map((c) => c.grade)).toContain("A*")
   })
-  it("scales to the tallest bar with a 6% floor", () => {
-    const cols = histogramColumns(ladder({ A: 10, B: 5 }), extended)
+  it("scales positive counts with a 6% floor and keeps zero counts at zero height", () => {
+    const cols = histogramColumns(ladder({ A: 100, B: 50, C: 1 }), extended)
     expect(cols.find((c) => c.grade === "A")?.heightPct).toBe(100)
     expect(cols.find((c) => c.grade === "B")?.heightPct).toBe(50)
-    expect(cols.find((c) => c.grade === "U")?.heightPct).toBe(6)
+    expect(cols.find((c) => c.grade === "C")?.heightPct).toBe(6)
+    expect(cols.find((c) => c.grade === "U")?.heightPct).toBe(0)
   })
 })
 
@@ -179,6 +182,13 @@ describe("lostMarks and questionBars", () => {
   it("keeps every question in paper order for phone bars", () => {
     expect(questionBars(exam()).map((q) => q.label)).toEqual(["Q1", "Q8", "Q12", "Q4"])
   })
+  it("leaves a question no paper counts out of the weakest list, and never calls it weak", () => {
+    const notCounted = { questionId: "9", topic: "Optional", maximumMarks: 10, averagePercent: 0, blankCount: 0, notCounted: true }
+    const withIt = exam({ questions: [...exam().questions, notCounted] })
+    expect(lostMarks(withIt).map((q) => q.label)).toEqual(["Q8", "Q12", "Q4"])
+    const bar = questionBars(withIt).find((q) => q.questionId === "9")
+    expect(bar).toMatchObject({ weak: false, notCounted: true })
+  })
 })
 
 describe("student rows", () => {
@@ -211,5 +221,35 @@ describe("answerSort", () => {
     const list = [a("b", 3), a("a", null), a("c", 1)]
     expect(answerSort(list, "lowest").map((x) => x.displayName)).toEqual(["a", "c", "b"])
     expect(answerSort(list, "highest").map((x) => x.displayName)).toEqual(["b", "c", "a"])
+  })
+})
+
+describe("paperQuestionStatus", () => {
+  const q = (over: Partial<Parameters<typeof paperQuestionStatus>[0]> = {}) =>
+    paperQuestionStatus({ awarded: 3, marksLost: 2, notCounted: false, reviewItemId: null, ...over })
+
+  it("says how many marks were lost, or full marks", () => {
+    expect(q()).toEqual({ label: "2 lost", tone: "lost" })
+    expect(q({ marksLost: 0 })).toEqual({ label: "Full marks", tone: "full" })
+  })
+
+  it("says a blank answer is blank", () => {
+    expect(q({ awarded: null, marksLost: 0 })).toEqual({ label: "Blank", tone: "muted" })
+  })
+
+  it("flags a question waiting for the teacher", () => {
+    expect(q({ reviewItemId: "r1" })).toEqual({ label: "To review", tone: "lost" })
+  })
+
+  it("marks a question left out of the total as not counted", () => {
+    expect(q({ notCounted: true, marksLost: 0 })).toEqual({ label: "Not counted", tone: "muted" })
+  })
+
+  it("still says To review for a left-out question the teacher has to mark", () => {
+    // A dropped Section B answer: stored as zero, not counted, and queued for review.
+    expect(q({ awarded: 0, marksLost: 0, notCounted: true, reviewItemId: "r1" })).toEqual({
+      label: "To review · Not counted",
+      tone: "lost",
+    })
   })
 })

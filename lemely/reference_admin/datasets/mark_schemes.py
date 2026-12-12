@@ -12,7 +12,7 @@ while a publish waits keeps its row, and a row count other than one is a
 from __future__ import annotations
 
 import dataclasses
-from typing import TYPE_CHECKING, ClassVar
+from typing import TYPE_CHECKING, ClassVar, Final
 
 import sqlalchemy as sa
 from pydantic import BaseModel, ConfigDict, JsonValue, ValidationError
@@ -63,6 +63,37 @@ _IDENTITY = (
     "paper_number",
     "paper_variant",
 )
+#: Papers whose syllabus changed a total, as (board, subject code, paper number) ->
+#: (first session year of the syllabus the catalogue holds, the earlier syllabus's total).
+#: The catalogue holds one total per paper, so a scheme from an earlier session is checked
+#: against the earlier total instead; ``None`` year or a later session uses the catalogue's.
+#: 0580's 2025-2027 syllabus replaced 56, 70, 104 and 130 with 80, 100, 80 and 100.
+EARLIER_SYLLABUS_TOTALS: Final[dict[tuple[str, str, int], tuple[int, int]]] = {
+    ("caie", "0580", 1): (2025, 56),
+    ("caie", "0580", 2): (2025, 70),
+    ("caie", "0580", 3): (2025, 104),
+    ("caie", "0580", 4): (2025, 130),
+}
+
+
+def expected_total(
+    paper: tuple[str, str, int], session_year: int | None, catalogue_total: int | None
+) -> tuple[int | None, str]:
+    """The total a scheme of this paper and session must state, and who says so.
+
+    ``None`` when the catalogue holds no paper to check against, whatever the session.
+    """
+    earlier = EARLIER_SYLLABUS_TOTALS.get(paper)
+    if (
+        catalogue_total is not None
+        and earlier is not None
+        and session_year is not None
+        and session_year < earlier[0]
+    ):
+        return earlier[1], f"the syllabus before {earlier[0]}"
+    return catalogue_total, "the syllabus paper"
+
+
 #: The UPDATE/DELETE guard: only rows the console may overwrite.
 _WRITABLE = sa.and_(
     sa.or_(_SCHEMES.c.provenance.like("corpus:%"), _SCHEMES.c.provenance.like("admin:%")),
@@ -358,9 +389,10 @@ class MarkSchemesDataset(TableDataset):
         live: Mapping[str, RowState],
         *,
         context: Sequence[Change] = (),
+        restoring: bool = False,
     ) -> list[Issue]:
         """``maximumMark`` equals the syllabus paper's total, as this publish leaves it."""
-        del live
+        del live, restoring
         checked: list[tuple[int, MarkSchemePayload]] = []
         for index, _kind, _change, model in parsed:
             if not isinstance(model, MarkSchemePayload):
@@ -402,12 +434,13 @@ class MarkSchemesDataset(TableDataset):
             totals |= {(b, c, p): t for b, c, p, t in found}
         issues: list[Issue] = []
         for index, model in checked:
-            total = totals.get((model.board, model.subject_code, model.paper_number))
+            paper = (model.board, model.subject_code, model.paper_number)
+            total, source = expected_total(paper, model.session_year, totals.get(paper))
             if total is None:
                 message = "no syllabus paper records this paper's total marks to check against"
                 issues.append(Issue(index, "maximumMark", message, "warning"))
             elif total != model.maximum_mark:
-                message = f"the syllabus paper totals {total} marks"
+                message = f"{source} totals {total} marks"
                 issues.append(Issue(index, "maximumMark", message, "error"))
         return issues
 

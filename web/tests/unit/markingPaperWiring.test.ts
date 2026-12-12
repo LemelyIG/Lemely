@@ -14,6 +14,27 @@ describe("MarkingPaper run controls", () => {
     expect(start).toContain("restartFollower: live.retry")
   })
 
+  it("starts the run for the account that opened the board, so another sign-in cannot be marked into", () => {
+    const start = board.slice(board.indexOf("async function startRun"))
+    expect(start).toContain("const ownerId = getSession()?.userId")
+    expect(start).toContain("frames: runCorrection(paperId, ownerId)")
+    expect(start.indexOf("const ownerId")).toBeLessThan(start.indexOf("driveRun({"))
+  })
+
+  it("downloads the PDF under the name the server gave it, not a fixed one", () => {
+    expect(board).toContain("const pdf = await fetchMarkingPdf(paperId)")
+    expect(board).toContain('downloadUrl(pdf.url, pdf.filename ?? "scan.pdf")')
+    expect(correct).toContain("const pdf = await fetchMarkingPdf(flow.paperId)")
+    expect(correct).toContain('downloadUrl(pdf.url, pdf.filename ?? "scan.pdf")')
+  })
+
+  it("opens a finished run's result by its attempt id; the upload id is not a result address", () => {
+    const effect = board.slice(board.indexOf("K36"), board.indexOf("const active"))
+    expect(effect).toContain("navigate(finishedRunPath(live.progress), { replace: true })")
+    expect(board).not.toContain("navigate(`/student/result/${paperId}`")
+    expect(board).toContain("navigate(`/student/result/${outcome.frame.attempt_id ?? paperId}`")
+  })
+
   it("sends Add page, Change paper and Scan a new paper to a fresh flow (Upload mark scheme attaches in place)", () => {
     expect(board.match(/navigate\("\/student\/correct", \{ state: \{ fresh: true \} \}\)/g)).toHaveLength(3)
   })
@@ -88,6 +109,11 @@ describe("MarkPapers", () => {
   it("guards reload while pages, sending files or failed rows are unsent, off once none are (decided in hasUnsentWork)", () => {
     expect(mark).toContain("const unsent = hasUnsentWork({ pages: capture.pages.length, received, failedRows })")
     expect(mark).toMatch(/setHasUnsubmittedScan\(unsent\)/)
+  })
+  it("sends each upload for the account that began it, read before anything leaves, and keeps it for a retry", () => {
+    expect(mark).toContain("const ownerId = getSession()?.userId")
+    expect(mark).toContain("ownerId: i.ownerId ?? ownerId")
+    expect(mark).toContain("ownerId: f.ownerId")
   })
   it("keeps the drop zone and appends to what was received", () => {
     expect(mark).toContain("setReceived((r) => [...r, ...entries")

@@ -1,12 +1,12 @@
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
-import { PaperPicker } from "@/components/scan/PaperPicker"
+import { PaperPicker, sessionMonthsFor, toSubjectOptions } from "@/components/scan/PaperPicker"
 import { validYear } from "@/lib/scan/paperChoice"
 import { CheckPaper, shortSession } from "@/components/scan/CheckPaper"
 import { ThemedSelect, typeaheadIndex } from "@/components/scan/ThemedSelect"
 import { SharedFile } from "@/components/scan/SharedFile"
-import type { DetectResult } from "@/lib/markingTypes"
+import type { DetectResult, PaperChoice } from "@/lib/markingTypes"
 import { ApiError } from "@/lib/api"
 
 const noop = (): void => undefined
@@ -54,6 +54,45 @@ describe("CheckPaper while a mark scheme uploads", () => {
     const html = check({ detect: { schemeSource: "none", paper: PAPER.paper }, schemePending: true })
     expect(html).toContain("Adding your mark scheme…")
     expect(html).not.toContain(">Upload mark scheme<")
+  })
+})
+
+describe("CheckPaper outside the subject's window", () => {
+  const TOO_OLD = "We mark papers from 2019 onwards. Try a more recent paper."
+  // Biology and Chemistry start in 2023 (owner decision 149): the server names the year, the
+  // screen shows the sentence as it is.
+  const TOO_OLD_2023 = "We mark papers from 2023 onwards. Try a more recent paper."
+  const TOO_NEW = "The mark scheme for this paper isn't out yet. Try again after it's published."
+  const refused = (refusal: string, schemeSource: DetectResult["schemeSource"] = "none"): string =>
+    check({ detect: { schemeSource, paper: PAPER.paper, refusal } })
+
+  it.each([TOO_OLD, TOO_OLD_2023, TOO_NEW])("says %s instead of 'no mark scheme', and offers only a change of paper", (sentence) => {
+    const html = refused(sentence)
+    expect(html).toContain("0580/42")
+    expect(html).toContain(sentence.replaceAll("'", "&#x27;"))
+    expect(html).toContain("No, change paper")
+    expect(html).not.toContain("We don’t have the mark scheme")
+    expect(html).not.toContain("Upload mark scheme")
+    expect(html).not.toContain("Yes, mark it")
+  })
+
+  it("holds back the run even when a scheme is on file", () => {
+    const html = refused(TOO_OLD, "official")
+    expect(html).toContain("No, change paper")
+    expect(html).not.toContain("Yes, mark it")
+  })
+
+  it("shows no refusal while a new read is under way, even if an earlier one is held", () => {
+    const html = check({ detect: { schemeSource: "official", paper: PAPER.paper, refusal: TOO_OLD }, detecting: true })
+    expect(html).toContain("Finding your paper")
+    expect(html).not.toContain("Try a more recent paper")
+    expect(html).not.toContain("No, change paper")
+  })
+
+  it("shows no refusal for a paper inside the window", () => {
+    const html = check({ detect: { ...PAPER, refusal: null } })
+    expect(html).toContain("Yes, mark it")
+    expect(html).not.toContain("No, change paper")
   })
 })
 
@@ -289,5 +328,67 @@ describe("fix round", () => {
     const html = check({ thumbs: ["x", "x", "x"] })
     expect(html).toContain("text-display-lg")
     expect(html).not.toContain("text-4xl")
+  })
+})
+
+describe("sessionMonthsFor", () => {
+  const CAMBRIDGE = ["May/June", "Oct/Nov", "Feb/Mar", "Specimen"]
+  const PEARSON = [...CAMBRIDGE, "January"]
+
+  it("offers a Cambridge subject its four sessions, in order, and never January", () => {
+    expect(sessionMonthsFor({ sessionMonths: CAMBRIDGE })).toEqual(CAMBRIDGE)
+    expect(sessionMonthsFor({ sessionMonths: CAMBRIDGE })).not.toContain("January")
+  })
+
+  it("offers a Pearson subject January after the four, so a Jan 2019-2023 sitting can be picked by hand", () => {
+    expect(sessionMonthsFor({ sessionMonths: PEARSON })).toEqual(PEARSON)
+  })
+
+  it("falls back to the Cambridge four without a server list", () => {
+    expect(sessionMonthsFor(undefined)).toEqual(CAMBRIDGE)
+    expect(sessionMonthsFor({})).toEqual(CAMBRIDGE)
+    expect(sessionMonthsFor({ sessionMonths: [] })).toEqual(CAMBRIDGE)
+  })
+
+  const pearson = { code: "4MA1", name: "Mathematics A", papers: [{ number: 1 }], sessionMonths: PEARSON }
+  const cambridge = { code: "0580", name: "Mathematics", papers: [{ number: 1 }], sessionMonths: CAMBRIDGE }
+  const form = (subjects: typeof pearson[], month: PaperChoice["sessionMonth"]) =>
+    renderToStaticMarkup(
+      createElement(PaperPicker, {
+        subjects,
+        initial: { subjectCode: subjects[0].code, paperNumber: 1, variant: 2, sessionMonth: month, sessionYear: 2019 },
+        onChosen: noop, onCancel: noop, kept: { count: 9, thumbs: [] }, pending: false, error: null,
+      }),
+    )
+
+  it("keeps a January 2019 Pearson paper selected as January in the form", () => {
+    expect(form([pearson], "January")).toContain("January")
+  })
+
+  it("never shows January for a Cambridge subject, even when a misread cover said January", () => {
+    const html = form([cambridge], "January")
+    expect(html).not.toContain("January")
+    expect(html).toContain("May/June")
+  })
+})
+
+describe("toSubjectOptions", () => {
+  const subject = { code: "0580", name: "Mathematics", board: "caie", qualificationLevel: "igcse", papers: [{ number: 1, name: "Paper 1", tier: null, practical: false }], topics: [] }
+
+  it("reads each subject's session labels from the server list", () => {
+    const [option] = toSubjectOptions([{ ...subject, sessionMonths: [{ value: "may_june", label: "May/June" }, { value: "january", label: "January" }] }])
+    expect(option.sessionMonths).toEqual(["May/June", "January"])
+    expect(option.papers).toEqual([{ number: 1 }])
+  })
+
+  it("does not throw when an older server sends no sessionMonths, and the picker falls back to Cambridge's four", () => {
+    // A new page can meet an old API during a rolling deploy: the field is simply absent.
+    const [option] = toSubjectOptions([subject] as never)
+    expect(option.sessionMonths).toBeUndefined()
+    expect(sessionMonthsFor(option)).toEqual(["May/June", "Oct/Nov", "Feb/Mar", "Specimen"])
+  })
+
+  it("is empty before the reference has loaded", () => {
+    expect(toSubjectOptions(undefined)).toEqual([])
   })
 })

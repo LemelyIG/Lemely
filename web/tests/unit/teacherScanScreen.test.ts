@@ -63,14 +63,16 @@ vi.mock("@/components/scan/FixCrop", async () => {
 // The sheets are portal-based and out of scope here: this file is about the capture and send steps.
 vi.mock("@/components/scan/BatchSheet", () => ({ BatchSheet: () => null, ReleaseConfirmSheet: () => null }))
 vi.mock("@/components/scan/ClassPicker", () => ({ ClassPicker: () => null }))
-vi.mock("@/lib/pdf/assemblePages", () => ({ assemblePagesToPdf: h.assemble }))
+// The Send step is the hook's `assemble(filename)`; the page urls here are fake, so the PDF assembly is stubbed whole.
+vi.mock("@/lib/scan/useNormalisedPages", () => ({ useNormalisedPages: () => () => h.assemble() }))
 
 import { MarkPapers } from "@/portals/teacher/screens/upload/MarkPapers"
 
 let dom: FakeDom
 beforeAll(() => { dom = installFakeDom() })
 afterAll(() => dom.restore())
-beforeEach(() => { vi.clearAllMocks(); h.crops = 0 })
+// Sending reads the signed-in teacher from `localStorage` (the upload's owner); CI's Node has none, and no one is signed in here.
+beforeEach(() => { vi.clearAllMocks(); h.crops = 0; vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {}, removeItem: () => {} }) })
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
 const pdf = new File(["%PDF"], "paper.pdf", { type: "application/pdf" })
@@ -187,8 +189,6 @@ function slowUpload() {
 }
 async function onPagesScreen(coarse = false) {
   vi.stubGlobal("fetch", async () => ({ blob: async () => new Blob(["x"]) }))
-  // Load the lazily imported PDF assembler once, so two sends racing its first import cannot fail on that alone.
-  await import("@/lib/pdf/assemblePages")
   const s = await open(coarse)
   await pickFiles(s.photosInput(), [png("a.png")])
   await settle()

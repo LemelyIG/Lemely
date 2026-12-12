@@ -56,7 +56,7 @@ from lemely.core.schemas import PointVerdict as MarkerPointVerdict
 from lemely.db.attempt_repo import AttemptRepository
 from lemely.db.base import Base
 from lemely.db.class_repo import ClassService
-from lemely.db.models import User
+from lemely.db.models import TeacherPaper, User
 from lemely.db.models.attempts import QuestionResult, Upload
 from lemely.db.models.enums import ReviewReason, Role
 from lemely.db.models.ops import ReviewQueueItem
@@ -1016,7 +1016,9 @@ def test_console_graded_paper_reaches_the_review_queue(
 ) -> None:
     """The bug this migration exists for: a flagged console paper must be listed."""
     teacher = _seed_user(pg_sessionmaker, Role.teacher)
-    paper_id = _seed_console_paper(pg_sessionmaker, uploader=teacher)
+    question = _question("5b", awarded=1, maximum=4, needs_review=True)
+    question.source_box = SourceBox(page=_MARKED_PAGE, box=list(_MARK_BOX))
+    paper_id = _seed_console_paper(pg_sessionmaker, uploader=teacher, questions=[question])
     _use_review_service(client, review_service)
     _auth_as(client, teacher, Role.teacher)
 
@@ -1061,17 +1063,17 @@ def test_console_item_detail_carries_the_reports_marking_evidence(
     assert detail["topic"] == "Waves"
     assert detail["matchedPointIds"] == ["p1"]
     assert detail["markerSource"] == "ai"
-    # Nowhere to persist an override, so every override field stays empty.
+    # No override exists yet, so the teacher fields stay empty.
     assert detail["isOverridden"] is False
     assert detail["teacherAwardedMarks"] is None
 
 
-def test_console_item_accepts_as_is_but_refuses_a_mark_override(
+def test_console_item_persists_a_mark_override(
     client: TestClient,
     pg_sessionmaker: sessionmaker[Session],
     review_service: ReviewService,
 ) -> None:
-    """A console item can be closed, never re-marked — there is no row to write to."""
+    """A console item supports durable overrides as well as accept-as-is."""
     teacher = _seed_user(pg_sessionmaker, Role.teacher)
     _seed_console_paper(pg_sessionmaker, uploader=teacher)
     _use_review_service(client, review_service)
@@ -1079,15 +1081,16 @@ def test_console_item_accepts_as_is_but_refuses_a_mark_override(
 
     item_id = client.get("/api/teacher/review").json()["items"][0]["itemId"]
 
-    # Refused rather than accepted-and-dropped: telling the teacher their
-    # re-mark landed when nothing changed is the worse failure.
-    refused = client.post(f"/api/teacher/review/{item_id}/resolve", json={"overrideMarks": 3})
-    assert refused.status_code == 422
-    assert client.get("/api/teacher/review").json()["items"], "still open after a refused override"
-
-    accepted = client.post(f"/api/teacher/review/{item_id}/resolve", json={})
-    assert accepted.status_code == 200
-    assert accepted.json()["status"] == "resolved"
+    overridden = client.post(
+        f"/api/teacher/review/{item_id}/resolve",
+        json={"overrideMarks": 3, "note": "Teacher review"},
+    )
+    assert overridden.status_code == 200
+    assert overridden.json()["status"] == "resolved"
+    detail = client.get(f"/api/teacher/review/{item_id}").json()
+    assert detail["isOverridden"] is True
+    assert detail["teacherAwardedMarks"] == 3
+    assert detail["teacherNote"] == "Teacher review"
     assert client.get("/api/teacher/review").json()["items"] == []
 
 
@@ -1553,6 +1556,7 @@ def test_crop_route_returns_a_png_of_the_boxed_region(
     reddish, bluish, total = _colour_counts(got)
     assert bluish == 0, "the crop reaches outside the box -- this is the page, not the region"
     assert reddish / total > 0.6, "the mark inside the box is missing -- this is a failed crop"
+    assert _outline_pixels(got) == 0, "the crop is the answer, unframed: the outline is the page's"
 
     # Padding scales both axes by the same factor, so the crop's aspect ratio
     # is the box's proportion of the page (~1.06 here), not the page's (~0.71).
@@ -2360,7 +2364,7 @@ def test_crop_route_404s_identically_for_a_missing_item_and_a_missing_box(
         "object_missing",
         "no_upload",
         "upload_row_missing",
-        "console_item",
+        "console_scan_or_box_missing",
         "no_such_item",
     }, reasons
 
@@ -2443,24 +2447,25 @@ def test_crop_route_422s_for_a_page_out_of_range_without_rendering(
     assert "page" in resp.json()["detail"].lower()
 
 
-def test_crop_route_refuses_a_console_item(
+def test_crop_route_serves_a_console_item_from_its_stored_scan(
     client: TestClient,
     pg_sessionmaker: sessionmaker[Session],
     class_service: ClassService,
     review_service: ReviewService,
     storage_backend: FakeStorageBackend,
 ) -> None:
-    """Console papers are out of scope for this route (issue #245), so: 404.
-
-    Not because no scan exists -- a console paper's scan is a ``TeacherPaper``
-    upload and its box is often in ``report_json``. Serving it would need a
-    second lookup against ``teacher_paper_visible``, which grants
-    ``platform_admin`` every paper, and this queue deliberately refuses that
-    super-role grant. Widening the crop route to console items would inherit
-    the grant, so the route must not reach one at all.
-    """
+    """Authorized console crops use paper storage without broadening visibility."""
     teacher = _seed_user(pg_sessionmaker, Role.teacher)
-    _seed_console_paper(pg_sessionmaker, uploader=teacher)
+    question = _question("5b", awarded=1, maximum=4, needs_review=True)
+    question.source_box = SourceBox(page=_MARKED_PAGE, box=list(_MARK_BOX))
+    paper_id = _seed_console_paper(pg_sessionmaker, uploader=teacher, questions=[question])
+    with pg_sessionmaker() as session:
+        paper = session.get(TeacherPaper, paper_id)
+        assert paper is not None
+        storage_path = paper.storage_path
+    storage_backend.upload(
+        get_settings().storage.bucket, storage_path, _synthetic_scan(), "application/pdf"
+    )
     attempt_teacher, attempt_item = _seed_boxed_review_item(
         pg_sessionmaker,
         class_service,
@@ -2475,11 +2480,10 @@ def test_crop_route_refuses_a_console_item(
     rows = client.get("/api/teacher/review").json()["items"]
     console = next(row for row in rows if row["source"] == "console_paper")
     resp = client.get(f"/api/teacher/review/{console['itemId']}/crop")
-    assert resp.status_code == 404
-    assert resp.headers["content-type"] != "image/png"
+    assert resp.status_code == 200
+    assert resp.headers["content-type"] == "image/png"
+    assert resp.content.startswith(b"\x89PNG\r\n\x1a\n")
 
-    # The attempt-backed half of the same queue does serve an image, so the
-    # 404 above is about the item's source and not about the route.
     _auth_as(client, attempt_teacher, Role.teacher)
     assert client.get(f"/api/teacher/review/{attempt_item}/crop").status_code == 200
 
@@ -4418,6 +4422,38 @@ def test_l5_page_route_refuses_a_caller_who_cannot_see_the_student(
     assert allowed.status_code == 200
     assert allowed.headers["content-type"] == "image/png"
     assert allowed.headers["cache-control"] == "private, no-store"
+
+
+@pytest.mark.parametrize(
+    "caller",
+    [Role.teacher, Role.student, Role.parent, Role.school_admin, Role.platform_admin],
+)
+def test_l5_page_route_refuses_every_other_caller_exactly_as_the_crop_route_does(
+    client: TestClient,
+    pg_sessionmaker: sessionmaker[Session],
+    class_service: ClassService,
+    review_service: ReviewService,
+    storage_backend: FakeStorageBackend,
+    caller: Role,
+) -> None:
+    """The whole page is the crop route's authorization, not a second rule: for a teacher
+    with no class link to the student, and for every other role, the two routes answer with
+    one status, one body and one cache header, and neither ever serves an image."""
+    outsider = _seed_user(pg_sessionmaker, caller)
+    _owner, item_id = _seed_boxed_review_item(
+        pg_sessionmaker, class_service, storage=storage_backend, scan=_synthetic_scan()
+    )
+    _use_review_service(client, review_service)
+    _use_storage(client, storage_backend)
+
+    _auth_as(client, outsider, caller)
+    crop = client.get(f"/api/teacher/review/{item_id}/crop")
+    page = client.get(f"/api/teacher/review/{item_id}/page")
+    assert page.status_code == crop.status_code
+    assert page.status_code in (403, 404)
+    assert page.content == crop.content
+    assert page.headers.get("cache-control") == crop.headers.get("cache-control")
+    assert not page.content.startswith(b"\x89PNG\r\n\x1a\n")
 
 
 def test_l5_page_route_serves_the_whole_page_with_the_answer_outlined(

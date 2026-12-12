@@ -53,6 +53,8 @@ export function CheckPaper({ detect, detecting, detectFailed, detectError, billi
   onDownload: () => void
 }) {
   const paper = detect?.paper ?? null
+  // A held earlier result must not show its refusal while a fresh read is under way.
+  const refusal = detecting ? null : (detect?.refusal ?? null)
   const noScheme = detect?.schemeSource === "none"
   const canConfirm = Boolean(paper) || detect?.schemeSource === "own"
   const detectBlock = detecting ? null : parseUsageBlock(detectError)
@@ -97,6 +99,14 @@ export function CheckPaper({ detect, detecting, detectFailed, detectError, billi
   // puts the pages in the right-hand column, beside everything else.
   const rest = picker ? (
     <PaperPicker {...picker} kept={{ count: pageCount ?? 0, thumbs: pageThumbs.filter((u): u is string => u !== null) }} />
+  ) : refusal ? (
+    // Outside the subject's window: said here, where the paper is picked, instead of "no mark scheme".
+    <>
+      <InlineAlert tone="info">{refusal}</InlineAlert>
+      <div className="relative mt-auto grid gap-2 bg-surface tablet:bg-transparent">
+        <button id="change-paper" type="button" className={btnPrimary} onClick={onChange}>No, change paper</button>
+      </div>
+    </>
   ) : noScheme ? (
     <>
       <InlineAlert sub="Add it and we’ll mark against it.">We don’t have the mark scheme for this paper yet.</InlineAlert>

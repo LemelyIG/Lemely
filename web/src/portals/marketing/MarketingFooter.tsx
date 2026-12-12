@@ -1,9 +1,11 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S5 R4 V4 */
 import { Link } from 'react-router-dom'
 import { BrandLockup } from '@/components/ui/brand-lockup'
-import { marketingLinks } from './content'
+import { marketingLinks, publicPageMetadata } from './content'
 import { sectionLinks } from './MarketingHeader'
-import { publicPages } from './publicPages'
+
+/* Path and title only: the page bodies in `publicPages.ts` load with their own route, not with this footer. */
+const footerPages = Object.values(publicPageMetadata)
 
 export function MarketingFooter() {
   return (
@@ -35,7 +37,7 @@ export function MarketingFooter() {
           </nav>
           <nav aria-label="About and policies">
             <span className="brand-label">ABOUT &amp; POLICIES</span>
-            {publicPages.map(({ path, title }) => (
+            {footerPages.map(({ path, title }) => (
               <Link key={path} to={path}>{title}</Link>
             ))}
           </nav>

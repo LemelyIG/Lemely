@@ -33,6 +33,8 @@ export interface ResultQuestion {
   awardedMarks: number
   maxMarks: number
   lostMarks: number
+  /** An optional question the student's better ones replace in the paper total. */
+  notCounted?: boolean
   /** 0..1, the marker's confidence in this mark. */
   confidence: number
   feedback: string | null

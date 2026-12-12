@@ -72,6 +72,47 @@ def synthetic_theory_scheme_pdf(
     return data
 
 
+def cover_only_scheme_pdf(paper_code: str | None) -> bytes:
+    """A one-page scheme cover naming ``paper_code`` ("0610/51"), or no paper when ``None``.
+
+    Only the cover: enough for the identity read and for a test that never parses it.
+    """
+    doc = pymupdf.open()
+    cover = doc.new_page(width=_A4[0], height=_A4[1])
+    lines = ["Cambridge IGCSE", "MARK SCHEME"]
+    if paper_code is not None:
+        lines.insert(1, f"SYNTHETIC SUBJECT {paper_code}")
+    lines += ["Maximum Mark: 40", "Published"]
+    for i, line in enumerate(lines):
+        cover.insert_text((72, 80 + 20 * i), line, fontsize=12)
+    data: bytes = doc.tobytes()
+    doc.close()
+    return data
+
+
+#: A Pearson Edexcel mark scheme cover, its lines as in tests/test_pearson_profile.py.
+PEARSON_SCHEME_COVER_LINES = (
+    "Mark Scheme (Results)",
+    "Summer 2025",
+    "Pearson Edexcel International GCSE",
+    "In Mathematics A (4MA1) Paper 2H",
+)
+
+
+def pearson_scheme_pdf() -> bytes:
+    """A one-page Pearson Edexcel 4MA1 mark scheme cover: a subject no catalogue row holds yet.
+
+    Only the cover: enough for the identity read and for a test that never parses it.
+    """
+    doc = pymupdf.open()
+    cover = doc.new_page(width=_A4[0], height=_A4[1])
+    for i, line in enumerate(PEARSON_SCHEME_COVER_LINES):
+        cover.insert_text((72, 80 + 20 * i), line, fontsize=12)
+    data: bytes = doc.tobytes()
+    doc.close()
+    return data
+
+
 def whitespace_bomb_pdf(inflated_bytes: int) -> bytes:
     """One A4 page whose content stream inflates to ``inflated_bytes`` of spaces.
 
@@ -100,4 +141,4 @@ def whitespace_bomb_pdf(inflated_bytes: int) -> bytes:
     )
 
 
-__all__ = ["synthetic_theory_scheme_pdf", "whitespace_bomb_pdf"]
+__all__ = ["cover_only_scheme_pdf", "synthetic_theory_scheme_pdf", "whitespace_bomb_pdf"]

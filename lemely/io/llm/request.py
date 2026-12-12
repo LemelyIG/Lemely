@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from pathlib import Path
 
     from pydantic import BaseModel
@@ -94,17 +95,21 @@ def provider_fingerprint(
     response_schema: type[BaseModel] | None = None,
     image_count: int = 0,
     box_convention: str | None = None,
+    image_max_px: int | None = None,
+    request_ceiling: int | None = None,
 ) -> str:
     """The provider part of a reply's cache key: the single source for it.
 
     Empty for every Gemini model, so no Gemini key moves. A ``claude-`` model adds
     the provider name, the reply cap it is sent with, the page-image fit version and
     the token budget, pixel floor and enhancement that fit uses (each changes the pixels
-    sent; ``image_enhance`` selects the fit version). When ``response_schema`` takes the
-    prompt-JSON route, ``|pj=<PROMPT_JSON_VERSION>`` is appended, since the instruction
-    wording is part of what is sent. A request with more than one image is sent with a
-    page-index label before each (``|pg_lbl=<PAGE_LABEL_VERSION>``). A request that asks
-    for pixel boxes (``box_convention``) is labelled with the image sizes instead, and its
+    sent; ``image_enhance`` selects the fit version), and, when given, the largest long edge
+    and the request token ceiling (flow C1: both change the pixels sent). When
+    ``response_schema`` takes the prompt-JSON route, ``|pj=<PROMPT_JSON_VERSION>`` is
+    appended, since the instruction wording is part of what is sent. A request with more
+    than one image is sent with a page-index label before each
+    (``|pg_lbl=<PAGE_LABEL_VERSION>``). A request that asks for pixel boxes
+    (``box_convention``) is labelled with the image sizes instead, and its
     reply is converted, so it carries ``|pg_lbl=<PAGE_LABEL_SIZED_VERSION>|box=<version>``.
     """
     if not is_anthropic_model(model):
@@ -116,6 +121,10 @@ def provider_fingerprint(
         f"|provider=anthropic|max_tokens={max_output_tokens}|img_fit={image_fit.img_fit_version(enhance=image_enhance)}"
         f"|img_budget={image_token_budget}|img_floor={image_floor_px}"
     )
+    if image_max_px is not None:
+        fingerprint += f"|img_max={image_max_px}"
+    if request_ceiling is not None:
+        fingerprint += f"|ceiling={request_ceiling}"
     if response_schema is not None:
         from lemely.io.providers.claude_schema import PROMPT_JSON_VERSION, prompt_json_for
 
@@ -161,7 +170,13 @@ class LLMRequest:
     timeout_seconds: float | None = None
 
     def fingerprint(
-        self, *, image_token_budget: int, image_floor_px: int, image_enhance: bool
+        self,
+        *,
+        image_token_budget: int,
+        image_floor_px: int,
+        image_enhance: bool,
+        image_max_px: int | None = None,
+        request_ceiling: int | None = None,
     ) -> str:
         """The provider part of this request's cache key (:func:`provider_fingerprint`)."""
         return provider_fingerprint(
@@ -173,4 +188,56 @@ class LLMRequest:
             response_schema=self.response_schema,
             image_count=len(self.images),
             box_convention=self.box_convention,
+            image_max_px=image_max_px,
+            request_ceiling=request_ceiling,
         )
+
+
+#: The measured fin4 request: this many output tokens (thinking included), adaptive
+#: thinking, this effort. Fixed, not read from settings: a different value is a different
+#: candidate (plan, "Fin4 contract and evidence").
+SCHEME_MAX_OUTPUT_TOKENS = 16_000
+SCHEME_EFFORT: Literal["low"] = "low"
+#: The scheme task's one tag. The verifier call is billed on the same line, apart by phase.
+SCHEME_TASK_TAG = "mark_scheme"
+
+
+class SchemePageLike(Protocol):
+    """One mark-scheme page as the scheme request reads it.
+
+    ``png`` is None for the text-only (verifier) view of a page. ``Fin4Page``
+    (``lemely.io.scheme_parse_input``) meets this.
+    """
+
+    @property
+    def number(self) -> int: ...
+
+    @property
+    def text(self) -> str: ...
+
+    @property
+    def png(self) -> bytes | None: ...
+
+
+def scheme_page_label(number: int, total: int) -> str:
+    """The text that heads a page's extracted text in a scheme request."""
+    return f"[PDF page {number} of {total}: extracted text]\n"
+
+
+@dataclass(frozen=True, kw_only=True)
+class MarkSchemeRequest:
+    """One mark-scheme generation: the system text, the pages, then the user text.
+
+    Content order is, for every page, its labelled extracted text and (with
+    ``with_images``) its PNG, then ``user`` as the last block. ``system`` goes out as one
+    cached text block, whole as given: the caller owns the prompt and the schema
+    instruction. ``phase`` (``full``, ``resend``, ``fixq3``, ``redo``, ``retry``,
+    ``verify``) is recorded with the spend. ``GeminiClient.complete_mark_scheme`` sends it.
+    """
+
+    system: str
+    user: str
+    pages: Sequence[SchemePageLike]
+    with_images: bool
+    phase: str = "full"
+    task_tag: Literal["mark_scheme"] = "mark_scheme"

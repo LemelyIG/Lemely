@@ -11,6 +11,7 @@ export const SESSION_SHORT: Record<string, string> = {
   "Oct/Nov": "Oct/Nov",
   "Feb/Mar": "Feb/Mar",
   Specimen: "Specimen",
+  January: "Jan",
 }
 
 export type StudentDetailState = "empty" | "sparse" | "normal"

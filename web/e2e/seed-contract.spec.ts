@@ -174,6 +174,14 @@ const SHAPE: Record<string, "string" | "number"> = {
   // its own test below.
   "deletion.reviewItemId": "string",
   "deletion.consolePaperId": "string",
+  ...account("markPapers.student"),
+  "markPapers.processingPaperId": "string",
+  "markPapers.reviewPaperId": "string",
+  "markPapers.reviewItemId": "string",
+  "markPapers.waitingPaperId": "string",
+  "markPapers.releasedPaperId": "string",
+  "markPapers.releasedBatchId": "string",
+  "markPapers.releasedAttemptId": "string",
 
   // Tutoring marketplace (T29). The `outcomes.insufficient` counts are null by
   // design and the bookings/grants shapes beyond ids are checked below.
@@ -244,6 +252,7 @@ const TOP_LEVEL_KEYS = [
   "studyPlan",
   "engagement",
   "deletion",
+  "markPapers",
   "tutoring",
 ] as const
 

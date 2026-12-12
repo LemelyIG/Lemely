@@ -88,7 +88,7 @@ export function PracticeHub() {
         />
       )}
 
-      {subjectCode ? (
+      {subjectCode && !hub.isRetired(subjectCode) ? (
         <SetBuilderSheet
           key={subjectCode}
           subjects={hub.builderSubjects}

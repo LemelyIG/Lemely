@@ -247,6 +247,7 @@ def get_class_exam(
                 maximumMarks=q.maximum,
                 averagePercent=q.average_percent,
                 blankCount=q.blank_count,
+                notCounted=q.not_counted,
             )
             for q in summary.questions
         ],
@@ -275,6 +276,7 @@ def get_class_exam(
                         awarded=c.awarded,
                         maximum=c.maximum,
                         questionResultId=c.question_result_id,
+                        notCounted=c.not_counted,
                     )
                     for c in p.cells
                 ],
@@ -328,6 +330,7 @@ def get_exam_question_answers(
         topic=stat.topic,
         maximumMarks=stat.maximum,
         averagePercent=stat.average_percent,
+        notCounted=stat.not_counted,
         answers=rows,
     )
 
@@ -419,7 +422,8 @@ def get_student_paper(
                 topic=q.topic,
                 awarded=q.awarded,
                 maximum=q.maximum,
-                marksLost=q.maximum - (q.awarded or 0),
+                marksLost=0 if q.not_counted else q.maximum - (q.awarded or 0),
+                notCounted=q.not_counted,
                 reviewReason=student_safe_review_reason(q.review_reason),
                 reviewItemId=q.review_item_id,
                 studentAnswer=q.student_answer,

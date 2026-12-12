@@ -20,7 +20,6 @@ import type {
   ClassAnalytics,
   ClassDetail,
   ClassInviteCode,
-  ClassPapers,
   ClassSummary,
   CreateClassRequest,
   CreateQuizAssignmentRequest,
@@ -440,6 +439,8 @@ export function useReviewItemImage(
   itemId: string | undefined,
   kind: "crop" | "page",
   enabled: boolean,
+  /** Bump to ask again after a failure: it is part of the fetch's identity, nothing else. */
+  retryKey = 0,
 ): ReviewItemCrop {
   const [fetched, setFetched] = useState<FetchedCrop | null>(null)
   const [failedFor, setFailedFor] = useState<string | null>(null)
@@ -486,7 +487,7 @@ export function useReviewItemImage(
       cancelled = true
       if (objectUrl !== null) URL.revokeObjectURL(objectUrl)
     }
-  }, [itemId, kind, enabled])
+  }, [itemId, kind, enabled, retryKey])
 
   // A decoded 2xx blob can still fail to render (see this hook's own doc).
   // The functional updater reads the CURRENT `fetched` without needing it in
@@ -955,7 +956,9 @@ export function usePapers(): UseQueryResult<PaperList, Error> {
     queryKey: ["teacher", "papers"],
     queryFn: () => request<PaperList>("/papers"),
     refetchInterval: (query) =>
-      query.state.data?.papers.some((p) => IN_FLIGHT.has(p.kind)) ? PAPER_POLL_MS : false,
+      query.state.data?.papers.some((p) => IN_FLIGHT.has(p.kind) || p.lifecycle === "processing" || p.link?.state === "reading")
+        ? PAPER_POLL_MS
+        : false,
   })
 }
 
@@ -1173,15 +1176,6 @@ export function useRestoreTeacherPaper(): UseMutationResult<void, Error, { paper
 }
 
 // ── Class-scoped paper visibility (controller addition, Task 13's review) ─
-
-/** `GET /classes/{classId}/papers` — every rostered paper, with unshared state visible. */
-export function useClassPapers(classId: string | undefined): UseQueryResult<ClassPapers, Error> {
-  return useQuery({
-    queryKey: ["teacher", "class", classId, "papers"],
-    queryFn: () => request<ClassPapers>(`/classes/${classId}/papers`),
-    enabled: !!classId,
-  })
-}
 
 /**
  * `POST /classes/{classId}/papers/{attemptId}/unshare` → 204. Hides one

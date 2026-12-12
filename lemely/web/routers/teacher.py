@@ -39,6 +39,7 @@ from fastapi import (
     Depends,
     File,
     Form,
+    Header,
     HTTPException,
     Query,
     Request,
@@ -87,6 +88,11 @@ from lemely.db.at_risk_repo import (
     AtRiskAcknowledgementRow,
     AtRiskAckOwnershipError,
     AtRiskAckService,
+)
+from lemely.db.catalogue_repo import (
+    INACTIVE_SUBJECT_MESSAGE,
+    CatalogueService,
+    PaperRefusedError,
 )
 from lemely.db.class_repo import ClassService, RosterEntry
 from lemely.db.deletion_repo import (
@@ -149,6 +155,7 @@ from lemely.web.deps import (
     get_at_risk_ack_service,
     get_auth_context,
     get_boundary_store,
+    get_catalogue_service,
     get_class_service,
     get_exam_cells_repo,
     get_gemini_client,
@@ -200,7 +207,10 @@ from lemely.web.schemas_teacher import (
     OverviewDTO,
     PaperDetailDTO,
     PaperKind,
+    PaperLifecycle,
+    PaperLinkDTO,
     PaperListDTO,
+    PaperProgressDTO,
     PaperSummaryDTO,
     PipelineStepDTO,
     PreviewQuestionDTO,
@@ -232,6 +242,7 @@ from lemely.web.services.upload_batches import (
     student_options,
 )
 from lemely.web.upload_utils import (
+    IDEMPOTENCY_KEY_RE,
     SANDBOX_FAILED_DETAIL,
     SCHEME_PARSE_UNAVAILABLE_DETAIL,
     check_scan_geometry,
@@ -658,6 +669,60 @@ GRADING_FAILED_MESSAGE = "Grading failed. Please try again."
 DETECTION_FAILED_MESSAGE = "Could not read this scan's exam details."
 
 
+class _PaperIdentity(Protocol):
+    subject_code: str
+    paper_number: int
+    paper_variant: int
+
+    @property
+    def session_month(self) -> str: ...
+
+    @property
+    def session_year(self) -> int | None: ...
+
+
+def _identity_refusal(
+    catalogue: CatalogueService,
+    identity: _PaperIdentity,
+    *,
+    judge_window: bool,
+    own_scheme: bool = False,
+) -> str | None:
+    """Why a stored or detected identity is refused, or ``None``.
+
+    The window is judged only for the identity the paper was picked by (its scan, or the exam
+    chosen for it): a scheme or a grade already stored for a paper exists, so it is not too new,
+    and it is not the identity a person picked. A paper with the teacher's own scheme attached
+    is never "too old" (owner decision 147); too new still applies.
+    """
+    if judge_window:
+        return catalogue.marking_refusal(
+            identity.subject_code,
+            identity.paper_number,
+            identity.session_month,
+            identity.session_year,
+            identity.paper_variant,
+            own_scheme=own_scheme,
+        )
+    return catalogue.marking_refusal(identity.subject_code, identity.paper_number)
+
+
+def _stored_identities(
+    row: TeacherPaperRow, detected: _PaperIdentity | None = None
+) -> list[_PaperIdentity]:
+    """Every subject/paper a paper is known by: detected scan, saved scheme, saved grade.
+
+    Each is checked against the catalogue on its own: one allowed identity never
+    vouches for another that names a retired subject or a practical paper.
+    """
+    candidates: list[_PaperIdentity | None] = [
+        detected or row.metadata,
+        row.mark_scheme.metadata if row.mark_scheme else None,
+        row.report.correction.metadata if row.report else None,
+    ]
+    return [identity for identity in candidates if identity is not None]
+
+
 def _run_grading_job(
     paper_id: uuid.UUID,
     settings: Settings,
@@ -667,6 +732,7 @@ def _run_grading_job(
     gemini_client: GeminiClient,
     corpus: SchemeCorpusRepository,
     *,
+    catalogue: CatalogueService,
     job: MeteredJob,
     claim_token: datetime | None,
 ) -> None:
@@ -725,7 +791,7 @@ def _run_grading_job(
     instead: the same guard,
     and the paper fails with :data:`USAGE_UNAVAILABLE_MESSAGE` (charged 0, no model call).
     """
-    from lemely.web.routers.student import resolve_mark_scheme
+    from lemely.web.routers.student import require_scheme_paper_markable, resolve_mark_scheme
     from lemely.web.services.grading import (
         TEACHER_BINDING_HELD_MESSAGE,
         BindingHeldError,
@@ -831,10 +897,54 @@ def _run_grading_job(
                                     message=DETECTION_FAILED_MESSAGE,
                                 )
 
+                    # Retired subjects are read-only, practical papers unmarkable, and a paper
+                    # outside its subject's window (too old, no public scheme yet) is refused
+                    # with its own sentence: refused from the scan's identity, then (below) from
+                    # the attached scheme's cover when the scan names none, and once more from
+                    # the scheme that resolves (a scheme can differ from its scan). Nothing is
+                    # charged.
+                    picked = metadata or row.metadata
+
+                    def refused(identity: _PaperIdentity | None) -> bool:
+                        reason = (
+                            _identity_refusal(
+                                catalogue,
+                                identity,
+                                judge_window=identity is picked,
+                                own_scheme=sibling is not None,
+                            )
+                            if identity is not None
+                            else None
+                        )
+                        if reason is None:
+                            return False
+                        # A regrade's earlier grade stays visible; only the re-mark is refused.
+                        repo.refuse(paper_id, reason, run_token=claim_token)
+                        job.abandon()
+                        return True
+
+                    if any(refused(identity) for identity in _stored_identities(row, metadata)):
+                        return
+
+                    # A scan whose exam could not be read is placed by the scheme attached beside
+                    # it, read for its paper code alone (free) and decided the same way, before
+                    # that scheme is parsed: its parse can reach a paid model call. A scheme that
+                    # names no paper is never parsed blind (owner decision 98). A paper that
+                    # already holds its parsed scheme (a regrade) parses nothing, so reads nothing.
+                    if metadata is None and row.mark_scheme is None and sibling is not None:
+                        try:
+                            require_scheme_paper_markable(catalogue, sibling)
+                        except PaperRefusedError as exc:
+                            repo.refuse(paper_id, str(exc), run_token=claim_token)
+                            job.abandon()
+                            return
+
                     repo.set_stage(paper_id, "scheme")
                     scheme = row.mark_scheme or resolve_mark_scheme(
                         sibling, corpus, settings, gemini_client, metadata=metadata
                     )
+                    if scheme is not None and refused(scheme.metadata):
+                        return
                     if scheme is None:
                         repo.fail(paper_id, NO_SCHEME_MESSAGE, run_token=claim_token)
                         job.abandon()
@@ -927,7 +1037,9 @@ def _start_run_if_claimed(
     gemini_client: GeminiClient,
     corpus: SchemeCorpusRepository,
     *,
+    catalogue: CatalogueService,
     job: MeteredJob,
+    first_run_only: bool = False,
 ) -> bool:
     """Claim the run on the row; if this instance won, submit it to the local pool.
 
@@ -937,6 +1049,10 @@ def _start_run_if_claimed(
     fired from two browser tabs, or two Cloud Run instances answering the same
     request, cannot double-mark the same scan.
 
+    ``first_run_only`` narrows the claim to a paper no run has ever claimed
+    (``claim_first_run``), for a retried upload: ``claim_run`` also takes a
+    ``failed`` or ``complete`` paper (a regrade), which a retry must never do.
+
     A lost claim releases ``job``'s hold: the request that won holds its own. A
     won claim hands ``job`` and the claim's ``run_started_at`` token to the pool,
     whose run settles or releases it (a superseded run releases). A job
@@ -944,7 +1060,8 @@ def _start_run_if_claimed(
     first) keeps its hold until the usage sweeper expires it at the job's
     ``expires_at`` (the action's timeout plus slack), which releases it uncharged.
     """
-    if not repo.claim_run(paper_id):
+    claimed = repo.claim_first_run(paper_id) if first_run_only else repo.claim_run(paper_id)
+    if not claimed:
         job.release()
         return False
     # The token the claim just stamped. Read straight after winning: another claim
@@ -959,6 +1076,7 @@ def _start_run_if_claimed(
         history_store,
         gemini_client,
         corpus,
+        catalogue=catalogue,
         job=job,
         claim_token=claim_token,
     )
@@ -1154,6 +1272,57 @@ def _student_delta(history: StudentHistory) -> float | None:
 # ---------------------------------------------------------------------------
 
 
+async def _start_run_a_failed_upload_left_unstarted(
+    paper_id: uuid.UUID,
+    actor: TeamActor,
+    settings: Settings,
+    repo: TeacherPaperRepository,
+    storage: StorageBackend,
+    history_store: HistoryStoreProtocol,
+    gemini_client: GeminiClient,
+    corpus: SchemeCorpusRepository,
+    meter: UsageMeter,
+    catalogue: CatalogueService,
+) -> None:
+    """Start the run of a paper an earlier request committed but never began marking.
+
+    The first request's row was stored and its claim raised before it won (the hold was
+    given back, the client saw a 500), so its retry finds a ``pending`` paper no run has
+    claimed. This holds the estimate again and starts that run; nothing is read or stored.
+    ``claim_first_run`` is one conditional ``UPDATE`` that admits only such a paper, so a retry
+    that races the first request, or another retry, starts exactly one run, even when the
+    first request's run has already ended: a lost claim releases the retry's hold. A run that
+    won its claim and then failed to reach the pool is not covered here: its paper is
+    ``processing``, so this finds nothing to start.
+
+    ``awaiting_first_run`` is only the cheap look that spares a retry of a paper whose run is
+    under way a hold; the claim is what decides.
+    """
+    if not await anyio.to_thread.run_sync(repo.awaiting_first_run, paper_id):
+        return
+    usage = await anyio.to_thread.run_sync(
+        meter.authorize, request_from_team(actor, MeteredAction.MARK_PAPER)
+    )
+    job = await anyio.to_thread.run_sync(meter.reserve, usage)
+    try:
+        _start_run_if_claimed(
+            paper_id,
+            settings,
+            repo,
+            storage,
+            history_store,
+            gemini_client,
+            corpus,
+            catalogue=catalogue,
+            job=job,
+            first_run_only=True,
+        )
+    except BaseException:
+        with anyio.CancelScope(shield=True):
+            await anyio.to_thread.run_sync(job.release)
+        raise
+
+
 @router.post("/papers/upload", response_model=UploadResponseDTO)
 async def upload_paper(
     actor: Annotated[TeamActor, Depends(_TEAM_MARK)],
@@ -1164,17 +1333,26 @@ async def upload_paper(
     gemini_client: Annotated[GeminiClient, Depends(get_gemini_client)],
     corpus: Annotated[SchemeCorpusRepository, Depends(get_scheme_corpus_repo)],
     batches: Annotated[UploadBatchRepository, Depends(get_upload_batch_repo)],
+    catalogue: Annotated[CatalogueService, Depends(get_catalogue_service)],
     meter: Annotated[UsageMeter, Depends(get_usage_meter)],
     scan: Annotated[UploadFile, File()],
     mark_scheme: Annotated[UploadFile | None, File()] = None,
     crops: Annotated[str | None, Form()] = None,
     batch_id: Annotated[uuid.UUID | None, Form()] = None,
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> UploadResponseDTO:
     """Store the scan (+ optional scheme) in object storage, insert the row, start marking.
 
     The paper joins the upload batch ``batch_id`` (the uploader's own and still open, else a
     404 or 409 before anything is stored), or a batch of one made with it. A paper with no
     scheme of its own takes the batch's.
+
+    ``Idempotency-Key`` is optional but, when sent, dedupes retries of the *same* upload for the
+    uploader: a hit returns the first paper with this same 200 shape, before anything is read,
+    stored, held or started, so a retried upload makes no second paper, scan object or run. Two
+    requests that race with one key make one paper: the loser removes the objects it stored
+    (every request names its own keys, so the winner's scan is never the one removed), gives its
+    hold back and answers with the winner's paper. A paper deleted since frees its key.
 
     Keys: ``teacher/{uploaded_by}/{paper_id}/{safe_name}`` and a fixed
     ``mark_scheme.pdf`` sibling (spec §4.1). ``jobId`` equals ``paperId`` — the
@@ -1197,10 +1375,32 @@ async def upload_paper(
     """
     auth = actor.auth
     uploaded_by, _ = _viewer(auth)
+    if idempotency_key is not None and not IDEMPOTENCY_KEY_RE.fullmatch(idempotency_key):
+        raise HTTPException(status_code=422, detail="Malformed Idempotency-Key header")
     try:
         page_crops = parse_page_crops(crops)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if idempotency_key is not None:
+        first = await anyio.to_thread.run_sync(
+            functools.partial(
+                repo.find_by_idempotency_key, uploaded_by=uploaded_by, key=idempotency_key
+            )
+        )
+        if first is not None:
+            await _start_run_a_failed_upload_left_unstarted(
+                first,
+                actor,
+                settings,
+                repo,
+                storage,
+                history_store,
+                gemini_client,
+                corpus,
+                meter,
+                catalogue,
+            )
+            return UploadResponseDTO(jobId=str(first), paperId=str(first), detected=[])
     batch: BatchRow | None = None
     if batch_id is not None:
         try:
@@ -1251,7 +1451,7 @@ async def upload_paper(
             scheme_key = batch.scheme_storage_path
 
         try:
-            await anyio.to_thread.run_sync(
+            created_id = await anyio.to_thread.run_sync(
                 functools.partial(
                     repo.create,
                     paper_id=paper_id,
@@ -1264,6 +1464,7 @@ async def upload_paper(
                     batch_id=batch_id,
                     own_batch=batch_id is None,
                     page_crops=[c.model_dump(mode="json") for c in page_crops],
+                    idempotency_key=idempotency_key,
                 )
             )
         except (BatchNotFoundError, BatchReleasedError) as exc:
@@ -1271,10 +1472,27 @@ async def upload_paper(
             # request stored. The batch's own scheme is not this request's to delete.
             await _discard_objects(storage, settings.storage.bucket, scan_key, own_scheme_key)
             raise _batch_unavailable(exc, str(batch_id)) from None
+        if created_id != paper_id:
+            # A concurrent request with the same key won the insert: its row is the paper. What
+            # this request stored sits under its own ``paper_id`` and is referenced by nothing
+            # (the winner's scan is another object, left alone), no run is started for it, and
+            # its hold is given back like any other failure's.
+            await _discard_objects(storage, settings.storage.bucket, scan_key, own_scheme_key)
+            with anyio.CancelScope(shield=True):
+                await anyio.to_thread.run_sync(job.release)
+            return UploadResponseDTO(jobId=str(created_id), paperId=str(created_id), detected=[])
         # Marking starts here, not when a browser asks for it. A teacher who
         # uploads and immediately closes the tab still gets a graded paper.
         _start_run_if_claimed(
-            paper_id, settings, repo, storage, history_store, gemini_client, corpus, job=job
+            paper_id,
+            settings,
+            repo,
+            storage,
+            history_store,
+            gemini_client,
+            corpus,
+            catalogue=catalogue,
+            job=job,
         )
     except BaseException:
         # A ledger transaction: off the event loop (D6.13), and shielded so a
@@ -1647,7 +1865,34 @@ def _run_cover_retry(
         current_run_id.reset(token)
 
 
-def _paper_summary(row: TeacherPaperRow, viewer_id: uuid.UUID) -> PaperSummaryDTO:
+def _lifecycle(
+    row: TeacherPaperRow, kind: PaperKind, *, open_reviews: int, batch_released: bool
+) -> PaperLifecycle:
+    """Where a paper is on its way to the student.
+
+    A finished review is not "needs review": a graded paper with no open review item waits
+    for its batch to be released. Released wins once the batch is released or a released
+    attempt exists.
+    """
+    if kind == "failed":
+        return "failed"
+    if kind in ("processing", "queued"):
+        return "processing"
+    if batch_released or row.result_attempt_id is not None:
+        return "released"
+    return "review" if open_reviews > 0 else "waiting"
+
+
+def _paper_summary(
+    row: TeacherPaperRow,
+    viewer_id: uuid.UUID,
+    *,
+    open_reviews: int = 0,
+    open_review_questions: int = 0,
+    review_item_id: uuid.UUID | None = None,
+    batch_released: bool = False,
+    roster: Mapping[uuid.UUID, RosterStudent] | None = None,
+) -> PaperSummaryDTO:
     """Build the grid-card DTO for one stored paper.
 
     ``canDelete`` mirrors the uploader-only rule ``DELETE /papers/{id}``
@@ -1656,6 +1901,30 @@ def _paper_summary(row: TeacherPaperRow, viewer_id: uuid.UUID) -> PaperSummaryDT
     kind = _row_kind(row)
     can_delete = row.uploaded_by == viewer_id
     report = row.report if kind in ("graded", "review") else None
+    lifecycle = _lifecycle(row, kind, open_reviews=open_reviews, batch_released=batch_released)
+    link = effective_link(row, roster or {}) if row.uploaded_by == viewer_id else None
+    shared = {
+        "lifecycle": lifecycle,
+        "openReviewCount": open_reviews,
+        "openReviewQuestionCount": open_review_questions,
+        "reviewItemId": None if review_item_id is None else str(review_item_id),
+        "batchId": None if row.batch_id is None else str(row.batch_id),
+        "link": None
+        if link is None
+        else PaperLinkDTO(
+            state=link.state,
+            studentId=None if link.student is None else link.student.studentId,
+            studentName=None if link.student is None else link.student.displayName,
+        ),
+        "stage": row.stage,
+        "progress": None
+        if row.progress is None
+        else PaperProgressDTO(done=row.progress[0], total=row.progress[1]),
+        "uploadedAt": row.created_at,
+        "attemptId": str(row.result_attempt_id)
+        if lifecycle == "released" and row.result_attempt_id is not None
+        else None,
+    }
     if report is None:
         return PaperSummaryDTO(
             id=str(row.id),
@@ -1664,6 +1933,7 @@ def _paper_summary(row: TeacherPaperRow, viewer_id: uuid.UUID) -> PaperSummaryDT
             status="Failed" if kind == "failed" else kind.capitalize(),
             error=_row_error(row),
             canDelete=can_delete,
+            **shared,
         )
     correction = report.correction
     # Finding E (US-039 consumer-fixes brief): the minimum must be over
@@ -1689,23 +1959,24 @@ def _paper_summary(row: TeacherPaperRow, viewer_id: uuid.UUID) -> PaperSummaryDT
         awardedMarks=correction.awarded_marks,
         maxMarks=correction.maximum_marks,
         confidence=round(min_conf, 2),
-        needsReview=correction.needs_teacher_review,
+        needsReview=open_reviews > 0,
         canDelete=can_delete,
+        **shared,
     )
 
 
-def _batch_tabs(rows: list[TeacherPaperRow]) -> list[BatchTabDTO]:
-    """Compute live batch-filter tab counts from the visible papers."""
-    kinds = [_row_kind(r) for r in rows]
-    total = len(kinds)
-    review = sum(1 for k in kinds if k == "review")
-    graded = sum(1 for k in kinds if k == "graded")
-    processing = sum(1 for k in kinds if k in {"processing", "queued"})
+def _batch_tabs(summaries: list[PaperSummaryDTO]) -> list[BatchTabDTO]:
+    """Live tab counts. A failed paper shows under All only."""
+
+    def count(lifecycle: str) -> str:
+        return str(sum(1 for p in summaries if p.lifecycle == lifecycle))
+
     return [
-        BatchTabDTO(id="all", label="All", count=str(total)),
-        BatchTabDTO(id="review", label="Need review", count=str(review)),
-        BatchTabDTO(id="graded", label="Auto-graded", count=str(graded)),
-        BatchTabDTO(id="processing", label="Processing", count=str(processing)),
+        BatchTabDTO(id="all", label="All", count=str(len(summaries))),
+        BatchTabDTO(id="processing", label="Marking", count=count("processing")),
+        BatchTabDTO(id="review", label="Needs review", count=count("review")),
+        BatchTabDTO(id="waiting", label="Waiting to release", count=count("waiting")),
+        BatchTabDTO(id="released", label="Released", count=count("released")),
     ]
 
 
@@ -1718,10 +1989,26 @@ def list_papers(
     auth = actor.auth
     viewer_id, viewer_role = _viewer(auth)
     rows = repo.list_visible(viewer_id=viewer_id, viewer_role=viewer_role)
-    return PaperListDTO(
-        papers=[_paper_summary(r, viewer_id) for r in rows],
-        tabs=_batch_tabs(rows),
-    )
+    paper_ids = [r.id for r in rows]
+    open_reviews = repo.open_review_counts(paper_ids)
+    open_review_questions = repo.open_review_question_counts(paper_ids)
+    first_items = repo.oldest_open_review_item_ids(paper_ids)
+    released = repo.released_batch_ids({r.batch_id for r in rows if r.batch_id is not None})
+    mine = any(r.uploaded_by == viewer_id and r.student_id is not None for r in rows)
+    roster = {s.student_id: s for s in repo.roster_with_classes(viewer_id)} if mine else {}
+    papers = [
+        _paper_summary(
+            r,
+            viewer_id,
+            open_reviews=open_reviews.get(r.id, 0),
+            open_review_questions=open_review_questions.get(r.id, 0),
+            review_item_id=first_items.get(r.id),
+            batch_released=r.batch_id in released,
+            roster=roster,
+        )
+        for r in rows
+    ]
+    return PaperListDTO(papers=papers, tabs=_batch_tabs(papers))
 
 
 @router.post("/papers/{paper_id}/regrade", status_code=202)
@@ -1734,6 +2021,7 @@ def regrade_paper(
     history_store: Annotated[HistoryStoreProtocol, Depends(get_history_store)],
     gemini_client: Annotated[GeminiClient, Depends(get_gemini_client)],
     corpus: Annotated[SchemeCorpusRepository, Depends(get_scheme_corpus_repo)],
+    catalogue: Annotated[CatalogueService, Depends(get_catalogue_service)],
     meter: Annotated[UsageMeter, Depends(get_usage_meter)],
 ) -> dict[str, str]:
     """Queue a paper for (re-)grading and return immediately.
@@ -1753,10 +2041,28 @@ def regrade_paper(
     """
     auth = actor.auth
     row = _require_paper(repo, auth, paper_id)
+    # Retired subjects are read-only, and that covers re-marking. Before any hold is taken.
+    for identity in _stored_identities(row):
+        reason = _identity_refusal(
+            catalogue,
+            identity,
+            judge_window=identity is row.metadata,
+            own_scheme=row.scheme_storage_path is not None,
+        )
+        if reason is not None:
+            raise HTTPException(status_code=409, detail=reason)
     job = meter.reserve(meter.authorize(request_from_team(actor, MeteredAction.REGRADE)))
     try:
         _start_run_if_claimed(
-            row.id, settings, repo, storage, history_store, gemini_client, corpus, job=job
+            row.id,
+            settings,
+            repo,
+            storage,
+            history_store,
+            gemini_client,
+            corpus,
+            catalogue=catalogue,
+            job=job,
         )
     except BaseException:
         job.release()
@@ -2479,6 +2785,7 @@ def _build_quiz_metered(
     count: int,
     topics: list[str] | None,
     persist: Callable[[GeneratedQuiz, set[str]], None] | None = None,
+    catalogue: CatalogueService,
 ) -> tuple[GeneratedQuiz, set[str]]:
     """Run :func:`_build_quiz` as the metered job the route reserved the hold for.
 
@@ -2492,6 +2799,11 @@ def _build_quiz_metered(
     ``persist`` (the generate route's bank write) runs inside the job, on a non-empty quiz,
     before the settle: a write that fails releases the hold, so a 500 never bills.
     """
+    # Retired subjects get no new quiz: refused before the hold, whether the subject
+    # was asked for or inferred from history.
+    resolved_subject = subject_code or _infer_subject_code(history_store) or "0000"
+    if not catalogue.is_active(resolved_subject):
+        raise HTTPException(status_code=422, detail=INACTIVE_SUBJECT_MESSAGE)
     with meter.job(usage) as job:
         quiz, reused_prompts = _build_quiz(
             settings,
@@ -2500,7 +2812,7 @@ def _build_quiz_metered(
             bank_service,
             caller_id,
             school_ids,
-            subject_code=subject_code,
+            subject_code=resolved_subject,
             count=count,
             topics=topics,
         )
@@ -2526,6 +2838,7 @@ def quiz_preview(
     gemini_client: Annotated[GeminiClient, Depends(get_gemini_client)],
     class_service: Annotated[ClassService, Depends(get_class_service)],
     bank_service: Annotated[QuestionBankService, Depends(get_question_bank_service)],
+    catalogue: Annotated[CatalogueService, Depends(get_catalogue_service)],
     subject_code: str = "",
     count: _QuizCount = 4,
     topics: list[str] | None = None,
@@ -2551,6 +2864,7 @@ def quiz_preview(
         subject_code=subject_code,
         count=count,
         topics=topics,
+        catalogue=catalogue,
     )
     return _quiz_to_preview(quiz)
 
@@ -2572,6 +2886,7 @@ def quiz_generate(
     gemini_client: Annotated[GeminiClient, Depends(get_gemini_client)],
     class_service: Annotated[ClassService, Depends(get_class_service)],
     bank_service: Annotated[QuestionBankService, Depends(get_question_bank_service)],
+    catalogue: Annotated[CatalogueService, Depends(get_catalogue_service)],
     subject_code: str = "",
     count: _QuizCount = 5,
     topics: list[str] | None = None,
@@ -2614,6 +2929,7 @@ def quiz_generate(
         count=count,
         topics=topics,
         persist=_persist,
+        catalogue=catalogue,
     )
     return _quiz_to_preview(quiz)
 

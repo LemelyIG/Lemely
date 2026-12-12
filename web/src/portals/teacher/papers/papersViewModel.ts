@@ -10,7 +10,9 @@ import type {
   ExamAnswer,
   ExamStudent,
   GradeCount,
+  StudentPaperQuestion,
 } from "@/lib/classExamTypes"
+import { NOT_COUNTED_CHIP } from "@/lib/notCountedCopy"
 import { subjectFor, targetGradesFor, tierForPapers } from "@/lib/reference"
 import type { ReferenceData } from "@/lib/referenceTypes"
 
@@ -31,7 +33,7 @@ const WEAK = 40
 /**
  * The grades one paper can award, from the served catalogue. A paper code reads "0580/42": the
  * subject, then paper 4 variant 2. Empty while `/api/reference` loads or when the code is unknown,
- * so the histogram then shows only the grades that were actually awarded.
+ * so the histogram then uses the grade counts sent with the exam.
  */
 export function examGrades(reference: ReferenceData | undefined, paperCode: string): string[] {
   const [subjectCode, component = ""] = paperCode.split("/")
@@ -39,6 +41,9 @@ export function examGrades(reference: ReferenceData | undefined, paperCode: stri
   const tier = tierForPapers(subjectFor(reference, subjectCode), Number.isNaN(paper) ? [] : [paper])
   return targetGradesFor(reference, subjectCode, tier)
 }
+
+/** Show all grade buckets returned by the exam API when the catalogue has no ladder for it. */
+export const DEFAULT_EXAM_GRADES: readonly string[] = Object.keys(GRADE_BG)
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
 export type ClassExamsState = "first-run" | "sparse" | "normal"
@@ -89,12 +94,13 @@ export interface HistogramColumn {
 }
 /** A column for every grade the paper can award (`examGrades`), plus any grade that was awarded anyway. */
 export function histogramColumns(counts: GradeCount[], awardable: readonly string[] = []): HistogramColumn[] {
-  const shown = counts.filter((c) => awardable.includes(c.grade) || c.count > 0)
+  const ladder = awardable.length > 0 ? awardable : DEFAULT_EXAM_GRADES
+  const shown = counts.filter((c) => ladder.includes(c.grade) || c.count > 0)
   const tallest = Math.max(1, ...shown.map((c) => c.count))
   return shown.map((c) => ({
     grade: c.grade,
     count: c.count,
-    heightPct: Math.max(6, Math.round((c.count / tallest) * 100)),
+    heightPct: c.count > 0 ? Math.max(6, Math.round((c.count / tallest) * 100)) : 0,
     className: GRADE_BG[c.grade] ?? "bg-outline",
   }))
 }
@@ -135,16 +141,23 @@ export interface LostMarkModel {
   topic: string
   averagePercent: number
   weak: boolean
+  /** No shared paper counts this question: it has no average, so it is never weak or lost. */
+  notCounted?: boolean
 }
 const toLost = (q: ClassExam["questions"][number]): LostMarkModel => ({
   questionId: q.questionId,
   label: `Q${q.questionId}`,
   topic: q.topic ?? "Untitled topic",
   averagePercent: q.averagePercent,
-  weak: q.averagePercent < WEAK,
+  weak: !q.notCounted && q.averagePercent < WEAK,
+  notCounted: q.notCounted === true,
 })
 export function lostMarks(exam: ClassExam, n = 3): LostMarkModel[] {
-  return [...exam.questions].sort((a, b) => a.averagePercent - b.averagePercent).slice(0, n).map(toLost)
+  return exam.questions
+    .filter((q) => !q.notCounted)
+    .sort((a, b) => a.averagePercent - b.averagePercent)
+    .slice(0, n)
+    .map(toLost)
 }
 export function questionBars(exam: ClassExam): LostMarkModel[] {
   return exam.questions.map(toLost)
@@ -161,6 +174,31 @@ export function initials(name: string): string {
 
 /** "+ 1 question with full marks" / "+ 3 questions with full marks". */
 export const fullMarksNote = (count: number): string => `+ ${count} ${count === 1 ? "question" : "questions"} with full marks`
+
+export interface PaperQuestionStatus {
+  label: string
+  /** Colour of the dot beside the label. */
+  tone: "muted" | "lost" | "full"
+}
+
+/**
+ * The label and dot for one question on a student's paper. A question that is waiting for the
+ * teacher always says so, even when it is also left out of the total: that is the one the
+ * teacher has to act on, so it must not read as settled.
+ */
+export function paperQuestionStatus(
+  q: Pick<StudentPaperQuestion, "awarded" | "marksLost" | "notCounted" | "reviewItemId">,
+): PaperQuestionStatus {
+  if (q.notCounted) {
+    return q.reviewItemId
+      ? { label: `To review · ${NOT_COUNTED_CHIP}`, tone: "lost" }
+      : { label: NOT_COUNTED_CHIP, tone: "muted" }
+  }
+  if (q.awarded === null) return { label: "Blank", tone: "muted" }
+  if (q.reviewItemId) return { label: "To review", tone: q.marksLost > 0 ? "lost" : "full" }
+  if (q.marksLost > 0) return { label: `${q.marksLost} lost`, tone: "lost" }
+  return { label: "Full marks", tone: "full" }
+}
 
 export interface StudentRowModel {
   studentId: string

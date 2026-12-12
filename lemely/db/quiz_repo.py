@@ -55,6 +55,7 @@ from sqlalchemy.exc import IntegrityError
 from lemely.core.difficulty import allocate_difficulty
 from lemely.core.history import GRADE_ORDER
 from lemely.core.metered_actions import MAX_ESTIMATE_INPUTS
+from lemely.db.catalogue_repo import INACTIVE_SUBJECT_MESSAGE, is_subject_active
 from lemely.db.models.enums import (
     QuestionDifficulty,
     QuestionSource,
@@ -418,6 +419,8 @@ class QuizService:
                     f"Quiz {quiz_uuid} is not a draft (status={quiz.status.value}); "
                     "its questions cannot be edited"
                 )
+            if not is_subject_active(session, quiz.subject_code):
+                raise QuizValidationError(INACTIVE_SUBJECT_MESSAGE)
             if quiz.pool_source is None:
                 raise QuizValidationError(f"Quiz {quiz_uuid} has no pool source selected yet")
 

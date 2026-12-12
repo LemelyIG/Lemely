@@ -1,0 +1,50 @@
+{
+  "status": "approved: owner decision 128 (2026-12-09) accepts these three files as not published",
+  "note": "Files that no source carries (checked on bestexamhelp.com and papers.xtremepape.rs, both 404). scripts/corpus_coverage.py treats each stem as not expected. Remove an entry the moment its file is added: an exception for a file that exists fails the check.",
+  "exceptions": [
+    {
+      "stem": "0580_s26_ms_41",
+      "reason": "Mark scheme for May/June 2026 paper 41 is not on any fetched source; its question paper is.",
+      "checked": [
+        "bestexamhelp.com: 404",
+        "papers.xtremepape.rs: 404"
+      ],
+      "checked_on": "2026-12-08"
+    },
+    {
+      "stem": "0625_s20_ms_33",
+      "reason": "Mark scheme for May/June 2020 paper 33 is not on any fetched source.",
+      "checked": [
+        "bestexamhelp.com: 404",
+        "papers.xtremepape.rs: 404"
+      ],
+      "checked_on": "2026-12-08"
+    },
+    {
+      "stem": "0625_s20_qp_33",
+      "reason": "Question paper for May/June 2020 paper 33 is not on any fetched source.",
+      "checked": [
+        "bestexamhelp.com: 404",
+        "papers.xtremepape.rs: 404"
+      ],
+      "checked_on": "2026-12-08"
+    }
+  ],
+  "grade_boundary_exceptions_note": "Grade-threshold documents that Cambridge never published. scripts/corpus_coverage.py reads only \"exceptions\" (question papers and mark schemes); these entries document why a reference/grade_boundaries/<code>.json file has no rows for a series.",
+  "grade_boundary_exceptions": [
+    {
+      "subjectCode": "0620",
+      "series": "s20",
+      "sessionYear": 2020,
+      "sessionMonth": "may_june",
+      "status": "NOT_PUBLISHED",
+      "reason": "Cambridge cancelled the May/June 2020 exams (COVID-19) and awarded grades without sitting them, so no grade-threshold document exists for June 2020.",
+      "evidence": "https://www.cambridgeinternational.org/news/news-details/view/update-from-cambridge-international-on-may-june-2020-exams-20200323",
+      "checked": [
+        "pastpapers.papacambridge.com 0620_s20_gt.pdf: 404",
+        "papers.xtremepape.rs 0620_s20_gt.pdf: 404"
+      ],
+      "checked_on": "2026-12-12"
+    }
+  ]
+}

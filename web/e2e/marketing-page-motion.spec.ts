@@ -80,7 +80,7 @@ test('mobile upload shortcut follows scrolling and disappears at the closing act
   await page.locator('#features').scrollIntoViewIfNeeded()
   await page.mouse.wheel(0, -100)
   await expect(upload).toBeVisible()
-  await expect(upload).toHaveAttribute('href', '/signup')
+  await expect(upload).toHaveAttribute('href', '/signup?team=1')
   await page.locator('#start').scrollIntoViewIfNeeded()
   await expect(upload).not.toBeVisible()
 })

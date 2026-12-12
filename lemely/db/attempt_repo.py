@@ -54,7 +54,7 @@ column).
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
@@ -95,6 +95,7 @@ from lemely.db.question_points import derive_point_rows
 from lemely.db.review_queue_rules import low_confidence_review_needed, review_reasons_for
 from lemely.db.review_repo import attempt_has_reviewer
 from lemely.db.session import INCLUDE_DELETED
+from lemely.io.grade_boundaries import stored_source
 from lemely.io.syllabus_topics import get_taxonomy
 
 if TYPE_CHECKING:
@@ -371,9 +372,11 @@ class AttemptRepository:
         meta = correction.metadata
         if prediction is not None:
             percentage = prediction.percentage
-            grade: str | None = prediction.grade
-            predicted_grade: str | None = prediction.grade
-            boundary_source: BoundarySource | None = BoundarySource(prediction.boundary_source)
+            # ``""`` is a component with nothing published to grade against: the mark is
+            # kept, and there is no grade and no boundary source to record.
+            grade: str | None = prediction.grade or None
+            predicted_grade: str | None = prediction.grade or None
+            boundary_source: BoundarySource | None = stored_source(prediction.boundary_source)
             confidence_band = DBConfidenceBand(prediction.confidence.value)
             session_month = month_to_enum(meta.session_month)
             session_year = meta.session_year
@@ -394,6 +397,9 @@ class AttemptRepository:
             paper_variant = None
 
         attempt = Attempt(
+            selection_snapshot=asdict(correction.selection_snapshot)
+            if correction.selection_snapshot is not None
+            else None,
             user_id=owner,
             upload_id=upload_id,
             subject_code=meta.subject_code,
@@ -1014,6 +1020,7 @@ def _to_question_result(cq: CorrectedQuestion) -> QuestionResult:
     """Map one core :class:`CorrectedQuestion` onto a :class:`QuestionResult` row."""
     return QuestionResult(
         question_id=cq.question_id,
+        not_counted=cq.not_counted,
         awarded_marks=cq.awarded_marks,
         maximum_marks=cq.maximum_marks,
         confidence_band=DBConfidenceBand(cq.confidence.value),

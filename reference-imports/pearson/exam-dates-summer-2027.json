@@ -1,0 +1,98 @@
+[
+  {
+    "subjectCode": "4MA1",
+    "sessionMonth": "may_june",
+    "sessionYear": 2027,
+    "paperNumber": 1,
+    "paperVariant": "1F",
+    "zone": "3",
+    "examDate": "2027-05-14",
+    "startsAtLocal": "11:00",
+    "durationMinutes": 120,
+    "source": "https://qualifications.pearson.com/content/dam/pdf/Support/Examination-timetables-for-Edexcel-International-GCSE/int-gcse-summer-2027-final.pdf"
+  },
+  {
+    "subjectCode": "4MA1",
+    "sessionMonth": "may_june",
+    "sessionYear": 2027,
+    "paperNumber": 1,
+    "paperVariant": "1H",
+    "zone": "3",
+    "examDate": "2027-05-14",
+    "startsAtLocal": "11:00",
+    "durationMinutes": 120,
+    "source": "https://qualifications.pearson.com/content/dam/pdf/Support/Examination-timetables-for-Edexcel-International-GCSE/int-gcse-summer-2027-final.pdf"
+  },
+  {
+    "subjectCode": "4MA1",
+    "sessionMonth": "may_june",
+    "sessionYear": 2027,
+    "paperNumber": 2,
+    "paperVariant": "2F",
+    "zone": "3",
+    "examDate": "2027-05-27",
+    "startsAtLocal": "11:00",
+    "durationMinutes": 120,
+    "source": "https://qualifications.pearson.com/content/dam/pdf/Support/Examination-timetables-for-Edexcel-International-GCSE/int-gcse-summer-2027-final.pdf"
+  },
+  {
+    "subjectCode": "4MA1",
+    "sessionMonth": "may_june",
+    "sessionYear": 2027,
+    "paperNumber": 2,
+    "paperVariant": "2H",
+    "zone": "3",
+    "examDate": "2027-05-27",
+    "startsAtLocal": "11:00",
+    "durationMinutes": 120,
+    "source": "https://qualifications.pearson.com/content/dam/pdf/Support/Examination-timetables-for-Edexcel-International-GCSE/int-gcse-summer-2027-final.pdf"
+  },
+  {
+    "subjectCode": "4WM",
+    "sessionMonth": "may_june",
+    "sessionYear": 2027,
+    "paperNumber": 1,
+    "paperVariant": "1F",
+    "zone": "3",
+    "examDate": "2027-05-14",
+    "startsAtLocal": "11:00",
+    "durationMinutes": 120,
+    "source": "https://qualifications.pearson.com/content/dam/pdf/Support/Examination-timetables-for-Edexcel-International-GCSE/int-gcse-summer-2027-final.pdf"
+  },
+  {
+    "subjectCode": "4WM",
+    "sessionMonth": "may_june",
+    "sessionYear": 2027,
+    "paperNumber": 1,
+    "paperVariant": "1H",
+    "zone": "3",
+    "examDate": "2027-05-14",
+    "startsAtLocal": "11:00",
+    "durationMinutes": 120,
+    "source": "https://qualifications.pearson.com/content/dam/pdf/Support/Examination-timetables-for-Edexcel-International-GCSE/int-gcse-summer-2027-final.pdf"
+  },
+  {
+    "subjectCode": "4WM",
+    "sessionMonth": "may_june",
+    "sessionYear": 2027,
+    "paperNumber": 2,
+    "paperVariant": "2F",
+    "zone": "3",
+    "examDate": "2027-05-27",
+    "startsAtLocal": "11:00",
+    "durationMinutes": 120,
+    "source": "https://qualifications.pearson.com/content/dam/pdf/Support/Examination-timetables-for-Edexcel-International-GCSE/int-gcse-summer-2027-final.pdf"
+  },
+  {
+    "subjectCode": "4WM",
+    "sessionMonth": "may_june",
+    "sessionYear": 2027,
+    "paperNumber": 2,
+    "paperVariant": "2H",
+    "zone": "3",
+    "examDate": "2027-05-27",
+    "startsAtLocal": "11:00",
+    "durationMinutes": 120,
+    "source": "https://qualifications.pearson.com/content/dam/pdf/Support/Examination-timetables-for-Edexcel-International-GCSE/int-gcse-summer-2027-final.pdf"
+  }
+]

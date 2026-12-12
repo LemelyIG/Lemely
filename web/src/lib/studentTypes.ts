@@ -82,7 +82,7 @@ export interface PaperBar {
 }
 
 /** Which `GradeBoundaryStore` rung answered (mirrors `GoalLineDTO.source`). */
-export type BoundarySource = "exact" | "subject_default" | "global_default"
+export type BoundarySource = "exact" | "interpolated" | "subject_default" | "global_default"
 
 /** The goal block on a paper's steps path (mirrors `GoalLineDTO`). `marks` is
  * on `outOf`, the latest attempt's maximum. */

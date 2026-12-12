@@ -15,6 +15,8 @@ import {
   poolHeader,
   primaryActionLabel,
   resolveBody,
+  RULE_SCORED_NOTE,
+  scoredByRule,
   stepDown,
   stepUp,
   toggleTick,
@@ -104,6 +106,24 @@ describe("totals", () => {
     const s = toggleTick(alt, initialMarkState(alt, 0), "x", 5)
     expect(isBlocked(alt, s, "y", 5)).toBe(true)
     expect(toggleTick(alt, s, "y", 5)).toBe(s)
+  })
+  it("treats a best:n group like an either/or group: one tick, an 'or' between members, no stacking", () => {
+    // The 0625 "A3 / C2 / C1" ladder once the exclusive flag moves it from
+    // alt:1 to best:1. The server pays only the highest awarded member, so the
+    // teacher must never be walked to C2 + C1.
+    const ladder = markPointsFrom([
+      wire({ markPointId: "a3", markType: "A", tariff: 3, groupKey: "best:1", groupMaxMarks: 3, ordinal: 0 }),
+      wire({ markPointId: "c2", markType: "C", tariff: 2, groupKey: "best:1", groupMaxMarks: 3, ordinal: 1 }),
+      wire({ markPointId: "c1", markType: "C", tariff: 1, groupKey: "best:1", groupMaxMarks: 3, ordinal: 2 }),
+    ])
+    const s = toggleTick(ladder, initialMarkState(ladder, 0), "c2", 3)
+    expect(s.ticked).toEqual(["c2"])
+    expect(isBlocked(ladder, s, "c1", 3)).toBe(true)
+    expect(toggleTick(ladder, s, "c1", 3)).toBe(s)
+    expect(totalOf(ladder, s, 3)).toBe(2)
+    expect(orBefore(ladder, 1)).toBe(true)
+    expect(orBefore(ladder, 2)).toBe(true)
+    expect(orBefore(ladder, 0)).toBe(false)
   })
   it("blocks unticked points once the question maximum is reached", () => {
     const three = markPointsFrom([
@@ -382,4 +402,43 @@ it("caps breakdown contributions within each mark group", () => {
   const points = markPointsFrom([wire({ markPointId: "a", markType: "M", tariff: 2, groupKey: "pool:1", groupMaxMarks: 2 }), wire({ markPointId: "b", markType: "A", tariff: 2, groupKey: "pool:1", groupMaxMarks: 2 })])
   const result = breakdownOf(points, { ticked: ["a", "b"], touched: true, raw: 0, anchored: false })
   expect((result?.methodMarks ?? 0) + (result?.accuracyMarks ?? 0) + (result?.otherMarks ?? 0)).toBe(2)
+})
+
+describe("a question scored by a scoring rule", () => {
+  // Nested caps and exclusive routes are not in the group columns: the ticks
+  // cannot total the mark, so the teacher sets the number and the ticks are read-only.
+  const rule = (id: string, awarded: boolean, ordinal: number) =>
+    wire({ markPointId: id, awarded, ordinal, groupKey: "rule", groupMaxMarks: null })
+  const points = markPointsFrom([rule("a", true, 0), rule("b", true, 1), rule("c", true, 2)])
+
+  it("tells the teacher in the owner's words (decision 128)", () => {
+    expect(RULE_SCORED_NOTE).toBe("This question has mark limits. Set the mark with − and +.")
+  })
+
+  it("is recognised", () => {
+    expect(scoredByRule(points)).toBe(true)
+    expect(scoredByRule(markPointsFrom([wire({ markPointId: "a" })]))).toBe(false)
+  })
+
+  it("keeps Lemely's mark and never totals the ticks", () => {
+    const s = initialMarkState(points, 2, 2)
+    expect(s.ticked).toEqual([])
+    expect(totalOf(points, s, 2)).toBe(2)
+    const down = stepDown(points, s, 2)
+    expect(totalOf(points, down, 2)).toBe(1)
+    expect(totalOf(points, stepUp(points, down, 2), 2)).toBe(2)
+    expect(canStep(points, s, 2)).toEqual({ down: true, up: false })
+  })
+
+  it("blocks every tick", () => {
+    const s = initialMarkState(points, 1, 2)
+    expect(isBlocked(points, s, "a", 2)).toBe(true)
+    expect(toggleTick(points, s, "a", 2)).toBe(s)
+  })
+
+  it("sends the number with no tick-derived breakdown", () => {
+    const s = stepDown(points, initialMarkState(points, 2, 2), 2)
+    expect(breakdownOf(points, s)).toBeUndefined()
+    expect(resolveBody({ points, state: s, max: 2, lemely: 2, note: "", canAdjust: true })).toEqual({ overrideMarks: 1 })
+  })
 })

@@ -27,7 +27,7 @@ from lemely.accuracy.cost_ladder.runner import (
 from lemely.accuracy.cost_ladder.spend import SpendCapError, SpendCaps
 from lemely.core.schemas import AIMarkResponse, CorrectedQuestion, CorrectionResult, ExamMetadata
 from lemely.io.gemini import CallRecord, UnpricedModelError
-from lemely.runtime.config import Settings
+from lemely.runtime.config import GeminiSettings, Settings
 from lemely.runtime.events import EventType, bus
 from tests.gemini_fakes import pin_pre_flip
 
@@ -957,7 +957,15 @@ def test_reference_rung_drops_a_stale_summary_and_guards_its_label(
 
 def _gemini_with_claude_correction() -> Settings:
     settings = pin_pre_flip(Settings())
-    gemini = settings.gemini.model_copy(update={"correction_model": "claude-haiku-5-5"})
+    gemini = settings.gemini.model_copy(
+        update={
+            "correction_model": "claude-haiku-5-5",
+            # The pin holds the retired Gemini scheme model, which `run_real` re-validates when it
+            # applies the run's overrides and Settings refuses: the parse is Claude-only, so put
+            # the shipped Claude default back. Every other task stays on Gemini.
+            "mark_scheme_model": GeminiSettings.model_fields["mark_scheme_model"].default,
+        }
+    )
     return settings.model_copy(update={"gemini": gemini})
 
 

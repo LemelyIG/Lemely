@@ -1,6 +1,9 @@
 export { faqItems } from './faq-content'
+import { TEAM_SIGN_UP_PATH } from '@/portals/access/team'
+
+/* Landing sign-up skips the coming-soon gate (the backend allow-list still applies). */
 export const marketingLinks = {
-  signup: '/signup',
+  signup: TEAM_SIGN_UP_PATH,
   login: '/login',
   demo: 'mailto:contact@lemelyig.com?subject=Book%20a%20Lemely%20demo',
   contact: 'mailto:contact@lemelyig.com',

@@ -1,0 +1,6 @@
+I'll output the JSON directly, transcribed from the mark scheme pages.
+
+
+I wrote that Bash call as text in my last reply, so nothing ran. The extraction needs no tool: the JSON is the deliverable, so I'm reissuing it with corrections. I also found mark-sum errors in the earlier version. Questions 6 and 7 summed to more than their marks, so I raised their totals to match the printed codes. I also split 8a(ii) and 10a(ii) into separate code points. `paper_type` is a best guess, since "Paper 2" isn't one of the listed cover titles.
+
+{"abbreviation_legend":{"A":"Acceptable alternative answer","AVP":"Alternative valid point","AW":"Alternative wording","FT":"Follow-through after error","I":"Ignore this - neither credited nor penalised","MP":"Mark point","R":"Do not accept this answer","SC":"Special case","allow":"Acceptable phrasing variant","bo":"Benefit of the doubt","cao":"Correct answer on

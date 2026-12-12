@@ -19,6 +19,7 @@ vi.mock("@/portals/student/screens/practice/hub/usePracticeHubData", () => ({
   usePracticeHubData: () => ({
     input: hub.input,
     builderSubjects: hub.input.subjects.map(({ code, name }) => ({ code, name })),
+    isRetired: () => false,
     refetchAll: () => {},
     refetching: hub.refetching,
     refreshError: hub.refreshError,

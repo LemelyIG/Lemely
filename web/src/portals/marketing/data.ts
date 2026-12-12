@@ -1,3 +1,5 @@
+import { TEAM_SIGN_UP_PATH } from "@/portals/access/team"
+
 /*
  * Marketing copy for the Persuade lane (DESIGN.md §2).
  *
@@ -76,7 +78,7 @@ export const hero = {
   eyebrow: "Marking for CAIE papers",
   headline: "Marking you can check, line by line.",
   sub: "Lemely marks a scanned script against the official mark scheme, then shows the scheme line behind every mark it awards or withholds. Nothing counts until you sign it off.",
-  primaryCta: { label: "Get started", to: "/signup" } satisfies CtaLink,
+  primaryCta: { label: "Get started", to: TEAM_SIGN_UP_PATH } satisfies CtaLink,
   /* Scrolls to the dark trust band (`#marked`, page structure item 3)
      rather than navigating. `anchor` is the section id Landing.tsx wires
      this to, mirroring the previous build's own hero-CTA pattern. */
@@ -181,7 +183,7 @@ export interface NeedsRow {
 export const close = {
   heading: "Mark a script you have already marked.",
   sub: "That is the fastest way to judge it. Mark a paper yourself, run the same script through Lemely, and compare it line by line.",
-  cta: { label: "Get started", to: "/signup" } satisfies CtaLink,
+  cta: { label: "Get started", to: TEAM_SIGN_UP_PATH } satisfies CtaLink,
   /* Aside: `text-body-sm text-on-surface-variant`, a nudge
      beside a button whose own label already says what to do. */
   aside: "one script is enough to judge it",

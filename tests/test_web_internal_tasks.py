@@ -174,6 +174,40 @@ def test_deployed_inline_marking_via_tasks_refuses_to_start(
         pass
 
 
+def test_deployed_inline_student_marking_via_tasks_refuses_to_start(
+    worker_app_factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("K_SERVICE", "lemely-api")
+    monkeypatch.setenv("LEMELY_SUPABASE__JWT_SECRET", "unit-test-only-" + "k" * 48)
+    monkeypatch.setenv("LEMELY_TASKS__BACKEND", "inline")
+    monkeypatch.setenv("LEMELY_TASKS__STUDENT_MARKING_VIA_TASKS", "true")
+    client = worker_app_factory(worker=False, secret="s")
+    with pytest.raises(RuntimeError, match=r"\[tasks\] student_marking_via_tasks needs"), client:
+        pass
+
+
+def test_the_quiz_switch_alone_does_not_trip_the_student_message(
+    worker_app_factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("K_SERVICE", "lemely-api")
+    monkeypatch.setenv("LEMELY_SUPABASE__JWT_SECRET", "unit-test-only-" + "k" * 48)
+    monkeypatch.setenv("LEMELY_TASKS__BACKEND", "inline")
+    monkeypatch.setenv("LEMELY_TASKS__MARKING_VIA_TASKS", "true")
+    client = worker_app_factory(worker=False, secret="s")
+    with pytest.raises(RuntimeError, match=r"\[tasks\] marking_via_tasks needs"), client:
+        pass
+
+
+def test_inline_student_marking_via_tasks_starts_when_not_deployed(
+    worker_app_factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("K_SERVICE", raising=False)
+    monkeypatch.setenv("LEMELY_TASKS__STUDENT_MARKING_VIA_TASKS", "true")
+    monkeypatch.setenv("LEMELY_NOTIFICATIONS__SWEEPER_ENABLED", "false")
+    with worker_app_factory(worker=False, secret="s"):
+        pass
+
+
 def test_inline_marking_via_tasks_starts_when_not_deployed(
     worker_app_factory, monkeypatch: pytest.MonkeyPatch
 ) -> None:

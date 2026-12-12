@@ -33,7 +33,7 @@ test('public landing preserves destinations and reference sections', async ({
     await expect(page.locator(`#${id}`)).toBeAttached()
   await expect(
     page.getByRole('link', { name: 'Upload your first paper free' }).first(),
-  ).toHaveAttribute('href', '/signup')
+  ).toHaveAttribute('href', '/signup?team=1')
   await expect(page.getByText('98.7%', { exact: false }).first()).toBeVisible()
   await page.getByRole('link', { name: 'How your data is handled' }).click()
   await expect(page).toHaveURL(/\/data$/)

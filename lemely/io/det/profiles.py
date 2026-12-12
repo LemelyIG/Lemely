@@ -8,8 +8,13 @@ per-subject basis without code changes.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Literal
 
 from lemely.core.loose_schemas import PaperType
+from lemely.io.det.pearson import canonical_subject_code, pearson_paper_type
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 def _paper_type_from_cover(cover_text: str) -> PaperType | None:
@@ -45,6 +50,24 @@ class SubjectProfile:
     code: str
     name: str
     paper_type_by_number: dict[int, PaperType] = field(default_factory=dict)
+    #: A multi-mark point whose ideas cannot each carry a mark stays one point of its tariff
+    #: instead of refusing the leaf. The published 0580 and 0625 schemes read that way (owner
+    #: decision 129); a newer subject is refused until its keys are read with a rule.
+    keeps_multi_idea_points_whole: bool = False
+    #: Refuse, rather than parse, a leaf whose printed shape the parser reads silently wrong: an
+    #: answer grid or tick table, a cap or a penalty stated beside the points, one tariff over
+    #: several unmarked rows, a heading sliding into the next idea. Also reads each leaf's
+    #: guidance from every row and the glyphs, sub/superscripts and emphasis of the science
+    #: tables with the font-aware readers. Set for 0610 and 5070 only (L8 repair, class C1-C11),
+    #: so the other subjects' output cannot change.
+    strict_science_shapes: bool = False
+    #: The scheme prints "(n)" after the text each mark is for ("M1 random arrangement (1)"), which
+    #: is notation, not answer text: it is dropped from the point. 5070 only; 0610 prints figure
+    #: labels in the same form ("... of stomach (3)"), which an answer refers to.
+    strips_printed_mark_markers: bool = False
+    level: Literal["igcse", "o_level", "pearson"] = "igcse"
+    #: Reads the paper type off the cover in place of the Cambridge keyword rules.
+    cover_paper_type: Callable[[str], PaperType | None] | None = None
 
     def paper_type(self, paper_number: int, cover_text: str = "") -> PaperType:
         """Resolve PaperType from the cover text, falling back to paper number.
@@ -66,7 +89,7 @@ class SubjectProfile:
         pass no ``cover_text`` at all, and a cover page carrying no paper-type
         keyword must not demote a known paper to the default.
         """
-        from_cover = _paper_type_from_cover(cover_text)
+        from_cover = (self.cover_paper_type or _paper_type_from_cover)(cover_text)
         if from_cover is not None:
             return from_cover
         if paper_number in self.paper_type_by_number:
@@ -81,6 +104,7 @@ class SubjectProfile:
 _PHYSICS_PROFILE = SubjectProfile(
     code="0625",
     name="Physics",
+    keeps_multi_idea_points_whole=True,
     paper_type_by_number={
         1: PaperType.MCQ,
         # 0625 Paper 2 is "Multiple Choice (Extended)". This read THEORY_CORE
@@ -134,6 +158,7 @@ _PHYSICS_PROFILE = SubjectProfile(
 _MATHEMATICS_PROFILE = SubjectProfile(
     code="0580",
     name="Mathematics",
+    keeps_multi_idea_points_whole=True,
     paper_type_by_number={
         # 0580 has no MCQ component: 1/3 are non-calculator/calculator Core,
         # 2/4 are non-calculator/calculator Extended.
@@ -154,6 +179,63 @@ _ADDITIONAL_MATHEMATICS_PROFILE = SubjectProfile(
     },
 )
 
+_BIOLOGY_PROFILE = SubjectProfile(
+    code="0610",
+    name="Biology",
+    strict_science_shapes=True,
+    paper_type_by_number={
+        1: PaperType.MCQ,
+        2: PaperType.MCQ,
+        3: PaperType.THEORY_CORE,
+        4: PaperType.THEORY_EXTENDED,
+        5: PaperType.PRACTICAL,
+        6: PaperType.ALTERNATIVE_PRACTICAL,
+    },
+)
+
+_CHEMISTRY_PROFILE = SubjectProfile(
+    code="0620",
+    name="Chemistry",
+    keeps_multi_idea_points_whole=True,
+    strict_science_shapes=True,
+    paper_type_by_number={
+        1: PaperType.MCQ,
+        2: PaperType.MCQ,
+        3: PaperType.THEORY_CORE,
+        4: PaperType.THEORY_EXTENDED,
+        5: PaperType.PRACTICAL,
+        6: PaperType.ALTERNATIVE_PRACTICAL,
+    },
+)
+
+_CHEMISTRY_O_LEVEL_PROFILE = SubjectProfile(
+    code="5070",
+    name="Chemistry",
+    level="o_level",
+    strict_science_shapes=True,
+    strips_printed_mark_markers=True,
+    paper_type_by_number={
+        1: PaperType.MCQ,
+        2: PaperType.THEORY_EXTENDED,
+        3: PaperType.PRACTICAL,
+        4: PaperType.ALTERNATIVE_PRACTICAL,
+    },
+)
+
+# Pearson Edexcel International GCSE Mathematics A (4MA1) and its modular sibling (4WM).
+# The default profile below says paper 1 is multiple choice, which is true of no Pearson
+# mathematics paper, so no spelling of a Pearson code may fall through to it (get_profile
+# below). Every component is written; the tier (Foundation or Higher) is not a paper
+# number, so the table stays empty and the cover decides (see lemely/io/det/pearson.py,
+# which also holds the tier and R encoding). Without a cover a paper resolves to the
+# written fallback.
+_PEARSON_MATHEMATICS_A_PROFILE = SubjectProfile(
+    code="4MA1",
+    name="Mathematics A",
+    level="pearson",
+    cover_paper_type=pearson_paper_type,
+)
+
 _DEFAULT_PROFILE = SubjectProfile(
     code="0000",
     name="",
@@ -167,12 +249,27 @@ _REGISTRY: dict[str, SubjectProfile] = {
     "0625": _PHYSICS_PROFILE,
     "0580": _MATHEMATICS_PROFILE,
     "0606": _ADDITIONAL_MATHEMATICS_PROFILE,
+    "0610": _BIOLOGY_PROFILE,
+    "0620": _CHEMISTRY_PROFILE,
+    "5070": _CHEMISTRY_O_LEVEL_PROFILE,
+    "4MA1": _PEARSON_MATHEMATICS_A_PROFILE,
+    "4WM": _PEARSON_MATHEMATICS_A_PROFILE,
 }
 
 
 def get_profile(subject_code: str) -> SubjectProfile:
     """Return the profile for *subject_code*, or the default profile if unknown."""
-    return _REGISTRY.get(subject_code, _DEFAULT_PROFILE)
+    return _REGISTRY.get(canonical_subject_code(subject_code) or subject_code, _DEFAULT_PROFILE)
+
+
+def exam_label(subject_code: str | None) -> str:
+    """Qualification name for prompts: O Level, Pearson or Cambridge IGCSE (the default)."""
+    level = get_profile(subject_code).level if subject_code is not None else "igcse"
+    if level == "o_level":
+        return "Cambridge O Level"
+    if level == "pearson":
+        return "Pearson Edexcel International GCSE"
+    return "Cambridge IGCSE"
 
 
 def register_profile(profile: SubjectProfile) -> None:

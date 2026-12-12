@@ -35,20 +35,12 @@ either source raises the same :class:`ReviewOwnershipError` (403) carrying no
 data, exactly like :class:`~lemely.db.class_repo.ClassOwnershipError`, so
 neither half is an existence oracle for the other's rows.
 
-**No new table.** ``review_queue`` (0002) already carries reason / status /
-assignment / resolution; ``0034`` only added the second source discriminator
-(``teacher_paper_id`` + ``question_id``, with a CHECK that exactly one source
-is set). The one piece of new persistent state P3.4 needed is *what the
-teacher changed the mark to*, which belongs on the
-:class:`~lemely.db.models.attempts.QuestionResult` it corrects (migration
-``0005_review_overrides``) — a question can accumulate more than one
-review-queue row (e.g. a ``low_confidence`` row and a ``plagiarism_flag`` row
-for the same question, see ``AttemptRepository.persist_correction``), but it
-has exactly one AI mark and at most one teacher correction. A console-sourced
-item has **no** ``QuestionResult`` at all — its marks live inside
-``teacher_papers.report_json`` — so it can be accepted as-is or dismissed but
-never re-marked, and :meth:`ReviewService.resolve` refuses ``override_marks``
-on one outright rather than accepting a correction it would have to drop.
+Attempt-backed corrections stay on ``QuestionResult`` (migration
+``0005_review_overrides``). Console papers have no ``QuestionResult``; their
+teacher corrections use ``console_question_overrides`` (migration
+``0082_console_question_overrides``), keyed by paper and question. Reads overlay
+matching overrides onto parsed report copies, preserving ``report_json`` as AI
+provenance and keeping corrections through regrades.
 
 **Overrides recompute the attempt total eagerly**, at the point of mutation,
 rather than requiring every reader to know overrides exist. This is the one
@@ -107,7 +99,7 @@ from typing import TYPE_CHECKING, Literal, get_args
 
 import sqlalchemy as sa
 import structlog
-from pydantic import ValidationError
+from pydantic import TypeAdapter, ValidationError
 from sqlalchemy import select
 
 from lemely.core.analytics import (
@@ -122,6 +114,7 @@ from lemely.core.schemas import (
     ExamMetadata,
     SourceBox,
 )
+from lemely.core.selection_snapshot import PaperSelectionSnapshot, with_unfit_review_reason
 from lemely.db.models.attempts import Attempt, QuestionResult, Upload, WeaknessRecord
 from lemely.db.models.challenges import MarkChallenge
 from lemely.db.models.deletion import ClassPaperExclusion
@@ -133,11 +126,11 @@ from lemely.db.models.enums import (
     ReviewStatus,
     Role,
 )
-from lemely.db.models.ops import ReviewQueueItem
+from lemely.db.models.ops import ConsoleQuestionOverride, ReviewQueueItem
 from lemely.db.models.teacher_papers import TeacherPaper
 from lemely.db.released_attempt import released_copy_reason
 from lemely.db.teacher_paper_repo import teacher_paper_visible
-from lemely.io.grade_boundaries import GradeBoundaryStore
+from lemely.io.grade_boundaries import GradeBoundaryStore, stored_source
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -408,16 +401,15 @@ class ReviewItemDetail:
     points: list[ReviewItemPoint]
     """Empty for a console-sourced item: a console paper has no
 
-    ``question_result_points`` rows, the same reason its override fields are
-    always empty (see :func:`_console_item_detail`).
+    ``question_result_points`` rows, though console mark overrides are stored
+    separately and exposed in the teacher-override fields.
     """
     has_source_box: bool = False
     """True when all five `source_box_*` columns are set AND the attempt has an
     upload, so a crop may exist. The crop route can still fail (404 when the
     stored object has expired, 422 when the scan cannot be rendered), so a
-    client must render any failure as absence, never as an error. Always
-    False for a console paper's item, even when its question has a box: the
-    crop route serves only attempt-backed items (see :func:`_console_item_detail`).
+    client must render any failure as absence, never as an error. Console items
+    use their authorized paper storage path and parsed question source box.
 
     Storage expiry is deliberately not checked: it is a *timing* condition, so
     nothing checked when this DTO is built can promise anything about the
@@ -696,7 +688,13 @@ class ReviewService:
             )
             now = datetime.now(UTC)
             if paper is not None:
-                return _console_item_detail(item, paper, now=now)
+                override = session.scalars(
+                    select(ConsoleQuestionOverride).where(
+                        ConsoleQuestionOverride.teacher_paper_id == paper.id,
+                        ConsoleQuestionOverride.question_id == item.question_id,
+                    )
+                ).one_or_none()
+                return _console_item_detail(item, paper, now=now, override=override)
             attempt = _require_attempt(item, attempt)
             class_id_, class_name, display_name = visible[attempt.user_id]
             row = _to_row(item, attempt, qr, class_id_, class_name, display_name, now=now)
@@ -823,14 +821,17 @@ class ReviewService:
                 log.info("review_crop_absent", item_id=str(item_uuid), reason="no_such_item")
                 raise ReviewNotFoundError(absent) from None
             if paper is not None:
-                # Console papers are out of scope (issue #245) — not for want of
-                # a scan, which a `TeacherPaper` upload holds, but because
-                # reaching it needs a second lookup against
-                # `teacher_paper_visible`, whose `platform_admin` grant this
-                # queue refuses on purpose (see `_find_any_item`). Declining
-                # here rather than widening keeps that refusal intact.
-                log.info("review_crop_absent", item_id=str(item_uuid), reason="console_item")
-                raise ReviewNotFoundError(absent)
+                question = _console_question(_console_report(paper), item.question_id)
+                if question is None or question.source_box is None or not paper.storage_path:
+                    log.info(
+                        "review_crop_absent",
+                        item_id=str(item_uuid),
+                        reason="console_scan_or_box_missing",
+                    )
+                    raise ReviewNotFoundError(absent)
+                storage_path = paper.storage_path
+                box = question.source_box.model_copy(deep=True)
+                return storage_path, box
             attempt = _require_attempt(item, attempt)
             if attempt.upload_id is None:
                 # A quiz, or a seeded/imported attempt: no scan was ever stored.
@@ -923,18 +924,43 @@ class ReviewService:
                 )
             now = datetime.now(UTC)
             if paper is not None:
-                # Accept-as-is only. A console paper's marks live inside
-                # `teacher_papers.report_json` and there is no
-                # `QuestionResult` for `0005_review_overrides` to record a
-                # correction on — so an override is refused outright rather
-                # than accepted and silently dropped, which would tell the
-                # teacher their re-mark landed when nothing changed.
                 if override_marks is not None:
-                    raise ReviewValidationError(
-                        f"Review item {item.id} comes from a grading-console paper, which "
-                        f"stores no per-question result to record a mark override on; it can "
-                        f"be accepted as-is or dismissed, not re-marked"
-                    )
+                    report = _console_report(paper)
+                    question = _console_question(report, item.question_id)
+                    if question is None:
+                        raise ReviewValidationError(
+                            f"Review item {item.id} has no current question data to override"
+                        )
+                    if not (0 <= override_marks <= question.maximum_marks):
+                        raise ReviewValidationError(
+                            f"override marks must be between 0 and {question.maximum_marks}, "
+                            f"got {override_marks}"
+                        )
+                    override = session.scalars(
+                        select(ConsoleQuestionOverride)
+                        .where(
+                            ConsoleQuestionOverride.teacher_paper_id == paper.id,
+                            ConsoleQuestionOverride.question_id == item.question_id,
+                        )
+                        .with_for_update()
+                    ).one_or_none()
+                    if override is None:
+                        override = ConsoleQuestionOverride(
+                            teacher_paper_id=paper.id,
+                            question_id=item.question_id,
+                            awarded_marks=override_marks,
+                            breakdown=breakdown,
+                            note=note,
+                            actor_id=caller_uuid,
+                            overridden_at=now,
+                        )
+                        session.add(override)
+                    else:
+                        override.awarded_marks = override_marks
+                        override.breakdown = breakdown
+                        override.note = note
+                        override.actor_id = caller_uuid
+                        override.overridden_at = now
                 item.status = ReviewStatus.resolved
                 item.resolved_by = caller_uuid
                 item.resolved_at = now
@@ -1229,7 +1255,7 @@ class ReviewService:
         """Delegates to :func:`recompute_weakness_records`."""
         recompute_weakness_records(session, attempt, results)
 
-    def _boundaries_for(self, attempt: Attempt) -> tuple[dict[str, float], BoundarySource]:
+    def _boundaries_for(self, attempt: Attempt) -> tuple[dict[str, float], BoundarySource | None]:
         """Delegates to :func:`boundaries_for`."""
         return boundaries_for(attempt, self._boundaries)
 
@@ -1329,6 +1355,61 @@ def _unshared_from(
     return unshared
 
 
+_SNAPSHOT_ADAPTER: TypeAdapter[PaperSelectionSnapshot] = TypeAdapter(PaperSelectionSnapshot)
+
+
+def _flag_unfit_results(
+    attempt: Attempt, results: Sequence[QuestionResult], optional: frozenset[str] | None
+) -> None:
+    """Send the optional questions of a paper that does not fit its rubric to a teacher.
+
+    Flags the rows under the optional questions, or every row when none of them is here
+    (or the rubric itself cannot be read, ``optional=None``), so the paper is never left
+    with a silent plain total.
+    """
+    optional = optional or frozenset()
+    flag_all = not any(qr.question_id in optional for qr in results)
+    for qr in results:
+        if flag_all or qr.question_id in optional:
+            qr.needs_teacher_review = True
+            qr.review_reason = with_unfit_review_reason(qr.review_reason)
+    log.warning("paper_selection_rows_unfit", attempt_id=str(attempt.id), rows=len(results))
+
+
+def _paper_total(attempt: Attempt, results: Sequence[QuestionResult]) -> tuple[int, int]:
+    """``(awarded, maximum)`` for the attempt after a mark changed.
+
+    A paper with optional questions (``attempt.selection_snapshot``) chooses the counted
+    ones again from the current ``effective_marks``, sets ``not_counted`` on the others and
+    resets ``attempt.maximum_marks`` to what a candidate who follows the rubric can reach.
+    Other papers sum every question. Rows that no longer fit the snapshot, or a stored
+    snapshot that cannot be read, keep the plain sum and the stored maximum, so a review is
+    never refused over them, and the optional questions are flagged for a teacher instead
+    of being totalled silently.
+    """
+    snapshot = attempt.selection_snapshot
+    outcome = None
+    if snapshot is not None:
+        try:
+            stored = _SNAPSHOT_ADAPTER.validate_python(snapshot)
+        except ValidationError:
+            log.warning("paper_selection_snapshot_unreadable", attempt_id=str(attempt.id))
+            _flag_unfit_results(attempt, results, None)
+        else:
+            outcome = stored.score(
+                (qr.question_id, qr.maximum_marks, qr.effective_marks) for qr in results
+            )
+            if outcome is None:
+                _flag_unfit_results(attempt, results, stored.optional_leaves())
+    if outcome is None:
+        counted = [qr for qr in results if not qr.not_counted]
+        return sum(qr.effective_marks for qr in counted), attempt.maximum_marks
+    attempt.maximum_marks = outcome.available
+    for qr in results:
+        qr.not_counted = qr.question_id in outcome.excluded_leaves
+    return outcome.awarded, outcome.available
+
+
 def recompute_attempt_totals(
     session: Session,
     attempt: Attempt,
@@ -1338,8 +1419,9 @@ def recompute_attempt_totals(
 ) -> None:
     """Recompute the attempt's stored total after a mark changed.
 
-    Sums every question's ``effective_marks`` (teacher override, else student
-    self-mark, else the AI mark) and re-grades it with the same deterministic
+    Sums every counted question's ``effective_marks`` (teacher override, else student
+    self-mark, else the AI mark; see :func:`_paper_total` for papers with optional
+    questions) and re-grades it with the same deterministic
     boundary lookup the original grade used — see the module docstring.
     ``results`` is every :class:`QuestionResult` on this attempt, passed in
     (not re-queried) so the caller can share one fetch with
@@ -1357,14 +1439,15 @@ def recompute_attempt_totals(
     (NULL) and :func:`boundaries_for` is never even called.
     ``awarded_marks``/``percentage`` are still recomputed regardless of origin.
     """
-    awarded = sum(qr.effective_marks for qr in results)
-    maximum = attempt.maximum_marks
+    awarded, maximum = _paper_total(attempt, results)
     percentage = round((awarded / maximum) * 100.0, 2) if maximum else 0.0
     attempt.awarded_marks = awarded
     attempt.percentage = percentage
     if attempt.origin != AttemptOrigin.quiz:
         boundaries, boundary_source = boundaries_for(attempt, boundary_store)
-        grade = grade_for_percentage(percentage, boundaries)
+        # No boundary source means nothing was published to grade against: the total
+        # still moves, the grade stays absent, as it was when the paper was marked.
+        grade = grade_for_percentage(percentage, boundaries) if boundary_source else None
         attempt.grade = grade
         attempt.predicted_grade = grade
         attempt.boundary_source = boundary_source
@@ -1392,6 +1475,7 @@ def recompute_weakness_records(
             maximum_marks=qr.maximum_marks,
         )
         for qr in results
+        if not qr.not_counted
     ]
     fresh_by_topic = {area.topic: area for area in group_weak_areas(items)}
 
@@ -1427,14 +1511,19 @@ def recompute_weakness_records(
 
 def boundaries_for(
     attempt: Attempt, boundary_store: GradeBoundaryStore
-) -> tuple[dict[str, float], BoundarySource]:
+) -> tuple[dict[str, float], BoundarySource | None]:
     """Re-derive the exact boundary map the original grade used.
 
     Pure function of the exam metadata already on ``attempt`` — deterministic,
     so this returns the identical boundaries the marking pipeline resolved at
-    persist time. Falls back to the global default (logged, never raised) if
-    the attempt's metadata cannot round-trip through
-    :class:`~lemely.core.schemas.ExamMetadata`.
+    persist time for a published series. A series nobody published is re-estimated
+    from the neighbours the store has now, so an attempt graded on an estimate can
+    move by more than its changed mark explains once the real boundaries land.
+
+    If the attempt's metadata cannot round-trip through
+    :class:`~lemely.core.schemas.ExamMetadata` the failure is logged, never raised:
+    an attempt stored without a grade (no ``boundary_source``) stays without one, and
+    any other falls back to the global default.
     """
     try:
         metadata = ExamMetadata(
@@ -1447,13 +1536,13 @@ def boundaries_for(
             session_year=attempt.session_year,
         )
         boundaries, source = boundary_store.resolve(metadata)
-        return boundaries, BoundarySource(source)
+        return boundaries, stored_source(source)
     except (ValidationError, ValueError) as exc:
         log.warning("review_boundary_resolution_failed", attempt_id=str(attempt.id), error=str(exc))
-        return (
-            DEFAULT_GRADE_BOUNDARIES,
-            attempt.boundary_source or BoundarySource.global_default,
-        )
+        if attempt.boundary_source is None:
+            # Stored without a grade (nothing was published): do not invent one now.
+            return {}, None
+        return DEFAULT_GRADE_BOUNDARIES, attempt.boundary_source
 
 
 #: The two kinds of row a student opens on their own attempt. On a released teacher copy their
@@ -1649,24 +1738,26 @@ def _require_attempt(item: ReviewQueueItem, attempt: Attempt | None) -> Attempt:
 
 
 def _console_item_detail(
-    item: ReviewQueueItem, paper: TeacherPaper, *, now: datetime
+    item: ReviewQueueItem,
+    paper: TeacherPaper,
+    *,
+    now: datetime,
+    override: ConsoleQuestionOverride | None = None,
 ) -> ReviewItemDetail:
-    """Build T-08's detail for one console item (parses the paper's report once)."""
-    """T-08 detail for a console-sourced item.
+    """T-08 detail for a console-sourced item (parses the paper's report once).
 
     The marking evidence — answer, expected answer, topic, feedback, matched
     mark-scheme point ids — all exists on the ``CorrectedQuestion`` inside
     ``teacher_papers.report_json`` and is read straight from it, so a console
     item is as reviewable as an attempt-backed one.
 
-    The **override** fields are the exception, and are always empty: a console
-    paper has no ``question_results`` row, which is the only place migration
-    ``0005_review_overrides`` gave a teacher's corrected mark to live. That is
-    why :meth:`ReviewService.resolve` refuses ``override_marks`` on these items
-    rather than accepting a mark it would have to drop.
+    A matching console override is loaded separately from the immutable AI
+    report and returned through the same teacher-override fields as an
+    attempt-backed item.
     """
     report = _console_report(paper)
     question = _console_question(report, item.question_id)
+    box = question.source_box if question is not None and paper.storage_path else None
     return ReviewItemDetail(
         row=_to_console_row(item, paper, now=now, report=report),
         student_answer=question.student_answer if question is not None else None,
@@ -1676,25 +1767,18 @@ def _console_item_detail(
         feedback=question.feedback if question is not None else None,
         marker_source=question.marker_source if question is not None else None,
         review_reason=question.review_reason if question is not None else None,
-        is_overridden=False,
-        teacher_awarded_marks=None,
-        teacher_note=None,
-        teacher_breakdown=None,
-        overridden_by=None,
-        overridden_at=None,
+        is_overridden=override is not None,
+        teacher_awarded_marks=override.awarded_marks if override is not None else None,
+        teacher_note=override.note if override is not None else None,
+        teacher_breakdown=override.breakdown if override is not None else None,
+        overridden_by=override.actor_id if override is not None else None,
+        overridden_at=override.overridden_at if override is not None else None,
         resolution_note=item.resolution_note,
         resolved_by=item.resolved_by,
         resolved_at=item.resolved_at,
         points=[],  # no question_result_points row exists for a console item
-        # A source_box frequently *does* exist here: `correct_paper`
-        # (`correction_ai.py`) attaches one to `CorrectedQuestion` whenever the
-        # extractor found one, console papers included, exactly as it does for
-        # an attempt. This stays `False` anyway, because the crop route
-        # (`GET /api/teacher/review/{item_id}/crop`) serves only
-        # attempt-backed items -- a console item's `upload_id` is NULL, so the
-        # route 404s there. Reporting `True` would promise a crop affordance
-        # that 404s.
-        has_source_box=False,
+        has_source_box=box is not None,
+        source_page=box.page if box is not None else None,
     )
 
 

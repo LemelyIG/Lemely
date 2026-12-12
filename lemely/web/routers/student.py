@@ -22,9 +22,9 @@ converter docstring calls out which fields are data-backed vs structurally empty
 
 from __future__ import annotations
 
-import re
 import tempfile
 import threading
+import time
 import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -56,6 +56,11 @@ from lemely.core.object_keys import SCHEME_OBJECT_NAME, holds_own_scheme_key, si
 from lemely.core.rounding import exact_percent, percent_of, round_half_up
 from lemely.core.schemas import ExamMetadata, WeaknessReport
 from lemely.db.attempt_repo import AttemptRepository, UploadDeletedError
+from lemely.db.catalogue_repo import (
+    PAPER_UNIDENTIFIED_MESSAGE,
+    CatalogueService,
+    PaperRefusedError,
+)
 from lemely.db.class_repo import ClassService, JoinCodeError
 from lemely.db.history_repo import DbHistoryStore
 from lemely.db.invite_repo import (
@@ -81,20 +86,31 @@ from lemely.db.upload_repo import (
 )
 from lemely.db.xp_repo import UserZoneReader, XpService, civil_date_in_zone
 from lemely.io.det.profiles import get_profile
+from lemely.io.fin4_scheme_parser import Fin4MarkSchemeParser
 from lemely.io.gemini import GeminiClient, paid_call_guard, script_cost_scope
 from lemely.io.grade_boundaries import GradeBoundaryStore
-from lemely.io.parsers import ChainedMarkSchemeParser, GeminiMarkSchemeParser
+from lemely.io.parsers import ChainedMarkSchemeParser
 from lemely.io.rasterise import ScanRenderFailedError
 from lemely.io.scan_limits import ScanRejectedError
 from lemely.io.scan_metadata import ScanMetadataExtractor
 from lemely.io.scan_render import RenderRefused
-from lemely.io.scheme_parse import SchemeReadFailedError, WorkerSchemeParser
+from lemely.io.scheme_parse import (
+    SchemeReadFailedError,
+    WorkerSchemeIdentity,
+    WorkerSchemeParser,
+)
 from lemely.io.storage import StorageBackend, StorageObjectNotFoundError
 from lemely.runtime.config import Settings, llm_key_configured
-from lemely.runtime.errors import PaidCallGuardError, RunStopError
+from lemely.runtime.errors import (
+    PaidCallGuardError,
+    ParseError,
+    RunStopError,
+    SchemeStructureRefused,
+)
 from lemely.web.deps import (
     AuthContext,
     get_attempt_repo,
+    get_catalogue_service,
     get_class_service,
     get_gemini_client,
     get_history_store,
@@ -177,7 +193,12 @@ from lemely.web.subject_paths import (
 from lemely.web.team_http import team_error_to_http
 from lemely.web.tutoring_http import NO_STORE
 from lemely.web.tutoring_notify import send_after_commit
-from lemely.web.upload_utils import check_scan_geometry, check_upload_cap, scan_object_name
+from lemely.web.upload_utils import (
+    IDEMPOTENCY_KEY_RE,
+    check_scan_geometry,
+    check_upload_cap,
+    scan_object_name,
+)
 from lemely.web.usage import (
     USAGE_BLOCKED_MESSAGE,
     UsageBlocked,
@@ -206,8 +227,8 @@ MARKING_FAILED_MESSAGE = "Something went wrong while marking this paper. Please 
 METADATA_DETECTION_FAILED_MESSAGE = "Could not detect scan metadata"
 #: Failures whose ``str()`` is written for the student (what was wrong with the scan and
 #: what to do about it), so the error frame carries it. Every other exception is shown
-#: :data:`MARKING_FAILED_MESSAGE`. ``UploadDeletedError`` and ``BindingHeldError`` have
-#: their own handlers in the run.
+#: :data:`MARKING_FAILED_MESSAGE`. ``UploadDeletedError``, ``BindingHeldError`` and
+#: ``PaperRefusedError`` have their own handlers in the run.
 _STUDENT_FACING_ERRORS: tuple[type[Exception], ...] = (
     ScanRejectedError,
     RenderRefused,
@@ -623,39 +644,56 @@ def student_result(
     auth: Annotated[AuthContext, Depends(require_role(Role.student))],
     history_store: Annotated[HistoryStoreProtocol, Depends(get_history_store)],
 ) -> ResultDTO:
-    """Return the flagship per-paper result for ``paper_id`` (a record index).
+    """Return the flagship per-paper result for ``paper_id``.
 
-    ``paper_id`` addresses a paper by its position in the student's history
-    (``"0"`` = first recorded). Data-backed: awarded/max/pct/grade and the
-    boundary rail (rail position from percentage; ``railFoot`` from the resolved
-    A-boundary). **Structurally empty:** ``theory`` and ``integrity`` — history
-    records persist totals, weak-areas and metadata only, not the per-question
-    answers/mark-scheme points that theory marking and the plagiarism check
-    require. Those lists are populated by the ``/correct`` SSE flow which
-    holds a live :class:`CorrectionResult`; they are empty here by construction.
+    ``paper_id`` is either an attempt id (a UUID, the stable address: a finished marking run
+    opens its result by it) or a record's position in the student's history (``"0"`` = first
+    recorded), which the history lists and notifications still link by. Both look only in the
+    caller's own history, so another student's attempt id is the same 404 as an unknown one.
+
+    Data-backed: awarded/max/pct/grade and the boundary rail (rail position from percentage;
+    ``railFoot`` from the resolved A-boundary). **Structurally empty:** ``theory`` and
+    ``integrity`` — history records persist totals, weak-areas and metadata only, not the
+    per-question answers/mark-scheme points that theory marking and the plagiarism check
+    require. Those lists are populated by the ``/correct`` SSE flow which holds a live
+    :class:`CorrectionResult`; they are empty here by construction.
 
     ``attemptId`` is data-backed but nullable by store: the Postgres-backed
     store carries the attempt's id, and the JSON file store has no attempts
     table to point at, so it is ``None`` there. A null is what tells the
-    frontend there is no per-question detail to fetch for this record.
+    frontend there is no per-question detail to fetch for this record. (The file store
+    therefore opens by position only.)
     """
     history = history_store.load(auth.user_id)
+    not_found = HTTPException(status_code=404, detail=f"No paper {paper_id}")
     try:
         index = int(paper_id)
-    except ValueError as exc:
-        raise HTTPException(status_code=404, detail=f"No paper {paper_id}") from exc
+    except ValueError:
+        attempt_id = _attempt_id(paper_id)
+        record = (
+            next((r for r in history.records if r.attempt_id == attempt_id), None)
+            if attempt_id is not None
+            else None
+        )
+        if record is None:
+            raise not_found from None
+        return build_result_dto(record)
     # ``paper_id`` is a forward position; a negative value must 404 rather than
     # silently wrap to a tail record (Python's negative indexing).
     if index < 0 or index >= len(history.records):
-        raise HTTPException(status_code=404, detail=f"No paper {paper_id}")
+        raise not_found
     return build_result_dto(history.records[index])
 
 
-# ── Upload a scan (self-mark ingest) ──────────────────────────────────────────
+def _attempt_id(value: str) -> str | None:
+    """``value`` as the canonical attempt id string the history carries, or ``None``."""
+    try:
+        return str(uuid.UUID(value))
+    except ValueError:
+        return None
 
-#: Client-generated, per-attempt dedupe token (D-style: this is the shape a
-#: UUID or similar opaque token already takes; wide enough to admit either).
-_IDEMPOTENCY_KEY_RE = re.compile(r"^[A-Za-z0-9._-]{8,128}$")
+
+# ── Upload a scan (self-mark ingest) ──────────────────────────────────────────
 
 
 @router.post("/student/uploads", response_model=StudentUploadResponse)
@@ -685,7 +723,7 @@ async def student_upload(
     never re-reads or re-uploads the scan. See migration 0036 for the race
     this closes.
     """
-    if idempotency_key is not None and not _IDEMPOTENCY_KEY_RE.fullmatch(idempotency_key):
+    if idempotency_key is not None and not IDEMPOTENCY_KEY_RE.fullmatch(idempotency_key):
         raise HTTPException(status_code=422, detail="Malformed Idempotency-Key header")
     try:
         page_crops = parse_page_crops(crops)
@@ -793,10 +831,16 @@ async def student_upload(
 #:
 #: Thirty minutes, from the longest stretch a healthy run can say nothing: one model
 #: request at its whole client timeout (the Anthropic SDK default the adapter uses, 5 s
-#: connect plus 600 s read, 605 s), the longest backoff before its retry (8 s with the
-#: defaults), and the extraction worker's 180 s that can follow before the next paid
-#: call checks again: 793 s. Thirty minutes is 2.3 times that; the old twenty was 1.5.
-#: ``tests/test_marking_run_window.py`` recomputes the 793 s from those settings and fails
+#: connect plus 600 s read, 605 s), the longest backoff before its retry (60 s, plus 2 s of
+#: jitter with the defaults), and the extraction worker's 180 s that can follow before the next
+#: paid call checks again: 847 s. A provider's ``Retry-After`` is not in that sum: every thread
+#: waits it out together in slices of 10 s, each starting with the claim check above, so a wait
+#: never leaves the row silent for more than a slice. This run is a web run: its clock is the
+#: request's 300 s (``gemini.WEB_RUN_BUDGET_SECONDS``, ``--timeout=300``), too short to hold a
+#: request after a long wait, so it waits no longer than the old 60 s cap; only a run on the
+#: worker, with its 1800 s, waits longer.
+#: Thirty minutes is 2.1 times that; the old twenty was 1.4.
+#: ``tests/test_marking_run_window.py`` recomputes the 847 s from those settings and fails
 #: if the window stops being at least twice it. A call that stays silent longer than
 #: this is a stalled run, and claiming it over is safe: its claim token fences it, so it
 #: can no longer store an attempt, settle or release a hold, or write a status.
@@ -942,6 +986,8 @@ def resolve_mark_scheme(
     gemini_client: GeminiClient,
     *,
     metadata: ExamMetadata | None,
+    request_deadline: float | None = None,
+    fall_back_to_stored: bool = False,
 ) -> MarkScheme | None:
     """Resolve a mark scheme: sibling PDF first, then the corpus by detected metadata.
 
@@ -949,11 +995,21 @@ def resolve_mark_scheme(
 
     1. ``sibling_scheme``, when given: a mark-scheme PDF uploaded alongside the
        scan, parsed via :class:`ChainedMarkSchemeParser` (deterministic first,
-       in the extraction worker, then Gemini on a ``ParseError``; a worker
-       failure raises :class:`~lemely.io.scheme_parse.SchemeReadFailedError`,
-       whose text is fixed, and calls no Gemini). A scheme handed to this call
+       in the extraction worker, then the fin4 Claude parse on a ``ParseError``,
+       only while ``[gemini] mark_scheme_fallback_enabled`` is on; with it off a
+       ``ParseError`` becomes the same fixed error as a worker failure, which
+       raises :class:`~lemely.io.scheme_parse.SchemeReadFailedError`, whose text
+       is fixed, and calls no model). ``request_deadline`` is the absolute
+       ``time.monotonic()`` time the caller's request ends, so the fin4 parse can
+       stop in time; without it the parse has its own wall budget. A scheme handed to this call
        explicitly always wins over the corpus, whatever the corpus holds for
-       the same paper.
+       the same paper, while it can be read. With ``fall_back_to_stored`` (the student
+       upload only) one that cannot (a structure refused by the deterministic parser,
+       no accepted fin4 read, or a worker failure such as a busy worker: any
+       :class:`SchemeReadFailedError`) gives way to the corpus scheme of the detected
+       paper when there is one, and fails with the fixed error only when there is none.
+       Without it (the default, and the teacher portal) it fails with the fixed error:
+       a teacher's attached scheme is never swapped silently for a stored one.
     2. Otherwise, when ``metadata`` was detected, the parsed scheme corpus
        (:meth:`SchemeCorpusRepository.find_for`) — a query keyed on the exact
        detected paper identity, never a free-text/fuzzy match, so a near-miss
@@ -968,14 +1024,74 @@ def resolve_mark_scheme(
         # streams hold. A worker failure is a `SchemeReadFailedError` with a
         # fixed text, not a `ParseError`, so it fails the run without reaching
         # Gemini.
+        primary = WorkerSchemeParser(settings.det_parser)
+        if not settings.gemini.mark_scheme_fallback_enabled:
+            # The LLM fallback is off (``[gemini] mark_scheme_fallback_enabled``, off until it
+            # is turned on deliberately): a scheme the deterministic parser refuses fails with
+            # the established readable error, the parser's own text only in the log.
+            try:
+                return primary(sibling_scheme)
+            except ParseError as exc:
+                log.warning("scheme_fallback_off", reason="deterministic_parse_failed")
+                return _stored_scheme_or_read_error(
+                    corpus, metadata, exc, fall_back=fall_back_to_stored
+                )
+            except SchemeReadFailedError as exc:
+                # The worker could not parse it (busy, timed out, crashed, out of memory).
+                return _stored_scheme_or_read_error(
+                    corpus, metadata, exc, fall_back=fall_back_to_stored
+                )
         parser = ChainedMarkSchemeParser(
-            WorkerSchemeParser(settings.det_parser),
-            GeminiMarkSchemeParser(gemini_client),
+            primary,
+            Fin4MarkSchemeParser(gemini_client, settings, request_deadline=request_deadline),
         )
-        return parser(sibling_scheme)
+        try:
+            return parser(sibling_scheme)
+        except SchemeStructureRefused as exc:
+            # A structure only a scoring rule can express is never read by the AI parser at
+            # upload: the same fixed error as with the fallback off, with the reason in the log.
+            log.warning("scheme_structure_refused", reason=str(exc))
+            return _stored_scheme_or_read_error(
+                corpus, metadata, exc, fall_back=fall_back_to_stored
+            )
+        except SchemeReadFailedError as exc:
+            # Every other way the read fails: the worker could not parse it (busy, timed out,
+            # crashed, out of memory), the AI parser read nothing it could accept, or its input
+            # was unreadable. A lost run claim and a cost-ceiling breach are not read failures
+            # and still stop the run.
+            return _stored_scheme_or_read_error(
+                corpus, metadata, exc, fall_back=fall_back_to_stored
+            )
     if metadata is None:
         return None
     return corpus.find_for(metadata)
+
+
+def _stored_scheme_or_read_error(
+    corpus: SchemeCorpusRepository,
+    metadata: ExamMetadata | None,
+    cause: Exception,
+    *,
+    fall_back: bool,
+) -> MarkScheme:
+    """The detected paper's stored scheme when an uploaded scheme could not be read.
+
+    With *fall_back* on (the student upload only), a student whose paper has a stored scheme
+    never meets a read error because of the PDF they uploaded: the lookup is the one a scan
+    with no scheme would have made (exact detected identity, never a fuzzy match). Without
+    *fall_back*, without detected metadata, or with no stored scheme, it raises the fixed
+    :class:`SchemeReadFailedError`: *cause* itself when it is one (a worker or AI-parser
+    failure keeps its own chain and details), else a new one with *cause* as its ``__cause__``.
+    """
+    if fall_back and metadata is not None and (stored := corpus.find_for(metadata)) is not None:
+        log.warning(
+            "sibling_scheme_replaced_by_stored",
+            reason=type(cause.__cause__ or cause).__name__,
+        )
+        return stored
+    if isinstance(cause, SchemeReadFailedError):
+        raise cause
+    raise SchemeReadFailedError from cause
 
 
 def _alert_teachers_and_parents(
@@ -1086,6 +1202,52 @@ def _email_parents_of_marked_paper(
         log.exception("parent_instant_email_failed", seam="parent_instant_email")
 
 
+def _require_markable(
+    catalogue: CatalogueService,
+    subject_code: str,
+    paper_number: int,
+    session_month: str | None = None,
+    session_year: int | None = None,
+    paper_variant: int | None = None,
+    *,
+    own_scheme: bool = False,
+) -> None:
+    """Stop the run, with the refusal's own sentence, for a paper Lemely does not mark.
+
+    A switched-off subject, a practical test, or (when the session is named) a paper outside
+    the subject's window; the student's own attached scheme lifts the "too old" refusal only.
+    Called before the scheme is looked up or parsed, so a refused paper costs nothing.
+    """
+    refusal = catalogue.marking_refusal(
+        subject_code,
+        paper_number,
+        session_month,
+        session_year,
+        paper_variant,
+        own_scheme=own_scheme,
+    )
+    if refusal is not None:
+        raise PaperRefusedError(refusal)
+
+
+def require_scheme_paper_markable(catalogue: CatalogueService, sibling_scheme: Path) -> None:
+    """Settle which paper an attached scheme is for, and refuse it, before it is parsed.
+
+    For a run whose scan names no exam (detection is off, failed, or found nothing): the scheme
+    alongside it is then the only thing that places the paper. Its cover is read for the
+    subject and paper alone, free and bounded, and checked against the catalogue; a practical
+    test or a retired subject is refused. A scheme that names no paper stops the run with
+    :data:`PAPER_UNIDENTIFIED_MESSAGE`: it is never parsed blind, because the parse can fall
+    through to a paid model call for a paper Lemely would then refuse (owner decision 98).
+    Raises :class:`PaperRefusedError`; a worker failure is a
+    :class:`~lemely.io.scheme_parse.SchemeReadFailedError`.
+    """
+    identity = WorkerSchemeIdentity()(sibling_scheme)
+    if identity.subject_code is None or identity.paper_number is None:
+        raise PaperRefusedError(PAPER_UNIDENTIFIED_MESSAGE)
+    _require_markable(catalogue, identity.subject_code, identity.paper_number)
+
+
 @router.post("/student/correct")
 def student_correct(
     payload: CorrectRequest,
@@ -1110,6 +1272,7 @@ def student_correct(
     parent_service: Annotated[ParentLinkService, Depends(get_parent_link_service)],
     zones: Annotated[UserZoneReader, Depends(get_user_zone_reader)],
     progress_repo: Annotated[MarkingProgressRepository, Depends(get_marking_progress_repo)],
+    catalogue: Annotated[CatalogueService, Depends(get_catalogue_service)],
     # Declared after the role guard above, so a wrong role is a 403 before any ledger read.
     meter: Annotated[UsageMeter, Depends(get_usage_meter)],
 ) -> StreamingResponse:
@@ -1156,6 +1319,8 @@ def student_correct(
     from lemely.runtime.events import EventType, bus
     from lemely.web.sse import bus_event_stream
 
+    # The request budget starts here, at route entry; the run adds the limit when it needs it.
+    request_started = time.monotonic()
     owned = upload_repo.get_owned_upload(user_id=auth.user_id, upload_id=payload.paperId)
     if owned is None:
         raise HTTPException(status_code=404, detail=f"Unknown paper: {payload.paperId}")
@@ -1333,14 +1498,18 @@ def student_correct(
             # spare) has still subscribed, and the ``finally`` below can only unsubscribe a
             # recorder it can see.
             try:
-                attempt = progress_repo.reset(owned.id, owner_kind="student")
-                recorder = ProgressRecorder(
-                    progress_repo,
-                    owned.id,
-                    scope=current_run_id.get() or run_scope,
-                    attempt=attempt,
-                )
-                recorder.start()
+                # Begun only while this run still holds the claim, in the transaction that
+                # checks it: a worker woken after a newer claim must not wipe the newer run's
+                # board. None means the claim is gone, so this run owns no board.
+                attempt = upload_repo.begin_progress_attempt(owned.id, token, owner_kind="student")
+                if attempt is not None:
+                    recorder = ProgressRecorder(
+                        progress_repo,
+                        owned.id,
+                        scope=current_run_id.get() or run_scope,
+                        attempt=attempt,
+                    )
+                    recorder.start()
             except Exception:
                 log.exception(
                     "marking_progress_write_failed", upload_id=str(owned.id), write="start"
@@ -1419,6 +1588,31 @@ def student_correct(
                                 message=METADATA_DETECTION_FAILED_MESSAGE,
                             )
                     owns_run()
+                    # Retired subjects are read-only, practical tests are not marked, and a paper
+                    # outside the subject's window (too old, or no public scheme yet) is refused
+                    # with its own sentence. Decided
+                    # from the scan's detected identity before anything is reserved or looked up,
+                    # so a refused paper costs nothing: no hold on the subject's chain, no scheme
+                    # read, no marking call.
+                    #
+                    # A scan whose exam could not be read is placed by the scheme beside it, read
+                    # for its paper code alone (free) and decided the same way, before that scheme
+                    # is parsed: its parse can reach a paid model call. A scheme that names no
+                    # paper is never parsed blind (owner decision 98). With no scheme either there
+                    # is nothing to parse, and the run ends as "no mark scheme" below.
+                    if metadata is not None:
+                        _require_markable(
+                            catalogue,
+                            metadata.subject_code,
+                            metadata.paper_number,
+                            metadata.session_month,
+                            metadata.session_year,
+                            metadata.paper_variant,
+                            own_scheme=sibling_scheme is not None,
+                        )
+                    elif sibling_scheme is not None:
+                        require_scheme_paper_markable(catalogue, sibling_scheme)
+                        owns_run()
                     # Spec §2.2: reserve on the chain for this paper's subject (None
                     # when detection is off or failed: the student's own balance).
                     job.bind_subject(metadata.subject_code if metadata is not None else None)
@@ -1428,9 +1622,28 @@ def student_correct(
                         lambda: progress_repo.set_stage(owned.id, "scheme", attempt=attempt),
                     )
                     mark_scheme = resolve_mark_scheme(
-                        sibling_scheme, corpus, settings, gemini_client, metadata=metadata
+                        sibling_scheme,
+                        corpus,
+                        settings,
+                        gemini_client,
+                        metadata=metadata,
+                        request_deadline=(
+                            request_started + settings.gemini.mark_scheme_request_seconds
+                        ),
+                        fall_back_to_stored=True,
                     )
                     owns_run()
+                    # The resolved scheme names a paper too, and it can differ from the scan's (a
+                    # scheme attached for another paper): each identity is checked on its own,
+                    # before the extraction and marking calls that cost the most. This is a
+                    # second check, not the first: the scan's or the scheme's cover decided the
+                    # paper above, before any parse.
+                    if mark_scheme is not None:
+                        _require_markable(
+                            catalogue,
+                            mark_scheme.metadata.subject_code,
+                            mark_scheme.metadata.paper_number,
+                        )
                     if mark_scheme is None:
                         record_progress(
                             "stage_no_scheme",
@@ -1654,6 +1867,19 @@ def student_correct(
             job.release()
             bus.publish(EventType.ERROR, paper_id=payload.paperId, message=_ALREADY_MARKING_DETAIL)
         except _NoMarkSchemeError:
+            end_run(UploadStatus.failed)
+        except PaperRefusedError as exc:
+            # A practical test, or a subject Lemely no longer offers. Refused before the
+            # scheme was looked up, so no model call ran and nothing is charged: the hold is
+            # released. The sentence is the refusal's own, and the progress screen shows it
+            # as a refusal, not as a failure on our side.
+            log.info("student_run_refused", upload_id=str(owned.id))
+            record_progress(
+                "stage_refused",
+                lambda: progress_repo.set_stage(owned.id, "refused", attempt=attempt),
+            )
+            stop_progress(str(exc))
+            bus.publish(EventType.ERROR, paper_id=payload.paperId, message=str(exc))
             end_run(UploadStatus.failed)
         except UploadDeletedError as exc:
             # The student deleted this paper while it was being marked, and

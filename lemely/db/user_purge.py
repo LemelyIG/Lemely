@@ -315,6 +315,13 @@ NON_FK_UUID_COLUMNS: dict[tuple[str, str], str] = {
     ("reference_drafts", "import_id"): "groups the drafts of one import; it names no account",
     ("automation_runs", "lease_token"): "random token of the tick that holds the run's lease; it "
     "names no account and the run is kept (triggered_by is SET NULL)",
+    ("teacher_papers", "retired_attempt_id"): "id of the student copy a restore kept for its retry "
+    "(migration 0075); deliberately no foreign key. The attempt row, the only place the student's "
+    "data lives, is deleted with its student (attempts.user_id cascades, soft-deleted rows "
+    "included) and the purge sets the paper's student_id and result_attempt_id to NULL, so the "
+    "dangling id resolves to nothing and names no account. The paper is kept and still works: "
+    "the next sync reads the missing row as 'no copy to reinstate' and clears the id "
+    "(released_attempt._kept_copy, _sync_in)",
 }
 
 

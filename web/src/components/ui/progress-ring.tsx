@@ -23,6 +23,7 @@ const TONE_STROKE_CLASSES: Record<ProgressTone, string> = {
   accent: "stroke-primary",
   ok: "stroke-success",
   err: "stroke-error",
+  warn: "stroke-tertiary",
 }
 
 /**

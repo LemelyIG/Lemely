@@ -168,12 +168,11 @@ class ReviewItemDetailDTO(ApiModel):
     ``verdict``, so the withheld/unverifiable distinction is absent.
 
     On a ``"console_paper"`` row the marking evidence is read from the paper's
-    stored report, but every **override** field (``isOverridden``,
+    stored report; the **override** fields (``isOverridden``,
     ``teacherAwardedMarks``, ``teacherNote``, ``teacherBreakdown``,
-    ``overriddenBy``, ``overriddenAt``) is always empty: a console paper has no
-    ``QuestionResult``, which is the only place a corrected mark is persisted.
-    Resolving such an item with ``overrideMarks`` is a 422, not a silent
-    no-op — see ``ReviewService.resolve``.
+    ``overriddenBy``, ``overriddenAt``) come from the paper's
+    ``console_question_overrides`` row, since a console paper has no
+    ``QuestionResult``. The stored AI report is never changed.
     """
 
     itemId: str
@@ -221,8 +220,8 @@ class ReviewItemDetailDTO(ApiModel):
     an upload, so a crop may exist. ``GET /api/teacher/review/{item_id}/crop``
     can still fail (404 when the stored object has expired, 422 when the scan
     cannot be rendered), so a client must render any failure as absence, never
-    as an error. Always false for a ``"console_paper"`` row, even when its
-    question has a box: the crop route serves only attempt-backed items. See
+    as an error. True for a ``"console_paper"`` row when its paper has
+    a stored scan and the question has a box. See
     ``ReviewItemDetail.has_source_box``.
     The client never receives the coordinates themselves."""
     challengeReason: str | None = None

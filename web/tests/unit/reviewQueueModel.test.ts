@@ -97,6 +97,7 @@ describe("row copy", () => {
     expect(sessionShort("May/June")).toBe("m/j")
     expect(sessionShort("Oct/Nov")).toBe("o/n")
     expect(sessionShort("Feb/Mar")).toBe("f/m")
+    expect(sessionShort("January")).toBe("jan")
     expect(sessionShort(null)).toBeNull()
     expect(paperLine(item())).toBe("0580/42 · m/j 2025")
     expect(paperLine(item({ subjectCode: null }))).toBe("Quiz question")
