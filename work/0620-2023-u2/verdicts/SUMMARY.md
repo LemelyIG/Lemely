@@ -1,5 +1,21 @@
 # 0620 2023+ u2 verification (independent verifier thread, 2026-12-12)
 
+## Re-verification at ea20be9f (all 13 stems pass)
+
+Every blocking finding is fixed, checked against the printed MS and QP pages:
+- s24_32 Q6: the '6(e)(ii)' row is now 6d_ii under 6d (QP 6(d)(ii) [1]) and the '6(f)' row is now leaf 6e (QP 6(e) [3]),
+  both with a misprint note; the empty group 6e is gone. Text, flags and rules are unchanged apart from id, parent and
+  note. post/0620_s24_ms_32.py: re-running it on the committed file changes nothing. Note for the integrator: the
+  relabel is not an overlay, so if this stem is ever re-assembled the post script has to run again after assembly.
+- s24_52 2f and 2j: best(M1 + M2, formula = 2). 2g: each observation now names its own litmus paper.
+- w24_31 3d_i and w24_32 3e: 'pure' flagged on its own alternative, the other M2 routes unflagged, notes corrected.
+- w24_33 1a: split into 1a_i Zn [1] and 1a_ii Ca [1] (misprinted '1a(ii)' noted).
+Nothing else changed: only these five corpus files differ from 8c224cfe, and only in these leaves.
+Scan at ea20be9f: 7 hits, all known and judged (C11 s24_31 5d/5e and w24_33 7c_ii, S6 s24_51 1a and w24_53 1a, S7
+w24_31 3d_i and w24_32 3e, a false positive because best() carries the "any one"). The S4 and S5 hits are gone.
+Leaf totals equal the paper maxima on all 13 stems. The should-fix list below still stands, minus 2f and 2j.
+
+
 Every leaf of all 13 schemes checked (make_packets.py --check-all, tools @ 9ba003a24) against the printed MS
 page images (papacambridge PDFs, sha256 identical to the author's overlays) and the QPs. First pass at 0e0b68fa;
 the 16 leaves the author replaced in 002b7d23 were re-checked against the print at 002b7d23 (all ok now).
