@@ -94,3 +94,18 @@ Result: 16/16 pass, 0 blocking, 0 should-fix.
 New nits (no mark effect): s23_32 3a notes still say "blank" on a labelling question; s23_53 1a_i p4 adds
 "(also awarded when all three are correct)" inside the printed text instead of a note or condition; w23_53 1a_vii
 points still start with the printed list numbers "1 " .. "4 ".
+
+## Re-check at 492e8b6e (integrator gate-scan fixes)
+
+Leaf diff against 11c6079f: exactly the 12 named leaves changed, nothing else; every paper still sums to its maximum.
+Each was checked against the MS image and the QP. Result: 15/16 pass; m23_32 BLOCKED on 5c.
+
+- m23_32 5c (blocking): print "H ;" and "physical / chemical ;" [2], two independent marks, no guidance and no "must
+  match". The fix adds a condition to p2 ("the type of digestion must be one that occurs at the part whose letter is
+  given"), which only bites when the letter is wrong and then withholds the type mark the print gives. "letter: G;
+  type of digestion: chemical" scores 0, print 1. Fix: drop the condition; the answer-line names already stop a swap
+  (as in w23_33 3c_iii, which has none).
+- ok: s23_32 1b_i, s23_33 1b_i, s23_43 2a, w23_43 4a (blanks named; swapped answers no longer score; only the
+  printed either-order pair in s23_32 1b_i stays either-order); w23_43 3b_iv and 6b (printed "must match" pairs, each
+  explanation / function credited only with its own feature / location); w23_43 3a_i (2 or 3 correct = 1, all 4 = 2);
+  w23_31 1b, w23_32 6a_ii, w23_33 3c_iii, 3c_iv (answer lines named, no over-restriction).
