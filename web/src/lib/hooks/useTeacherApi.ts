@@ -7,7 +7,7 @@ import {
   type UseMutationResult,
   type UseQueryResult,
 } from "@tanstack/react-query"
-import { fetchBlobUrl, request } from "@/lib/api"
+import { ApiError, fetchBlobUrl, request } from "@/lib/api"
 import { filterKey, reviewQueuePath, type ReviewQueueFilters } from "@/lib/reviewQueueQuery"
 import type {
   AcknowledgeAtRiskRequest,
@@ -1010,6 +1010,10 @@ export function usePaperDetail(paperId: string | undefined): UseQueryResult<Pape
  * to true the console re-rendered every scan the school has ever uploaded on
  * every visit, to fill a 64px strip most readers never scroll to. See
  * `useInViewOnce`, which is what the one call site passes in.
+ *
+ * #293: a busy worker's 503 is retried with a backoff (the server's `Retry-After` when it sends
+ * one) up to `PREVIEW_MAX_ATTEMPTS` tries, and at most `PREVIEW_MAX_CONCURRENT` previews are
+ * fetched at once across every card, so a grid no longer fans out into blank cards.
  */
 export function useScanPreview(paperId: string, enabled = true): string | null {
   const [url, setUrl] = useState<string | null>(null)
@@ -1018,9 +1022,35 @@ export function useScanPreview(paperId: string, enabled = true): string | null {
     if (!enabled) return
     let cancelled = false
     let objectUrl: string | null = null
+    let retryTimer: ReturnType<typeof setTimeout> | undefined
+    const isCancelled = () => cancelled
 
-    fetchBlobUrl(`/papers/${paperId}/preview`)
-      .then((fetched) => {
+    void (async () => {
+      for (let attempt = 1; ; attempt++) {
+        await takePreviewSlot(isCancelled)
+        let fetched: string
+        try {
+          fetched = await fetchBlobUrl(`/papers/${paperId}/preview`)
+        } catch (err) {
+          releasePreviewSlot()
+          if (cancelled) return
+          const wait = previewRetryDelayMs(err, attempt)
+          if (wait === null) {
+            // A scan that cannot be rendered leaves the card's thumbnail empty,
+            // which is what it looked like before previews existed. Not worth an
+            // error state of its own on a grid of cards.
+            setUrl(null)
+            return
+          }
+          // The worker was busy (#293): wait, outside the slot, then ask again. A cleared timer
+          // never resolves, so an unmounted card simply stops here.
+          await new Promise<void>((resolve) => {
+            retryTimer = setTimeout(resolve, wait)
+          })
+          if (cancelled) return
+          continue
+        }
+        releasePreviewSlot()
         if (cancelled) {
           // Unmounted (or the id changed) while in flight — nothing will ever
           // render this one, so release it instead of stranding it.
@@ -1029,21 +1059,79 @@ export function useScanPreview(paperId: string, enabled = true): string | null {
         }
         objectUrl = fetched
         setUrl(fetched)
-      })
-      .catch(() => {
-        // A scan that cannot be rendered leaves the card's thumbnail empty,
-        // which is what it looked like before previews existed. Not worth an
-        // error state of its own on a grid of cards.
-        if (!cancelled) setUrl(null)
-      })
+        return
+      }
+    })()
 
     return () => {
       cancelled = true
+      clearTimeout(retryTimer)
+      // A card still waiting for a slot gives it up now, not when its turn comes.
+      dropCancelledPreviewWaiters()
       if (objectUrl !== null) URL.revokeObjectURL(objectUrl)
     }
   }, [paperId, enabled])
 
   return url
+}
+
+/**
+ * #293. One interactive worker renders every preview and crop, and a grid of cards mounted at once
+ * fanned out one preview request per card; the requests past the worker's 15 s wait were refused
+ * with a 503 "busy", and each such card stayed blank until it remounted. `useScanPreview` now
+ * holds one of these slots for the length of a request, so a grid asks for at most this many
+ * previews at once, and retries a 503.
+ */
+export const PREVIEW_MAX_CONCURRENT = 3
+
+/** Tries per preview, the first included, before a busy card is left empty (#293). */
+export const PREVIEW_MAX_ATTEMPTS = 4
+
+/** The first wait after a 503 with no `Retry-After`; it doubles on each further try. */
+const PREVIEW_RETRY_BASE_MS = 1_000
+
+/** The longest a card waits between tries, whatever `Retry-After` asked for. */
+const PREVIEW_RETRY_MAX_MS = 30_000
+
+/**
+ * How long to wait before the next try after `err`, or `null` for no retry. Only a 503 is retried:
+ * the worker was busy, which waiting can fix. A 404 (the scan expired), a 422 (it cannot be
+ * rendered) or a network failure will not change, and keep the card empty as before.
+ */
+function previewRetryDelayMs(err: unknown, attempt: number): number | null {
+  if (!(err instanceof ApiError) || err.status !== 503 || attempt >= PREVIEW_MAX_ATTEMPTS) return null
+  const asked = err.retryAfter
+  const wait = asked !== undefined && asked > 0 ? asked * 1_000 : PREVIEW_RETRY_BASE_MS * 2 ** (attempt - 1)
+  return Math.min(wait, PREVIEW_RETRY_MAX_MS)
+}
+
+interface PreviewWaiter {
+  cancelled: () => boolean
+  start: () => void
+}
+
+let previewSlotsInUse = 0
+let previewWaiters: PreviewWaiter[] = []
+
+/** Resolves once this preview holds a slot. A card that unmounts while waiting is never started. */
+function takePreviewSlot(cancelled: () => boolean): Promise<void> {
+  if (previewSlotsInUse < PREVIEW_MAX_CONCURRENT) {
+    previewSlotsInUse++
+    return Promise.resolve()
+  }
+  return new Promise((resolve) => previewWaiters.push({ cancelled, start: resolve }))
+}
+
+/** Hands the slot to the next card still waiting, or frees it. */
+function releasePreviewSlot(): void {
+  dropCancelledPreviewWaiters()
+  const next = previewWaiters.shift()
+  if (next) next.start()
+  else previewSlotsInUse--
+}
+
+function dropCancelledPreviewWaiters(): void {
+  previewWaiters = previewWaiters.filter((waiter) => !waiter.cancelled())
 }
 
 export function useSchemes(): UseQueryResult<SchemeList, Error> {

@@ -69,6 +69,15 @@ describe("all three share the request handling", () => {
     expect(URL.createObjectURL).not.toHaveBeenCalled()
   })
 
+  it.each(exports)("%s carries a busy 503's Retry-After, so a caller can wait it out (#293)", async (_name, call) => {
+    vi.stubGlobal("fetch", vi.fn(async () =>
+      new Response(JSON.stringify({ detail: "busy" }), { status: 503, headers: { "Retry-After": "7" } })))
+    const failure = await call("/papers/1/preview").catch((err: unknown) => err)
+    expect(failure).toBeInstanceOf(ApiError)
+    expect((failure as ApiError).status).toBe(503)
+    expect((failure as ApiError).retryAfter).toBe(7)
+  })
+
   it.each(exports)("%s sends one GET to the path", async (_name, call) => {
     const fetchMock = vi.fn(async () => pdf())
     vi.stubGlobal("fetch", fetchMock)
