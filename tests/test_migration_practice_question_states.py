@@ -30,8 +30,9 @@ import_all_models()
 # ``0073_merge_run_claim_practice`` joins that with the upload-run-claim line
 # (``0071_upload_run_claim``). ``0074_merge_upload_develop`` then joins that with the upload lane
 # (``0071_merge_upload_billing``), ``0075_paper_retry_state`` follows it,
-# ``0076_teacher_upload_idempotency`` follows that, ``0080_paper_selection`` follows it, and
-# ``0081_pearson_january_session`` sits on top as the single head.
+# ``0076_teacher_upload_idempotency`` follows that, ``0080_paper_selection`` follows it,
+# ``0081_pearson_january_session`` follows that, and ``0082_console_question_overrides`` sits on
+# top as the single head.
 REVISION = "0062_practice_question_states"
 DOWN_REVISION = "0062_quiz_marking_claim"
 JOIN_REVISION = "0071_merge_practice_states"
@@ -44,7 +45,8 @@ UPLOAD_JOIN_REVISION = "0074_merge_upload_develop"
 PAPER_RETRY_REVISION = "0075_paper_retry_state"
 TEACHER_UPLOAD_IDEMPOTENCY_REVISION = "0076_teacher_upload_idempotency"
 PAPER_SELECTION_REVISION = "0080_paper_selection"
-LATEST_HEAD = "0081_pearson_january_session"
+PEARSON_JANUARY_REVISION = "0081_pearson_january_session"
+LATEST_HEAD = "0082_console_question_overrides"
 TABLE = "practice_question_states"
 ENUM = "practicecheckstatus"
 INDEX = "uq_practice_question_states"
@@ -82,7 +84,10 @@ def test_revision_chains_from_the_quiz_claim_and_is_joined_into_the_one_head() -
     assert head_revision() == LATEST_HEAD
     latest = script_dir.get_revision(LATEST_HEAD)
     assert latest is not None
-    assert latest.down_revision == PAPER_SELECTION_REVISION
+    assert latest.down_revision == PEARSON_JANUARY_REVISION
+    pearson_january = script_dir.get_revision(PEARSON_JANUARY_REVISION)
+    assert pearson_january is not None
+    assert pearson_january.down_revision == PAPER_SELECTION_REVISION
     paper_selection = script_dir.get_revision(PAPER_SELECTION_REVISION)
     assert paper_selection is not None
     assert paper_selection.down_revision == TEACHER_UPLOAD_IDEMPOTENCY_REVISION

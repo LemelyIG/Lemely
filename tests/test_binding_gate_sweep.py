@@ -122,6 +122,9 @@ def test_gate_holds_at_most_2_percent_of_simulated_correct_papers() -> None:
         assert held[kind] / total[kind] <= 0.05, kind
 
 
+_SCIENCE_THEORY = {"0610", "0620", "5070"}
+
+
 def test_gate_catches_whole_paper_shifts_where_it_can_see() -> None:
     # Measured over the 160 schemes (of 210 with a non-MCQ leaf) that have at least
     # shift_min_matches valued non-MCQ leaves, both directions: 314/320 = 98.1% caught
@@ -137,14 +140,18 @@ def test_gate_catches_whole_paper_shifts_where_it_can_see() -> None:
         if valued_leaf_count(scheme) >= minimum
     ]
     # Exact pin that tracks the corpus: 2 directions x the schemes with at least
-    # shift_min_matches valued non-MCQ leaves. It was 320 over the first 289 schemes. Adding or
-    # dropping a scheme moves it, so update it with the corpus; a silent shrink still fails.
-    assert len(papers) == 578
-    # 0610 and 5070 are stored for their multiple-choice papers only so far (0610 papers 1 and
-    # 2, 5070 paper 1). A multiple-choice paper has no valued non-MCQ leaf, so none of them is
-    # among these papers. Their theory papers are mostly prose and the check sees little of
-    # them: when those are stored, measure and pin them apart rather than fold them into the
-    # numeric floor below.
-    assert not {"0610", "5070"} & {s.metadata.subject_code for s, _ in papers}
-    caught = sum(paper_fails(extracted_from(answers), scheme) for scheme, answers in papers)
-    assert caught / len(papers) >= 0.961
+    # shift_min_matches valued non-MCQ leaves. It was 320 over the first 289 schemes and 578
+    # before the theory schemes of the science papers (0610, 0620, 5070) were stored, then 606
+    # before the 0620 2023+ papers 3 and 5 of ingest batch 1 (#538). Adding or dropping a scheme
+    # moves it, so update it with the corpus; a silent shrink still fails.
+    assert len(papers) == 632
+    # The science theory papers are mostly prose and the check sees little of them, so they are
+    # measured and pinned apart rather than folded into the numeric floor: 18 of their 28
+    # shifted papers (64.3%) were caught when they joined. The floor is that minus 2 points.
+    numeric = [(s, a) for s, a in papers if s.metadata.subject_code not in _SCIENCE_THEORY]
+    prose = [(s, a) for s, a in papers if s.metadata.subject_code in _SCIENCE_THEORY]
+    assert len(numeric) == 578
+    caught = sum(paper_fails(extracted_from(answers), scheme) for scheme, answers in numeric)
+    assert caught / len(numeric) >= 0.961
+    caught_prose = sum(paper_fails(extracted_from(answers), scheme) for scheme, answers in prose)
+    assert caught_prose / len(prose) >= 0.62

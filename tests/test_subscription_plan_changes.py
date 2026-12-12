@@ -40,6 +40,7 @@ from tests.subscription_fixtures import (
     seed_subscription,
     seed_tier,
     seed_user,
+    subscription_wall_clock_at_t0,  # noqa: F401  (fixture used by name)
     subscription_webhook,
     throwaway_database,
 )
@@ -49,6 +50,10 @@ if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping, Sequence
 
     from sqlalchemy.orm import Session, sessionmaker
+
+# Seeded periods end on 10 December 2026; see subscription_wall_clock_at_t0.
+pytestmark = pytest.mark.usefixtures("subscription_wall_clock_at_t0")
+
 
 PID = 4321
 END = T0 + timedelta(days=30)
