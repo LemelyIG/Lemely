@@ -31,7 +31,8 @@ import_all_models()
 # (``0071_upload_run_claim``). ``0074_merge_upload_develop`` then joins that with the upload lane
 # (``0071_merge_upload_billing``), ``0075_paper_retry_state`` follows it,
 # ``0076_teacher_upload_idempotency`` follows that, ``0080_paper_selection`` follows it, and
-# ``0081_pearson_january_session`` sits on top as the single head.
+# ``0081_pearson_january_session`` follows that. Later migrations sit on top; the tests below
+# check the chain by ancestry, so adding one never breaks them.
 REVISION = "0062_practice_question_states"
 DOWN_REVISION = "0062_quiz_marking_claim"
 JOIN_REVISION = "0071_merge_practice_states"
@@ -44,7 +45,7 @@ UPLOAD_JOIN_REVISION = "0074_merge_upload_develop"
 PAPER_RETRY_REVISION = "0075_paper_retry_state"
 TEACHER_UPLOAD_IDEMPOTENCY_REVISION = "0076_teacher_upload_idempotency"
 PAPER_SELECTION_REVISION = "0080_paper_selection"
-LATEST_HEAD = "0081_pearson_january_session"
+PEARSON_JANUARY_REVISION = "0081_pearson_january_session"
 TABLE = "practice_question_states"
 ENUM = "practicecheckstatus"
 INDEX = "uq_practice_question_states"
@@ -78,11 +79,19 @@ def test_revision_chains_from_the_quiz_claim_and_is_joined_into_the_one_head() -
     assert set(head.down_revision or ()) == {AUTOMATION_JOIN_REVISION, RUN_CLAIM_HEAD}
     for rev in (REVISION, JOIN_REVISION, AUTOMATION_JOIN_REVISION, HEAD_REVISION):
         assert len(rev) <= 32  # alembic_version.version_num is varchar(32)
-    assert script_dir.get_heads() == [LATEST_HEAD]
-    assert head_revision() == LATEST_HEAD
-    latest = script_dir.get_revision(LATEST_HEAD)
-    assert latest is not None
-    assert latest.down_revision == PAPER_SELECTION_REVISION
+    # Ancestry, not an exact head: a migration added later sits on top without breaking this.
+    (head,) = script_dir.get_heads()
+    assert head_revision() == head
+    ancestry = {r.revision for r in script_dir.iterate_revisions(head, "base")}
+    assert {
+        REVISION,
+        TEACHER_UPLOAD_IDEMPOTENCY_REVISION,
+        PAPER_SELECTION_REVISION,
+        PEARSON_JANUARY_REVISION,
+    } <= ancestry
+    pearson_january = script_dir.get_revision(PEARSON_JANUARY_REVISION)
+    assert pearson_january is not None
+    assert pearson_january.down_revision == PAPER_SELECTION_REVISION
     paper_selection = script_dir.get_revision(PAPER_SELECTION_REVISION)
     assert paper_selection is not None
     assert paper_selection.down_revision == TEACHER_UPLOAD_IDEMPOTENCY_REVISION
@@ -135,7 +144,7 @@ def test_upgrade_downgrade_upgrade_round_trip(
     upgrade_head()
 
     with sm() as session:
-        assert current_revision(session) == LATEST_HEAD
+        assert current_revision(session) == head_revision()
         assert TABLE in _tables(session)
         assert ENUM in _types(session)
 

@@ -570,7 +570,203 @@ def test_a_sweeper_pass_runs_all_three_jobs_against_an_empty_database(
         "warn_streaks": 0,
         "remind_study_plans": 0,
         "admin.expire_manual_subscriptions": 0,
+        "erase_unused_schemes": 0,
     }
+
+
+def test_the_sweeper_erases_a_scheme_unused_for_thirty_days_and_keeps_a_younger_one(
+    pg_sessionmaker: sessionmaker[Session],
+    notifications: NotificationService,
+    transport: RecordingPushTransport,
+) -> None:
+    """The retention job is registered by name and acts on the sweeper's own clock."""
+    from lemely.db.announcement_repo import AnnouncementService
+    from lemely.db.class_repo import ClassService
+    from lemely.runtime.config import NotificationsSettings
+    from tests.marking_fixtures import seed_upload
+
+    owner = _seed_user(pg_sessionmaker)
+    due_since = CAIRO_EVENING - timedelta(days=30)
+    young_since = CAIRO_EVENING - timedelta(days=29)
+    ids: dict[str, uuid.UUID] = {}
+    for name, since in (("due", due_since), ("young", young_since)):
+        upload = seed_upload(pg_sessionmaker, owner)
+        with pg_sessionmaker.begin() as session:
+            ids[name] = session.execute(
+                sa.text(
+                    "INSERT INTO upload_scheme_versions (upload_id, version, source_kind, "
+                    "source_revision, input_identity, scheme_sha256, scheme, unused_since) "
+                    "VALUES (:u, 1, 'corpus', 'r', 'i', 'h', CAST('{}' AS jsonb), :since) "
+                    "RETURNING id"
+                ),
+                {"u": upload, "since": since},
+            ).scalar_one()
+    sweeper = Sweeper(
+        sessionmaker=pg_sessionmaker,
+        announcements=AnnouncementService(pg_sessionmaker, ClassService(pg_sessionmaker)),
+        notifications=notifications,
+        transport=transport,
+        settings=NotificationsSettings(),
+        now=lambda: CAIRO_EVENING,
+    )
+
+    assert sweeper.sweep_unbounded_for_tests()["erase_unused_schemes"] == 1
+    assert sweeper.sweep_unbounded_for_tests()["erase_unused_schemes"] == 0  # idempotent
+
+    with pg_sessionmaker() as session:
+        erased = {
+            row.id: row.erased
+            for row in session.execute(
+                sa.text("SELECT id, scheme IS NULL AS erased FROM upload_scheme_versions")
+            )
+        }
+    assert erased == {ids["due"]: True, ids["young"]: False}
+
+
+def _scheme_copy(
+    sm: sessionmaker[Session],
+    owner: uuid.UUID,
+    *,
+    unused_since: datetime | None,
+    stored: datetime | None = None,
+) -> tuple[uuid.UUID, uuid.UUID]:
+    """A private scheme copy of a fresh upload, with the given retention clock; (upload, copy).
+
+    ``stored`` is when the copy was stored: ten days before the sweeper's clock unless given.
+    """
+    from tests.marking_fixtures import seed_upload
+
+    upload = seed_upload(sm, owner)
+    with sm.begin() as session:
+        version = session.execute(
+            sa.text(
+                "INSERT INTO upload_scheme_versions (upload_id, version, source_kind, "
+                "source_revision, input_identity, scheme_sha256, scheme, unused_since, "
+                "created_at) "
+                "VALUES (:u, 1, 'corpus', 'r', 'i', 'h', CAST('{}' AS jsonb), :since, :stored) "
+                "RETURNING id"
+            ),
+            {
+                "u": upload,
+                "since": unused_since,
+                "stored": stored or CAIRO_EVENING - timedelta(days=10),
+            },
+        ).scalar_one()
+    return upload, version
+
+
+def _sweeper(
+    sm: sessionmaker[Session],
+    notifications: NotificationService,
+    transport: RecordingPushTransport,
+) -> Sweeper:
+    from lemely.db.announcement_repo import AnnouncementService
+    from lemely.db.class_repo import ClassService
+    from lemely.runtime.config import NotificationsSettings
+
+    return Sweeper(
+        sessionmaker=sm,
+        announcements=AnnouncementService(sm, ClassService(sm)),
+        notifications=notifications,
+        transport=transport,
+        settings=NotificationsSettings(),
+        now=lambda: CAIRO_EVENING,
+    )
+
+
+def _clock(sm: sessionmaker[Session], version: uuid.UUID) -> datetime | None:
+    with sm() as session:
+        return session.execute(
+            sa.text("SELECT unused_since FROM upload_scheme_versions WHERE id = :v"),
+            {"v": version},
+        ).scalar_one()
+
+
+def test_the_sweeper_keeps_each_scheme_clock_true_to_its_references(
+    pg_sessionmaker: sessionmaker[Session],
+    notifications: NotificationService,
+    transport: RecordingPushTransport,
+) -> None:
+    """Review m1 and I2: the retention job also clears a clock on a copy in use and starts one
+    on a copy nothing uses, and logs it, since either means a writer broke the contract.
+    """
+    from structlog.testing import capture_logs
+
+    from lemely.db.models.missing_pages import MarkingGeneration
+
+    owner = _seed_user(pg_sessionmaker)
+    old = CAIRO_EVENING - timedelta(days=3)
+    upload, in_use = _scheme_copy(pg_sessionmaker, owner, unused_since=old)
+    with pg_sessionmaker.begin() as session:
+        session.add(
+            MarkingGeneration(
+                upload_id=upload,
+                run_attempt=0,
+                generation=1,
+                lane="main",
+                scope="partial",
+                state="claimed",
+                claim_identity="photos+paper",
+                consent_at=CAIRO_EVENING,
+                main_epoch=0,
+                mcq_epoch=0,
+                lease_expires_at=CAIRO_EVENING + timedelta(minutes=15),
+                format="theory",
+                scheme_version_id=in_use,
+            )
+        )
+    _, unclocked = _scheme_copy(pg_sessionmaker, owner, unused_since=None)
+    _, fresh = _scheme_copy(
+        pg_sessionmaker,
+        owner,
+        unused_since=None,
+        stored=CAIRO_EVENING - timedelta(minutes=5),
+    )
+    sweeper = _sweeper(pg_sessionmaker, notifications, transport)
+
+    with capture_logs() as logs:
+        assert sweeper.sweep_unbounded_for_tests()["erase_unused_schemes"] == 0
+    assert _clock(pg_sessionmaker, in_use) is None
+    assert _clock(pg_sessionmaker, unclocked) == CAIRO_EVENING
+    assert _clock(pg_sessionmaker, fresh) is None  # inside its grace: no clock yet
+    repaired = [entry for entry in logs if entry["event"] == "scheme_clocks_repaired"]
+    assert [(e["cleared"], e["started"], e["log_level"]) for e in repaired] == [(1, 1, "warning")]
+    with capture_logs() as quiet:
+        sweeper.sweep_unbounded_for_tests()
+    assert not [entry for entry in quiet if entry["event"] == "scheme_clocks_repaired"]
+
+
+def test_a_failing_clock_repair_never_stops_the_erase(
+    pg_sessionmaker: sessionmaker[Session],
+    notifications: NotificationService,
+    transport: RecordingPushTransport,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The erase is the retention promise; the repair is its safety net and must not block it."""
+    from structlog.testing import capture_logs
+
+    from lemely.web import scheduled_notifications
+
+    owner = _seed_user(pg_sessionmaker)
+    _, due = _scheme_copy(pg_sessionmaker, owner, unused_since=CAIRO_EVENING - timedelta(days=30))
+
+    def broken(*args: object, **kwargs: object) -> None:
+        raise RuntimeError("repair exploded")
+
+    monkeypatch.setattr(scheduled_notifications, "reconcile_clocks", broken)
+    sweeper = _sweeper(pg_sessionmaker, notifications, transport)
+
+    with capture_logs() as logs:
+        assert sweeper.sweep_unbounded_for_tests()["erase_unused_schemes"] == 1
+    with pg_sessionmaker() as session:
+        assert (
+            session.execute(
+                sa.text("SELECT scheme IS NULL FROM upload_scheme_versions WHERE id = :v"),
+                {"v": due},
+            ).scalar_one()
+            is True
+        )
+    assert [e for e in logs if e["event"] == "scheme_clock_repair_failed"]
 
 
 def test_a_sweeper_with_storage_also_runs_the_purge_job(
@@ -602,6 +798,7 @@ def test_a_sweeper_with_storage_also_runs_the_purge_job(
         "admin.expire_manual_subscriptions": 0,
         "purge_expired_papers": 0,
         "purge_expired_teacher_papers": 0,
+        "erase_unused_schemes": 0,
     }
 
 
@@ -637,6 +834,7 @@ def test_unbounded_pass_without_provider_keeps_existing_job_set(
         "admin.expire_manual_subscriptions",
         "purge_expired_papers",
         "purge_expired_teacher_papers",
+        "erase_unused_schemes",
     ]
 
 
@@ -686,6 +884,7 @@ def test_unbounded_pass_runs_email_job_only_with_provider(
         "remind_study_plans": 0,
         "admin.expire_manual_subscriptions": 0,
         "deliver_tutoring_email": 1,
+        "erase_unused_schemes": 0,
     }
     assert len(provider.calls) == 1
     with pg_sessionmaker() as session:

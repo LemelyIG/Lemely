@@ -296,6 +296,12 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     ("GET", "/api/admin/reference/{dataset}/export"): PLATFORM_ADMIN,
     ("POST", "/api/admin/reference/{dataset}/drafts"): PLATFORM_ADMIN,
     ("POST", "/api/admin/reference/{dataset}/import"): PLATFORM_ADMIN,
+    # Missing-pages feature switches, their audit history and the drain (design v17 §6.1-§6.2).
+    ("GET", "/api/admin/missing-pages"): PLATFORM_ADMIN,
+    ("GET", "/api/admin/missing-pages/history"): PLATFORM_ADMIN,
+    ("POST", "/api/admin/missing-pages/switches/{name}"): PLATFORM_ADMIN,
+    ("GET", "/api/admin/missing-pages/switches/{name}/drain-preview"): PLATFORM_ADMIN,
+    ("POST", "/api/admin/missing-pages/switches/{name}/drain"): PLATFORM_ADMIN,
     # ── TEACHER_OR_SCHOOL_ADMIN (7) ────────────────────
     ("GET", "/api/teacher/announcements"): TEACHER_OR_SCHOOL_ADMIN,
     ("POST", "/api/teacher/announcements"): TEACHER_OR_SCHOOL_ADMIN,

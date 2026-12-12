@@ -144,3 +144,57 @@ def test_backlog_counts_an_overdue_console_paper_too(
     )
 
     assert health.purge_backlog == 2
+
+
+# -- the scheme-erase backlog beside it (missing-pages retention) -------------------------------
+
+
+def _seed_scheme_version(sm: sessionmaker[Session], *, unused_since: datetime | None) -> uuid.UUID:
+    """A student's upload with one private scheme copy whose retention clock is ``unused_since``."""
+    uid = uuid.uuid4()
+    upload_id = uuid.uuid4()
+    version_id = uuid.uuid4()
+    with sm.begin() as session:
+        session.add(User(id=uid, email=f"{uid}@example.com", role=Role.student))
+        session.flush()
+        session.add(Upload(id=upload_id, user_id=uid, storage_path=f"uploads/{upload_id}.pdf"))
+        session.flush()
+        session.execute(
+            sa.text(
+                "INSERT INTO upload_scheme_versions (id, upload_id, version, source_kind, "
+                "source_revision, input_identity, scheme_sha256, scheme, unused_since) "
+                "VALUES (:id, :u, 1, 'corpus', 'r', 'i', 'h', CAST('{}' AS jsonb), :since)"
+            ),
+            {"id": version_id, "u": upload_id, "since": unused_since},
+        )
+    return version_id
+
+
+def test_scheme_erase_backlog_counts_a_copy_more_than_a_day_past_its_erase_time(
+    migrated_sessionmaker: sessionmaker[Session],
+) -> None:
+    _seed_scheme_version(migrated_sessionmaker, unused_since=_NOW - timedelta(days=31, minutes=1))
+    service = PlatformAdminService(migrated_sessionmaker)
+
+    health = service.pipeline_health(
+        exact_boundary_keys=0, subject_default_boundary_keys=0, now=_NOW
+    )
+
+    assert health.scheme_erase_backlog == 1
+    assert health.purge_backlog == 0  # the two counts are separate
+
+
+def test_scheme_erase_backlog_is_zero_while_the_job_keeps_up(
+    migrated_sessionmaker: sessionmaker[Session],
+) -> None:
+    """Due at thirty days, not yet a day late, and a copy whose clock never started: no backlog."""
+    _seed_scheme_version(migrated_sessionmaker, unused_since=_NOW - timedelta(days=30))
+    _seed_scheme_version(migrated_sessionmaker, unused_since=_NOW - timedelta(days=31))
+    _seed_scheme_version(migrated_sessionmaker, unused_since=None)
+    service = PlatformAdminService(migrated_sessionmaker)
+
+    health = service.pipeline_health(
+        exact_boundary_keys=0, subject_default_boundary_keys=0, now=_NOW
+    )
+
+    assert health.scheme_erase_backlog == 0

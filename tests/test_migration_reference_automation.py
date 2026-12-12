@@ -36,7 +36,7 @@ UPLOAD_JOIN_REVISION = "0074_merge_upload_develop"
 PAPER_RETRY_REVISION = "0075_paper_retry_state"
 TEACHER_UPLOAD_IDEMPOTENCY_REVISION = "0076_teacher_upload_idempotency"
 PAPER_SELECTION_REVISION = "0080_paper_selection"
-LATEST_HEAD = "0081_pearson_january_session"
+PEARSON_JANUARY_REVISION = "0081_pearson_january_session"
 NEW_TABLES = {
     "automation_jobs",
     "automation_runs",
@@ -137,11 +137,19 @@ def test_one_head() -> None:
     # 0073_merge_run_claim_practice joins that with 0071_upload_run_claim, and
     # 0074_merge_upload_develop joins that with the upload lane, 0075_paper_retry_state follows it,
     # 0076_teacher_upload_idempotency follows that, 0080_paper_selection follows it, and
-    # 0081_pearson_january_session sits on top as the single head.
-    assert scripts.get_heads() == [LATEST_HEAD]
-    latest = scripts.get_revision(LATEST_HEAD)
-    assert latest is not None
-    assert latest.down_revision == PAPER_SELECTION_REVISION
+    # 0081_pearson_january_session follows that. Later migrations sit on top; the head is
+    # checked by ancestry, so adding one never breaks this.
+    (head_rev,) = scripts.get_heads()
+    ancestry = {r.revision for r in scripts.iterate_revisions(head_rev, "base")}
+    assert {
+        REVISION,
+        TEACHER_UPLOAD_IDEMPOTENCY_REVISION,
+        PAPER_SELECTION_REVISION,
+        PEARSON_JANUARY_REVISION,
+    } <= ancestry
+    pearson_january = scripts.get_revision(PEARSON_JANUARY_REVISION)
+    assert pearson_january is not None
+    assert pearson_january.down_revision == PAPER_SELECTION_REVISION
     paper_selection = scripts.get_revision(PAPER_SELECTION_REVISION)
     assert paper_selection is not None
     assert paper_selection.down_revision == TEACHER_UPLOAD_IDEMPOTENCY_REVISION

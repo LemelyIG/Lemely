@@ -20,6 +20,7 @@ import {
   ClockCounterClockwise,
   RocketLaunch,
   Robot,
+  Gear,
   type Icon,
 } from "@phosphor-icons/react"
 import { useQueryClient } from "@tanstack/react-query"
@@ -98,6 +99,7 @@ const MarkingRetries = lazy(() =>
   import("./screens/MarkingRetries").then((m) => ({ default: m.MarkingRetries })),
 )
 const Waitlist = lazy(() => import("./screens/Waitlist").then((m) => ({ default: m.Waitlist })))
+const MissingPages = lazy(() => import("./screens/MissingPages").then((m) => ({ default: m.MissingPages })))
 const Schools = lazy(() => import("./screens/Schools").then((m) => ({ default: m.Schools })))
 const TutorQueue = lazy(() =>
   import("./screens/tutoring/TutorQueue").then((m) => ({ default: m.TutorQueue })),
@@ -157,6 +159,7 @@ const NAV_ICON: Record<AdminNavItem["icon"], Icon> = {
   marking: ClockCounterClockwise,
   releases: RocketLaunch,
   automations: Robot,
+  missingPages: Gear,
 }
 
 /*
@@ -589,6 +592,7 @@ export const platformAdminRoute: RouteObject = {
       element: <PipelineHealth />,
       handle: { title: "Pipeline health", skeleton: "page-header" },
     },
+    { path: "missing-pages", element: <MissingPages />, handle: { title: "Platform missing pages", skeleton: "card-grid" } },
     // Tutoring marketplace (X-04..X-07). Guarded by the same `platformAdminRoute` wrap.
     {
       path: "tutors",

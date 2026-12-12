@@ -117,6 +117,10 @@ export interface PipelineHealth {
   /** Attempts more than a day past their purge cutoff and still present — a
    * purge sweep that keeps failing, made visible. */
   purgeBacklog: number
+  /** Private mark-scheme copies more than a day past their thirty-day erase time
+   * that still hold a scheme — the missing-pages retention job falling behind,
+   * made visible. Zero when it keeps up. */
+  schemeEraseBacklog: number
 }
 
 // ── Schools (D7.8, spec §1.1: the account graph's missing first link) ──────

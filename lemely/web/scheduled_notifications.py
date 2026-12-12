@@ -15,6 +15,11 @@ sweeper runs a fourth that is not a notification:
   :mod:`lemely.web.purge` and runs only on a sweeper built with storage and a
   bucket. :func:`lemely.web.purge.purge_expired_teacher_papers` runs beside it,
   under the same condition, for a teacher's deleted console papers (R2).
+* :func:`erase_unused_schemes_job` — not a notification either: erases a private
+  mark scheme thirty days after nothing live used it, then repairs any retention
+  clock that disagrees with the references
+  (:mod:`lemely.db.scheme_retention`). It needs only the database, so it runs on
+  every sweeper, after the notification, purge and email jobs and before the billing ones.
 
 **Idempotency is migration 0018's unique index, not anything in this file.**
 Every job passes a ``dedupe_key`` that names the thing being announced (the
@@ -54,6 +59,7 @@ from lemely.db.models.study_plan import StudyPlan as DbStudyPlan
 from lemely.db.models.study_plan import StudyPlanSession
 from lemely.db.models.users import User
 from lemely.db.parent_repo import ParentLinkService
+from lemely.db.scheme_retention import erase_unused_schemes, reconcile_clocks
 from lemely.db.xp_repo import DEFAULT_ZONE, resolve_zone
 from lemely.runtime.config import (
     CHARGE_REQUESTS,
@@ -648,6 +654,32 @@ def _never() -> bool:
     return False
 
 
+def erase_unused_schemes_job(session_factory: sessionmaker[Session], *, now: datetime) -> int:
+    """Erase private scheme copies unused for thirty days (missing-pages retention).
+
+    One transaction, one bounded batch per pass; the rest wait for the next minute. Not a
+    notification and needs no storage, so it runs on every sweeper. Returns the copies erased.
+
+    Then, in a transaction of its own, it keeps each copy's clock true to its references
+    (:func:`~lemely.db.scheme_retention.reconcile_clocks`): a pass that clears or starts a clock
+    means some writer skipped the retention contract, so it is logged as a warning. A failing
+    repair is logged and never undoes or delays the erase, which is the retention promise.
+    """
+    with session_factory.begin() as session:
+        erased = erase_unused_schemes(session, now=now)
+    if erased:
+        log.info("erase_unused_schemes", count=erased)
+    try:
+        with session_factory.begin() as session:
+            repairs = reconcile_clocks(session, now=now)
+    except Exception:
+        log.warning("scheme_clock_repair_failed", exc_info=True)
+    else:
+        if repairs.cleared or repairs.started:
+            log.warning("scheme_clocks_repaired", cleared=repairs.cleared, started=repairs.started)
+    return erased
+
+
 def _utcnow() -> datetime:
     """Default clock: aware UTC now. Production wiring only — tests inject their own."""
     return datetime.now(UTC)
@@ -898,6 +930,15 @@ class Sweeper:
                     ),
                 )
             )
+        # After the notification, purge and email jobs and before every billing job, which keep
+        # their order with ``billing.auto_topup`` last in the pass (it takes what budget is left).
+        # Always on: it needs only the database, and is one bounded batch per pass.
+        jobs.append(
+            (
+                "erase_unused_schemes",
+                lambda: erase_unused_schemes_job(self.sessionmaker, now=moment),
+            )
+        )
         billing_reconcile = self.billing_reconcile
         if billing_reconcile is not None:
             jobs.append(
@@ -1145,6 +1186,7 @@ __all__ = [
     "ZoneDateMemo",
     "deliver_announcements_now",
     "due_zones",
+    "erase_unused_schemes_job",
     "notify_announcement_audience",
     "publish_due_announcements",
     "remind_study_plans",
