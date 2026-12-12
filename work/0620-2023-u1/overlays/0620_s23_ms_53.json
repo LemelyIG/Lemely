@@ -1,0 +1,406 @@
+{
+ "format": "l8r-overlay-1",
+ "stem": "0620_s23_ms_53",
+ "ms_pdf": "0620_s23_ms_53.pdf",
+ "ms_pdf_sha256": "2249bfe32930115f8551ecade8329e2f13249bbbaa6d5666485e579e0f3b4bf1",
+ "entries": [
+  {
+   "question_id": "3",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal: unmarked_rows (a multi-mark point over printed rows with no mark beside any row)",
+   "parent_id": null,
+   "leaf_marks": 6,
+   "pdf_page": 8,
+   "printed_text": "any 6 from:\nadd excess solute, find mass not dissolved\nMP1 method is repeated for both ethanol and water\nMP2 volume of ethanol / water known / stated / measured\nMP3 solid added to solvent in a suitable container\nMP4 add known / stated / measured mass of oxalic acid / solid to the solvent\nMP5 shake / mix / stir\nMP6 filter and find mass of solid left\nMP7 smallest mass of solid is solvent in which it is the most soluble\nOR\nadd solute gradually, stop when no more dissolves\nMP1 method is repeated for both ethanol and water\nMP2 volume of ethanol / water known / stated / measured\nMP3 solid added to solvent in a suitable container\nMP4 add stated / known mass / measure of ethanedioic acid\nMP5 shake / mix / stir\nMP6 if all dissolved, add more\nMP7 largest mass / most measures added is solvent in which it is the most soluble\nOR\nadd excess solute, find mass that dissolves\nMP1 method is repeated for both ethanol and water\nMP2 volume of ethanol / water known / stated / measured\nMP3 solid added to solvent in a suitable container\nMP4 add known/stated/measured mass of ethanedioic acid / solid to the solvent\nMP5 shake / mix / stir\nMP6 filter and heat solution to evaporate all solvent and weigh solid left\nMP7 smallest mass of solid is solvent in which it is the most soluble\nmax 6",
+   "replace": {
+    "type": "explanation",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "add excess solute, find mass not dissolved: MP1 method is repeated for both ethanol and water",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "add excess solute, find mass not dissolved: MP2 volume of ethanol / water known / stated / measured",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "add excess solute, find mass not dissolved: MP3 solid added to solvent in a suitable container",
+      "marks": 1
+     },
+     {
+      "id": "p4",
+      "point": "add excess solute, find mass not dissolved: MP4 add known / stated / measured mass of oxalic acid / solid to the solvent",
+      "marks": 1
+     },
+     {
+      "id": "p5",
+      "point": "add excess solute, find mass not dissolved: MP5 shake / mix / stir",
+      "marks": 1
+     },
+     {
+      "id": "p6",
+      "point": "add excess solute, find mass not dissolved: MP6 filter and find mass of solid left",
+      "marks": 1
+     },
+     {
+      "id": "p7",
+      "point": "add excess solute, find mass not dissolved: MP7 smallest mass of solid is solvent in which it is the most soluble",
+      "marks": 1
+     },
+     {
+      "id": "p8",
+      "point": "add solute gradually, stop when no more dissolves: MP1 method is repeated for both ethanol and water",
+      "marks": 1
+     },
+     {
+      "id": "p9",
+      "point": "add solute gradually, stop when no more dissolves: MP2 volume of ethanol / water known / stated / measured",
+      "marks": 1
+     },
+     {
+      "id": "p10",
+      "point": "add solute gradually, stop when no more dissolves: MP3 solid added to solvent in a suitable container",
+      "marks": 1
+     },
+     {
+      "id": "p11",
+      "point": "add solute gradually, stop when no more dissolves: MP4 add stated / known mass / measure of ethanedioic acid",
+      "marks": 1
+     },
+     {
+      "id": "p12",
+      "point": "add solute gradually, stop when no more dissolves: MP5 shake / mix / stir",
+      "marks": 1
+     },
+     {
+      "id": "p13",
+      "point": "add solute gradually, stop when no more dissolves: MP6 if all dissolved, add more",
+      "marks": 1
+     },
+     {
+      "id": "p14",
+      "point": "add solute gradually, stop when no more dissolves: MP7 largest mass / most measures added is solvent in which it is the most soluble",
+      "marks": 1
+     },
+     {
+      "id": "p15",
+      "point": "add excess solute, find mass that dissolves: MP1 method is repeated for both ethanol and water",
+      "marks": 1
+     },
+     {
+      "id": "p16",
+      "point": "add excess solute, find mass that dissolves: MP2 volume of ethanol / water known / stated / measured",
+      "marks": 1
+     },
+     {
+      "id": "p17",
+      "point": "add excess solute, find mass that dissolves: MP3 solid added to solvent in a suitable container",
+      "marks": 1
+     },
+     {
+      "id": "p18",
+      "point": "add excess solute, find mass that dissolves: MP4 add known/stated/measured mass of ethanedioic acid / solid to the solvent",
+      "marks": 1
+     },
+     {
+      "id": "p19",
+      "point": "add excess solute, find mass that dissolves: MP5 shake / mix / stir",
+      "marks": 1
+     },
+     {
+      "id": "p20",
+      "point": "add excess solute, find mass that dissolves: MP6 filter and heat solution to evaporate all solvent and weigh solid left",
+      "marks": 1
+     },
+     {
+      "id": "p21",
+      "point": "add excess solute, find mass that dissolves: MP7 smallest mass of solid is solvent in which it is the most soluble",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p1"
+         },
+         {
+          "kind": "point",
+          "point_id": "p2"
+         },
+         {
+          "kind": "point",
+          "point_id": "p3"
+         },
+         {
+          "kind": "point",
+          "point_id": "p4"
+         },
+         {
+          "kind": "point",
+          "point_id": "p5"
+         },
+         {
+          "kind": "point",
+          "point_id": "p6"
+         },
+         {
+          "kind": "point",
+          "point_id": "p7"
+         }
+        ],
+        "cap": 6
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p8"
+         },
+         {
+          "kind": "point",
+          "point_id": "p9"
+         },
+         {
+          "kind": "point",
+          "point_id": "p10"
+         },
+         {
+          "kind": "point",
+          "point_id": "p11"
+         },
+         {
+          "kind": "point",
+          "point_id": "p12"
+         },
+         {
+          "kind": "point",
+          "point_id": "p13"
+         },
+         {
+          "kind": "point",
+          "point_id": "p14"
+         }
+        ],
+        "cap": 6
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p15"
+         },
+         {
+          "kind": "point",
+          "point_id": "p16"
+         },
+         {
+          "kind": "point",
+          "point_id": "p17"
+         },
+         {
+          "kind": "point",
+          "point_id": "p18"
+         },
+         {
+          "kind": "point",
+          "point_id": "p19"
+         },
+         {
+          "kind": "point",
+          "point_id": "p20"
+         },
+         {
+          "kind": "point",
+          "point_id": "p21"
+         }
+        ],
+        "cap": 6
+       }
+      ]
+     }
+    },
+    "marks": 6,
+    "notes": "Plan: three alternative methods (excess solute, find mass not dissolved; add solute gradually until no more dissolves; excess solute, find mass that dissolves), each with MP1–MP7; any 6 from one method, max 6. The third method's MP7 is printed 'smallest mass of solid is solvent in which it is the most soluble' (kept as printed)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7",
+      "p8",
+      "p9",
+      "p10",
+      "p11",
+      "p12",
+      "p13",
+      "p14",
+      "p15",
+      "p16",
+      "p17",
+      "p18",
+      "p19",
+      "p20",
+      "p21"
+     ],
+     "expect": 6
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7"
+     ],
+     "expect": 6
+    },
+    {
+     "awarded": [
+      "p1",
+      "p9",
+      "p10"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p15",
+      "p16",
+      "p17"
+     ],
+     "expect": 3
+    }
+   ]
+  },
+  {
+   "question_id": "1g",
+   "class": "C12",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u1/pipe/cache/partial/0620_s23_ms_53.json",
+   "base_leaf_sha256": "a33b05ccb2fe239dd07197036619eba3bd5ad8604f2f7f0197d5262f55121c1f",
+   "base_state": "det leaf gave 1(g) 1 mark (printed 1 per route box); QP prints [2] and the paper total needs 2",
+   "parent_id": "1",
+   "leaf_marks": 2,
+   "pdf_page": 6,
+   "printed_text": "M1 insulation\nM2 reduces heat being gained from the surroundings / keeps temperature lower / stops temperature going up (1)\nOR\nM1 prevents heat loss / prevents heat gain / prevents energy exchange with surroundings\nM2 stops temperature going up / reduces increase in temperature (after reaction has ended) (1)",
+   "replace": {
+    "type": "explanation",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "M1 insulation",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "M2 reduces heat being gained from the surroundings / keeps temperature lower / stops temperature going up",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "OR M1 prevents heat loss / prevents heat gain / prevents energy exchange with surroundings",
+      "marks": 1
+     },
+     {
+      "id": "p4",
+      "point": "OR M2 stops temperature going up / reduces increase in temperature (after reaction has ended)",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p1"
+         },
+         {
+          "kind": "point",
+          "point_id": "p2"
+         }
+        ]
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p3"
+         },
+         {
+          "kind": "point",
+          "point_id": "p4"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    "marks": 2,
+    "notes": "Two routes, each M1 + M2: insulation + reduces heat gained from the surroundings / keeps temperature lower / stops temperature going up; OR prevents heat loss / heat gain / energy exchange with surroundings + stops temperature going up / reduces increase in temperature (after reaction has ended). The scheme prints one '1' beside each route's box; the question paper prints [2] for 1(g) and the paper totals 40 only with 1(g) worth 2, so M1 and M2 are 1 mark each."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p3",
+      "p4"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1",
+      "p4"
+     ],
+     "expect": 1
+    }
+   ]
+  }
+ ]
+}

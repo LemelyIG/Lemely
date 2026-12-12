@@ -16,3 +16,4 @@ Schemes here are NOT verified yet: a separate verifier thread checks them agains
 - 04:22Z 0620_s23_ms_32: complete; 7 overlays (6 refused cells + 7b_i, a drawn ethene formula that det left with no points); 5c prints (1) beside the full order on a 2-mark cell, encoded as 2 per the 'if 2 marks not scored' line
 - 04:23Z 0620_s23_ms_33: complete; 10 overlays (9 refused cells + 8b, whose det leaf kept the '1 mark each for two of' lead-in in a point); 5c prints (1) beside the full order on a 2-mark cell, encoded as 2
 - 04:23Z 0620_s23_ms_51: complete; 1 overlay (Q3 plan, any 6 of MP1-MP7)
+- 04:24Z 0620_s23_ms_53: complete; 2 overlays (Q3 plan, 3 routes x MP1-MP7, best route, max 6; route 3 MP7 kept as printed) + 1g fixed to 2 marks (det read 1; QP prints [2], paper total 40)
