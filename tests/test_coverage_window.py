@@ -257,8 +257,12 @@ def test_the_old_sentence_names_the_subjects_own_first_year() -> None:
 
 def test_every_sentence_a_subject_could_be_told_is_a_known_refusal() -> None:
     # The progress screen shows a stored refusal only if its text is one of these.
-    for code, year in (("5070", 2020), ("0610", 2015), ("4MA1", 2015)):
-        told = cw.refusal(code, "caie", "May/June", year, today=TODAY)
+    for code, board, year in (
+        ("5070", "caie", 2020),
+        ("0610", "caie", 2015),
+        ("4MA1", "edexcel", 2015),
+    ):
+        told = cw.refusal(code, board, "May/June", year, today=TODAY)
         assert told in cw.window_refusal_messages()
     assert cw.window_refusal_messages() >= cw.WINDOW_REFUSAL_MESSAGES
 

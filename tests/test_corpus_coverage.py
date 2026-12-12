@@ -76,7 +76,7 @@ def test_the_launch_grid_reports_421_components_by_default(
     assert "421 components, 0 covered, 0 excepted, 421 red" in capsys.readouterr().out
 
 
-def test_the_launch_grid_from_2019_is_the_wider_grid(
+def test_the_launch_grid_from_2019_names_its_own_start(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     corpus = build_corpus(tmp_path, march_2019())
