@@ -1470,7 +1470,7 @@
           "id": "3c",
           "parent_id": "3",
           "marks": 2,
-          "type": "recall",
+          "type": "calculation",
           "question_command": null,
           "assessment_objectives": [],
           "topic_hint": null,
@@ -1478,8 +1478,8 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "Ca = (3 × 40) = 120 OR P = (2 × 31) = 62",
-              "marks": 1,
+              "point": "310",
+              "marks": 2,
               "marks_defaulted": false,
               "math_mark_type": null,
               "is_alternative": false,
@@ -1496,7 +1496,7 @@
             },
             {
               "id": "p2",
-              "point": "310",
+              "point": "Ca = (3 × 40) = 120 OR P = (2 × 31) = 62",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -1513,6 +1513,22 @@
               "calculated_answer": null
             }
           ],
+          "scoring_rule": {
+            "version": 1,
+            "root": {
+              "kind": "best",
+              "children": [
+                {
+                  "kind": "point",
+                  "point_id": "p1"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p2"
+                }
+              ]
+            }
+          },
           "select_count": null,
           "penalty_rules": null,
           "mcq_answer": null,
@@ -1531,7 +1547,7 @@
           "plot_requirements": null,
           "rejected_answers": [],
           "ignored_answers": [],
-          "notes": null,
+          "notes": "Calculation: the correct answer 310 scores 2 with or without working; otherwise 1 for either working step (120 for Ca or 62 for P).",
           "parts": []
         }
       ]
