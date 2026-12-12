@@ -47,3 +47,10 @@ totals. Author's calls agreed: wavy lines in m24_52 1(a)(iv) and w24_41 3(d) are
 m24_52 2(a)(ii) 77 / 78 / 79 mm; w24_31 2(b)(ii) food-chain split; Xᴮ / Xᵇ in w24_41 5(b).
 
 Unsigned (cloud thread).
+
+## Re-check at f2f1507d (integrator gate-scan fixes)
+
+Leaf diff against 4f9e1048: exactly s24_32 1a_i and s24_53 1a_vi changed; totals unchanged. Both ok. 15/15 pass.
+- s24_32 1a_i: each side of the word equation tied to its side of the arrow; a reversed equation scores 0.
+- s24_53 1a_vi: printed "must match": best of (cutting + its method) or (hydrogen peroxide + its method); each
+  method credited only with its own hazard.
