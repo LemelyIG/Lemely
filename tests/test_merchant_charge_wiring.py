@@ -59,6 +59,7 @@ from tests.subscription_fixtures import (
     ensure_billing_settings,
     paymob_settings,
     remote_subscription,
+    subscription_wall_clock_at_t0,  # noqa: F401  (fixture used by name)
 )
 
 if TYPE_CHECKING:
@@ -548,6 +549,7 @@ def test_on_the_fixed_amount_path_an_upgrade_is_refused_and_nothing_is_pushed(
     assert _sub(sm, scene).paymob_amount_minor == 10_000
 
 
+@pytest.mark.usefixtures("subscription_wall_clock_at_t0")
 def test_a_settle_pushes_the_amount_when_the_process_registered_the_pusher(
     pg_sessionmaker: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
 ) -> None:

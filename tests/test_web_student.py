@@ -60,6 +60,7 @@ from lemely.web.deps import (
     get_student_profile_service,
     get_user_mirror,
 )
+from lemely.web.services.student_home import subject_name
 
 STUDENT_ID = "maya"
 
@@ -236,10 +237,12 @@ def test_overview_subject_name_is_real_and_qualification_level_is_included(
     by_code = {row["code"]: row for row in body["subjects"]}
     assert by_code["0625"]["name"] == "Physics"
     assert by_code["0625"]["qualificationLevel"] == "igcse"
-    # "0620" has no matching enrolment in the fixture — no level, and the
-    # unsupported code falls back to itself rather than an invented name.
-    assert by_code["0620"]["name"] == "0620"
+    # "0620" has no matching enrolment in the fixture, so no level. It is a supported
+    # subject now (#507), so it carries its real name too.
+    assert by_code["0620"]["name"] == "Chemistry"
     assert by_code["0620"]["qualificationLevel"] is None
+    # A code with no subject profile falls back to itself rather than an invented name.
+    assert subject_name("9709") == "9709"
 
 
 def test_overview_weak_threads_and_momentum(client: TestClient) -> None:
