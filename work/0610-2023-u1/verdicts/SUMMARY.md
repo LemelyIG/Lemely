@@ -109,3 +109,9 @@ Each was checked against the MS image and the QP. Result: 15/16 pass; m23_32 BLO
   printed either-order pair in s23_32 1b_i stays either-order); w23_43 3b_iv and 6b (printed "must match" pairs, each
   explanation / function credited only with its own feature / location); w23_43 3a_i (2 or 3 correct = 1, all 4 = 2);
   w23_31 1b, w23_32 6a_ii, w23_33 3c_iii, 3c_iv (answer lines named, no over-restriction).
+
+## Re-check at 40df8b3c
+
+Only m23_32 5c changed (scheme metadata and every other leaf identical to 492e8b6e; paper still sums to 80). The
+condition is gone: p1 'letter' line H, p2 'type of digestion' line physical / chemical, two independent 1-mark
+points as printed. 5c ok. Result: 16/16 pass.
