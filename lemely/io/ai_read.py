@@ -125,6 +125,21 @@ TYPE: Final = "type"
 TEXT_NOT_IN_SOURCE: Final = "text_not_in_source"
 POINTS_MISSING: Final = "points_missing"
 REASON_SHAPE: Final = "reason_shape"
+#: One mark total is printed for a table or a block and no row has a mark of its own: the page does
+#: not say how it splits, so a read that gives each row a mark invents the split (``ai-read-5``).
+BLOCK_MARK: Final = "block_mark"
+#: The page prints a band that gives fewer marks for fewer right rows (``ai-read-5``).
+GRADED_BAND: Final = "graded_band"
+#: A sum holds a capped pool of points ("any one from 1-3") beside a best of routes ("any two from
+#: 4 5 OR 6 7 ..."): the pool is also what each route is made of, so the sum counts its marks twice
+#: (Opus check of the ``ai-read-5`` holdout, ``0610_w25_ms_43`` 3c_ii).
+POOL_BESIDE_ROUTES: Final = "pool_beside_routes"
+#: The cell prints a rule that an extra answer cancels a mark ("R each additional letter") and the
+#: rule has no penalty or cover node to say it: an extra letter or tick would score where the scheme
+#: gives less (Opus recheck of the ``ai-read-5`` holdout, ``0610_w25_ms_43`` 4a_i).
+EXTRA_ANSWER_RULE_NO_PENALTY: Final = "extra_answer_rule_no_penalty"
+#: The two codes a reply of ``ai-read-5`` may refuse a cell with: ``{"question_id", "refuse"}``.
+_REFUSE_CODES: Final = frozenset({BLOCK_MARK, GRADED_BAND})
 #: The refusal reason for marks printed once against several rows that carry no marker of their own.
 _UNMARKED_ROWS: Final = "unmarked_rows"
 #: Outcomes that are not a validation verdict: nothing usable came back from the call.
@@ -171,6 +186,18 @@ class AiReadRejected(Exception):
         super().__init__(f"{code}: {detail}" if detail else code)
         self.code = code
         self.detail = detail
+
+
+class AiReadRefused(AiReadRejected):
+    """The reader refused the cell on purpose (``ai-read-5``): ``code`` says why, not that it erred.
+
+    It is a rejection like any other (nothing is read, the cell goes to a person), but it is not an
+    invalid reply, so the corrective retry never follows it.
+    """
+
+    def __init__(self, code: str, question_id: str) -> None:
+        super().__init__(code, f"the reader refused question {question_id}: {code}")
+        self.question_id = question_id
 
 
 class AiReadStopped(Exception):
@@ -321,6 +348,20 @@ def _forbid_rule_extras(rule: object) -> None:
             raise AiReadRejected(INVALID_REPLY, f"unexpected key in rule node: {sorted(extra)}")
 
 
+def _refusal(raw: dict[str, Any]) -> AiReadRejected:  # type: ignore[explicit-any]
+    """The rejection a refusal reply stands for, or an ``invalid_reply`` for one of another shape.
+
+    A refusal is exactly ``{"question_id": "<id>", "refuse": "<code>"}`` with a code of
+    :data:`_REFUSE_CODES`; any other key beside it, or any other code, is an invalid reply.
+    """
+    question_id, code = raw.get("question_id"), raw.get("refuse")
+    if set(raw) != {"question_id", "refuse"} or not isinstance(question_id, str) or not question_id:
+        return AiReadRejected(INVALID_REPLY, "a refusal is exactly question_id and refuse")
+    if not isinstance(code, str) or code not in _REFUSE_CODES:
+        return AiReadRejected(INVALID_REPLY, f"refuse: {_short(str(code))} is not a refusal code")
+    return AiReadRefused(code, question_id)
+
+
 def parse_reply(text: str) -> AiReadReply:
     """V1: the reply text as an :class:`AiReadReply`, or an ``invalid_reply`` rejection."""
     body = text.strip()
@@ -332,6 +373,8 @@ def parse_reply(text: str) -> AiReadReply:
         raise AiReadRejected(INVALID_REPLY, f"not JSON: {_short(str(exc))}") from exc
     if not isinstance(raw, dict):
         raise AiReadRejected(INVALID_REPLY, "the reply is not a JSON object")
+    if "refuse" in raw:
+        raise _refusal(raw)
     _forbid_rule_extras(raw.get("rule"))
     try:
         return AiReadReply.model_validate(raw)
@@ -389,21 +432,167 @@ def _printed(text: str, source: str, *, after_negation: bool = False) -> bool:
     A number at the start of the text is part of the text ("35 °C" is not "25 °C"), so it is
     never dropped before the check. It is only read as a mark label ("1. idea A" for a cell that
     prints "1 idea A", "M2: idea" for "M2 idea") when the cell prints that same label directly
-    before the rest of the text. ``after_negation`` is for a reject or ignore string, see
-    :func:`_occurs`.
+    before the rest of the text. A text that differs from the cell only by the joiners the parser
+    puts between table cells, or by the column header it glues into every row, is printed too
+    (:func:`_printed_by_tokens`). ``after_negation`` is for a reject or ignore string, see
+    :func:`_occurs`; those strings keep the strict check.
     """
     folded = _fold(text)
     if _in_source(folded, source, after_negation=after_negation):
         return True
     lead = _LEADING_MARK.match(folded)
-    if lead is None or not (rest := folded[lead.end() :]):
+    if lead is not None and (rest := folded[lead.end() :]):
+        label = re.escape(lead["label"])
+        for printed, tail in ((source, rest), (_squash(source), _squash(rest))):
+            pattern = re.compile(rf"(?<![\w.,]){label}[\s.:)\-]*{re.escape(tail)}")
+            if any(
+                _right_ok(tail[-1], printed, found.end()) for found in pattern.finditer(printed)
+            ):
+                return True
+    return not after_negation and _printed_by_tokens(folded, source)
+
+
+#: What a reply and a cell are compared by in :func:`_printed_by_tokens`: words, numbers (a minus
+#: sign kept) and the symbols that change what a line says, a tick included (a tick the cell does
+#: not print is a read of the page image, not of the text). ":" "," "." and brackets are joiners
+#: the parser puts between table cells ("neurones.: \u2713"), so they never count.
+_TOKEN = re.compile(
+    r"(?:(?<![\w.,])[-\u2212])?\d+(?:[.,]\d+)*|[^\W\d_]+"
+    r"|[<>=+*^%\u00b0/\u00d7\u00f7\u2264\u2265\u00b1\u2192\u2713\u2714]"
+)
+#: Words a skipped stretch of the cell may never hold: dropping one changes what the cell credits.
+_NEVER_SKIPPED = frozenset(
+    [
+        "not",
+        "no",
+        "never",
+        "nor",
+        "neither",
+        "without",
+        "only",
+        "except",
+        "r",
+        "i",
+        "reject",
+        "rejected",
+        "ignore",
+        "ignored",
+        "allow",
+        "allowed",
+        "accept",
+        "accepted",
+        "credit",
+        "credited",
+        "award",
+        "con",
+        "ecf",
+        "owtte",
+        "aw",
+        "ora",
+        "max",
+        "any",
+        "each",
+        "or",
+        "and",
+        "both",
+        "all",
+        "more",
+        "less",
+        "than",
+        "least",
+        "most",
+        "fewer",
+        "greater",
+        "lower",
+        "higher",
+        "if",
+        "unless",
+        "must",
+        "should",
+        "one",
+        "two",
+        "three",
+        "four",
+        "wrong",
+        "incorrect",
+        "error",
+        "errors",
+        "mistake",
+        "false",
+        "partial",
+        "partially",
+        "half",
+        "but",
+        "✓",
+        "✔",
+    ]
+)
+#: A token that holds a number: a skipped stretch with one is never a header (a value, not a label).
+_HAS_DIGIT = re.compile(r"\d")
+#: How many cell words may stand between two of the reply's words (a glued column header).
+_MAX_SKIPPED_RUN = 12
+#: How far back from a match a negation is looked for, in cell words.
+_NEGATION_REACH = 6
+
+
+def _printed_by_tokens(folded: str, source: str) -> bool:
+    """V4 for a reply that only differs from the cell by joiners or by glued table header words.
+
+    The parser joins the cells of a table row with ": " and keeps the column header inside the row
+    ("uterus: letter in fig. 7.1 a, function ..."). A reply that copies the answer without the
+    header ("uterus: A") has every word, in the cell's order. It passes when its words are the
+    cell's words in the same order and every stretch of the cell skipped between two of them is
+    printed at least twice in the cell (a header repeats down the rows), holds no word of
+    :data:`_NEVER_SKIPPED`, holds a word of three letters and holds no number at all (a figure
+    reference such as "fig. 7.1" is given up with it: a skipped value would change the answer).
+    A word the cell does not print, a word moved, a number or a sign changed, a tick the cell does
+    not print, and a match that starts straight after a negation never pass.
+    """
+    reply = _TOKEN.findall(folded)
+    found = [(m.group(), m.start()) for m in _TOKEN.finditer(source)]
+    cell = [word for word, _ in found]
+    if not reply or len(reply) > len(cell):
         return False
-    label = re.escape(lead["label"])
-    for printed, tail in ((source, rest), (_squash(source), _squash(rest))):
-        pattern = re.compile(rf"(?<![\w.,]){label}[\s.:)\-]*{re.escape(tail)}")
-        if any(_right_ok(tail[-1], printed, found.end()) for found in pattern.finditer(printed)):
+    repeats: dict[tuple[int, int], bool] = {}
+
+    def repeated_header(start: int, end: int) -> bool:
+        """The cell words ``start`` to ``end`` are a header: one that repeats and says no rule."""
+        if (start, end) not in repeats:
+            run = cell[start:end]
+            width = len(run)
+            repeats[start, end] = (
+                not any(word in _NEVER_SKIPPED for word in run)
+                and not any(_HAS_DIGIT.search(word) for word in run)
+                and any(len(word) >= 3 and word.isalpha() for word in run)
+                and sum(1 for k in range(len(cell) - width + 1) if cell[k : k + width] == run) >= 2
+            )
+        return repeats[start, end]
+
+    failed: set[tuple[int, int]] = set()
+
+    def match_from(i: int, at: int) -> bool:
+        """Reply word ``i`` onwards, the next one at cell index ``at`` or later."""
+        if i == len(reply):
             return True
-    return False
+        if (i, at) in failed:
+            return False
+        for k in range(at, min(len(cell), at + _MAX_SKIPPED_RUN)):
+            matches = cell[k] == reply[i] and (k == at or repeated_header(at, k))
+            if matches and match_from(i + 1, k + 1):
+                return True
+        failed.add((i, at))
+        return False
+
+    def after_negation(index: int) -> bool:
+        """A negation stands just before cell word ``index``, in the words or in the raw text."""
+        before = " ".join(cell[max(0, index - _NEGATION_REACH) : index])
+        raw = source[max(0, found[index][1] - 40) : found[index][1]]
+        return _NEGATED.search(before) is not None or _NEGATED.search(raw) is not None
+
+    return any(
+        word == reply[0] and not after_negation(start) and match_from(1, start + 1)
+        for start, word in enumerate(cell)
+    )
 
 
 def _contained(needle: str, haystack: str) -> bool:
@@ -806,6 +995,45 @@ def _lower_number(source: str, tariff: int) -> str | None:
     return None
 
 
+#: A reference to a figure, a table or a question ("Fig. 1.1", "table 2"): its number is a label.
+_REFERENCE = re.compile(r"\b(?:fig(?:ure)?s?|tables?|questions?)\b\.?\s*\d+(?:\.\d+)*")
+#: Words that make a line read as a rule about marks and not as an answer (folded text).
+_RULE_WORDS = re.compile(
+    r"\b(?:correct|right|wrong|incorrect|errors?|mistakes?|partial(?:ly)?|otherwise|only|each|per"
+    r"|all|both|any|either|if|for|or|and|marks?|mks?|credit(?:ed)?|scores?|awards?|deduct\w*"
+    r"|lose[sd]?|penalty|max(?:imum)?|first|second|third|fewer|more|single|half)\b"
+)
+_DECIMAL = re.compile(r"\d[.,]\d")
+
+
+def _number_source(refusal: StructureRefusal, answer: str) -> str:
+    """The folded cell for :func:`_lower_number`, less what is no lower mark (review 483h, S2).
+
+    A number the credited answer is made of ("0.5", "2.5", "1.2 x 10^3") and a figure or table
+    reference ("Fig. 1.1") are not marks, yet any number below the tariff refuses one point worth
+    the tariff. Only two things are left out, and only for this broad number check (the mark
+    forms of :func:`_lower_mark` still read the whole cell): the references, and the one row of
+    the answer cell that is the credited point's own text, when that row prints a decimal, says
+    nothing about marks (no :data:`_RULE_WORDS`, no leading sign), and no other row has the same
+    text. Any doubt keeps the number in, and the leaf refused.
+    """
+    rows = refusal.text.splitlines()
+    same = [i for i, row in enumerate(rows) if (folded := _fold(row)) and folded == answer]
+    if len(same) == 1 and _answer_row(answer):
+        rows = [row for i, row in enumerate(rows) if i != same[0]]
+    text = _fold(f"{chr(10).join(rows)}\n{refusal.guidance or ''}")
+    return _REFERENCE.sub(" ", text)
+
+
+def _answer_row(folded: str) -> bool:
+    """A row that is a decimal answer and no rule: the one kind of row whose number is skipped."""
+    return (
+        _DECIMAL.search(folded) is not None
+        and _RULE_WORDS.search(folded) is None
+        and not folded.startswith(("-", "+"))
+    )
+
+
 def _graded_band(source: str, tariff: int) -> str | None:
     """Why the printed bands are graded (a lower mark for fewer right answers), or ``None``.
 
@@ -1108,6 +1336,173 @@ def _check_extras(reply: AiReadReply, source: str) -> None:
             )
 
 
+#: A line that prints only a mark total: "(3)", "[3]", "( 3 )".
+_TOTAL_LINE = re.compile(r"^\s*[\(\[]\s*(?P<n>\d+)\s*[\)\]]\s*$")
+#: A mark a line prints for itself: "(1)", "[2]", ";", a tick, or a code such as "M1" / "B1" / "A1".
+_OWN_MARK = re.compile(r"[\(\[]\s*\d+\s*[\)\]]|;|[✓✔]|\b[MBA]\d\b")
+
+
+def _unmarked_block(lines: Sequence[str], total_at: int) -> list[str]:
+    """The lines straight above the total line at ``total_at`` that print no mark of their own.
+
+    Blank lines are skipped; the walk up stops at a line that carries a mark of its own, at an
+    earlier total line, or at the start of the cell.
+    """
+    block: list[str] = []
+    for line in reversed(lines[:total_at]):
+        if not line.strip():
+            continue
+        if _OWN_MARK.search(line) or _TOTAL_LINE.match(line):
+            break
+        block.append(line)
+    block.reverse()
+    return block
+
+
+def _is_pool(node: ScoringNode) -> bool:
+    """A sum of points with a cap below their number: "any N from" a list."""
+    return (
+        isinstance(node, ScoringSum)
+        and node.cap is not None
+        and len(node.children) >= 2
+        and node.cap < len(node.children)
+        and all(isinstance(child, ScoringPoint) for child in node.children)
+    )
+
+
+def _is_route_best(node: ScoringNode) -> bool:
+    """A best that picks between routes: at least one of its children is more than a point.
+
+    A best over bare points is a "not in combination" rule, not a choice of routes.
+    """
+    return isinstance(node, ScoringBest) and any(
+        not isinstance(child, ScoringPoint) for child in node.children
+    )
+
+
+def pool_beside_routes(
+    rule: ScoringRule, point_marks: Mapping[str, int], tariff: int
+) -> str | None:
+    """Why a sum holds a capped pool beside routes that can fill it alone, or ``None``.
+
+    "any one from 1-3" then "any two from 4 5 OR 6 7 OR ..." for 2 marks is a best of routes whose
+    first route holds the pool. A sum of the pool and the best of routes adds the pool's mark to
+    the route's marks, so one idea from the pool and one from a route score the whole tariff
+    where the scheme gives 1 (``ai-read-5`` on ``0610_w25_ms_43`` 3c_ii: 245 of 4096 answers
+    over-credit, none under-credit). That holds when one route alone reaches what the sum can
+    give (its cap, or the tariff when it has none): the pool is then no extra mark, it is a way
+    into a route. When the routes fall short of it ("method: route A OR route B ; max two from
+    the variables" under a cap of 6) the pool is a mark of its own and the sum is right, so it is
+    read as before, as are a lone best of routes, a lone pool, a sum of rows, a point beside
+    routes and a best of bare points.
+    """
+    for node in _walk(rule.root):
+        if not isinstance(node, ScoringSum):
+            continue
+        pools = [child for child in node.children if _is_pool(child)]
+        routes = [child for child in node.children if _is_route_best(child)]
+        if not (pools and routes and isinstance(pools[0], ScoringSum)):
+            continue
+        limit = min(node.cap, tariff) if node.cap is not None else tariff
+        for route in routes:
+            reach = _attainable(_shape(route, point_marks))
+            if reach >= limit:
+                return (
+                    f"a sum holds a pool of {len(pools[0].children)} points (cap {pools[0].cap}) "
+                    f"beside a best of routes that reaches {reach} of the {limit} mark(s) the "
+                    "sum can give: the pool is a way into a route, so two ideas of one route "
+                    "would score where the scheme gives less"
+                )
+    return None
+
+
+#: An extra-answer rule as a cell prints it (folded text): "R each additional letter", "any extra
+#: ticks", "-1 for each extra answer", "additional answers cancel". It names the extra answer; what
+#: the rule does to it is read from the rest of the line (see :data:`_EXTRA_IS_FREE`).
+_EXTRA_ANSWER_RULE = re.compile(
+    # not "any additional points:", the heading of the AVP lines of a plan question
+    r"\b(?:each|any|every|per)\s+(?:additional|extra)\b"
+    r"(?!\s+(?:valid\s+|marking\s+|correct\s+)?(?:points?|ideas?|marks?|marking)\b)"
+    r"|\b(?:additional|extra|surplus|excess)\s+(?:ticks?|crosse?s?|answers?|letters?|responses?"
+    r"|box(?:es)?|choices?|items?)\b"
+)
+#: A line that says an extra answer costs nothing ("I each additional correct answer", "ignore",
+#: "not credited", "no penalty"): a cap holds that, no penalty node is needed.
+_EXTRA_IS_FREE = re.compile(
+    r"^i\b|\b(?:ignore[ds]?|disregard\w*|not\s+(?:credited|penalised|penalized)|no\s+penalty)\b"
+)
+
+
+def _extra_answer_rule(
+    refusal: StructureRefusal, reply: AiReadReply, rule: ScoringRule
+) -> str | None:
+    """Why a printed extra-answer rule is not in the rule, or ``None``.
+
+    "R each additional letter" under "J ; F ;" for 2 marks cancels a mark for every wrong letter
+    beyond the two right ones. A flat sum of the two letters drops it: "J ; F, K" would score 2
+    where the scheme gives 1. The rule grammar says it with a penalty node (the printed wrong
+    answers as extras) and the prompt leaves the node out when the cell prints no wrong answers, so
+    the leaf cannot be read at all and is refused. A rule that frees the extra answer ("I each
+    additional correct answer"), a phrase that is part of a credited point's own text, and a tree
+    that has a penalty or cover node are read as before.
+    """
+    if any(isinstance(node, (ScoringPenalty, ScoringCover)) for node in _walk(rule.root)):
+        return None
+    credited = [_fold_point(p.text) for p in reply.points if p.marks > 0]
+    for line in f"{refusal.text}\n{refusal.guidance or ''}".splitlines():
+        folded = _fold(line)
+        found = _EXTRA_ANSWER_RULE.search(folded) if folded else None
+        if found is None or _EXTRA_IS_FREE.search(folded):
+            continue
+        core = _fold_point(line)
+        if core and any(core in text for text in credited):
+            continue  # a line of a credited answer's own wording, not a rule about marks
+        return (
+            f"the cell prints an extra-answer rule ('{found.group()}' in '{_short(folded)}') and "
+            "the rule has no penalty or cover node: an extra answer would cancel nothing, so a "
+            "student's extra letter or tick would score where the scheme gives less"
+        )
+    return None
+
+
+def _check_block_mark(refusal: StructureRefusal, reply: AiReadReply) -> None:
+    """``ai-read-5``: one printed total for a block is never split or made all-or-nothing.
+
+    A cell that prints a lone "(3)" under two or more lines that have no mark of their own (a
+    titration table) gives 3 marks to the block as a whole; the page does not say whether they go
+    one per row, one per column or only when every row is right. A reply that holds two or more
+    points worth marks inside that block invents the split, and one point worth two or more marks
+    that holds the block invents the all-or-nothing read (a student with two rows right would lose
+    marks the scheme may give), so the leaf is refused and goes to a person. Rows that print a mark
+    of their own (";", "(1)", a tick, "M1") end the block, a total of 1 is a marker, a pick-N list
+    ("any two from") with a total is a cap, and a printed band ("all three correct = 3 marks")
+    is read by the band checks.
+    """
+    lines = refusal.text.splitlines()
+    for at, line in enumerate(lines):
+        total = _TOTAL_LINE.match(line)
+        if total is None or int(total["n"]) < 2:
+            continue
+        block = _unmarked_block(lines, at)
+        if len(block) < 2:
+            continue
+        block_text = _fold(" ".join(block))
+        if _ANY_N.search(block_text) or _MAX_N.search(block_text) or _BAND.search(block_text):
+            continue
+        marked = [
+            point
+            for point in reply.points
+            if point.marks > 0 and (own := _fold(point.text)) and _contained(own, block_text)
+        ]
+        if len(marked) >= 2 or any(point.marks >= 2 for point in marked):
+            raise AiReadRejected(
+                BLOCK_MARK,
+                f"one total '({total['n']})' is printed under {len(block)} lines that carry no "
+                f"mark of their own, and {len(marked)} point(s) inside them carry marks: the "
+                "page does not say how the total splits, or that it is all or nothing",
+            )
+
+
 def _check_unmarked_table(
     refusal: StructureRefusal, source: str, reply: AiReadReply, rule: ScoringRule
 ) -> None:
@@ -1138,10 +1533,15 @@ def _check_unmarked_table(
     # beside one point worth the tariff refuses the leaf, band found or not. A form of a lower mark
     # `_MARK_COUNT` cannot read ("- 1", "one for", "otherwise one", "C1", "0, 1 or 2") is no way
     # out: any number below the tariff refuses (review 483g, B1'').
+    credited = next((_fold(p.text) for p in reply.points if p.marks > 0), "") if one_point else ""
     if (
         one_point
         and tariff >= 2
-        and (lower := _lower_mark(source, tariff) or _lower_number(source, tariff)) is not None
+        and (
+            lower := _lower_mark(source, tariff)
+            or _lower_number(_number_source(refusal, credited), tariff)
+        )
+        is not None
     ):
         raise AiReadRejected(
             REASON_SHAPE,
@@ -1257,13 +1657,27 @@ def validate(cell: AiReadCell, reply: AiReadReply) -> Question:
         raise AiReadRejected(code, "a printed phrase has no matching node in the rule")
     if not _reason_shape_ok(refusal.reason, rule, refusal.text, refusal.marks):
         raise AiReadRejected(REASON_SHAPE, f"the rule has no node for {refusal.reason}")
+    _check_block_mark(refusal, reply)
+    if (beside := pool_beside_routes(rule, point_marks, refusal.marks)) is not None:
+        raise AiReadRejected(POOL_BESIDE_ROUTES, beside)
+    if (unmodelled := _extra_answer_rule(refusal, reply, rule)) is not None:
+        raise AiReadRejected(EXTRA_ANSWER_RULE_NO_PENALTY, unmodelled)
     _check_unmarked_table(refusal, source, reply, rule)
     return question
 
 
 def check_reply(cell: AiReadCell, text: str) -> Question:
-    """V1 to V8 on a reply's text."""
-    return validate(cell, parse_reply(text))
+    """V1 to V8 on a reply's text (a refusal reply, ``ai-read-5``, is a rejection with its code)."""
+    try:
+        parsed = parse_reply(text)
+    except AiReadRefused as refused:
+        asked = cell.refusal.question_id
+        if not _same_id(refused.question_id, asked):
+            raise AiReadRejected(
+                IDENTITY, f"refusal is for {refused.question_id!r}, expected {asked!r}"
+            ) from refused
+        raise
+    return validate(cell, parsed)
 
 
 # ---------------------------------------------------------------------------
@@ -1407,6 +1821,66 @@ def _sha(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
 
+def no_answer(exc: BaseException) -> bool:
+    """The call got no answer: a timeout or a dropped connection (a cause with no HTTP status).
+
+    A call that was answered with an error status (a 4xx, a 529, a 5xx) is not this: the provider
+    spoke, so retrying it is not a stall's remedy and a 5xx may have been billed.
+    """
+    if not isinstance(exc, (ProviderError, ProviderTransientError)):
+        return False
+    cause = exc.__cause__
+    return cause is not None and not isinstance(getattr(cause, "status_code", None), int)
+
+
+def timed_out(exc: BaseException) -> bool:
+    """The call ran out its own timeout (the SDK's, httpx's or the socket's), not a lost line.
+
+    A request that passed its timeout is final, as the adapter treats it
+    (:meth:`~lemely.io.providers.anthropic_adapter.AnthropicAdapter._send`): the provider may still
+    have run it and billed it, so trying again would double the bound the caller asked for.
+    """
+    import anthropic
+    import httpx
+
+    seen: set[int] = set()
+    link: BaseException | None = exc
+    while link is not None and id(link) not in seen:
+        seen.add(id(link))
+        if isinstance(link, (TimeoutError, anthropic.APITimeoutError, httpx.TimeoutException)):
+            return True
+        link = link.__cause__ or link.__context__
+    return False
+
+
+def dropped_connection(exc: BaseException) -> bool:
+    """No answer, and not a timeout: the line broke before the provider said anything."""
+    return no_answer(exc) and not timed_out(exc)
+
+
+def _complete(
+    client: SchemeClient,
+    request: MarkSchemeRequest,
+    *,
+    deadline_seconds: float,
+    clock: Callable[[], float],
+) -> ProviderReply:
+    """One call; a dropped connection is tried once more (a broken line, not a verdict).
+
+    Only a dropped connection is repeated: never a timeout (the request may have run and billed,
+    and the adapter treats a passed timeout as final), never one the provider answered with an
+    error status. A second failure, and any run or spend stop, is raised as it is.
+    """
+    try:
+        return client.complete_mark_scheme(request, deadline=clock() + deadline_seconds)
+    except (RunStopError, AiReadStopped):
+        raise
+    except (ProviderError, ProviderTransientError, ExternalServiceError, OSError) as exc:
+        if not dropped_connection(exc):
+            raise
+    return client.complete_mark_scheme(request, deadline=clock() + deadline_seconds)
+
+
 def read_cell(
     client: SchemeClient,
     cell: AiReadCell,
@@ -1415,9 +1889,10 @@ def read_cell(
     deadline_seconds: float = 120.0,
     clock: Callable[[], float] = time.monotonic,
 ) -> CellOutcome:
-    """Read one cell: at most two calls, the second only after an invalid reply (V1).
+    """Read one cell: at most two answered calls, the second only after an invalid reply (V1).
 
-    A spend or run stop (:class:`~lemely.runtime.errors.RunStopError`,
+    A call whose connection dropped is tried once more before the cell is ``call_failed``; a
+    timeout is not. A spend or run stop (:class:`~lemely.runtime.errors.RunStopError`,
     :class:`AiReadStopped`) is raised to the caller; a transport failure is an outcome.
     """
     started = clock()
@@ -1434,7 +1909,7 @@ def read_cell(
         )
         token = call_tag.set({"stem": cell.stem, "cell": refusal.question_id, "call": attempt})
         try:
-            reply = client.complete_mark_scheme(request, deadline=clock() + deadline_seconds)
+            reply = _complete(client, request, deadline_seconds=deadline_seconds, clock=clock)
         except (RunStopError, AiReadStopped):
             raise
         except (ProviderError, ProviderTransientError, ExternalServiceError, OSError) as exc:

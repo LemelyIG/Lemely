@@ -369,7 +369,9 @@ def failed_call_usd(exc: BaseException) -> float | None:
     :data:`FAILED_CALL_USD` when the provider rejected the request (a 4xx or 529: the SDK's status
     error is the exception's cause), or when the adapter refused it before sending (no cause).
     ``None`` for every other outcome, so the reservation stays and ``--settle-open`` charges it at
-    the bound: a timeout, a dropped connection, a kill, a 5xx other than 529, anything else.
+    the bound: a timeout, a dropped connection, a kill, a 5xx other than 529 (a gateway may answer
+    after the upstream call ran and billed), anything else. The cap stays hard: a call whose cost
+    nothing reports is never booked below the bound.
     """
     if isinstance(exc, (RunStopError, SchemeDeadlineExceeded)):
         return 0.0
@@ -1258,6 +1260,11 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     parser.add_argument("--split", choices=("dev", "holdout"))
     parser.add_argument("--stems", type=Path, help="file of stems, one per line (no split check)")
     parser.add_argument("--stem", action="append", default=[], help="one stem (repeatable)")
+    parser.add_argument(
+        "--cells",
+        type=Path,
+        help="file of 'stem question_id' lines: read only those refused cells of the stems",
+    )
     parser.add_argument("--subjects", default=",".join(SUBJECTS))
     parser.add_argument("--limit-stems", type=int, default=0)
     parser.add_argument("--all-det", action="store_true", help="also stems det parses fully")
@@ -1316,6 +1323,36 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     parser.add_argument("--out", type=Path, default=RUNS_DIR)
     parser.add_argument("--ledger", type=Path, default=LEDGER_PATH)
     return parser.parse_args(argv)
+
+
+def load_cell_filter(path: Path) -> set[tuple[str, str]]:
+    """The cells a ``--cells`` file names: one ``stem question_id`` per line (``#`` comments)."""
+    only: set[tuple[str, str]] = set()
+    for line in path.read_text().splitlines():
+        words = line.split("#", 1)[0].split()
+        if not words:
+            continue
+        if len(words) != 2:
+            raise AiReadStopped(f"--cells {path}: expected 'stem question_id', got {line!r}")
+        only.add((words[0], words[1]))
+    if not only:
+        raise AiReadStopped(f"--cells {path} names no cell")
+    return only
+
+
+def keep_only_cells(
+    prepared: list[PreparedStem], only: set[tuple[str, str]]
+) -> list[tuple[str, str]]:
+    """Drop every refused cell a ``--cells`` file does not name, so only those are read and paid.
+
+    Returns the named cells that are not among the refused cells (a typo, a stem not selected, a
+    cell the parser now reads), sorted, so the caller can warn that they will not be read.
+    """
+    kept: set[tuple[str, str]] = set()
+    for p in prepared:
+        p.cells = [c for c in p.cells if (p.stem, c.refusal.question_id) in only]
+        kept.update((p.stem, c.refusal.question_id) for c in p.cells)
+    return sorted(only - kept)
 
 
 def _select(args: argparse.Namespace) -> list[str]:
@@ -1477,6 +1514,13 @@ def _read(args: argparse.Namespace, max_usd: float) -> int:
         )
         for stem in stems
     ]
+    if args.cells:
+        for stem, question_id in keep_only_cells(prepared, load_cell_filter(args.cells)):
+            print(
+                f"warning: --cells names {stem} {question_id}, which is not a refused cell here; "
+                "it will not be read",
+                file=sys.stderr,
+            )
     cells = [cell for p in prepared for cell in p.cells]
     if args.dry_run:
         from lemely.io.ai_read import build_request
