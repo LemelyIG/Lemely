@@ -2,8 +2,9 @@
 
 The files are the console's "import" input for the ``grade_boundaries`` dataset: the
 sessions the automated ingest cannot verify (November 2022, the March series of 2023 to
-2025), every 2026 series, and all of 5070. Each row was read from the official Cambridge
-document for its session; ``sourceUrl`` names the copy that was read.
+2025), every 2026 series, all of 5070, and every 0610 series from March 2016 on. Each row
+was read from the official Cambridge document for its session; ``sourceUrl`` names the copy
+that was read, and ``sources/<code>.json`` records that copy's sha256.
 """
 
 from __future__ import annotations
@@ -46,16 +47,15 @@ CAIE_SESSIONS = {
     (2026, "feb_mar"),
     (2026, "may_june"),
 }
-#: 0610 also holds the May/June and Oct/Nov series of 2023 to 2025, read from the official
-#: documents, because the launch window needs every in-window session.
+#: 0610 holds every series from March 2016 to June 2026, read from the official documents,
+#: because the automated ingest does not cover it and its window widens to 2016. June 2020
+#: has no thresholds (exams cancelled); November 2026 is not published yet.
 EXTRA_0610_SESSIONS = {
-    (2023, "may_june"),
-    (2023, "oct_nov"),
-    (2024, "may_june"),
-    (2024, "oct_nov"),
-    (2025, "may_june"),
-    (2025, "oct_nov"),
-}
+    (year, month)
+    for year in range(2016, 2026)
+    for month in ("feb_mar", "may_june", "oct_nov")
+    if (year, month) != (2020, "may_june")
+} - CAIE_SESSIONS
 EXPECTED_CAIE_SESSIONS = {
     "0580": CAIE_SESSIONS,
     "0610": CAIE_SESSIONS | EXTRA_0610_SESSIONS,
@@ -105,19 +105,68 @@ def test_the_igcse_files_hold_the_unverified_and_2026_sessions(code: str) -> Non
         assert kinds == {"component", "option"}, session
 
 
-def test_0610_extra_sessions_hold_every_component_and_option_the_document_prints() -> None:
-    """Each of the added 0610 sessions has papers 1 to 6 in variants 1 to 3 and the option table."""
+#: The twelve options a May/June or Oct/Nov 0610 document prints before 2026.
+_0610_OPTIONS = {"BX", "BY", "BZ", "CX", "CY", "CZ", "FX", "FY", "FZ", "GX", "GY", "GZ"}
+#: Options a document leaves out of its table: no candidates sat that combination.
+_0610_NOT_PRINTED = {
+    (2020, "oct_nov"): {"FX"},
+    (2021, "may_june"): {"FZ"},
+    (2023, "may_june"): {"FZ"},
+    (2024, "may_june"): {"FZ"},
+}
+
+
+def test_0610_sessions_hold_every_component_and_option_the_document_prints() -> None:
+    """Every 0610 series before 2026 holds its full component and option tables.
+
+    May/June and Oct/Nov print papers 1 to 6 in variants 1 to 3; March prints variant 2 only.
+    """
     rows = _rows("0610")
-    for session in EXTRA_0610_SESSIONS:
+    for session in EXPECTED_CAIE_SESSIONS["0610"]:
+        if session[0] >= 2026:
+            continue  # 2026 tables name options by their components; checked against the fixture
         in_session = [r for r in rows if (r["sessionYear"], r["sessionMonth"]) == session]
         components = {
             (r["paperNumber"], r["paperVariant"]) for r in in_session if r["kind"] == "component"
         }
-        assert {(p, v) for p in range(1, 7) for v in (1, 2, 3)} <= components, session
         options = {r["optionCode"] for r in in_session if r["kind"] == "option"}
-        assert set(["BX", "BY", "BZ", "CX", "CY", "CZ", "FX", "FY", "GX", "GY", "GZ"]) <= options, (
-            session
+        if session[1] == "feb_mar":
+            assert {(p, 2) for p in range(1, 7)} <= components, session
+            assert options == {"BY", "CY", "FY", "GY"}, session
+            continue
+        assert {(p, v) for p in range(1, 7) for v in (1, 2, 3)} <= components, session
+        expected = _0610_OPTIONS - _0610_NOT_PRINTED.get(session, set())
+        assert options - {"P1"} == expected, session
+
+
+def test_0610_component_50_always_has_its_p1_option() -> None:
+    """The parser drops the P1 row (its code has a digit); it is entered by hand, never lost."""
+    rows = _rows("0610")
+    for session in EXPECTED_CAIE_SESSIONS["0610"]:
+        if session[0] >= 2026:
+            continue
+        in_session = [r for r in rows if (r["sessionYear"], r["sessionMonth"]) == session]
+        has_50 = any(
+            r["kind"] == "component" and r["paperNumber"] == 5 and r["paperVariant"] == 0
+            for r in in_session
         )
+        p1 = [r for r in in_session if r["kind"] == "option" and r["optionCode"] == "P1"]
+        assert has_50 == bool(p1), session
+        for row in p1:
+            assert row["componentNumbers"] == [50]
+            assert row["maxMarkAfterWeighting"] == 90
+
+
+def test_0610_every_series_names_its_source_document_with_a_checksum() -> None:
+    """Each series' ``sourceUrl`` appears in the provenance manifest with the sha256 read."""
+    manifest = json.loads((DIRECTORY / "sources" / "0610.json").read_text(encoding="utf-8"))
+    documents = {(d["sessionYear"], d["sessionMonth"]): d for d in manifest["documents"]}
+    rows = _rows("0610")
+    assert set(documents) == _sessions(rows)
+    for row in rows:
+        document = documents[(row["sessionYear"], row["sessionMonth"])]
+        assert row["sourceUrl"] == document["sourceUrl"]
+        assert len(document["sha256"]) == 64
 
 
 def test_5070_holds_every_session_cambridge_published() -> None:
