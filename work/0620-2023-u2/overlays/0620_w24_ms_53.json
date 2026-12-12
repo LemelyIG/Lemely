@@ -1,0 +1,221 @@
+{
+ "format": "l8r-overlay-1",
+ "stem": "0620_w24_ms_53",
+ "ms_pdf": "0620_w24_ms_53.pdf",
+ "ms_pdf_sha256": "eaea8049e68e58eb5043513c793397e2d7a7eff343084c8cb590b56a989be393",
+ "entries": [
+  {
+   "question_id": "1g",
+   "class": "unmarked_rows",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal (parse_with_refusals: unmarked_rows); overlay creates the refused leaf",
+   "parent_id": "1",
+   "leaf_marks": 4,
+   "pdf_page": 6,
+   "printed_text": "Any 2 pairs from:\nerror: heat gain\nimprovement: insulate / (use a) lid / (use a) polystyrene (cup)\nerror: (volume of water due to using a) measuring cylinder\nimprovement: (use a) burette\nerror: water already in boiling tube for Experiment 2\nimprovement: dry / clean / new boiling tube",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "e1",
+      "point": "error: heat gain",
+      "marks": 1
+     },
+     {
+      "id": "i1",
+      "point": "improvement: insulate / (use a) lid / (use a) polystyrene (cup)",
+      "marks": 1,
+      "required_with": "e1"
+     },
+     {
+      "id": "e2",
+      "point": "error: (volume of water due to using a) measuring cylinder",
+      "marks": 1
+     },
+     {
+      "id": "i2",
+      "point": "improvement: (use a) burette",
+      "marks": 1,
+      "required_with": "e2"
+     },
+     {
+      "id": "e3",
+      "point": "error: water already in boiling tube for Experiment 2",
+      "marks": 1
+     },
+     {
+      "id": "i3",
+      "point": "improvement: dry / clean / new boiling tube",
+      "marks": 1,
+      "required_with": "e3"
+     }
+    ],
+    "marks": 4,
+    "notes": "Any 2 pairs from the three error / improvement pairs (each error 1 mark, its improvement 1 mark). At most two errors and two improvements count; an improvement scores only with its own error (required_with). This equals the best two pairs (same structure as the verified corpus leaf 0610_m26_ms_62 1a_vi, printed 'mark in pairs').",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "e1"
+         },
+         {
+          "kind": "point",
+          "point_id": "e2"
+         },
+         {
+          "kind": "point",
+          "point_id": "e3"
+         }
+        ],
+        "cap": 2
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "i1"
+         },
+         {
+          "kind": "point",
+          "point_id": "i2"
+         },
+         {
+          "kind": "point",
+          "point_id": "i3"
+         }
+        ],
+        "cap": 2
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "e1",
+      "i1",
+      "e2",
+      "i2"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "e1",
+      "i1",
+      "e2",
+      "i2",
+      "e3",
+      "i3"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "e1",
+      "e2",
+      "e3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "e1",
+      "i1",
+      "e3"
+     ],
+     "expect": 3
+    }
+   ]
+  },
+  {
+   "question_id": "1b",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": "194c15be5487c95efd8c77f2e0359cd52bd07c4a7abcefdb6a292dca91ddfd6f",
+   "base_state": "det leaf with the four printed marks M1-M4 run together as one 4-mark point",
+   "parent_id": "1",
+   "leaf_marks": 4,
+   "pdf_page": 5,
+   "printed_text": "M1 suitable linear scale on y-axis | 4\nM2 and M3 all points plotted correctly\nM4 best-fit lines AND labelled",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "M1 suitable linear scale on y-axis",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "M2 and M3 all points plotted correctly",
+      "marks": 2
+     },
+     {
+      "id": "p3",
+      "point": "M4 best-fit lines AND labelled",
+      "marks": 1
+     }
+    ],
+    "marks": 4,
+    "notes": "M1 scale (1), M2 and M3 all points plotted correctly (2), M4 best-fit lines AND labelled (1). 4 marks.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p1",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 2
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,233 @@
+{
+ "format": "l8r-overlay-1",
+ "stem": "0620_s24_ms_53",
+ "ms_pdf": "0620_s24_ms_53.pdf",
+ "ms_pdf_sha256": "b54ed0faeaf23061faded3e99094a727ded26311680455b5723b532fd54b4c85",
+ "entries": [
+  {
+   "question_id": "2g",
+   "class": "unmarked_rows",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal (parse_with_refusals: unmarked_rows); overlay creates the refused leaf",
+   "parent_id": "2",
+   "leaf_marks": 2,
+   "pdf_page": 7,
+   "printed_text": "copper ((II)) carbonate = 2\nCuCO3 = 2\nOr any two from\n• copper / Cu2+\n• carbonate / CO32-\n• hydrated / contains water",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "copper ((II)) carbonate / CuCO₃",
+      "marks": 2
+     },
+     {
+      "id": "p2a",
+      "point": "copper / Cu²⁺",
+      "marks": 1
+     },
+     {
+      "id": "p2b",
+      "point": "carbonate / CO₃²⁻",
+      "marks": 1
+     },
+     {
+      "id": "p2c",
+      "point": "hydrated / contains water",
+      "marks": 1
+     }
+    ],
+    "marks": 2,
+    "notes": "copper((II)) carbonate or CuCO₃ = 2 marks. Or any two from: copper / Cu²⁺; carbonate / CO₃²⁻; hydrated / contains water (1 mark each).",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p2a"
+         },
+         {
+          "kind": "point",
+          "point_id": "p2b"
+         },
+         {
+          "kind": "point",
+          "point_id": "p2c"
+         }
+        ],
+        "cap": 2
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2a",
+      "p2b"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2c"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2a",
+      "p2b",
+      "p2c"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "1f",
+   "class": "det_wrong_marks",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": "cd0fef8e3968d88b115f9ad4689255877195dac9ea085fa16fefd9556dbe7787",
+   "base_state": "det leaf with marks 1 and two run-together points; printed question is worth 2 (Marks column 1 + 1, QP [2])",
+   "parent_id": "1",
+   "leaf_marks": 2,
+   "pdf_page": 6,
+   "printed_text": "M1 Place one reagent in tube inside boiling tube/flask | 1\nM2 Tip tube to start reaction\nOR | 1\nM1 Use a divided flask\nM2 Tip flask to start reaction\nOR\nM1 suspend the magnesium (above the acid) in the flask\nM2 Tip the flask",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "a1",
+      "point": "M1 Place one reagent in tube inside boiling tube/flask",
+      "marks": 1
+     },
+     {
+      "id": "a2",
+      "point": "M2 Tip tube to start reaction",
+      "marks": 1
+     },
+     {
+      "id": "b1",
+      "point": "M1 Use a divided flask",
+      "marks": 1
+     },
+     {
+      "id": "b2",
+      "point": "M2 Tip flask to start reaction",
+      "marks": 1
+     },
+     {
+      "id": "c1",
+      "point": "M1 suspend the magnesium (above the acid) in the flask",
+      "marks": 1
+     },
+     {
+      "id": "c2",
+      "point": "M2 Tip the flask",
+      "marks": 1
+     }
+    ],
+    "marks": 2,
+    "notes": "2 marks (QP 1(f) [2]): M1 and M2 from one of three methods: reagent in a tube inside the boiling tube / flask then tip the tube; OR a divided flask then tip the flask; OR magnesium suspended above the acid in the flask then tip the flask.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "a1"
+         },
+         {
+          "kind": "point",
+          "point_id": "a2"
+         }
+        ]
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "b1"
+         },
+         {
+          "kind": "point",
+          "point_id": "b2"
+         }
+        ]
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "c1"
+         },
+         {
+          "kind": "point",
+          "point_id": "c2"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "a1",
+      "a2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "b1",
+      "b2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "c1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "a1",
+      "b2"
+     ],
+     "expect": 1
+    }
+   ]
+  }
+ ]
+}

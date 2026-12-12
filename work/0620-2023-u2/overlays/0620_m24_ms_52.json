@@ -1,0 +1,237 @@
+{
+ "format": "l8r-overlay-1",
+ "stem": "0620_m24_ms_52",
+ "ms_pdf": "0620_m24_ms_52.pdf",
+ "ms_pdf_sha256": "e9f833922cf370bb08dfb0c920fd88241f20c6f126961854b34e3cf9b1081021",
+ "entries": [
+  {
+   "question_id": "2a",
+   "class": "unmarked_rows",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal (parse_with_refusals: unmarked_rows); overlay creates the refused leaf",
+   "parent_id": "2",
+   "leaf_marks": 3,
+   "pdf_page": 6,
+   "printed_text": "M1 universal indicator paper turns blue | 1\nand any 2 from: | 2\n• white / brown / yellow / purple vapour / fumes / gas / smoke\n• solid becomes pink\n• solid near mouth of tube",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "M1 universal indicator paper turns blue",
+      "marks": 1
+     },
+     {
+      "id": "p2a",
+      "point": "white / brown / yellow / purple vapour / fumes / gas / smoke",
+      "marks": 1
+     },
+     {
+      "id": "p2b",
+      "point": "solid becomes pink",
+      "marks": 1
+     },
+     {
+      "id": "p2c",
+      "point": "solid near mouth of tube",
+      "marks": 1
+     }
+    ],
+    "marks": 3,
+    "notes": "M1 (1 mark) universal indicator paper turns blue, and any 2 from the three observations (1 mark each). 3 marks.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p2a"
+         },
+         {
+          "kind": "point",
+          "point_id": "p2b"
+         },
+         {
+          "kind": "point",
+          "point_id": "p2c"
+         }
+        ],
+        "cap": 2
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2a",
+      "p2b"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2a",
+      "p2b",
+      "p2c"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p2a",
+      "p2b",
+      "p2c"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "3",
+   "class": "unmarked_rows",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal (parse_with_refusals: unmarked_rows); overlay creates the refused leaf",
+   "parent_id": null,
+   "leaf_marks": 6,
+   "pdf_page": 7,
+   "printed_text": "Any 6 from:\nMP1 use a known / measured / stated / fixed volume of dilute sulfuric acid.\nMP2 add a known / measured / stated / fixed mass of zinc\nMP3 measure time to collect a set volume of gas / measure the volume of gas collected in a set time OR time until no more fizzing OR no more gas made OR time until no more solid OR time until no more mass loss OR time until no more gas collected OR measure mass loss / gas volume in set time\nMP4 use of suitable reaction vessel – (conical) flask, test-tube, boiling tube OR gas syringe / inverted measuring cylinder to collect gas\nMP5 repeat but add (a known mass / measure) of copper as well as zinc\nMP6 filter out the copper from the solution, (wash and) dry the copper and weigh the copper\nMP7 copper is a catalyst if mass does not change AND more gas collected in set time / time to collect set volume of gas is less / time to end is less\nmax 6\n(page 8: guidance table per method for MP1-MP6)",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "MP1 use a known / measured / stated / fixed volume of dilute sulfuric acid (Ignore amount / mass / moles / excess)",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "MP2 add a known / measured / stated / fixed mass of zinc (Ignore amount / volume / moles / excess)",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "MP3 measure time to collect a set volume of gas / measure the volume of gas collected in a set time OR time until no more fizzing OR no more gas made OR time until no more solid OR time until no more mass loss OR time until no more gas collected OR measure mass loss / gas volume in set time",
+      "marks": 1
+     },
+     {
+      "id": "p4",
+      "point": "MP4 use of suitable reaction vessel – (conical) flask, test-tube, boiling tube OR gas syringe / inverted measuring cylinder to collect gas",
+      "marks": 1
+     },
+     {
+      "id": "p5",
+      "point": "MP5 repeat but add (a known mass / measure) of copper as well as zinc",
+      "marks": 1
+     },
+     {
+      "id": "p6",
+      "point": "MP6 filter out the copper from the solution, (wash and) dry the copper and weigh the copper",
+      "marks": 1
+     },
+     {
+      "id": "p7",
+      "point": "MP7 copper is a catalyst if mass does not change AND more gas collected in set time / time to collect set volume of gas is less / time to end is less",
+      "marks": 1
+     }
+    ],
+    "marks": 6,
+    "notes": "Any 6 from MP1-MP7 (1 mark each), max 6.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       },
+       {
+        "kind": "point",
+        "point_id": "p7"
+       }
+      ],
+      "cap": 6
+     }
+    },
+    "marking_guidance": "Guidance table (page 8), by method: time to make a known volume of gas / time to make a known number of bubbles / time to end of reaction / volume of gas in fixed time / bubbles of gas in fixed time / mass loss.\nMP1 known / specified / stated / measured VOLUME of sulfuric acid. Ignore amount / mass / moles / excess.\nMP2 known / specified / stated / measured MASS / WEIGHT of zinc. Ignore amount / volume / moles / excess.\nMP3 measure time to collect a set volume / amount of gas; measure time for a set number of bubbles; measure time until fizzing stops / no more gas made / time until all zinc dissolved / time until bubbles stop; measure the volume / amount of gas collected in a set time; count the number of bubbles in a set time; measure mass loss in a set time or time for set mass loss or time to mass stops changing.\nMP4 use of suitable reaction vessel – (conical) flask, test-tube, boiling tube (also beaker for the end-of-reaction and mass-loss methods). Allow gas syringe / inverted measuring cylinder over water (gas volume methods); Allow delivery tube dipping into beaker of water if no suitable reaction vessel (bubble methods); for time to end of reaction, if collecting gas then allow gas syringe / inverted measuring cylinder.\nMP5 repeat with copper added.\nMP6 weigh the copper or even just a visual inspection 'look at copper to see if changed'."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7"
+     ],
+     "expect": 6
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6"
+     ],
+     "expect": 6
+    }
+   ]
+  }
+ ]
+}

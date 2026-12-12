@@ -1,0 +1,291 @@
+{
+ "format": "l8r-overlay-1",
+ "stem": "0620_w24_ms_52",
+ "ms_pdf": "0620_w24_ms_52.pdf",
+ "ms_pdf_sha256": "e2e037a03a33d2a77d3c9fd1e0574b4620d5aa31f805a56c136ea673f0120034",
+ "entries": [
+  {
+   "question_id": "3",
+   "class": "unmarked_rows",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal (parse_with_refusals: unmarked_rows); overlay creates the refused leaf",
+   "parent_id": null,
+   "leaf_marks": 6,
+   "pdf_page": 7,
+   "printed_text": "any six from:\nMP1 known / same / specified volume of juice\nMP2 add a named acid-alkali indicator to the juice\nMP3 suitable apparatus for titration (conical flask / beaker)\nMP4 NaOH added from burette to juice\nMP5 mix / swirl\nMP6 indicator / juice changes colour\nMP7 the juice that needs most NaOH is most concentrated\nOR\nMP1 known / same / specified volume of NaOH\nMP2 add a named acid-alkali indicator to the NaOH\nMP3 suitable apparatus for titration (conical flask / beaker)\nMP4 juice added from burette to NaOH\nMP5 mix / swirl\nMP6 indicator / alkali changes colour\nMP7 the juice with the smallest volume is most concentrated\n(burette underlined in both MP4 rows)",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "a1",
+      "point": "juice titrated (NaOH from burette): MP1 known / same / specified volume of juice",
+      "marks": 1
+     },
+     {
+      "id": "a2",
+      "point": "juice titrated (NaOH from burette): MP2 add a named acid-alkali indicator to the juice",
+      "marks": 1
+     },
+     {
+      "id": "a3",
+      "point": "juice titrated (NaOH from burette): MP3 suitable apparatus for titration (conical flask / beaker)",
+      "marks": 1
+     },
+     {
+      "id": "a4",
+      "point": "juice titrated (NaOH from burette): MP4 NaOH added from burette to juice",
+      "marks": 1,
+      "underlined_required": [
+       "burette"
+      ]
+     },
+     {
+      "id": "a5",
+      "point": "juice titrated (NaOH from burette): MP5 mix / swirl",
+      "marks": 1
+     },
+     {
+      "id": "a6",
+      "point": "juice titrated (NaOH from burette): MP6 indicator / juice changes colour",
+      "marks": 1
+     },
+     {
+      "id": "a7",
+      "point": "juice titrated (NaOH from burette): MP7 the juice that needs most NaOH is most concentrated",
+      "marks": 1
+     },
+     {
+      "id": "b1",
+      "point": "NaOH titrated (juice from burette): MP1 known / same / specified volume of NaOH",
+      "marks": 1
+     },
+     {
+      "id": "b2",
+      "point": "NaOH titrated (juice from burette): MP2 add a named acid-alkali indicator to the NaOH",
+      "marks": 1
+     },
+     {
+      "id": "b3",
+      "point": "NaOH titrated (juice from burette): MP3 suitable apparatus for titration (conical flask / beaker)",
+      "marks": 1
+     },
+     {
+      "id": "b4",
+      "point": "NaOH titrated (juice from burette): MP4 juice added from burette to NaOH",
+      "marks": 1,
+      "underlined_required": [
+       "burette"
+      ]
+     },
+     {
+      "id": "b5",
+      "point": "NaOH titrated (juice from burette): MP5 mix / swirl",
+      "marks": 1
+     },
+     {
+      "id": "b6",
+      "point": "NaOH titrated (juice from burette): MP6 indicator / alkali changes colour",
+      "marks": 1
+     },
+     {
+      "id": "b7",
+      "point": "NaOH titrated (juice from burette): MP7 the juice with the smallest volume is most concentrated",
+      "marks": 1
+     }
+    ],
+    "marks": 6,
+    "notes": "any six from MP1-MP7 of one method: either NaOH added from a burette to a known volume of juice, OR juice added from a burette to a known volume of NaOH (the better-scoring method counts). 'burette' is underlined in MP4.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "a1"
+         },
+         {
+          "kind": "point",
+          "point_id": "a2"
+         },
+         {
+          "kind": "point",
+          "point_id": "a3"
+         },
+         {
+          "kind": "point",
+          "point_id": "a4"
+         },
+         {
+          "kind": "point",
+          "point_id": "a5"
+         },
+         {
+          "kind": "point",
+          "point_id": "a6"
+         },
+         {
+          "kind": "point",
+          "point_id": "a7"
+         }
+        ],
+        "cap": 6
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "b1"
+         },
+         {
+          "kind": "point",
+          "point_id": "b2"
+         },
+         {
+          "kind": "point",
+          "point_id": "b3"
+         },
+         {
+          "kind": "point",
+          "point_id": "b4"
+         },
+         {
+          "kind": "point",
+          "point_id": "b5"
+         },
+         {
+          "kind": "point",
+          "point_id": "b6"
+         },
+         {
+          "kind": "point",
+          "point_id": "b7"
+         }
+        ],
+        "cap": 6
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "a1",
+      "a2",
+      "a3",
+      "a4",
+      "a5",
+      "a6",
+      "a7"
+     ],
+     "expect": 6
+    },
+    {
+     "awarded": [
+      "b1",
+      "b2",
+      "b3",
+      "b4",
+      "b5"
+     ],
+     "expect": 5
+    },
+    {
+     "awarded": [
+      "a1",
+      "a2",
+      "b3",
+      "b4"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "1b",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": "99d650204880ac83a3f5add12e7da9f2f78c177e3c3d7dd32885cd9ad22d8e7d",
+   "base_state": "det leaf with the four printed marks M1-M4 run together as one 4-mark point",
+   "parent_id": "1",
+   "leaf_marks": 4,
+   "pdf_page": 5,
+   "printed_text": "M1 y-axis scale is linear AND points extend over halfway up scale | 4\nM2 and M3 all points plotted correctly\nM4 best-fit line",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "M1 y-axis scale is linear AND points extend over halfway up scale",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "M2 and M3 all points plotted correctly",
+      "marks": 2
+     },
+     {
+      "id": "p3",
+      "point": "M4 best-fit line",
+      "marks": 1
+     }
+    ],
+    "marks": 4,
+    "notes": "M1 scale (1), M2 and M3 all points plotted correctly (2), M4 best-fit line (1). 4 marks.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p1",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 2
+    }
+   ]
+  }
+ ]
+}

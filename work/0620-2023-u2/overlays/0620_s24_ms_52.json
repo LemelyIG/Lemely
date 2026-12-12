@@ -1,0 +1,258 @@
+{
+ "format": "l8r-overlay-1",
+ "stem": "0620_s24_ms_52",
+ "ms_pdf": "0620_s24_ms_52.pdf",
+ "ms_pdf_sha256": "a601e5886807ade7a5d649e7c8e091437730db09728f1f6b35f24205f1ac9f6d",
+ "entries": [
+  {
+   "question_id": "3",
+   "class": "unmarked_rows",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal (parse_with_refusals: unmarked_rows); overlay creates the refused leaf",
+   "parent_id": null,
+   "leaf_marks": 6,
+   "pdf_page": 8,
+   "printed_text": "any 6 from\nMP1 crush the ore / lumps / powder the ore / lumps / make the ore / lumps into smaller pieces\nMP2 using a suitable method e.g. pestle and / or mortar, hammer\nMP3 adds water (stirs) and filters\nthen either:\ndisplacement in solid state method\nMP4 add more reactive element / suitable reducing agent (to residue / ore)\nMP5 identified as carbon / coke / iron / zinc / aluminium / magnesium / hydrogen / CO / ammonia / (subsumes MP4)\nMP6 heat (the ore or Bi2O3) (to form bismuth)\nMP7 bismuth displaced / reduced or bismuth formed by displacement\nOR\nelectrolysis method\nMP4 adds suitable named (A correct formula) strong acid (to residue / ore) R adding acid to filtrate\nMP5 electrolysis (of solution)\nMP6 using inert electrodes / C or Pt electrodes\nMP7 bismuth forms at cathode\nOR\ndisplacement from aqueous solution\nMP4 adds suitable named strong acid (to residue / ore) R adding acid to filtrate\nMP5 add more reactive metal\nMP6 suitable more reactive metal identified (and added to solution of salt) (subsumes MP5) (e.g. Zn, Fe, Mg, Al but not K, Na, Ca)\nMP7 bismuth displaced / reduced or bismuth formed by displacement",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "MP1 crush the ore / lumps / powder the ore / lumps / make the ore / lumps into smaller pieces",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "MP2 using a suitable method e.g. pestle and / or mortar, hammer",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "MP3 adds water (stirs) and filters",
+      "marks": 1
+     },
+     {
+      "id": "a4",
+      "point": "displacement in solid state method: MP4 add more reactive element / suitable reducing agent (to residue / ore)",
+      "marks": 1
+     },
+     {
+      "id": "a5",
+      "point": "displacement in solid state method: MP5 identified as carbon / coke / iron / zinc / aluminium / magnesium / hydrogen / CO / ammonia (subsumes MP4: award MP4 as well)",
+      "marks": 1
+     },
+     {
+      "id": "a6",
+      "point": "displacement in solid state method: MP6 heat (the ore or Bi₂O₃) (to form bismuth)",
+      "marks": 1
+     },
+     {
+      "id": "a7",
+      "point": "displacement in solid state method: MP7 bismuth displaced / reduced or bismuth formed by displacement",
+      "marks": 1
+     },
+     {
+      "id": "b4",
+      "point": "electrolysis method: MP4 adds suitable named strong acid (to residue / ore) (A correct formula) (R adding acid to filtrate)",
+      "marks": 1
+     },
+     {
+      "id": "b5",
+      "point": "electrolysis method: MP5 electrolysis (of solution)",
+      "marks": 1
+     },
+     {
+      "id": "b6",
+      "point": "electrolysis method: MP6 using inert electrodes / C or Pt electrodes",
+      "marks": 1
+     },
+     {
+      "id": "b7",
+      "point": "electrolysis method: MP7 bismuth forms at cathode",
+      "marks": 1
+     },
+     {
+      "id": "c4",
+      "point": "displacement from aqueous solution: MP4 adds suitable named strong acid (to residue / ore) (R adding acid to filtrate)",
+      "marks": 1
+     },
+     {
+      "id": "c5",
+      "point": "displacement from aqueous solution: MP5 add more reactive metal",
+      "marks": 1
+     },
+     {
+      "id": "c6",
+      "point": "displacement from aqueous solution: MP6 suitable more reactive metal identified (and added to solution of salt) (subsumes MP5: award MP5 as well) (e.g. Zn, Fe, Mg, Al but not K, Na, Ca)",
+      "marks": 1
+     },
+     {
+      "id": "c7",
+      "point": "displacement from aqueous solution: MP7 bismuth displaced / reduced or bismuth formed by displacement",
+      "marks": 1
+     }
+    ],
+    "marks": 6,
+    "notes": "any 6 from: MP1-MP3, then MP4-MP7 from either the displacement in solid state method, OR the electrolysis method, OR displacement from aqueous solution (the best-scoring method counts). In the solid state method MP5 subsumes MP4; in the aqueous method MP6 subsumes MP5.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "best",
+        "children": [
+         {
+          "kind": "sum",
+          "children": [
+           {
+            "kind": "point",
+            "point_id": "a4"
+           },
+           {
+            "kind": "point",
+            "point_id": "a5"
+           },
+           {
+            "kind": "point",
+            "point_id": "a6"
+           },
+           {
+            "kind": "point",
+            "point_id": "a7"
+           }
+          ]
+         },
+         {
+          "kind": "sum",
+          "children": [
+           {
+            "kind": "point",
+            "point_id": "b4"
+           },
+           {
+            "kind": "point",
+            "point_id": "b5"
+           },
+           {
+            "kind": "point",
+            "point_id": "b6"
+           },
+           {
+            "kind": "point",
+            "point_id": "b7"
+           }
+          ]
+         },
+         {
+          "kind": "sum",
+          "children": [
+           {
+            "kind": "point",
+            "point_id": "c4"
+           },
+           {
+            "kind": "point",
+            "point_id": "c5"
+           },
+           {
+            "kind": "point",
+            "point_id": "c6"
+           },
+           {
+            "kind": "point",
+            "point_id": "c7"
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      "cap": 6
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "a4",
+      "a5",
+      "a6",
+      "a7"
+     ],
+     "expect": 6
+    },
+    {
+     "awarded": [
+      "p1",
+      "b4",
+      "b5",
+      "c6",
+      "c7"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "b4",
+      "b5",
+      "b6",
+      "b7"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "b4",
+      "b5",
+      "b6",
+      "b7"
+     ],
+     "expect": 6
+    }
+   ]
+  },
+  {
+   "question_id": "1f",
+   "class": "misprinted_label",
+   "mode": "replace_leaf",
+   "selector": {
+    "is_leaf_without_parts": true,
+    "text_startswith": "M1 correct evaluation"
+   },
+   "base_source": null,
+   "base_leaf_sha256": "8f67c2cdc9617cf20952ff67c4dfce0eea543c7585e88f63d6fafefbdd92c04e",
+   "base_state": "det leaf parsed under a duplicated printed label",
+   "pdf_page": 5,
+   "printed_text": "1(f)  M1 correct evaluation of experiment 1 titre ÷ 2.5 | 1\nM2 cm3 | 1   [second row printed as 1(f)]",
+   "replace": {
+    "id": "1g"
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [],
+   "why": "The scheme prints two rows labelled 1(f); the second (titre ÷ 2.5, cm3) answers QP 1(g), the volume needed with 10 cm3 of sodium hydroxide [2]."
+  }
+ ]
+}

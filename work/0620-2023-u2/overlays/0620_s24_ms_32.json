@@ -1,0 +1,656 @@
+{
+ "format": "l8r-overlay-1",
+ "stem": "0620_s24_ms_32",
+ "ms_pdf": "0620_s24_ms_32.pdf",
+ "ms_pdf_sha256": "66c5cb0dddffe6552b12fbe2b254ac9b22fe5b60ba9581d4715d57875e28c6cc",
+ "entries": [
+  {
+   "question_id": "4a_ii",
+   "class": "unmarked_rows",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal (parse_with_refusals: unmarked_rows); overlay creates the refused leaf",
+   "parent_id": "4a",
+   "leaf_marks": 2,
+   "pdf_page": 7,
+   "printed_text": "1 mark each for any 2 of:\n• carbon monoxide\n• carbon\n• water",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "carbon monoxide",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "carbon",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "water",
+      "marks": 1
+     }
+    ],
+    "marks": 2,
+    "notes": "1 mark each for any 2 of the three.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ],
+      "cap": 2
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "4b_ii",
+   "class": "unmarked_rows",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal (parse_with_refusals: unmarked_rows); overlay creates the refused leaf",
+   "parent_id": "4b",
+   "leaf_marks": 2,
+   "pdf_page": 7,
+   "printed_text": "1 mark each for any 2 of:\n• does not have a fixed composition\n• the properties of a mixture are those of the substances present\n• can be separated (into its components by physical means)\n• (components are) not chemically combined",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "does not have a fixed composition",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "the properties of a mixture are those of the substances present",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "can be separated (into its components by physical means)",
+      "marks": 1
+     },
+     {
+      "id": "p4",
+      "point": "(components are) not chemically combined",
+      "marks": 1
+     }
+    ],
+    "marks": 2,
+    "notes": "1 mark each for any 2 of the four.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       }
+      ],
+      "cap": 2
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p4"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "5d",
+   "class": "unmarked_rows",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal (parse_with_refusals: unmarked_rows); overlay creates the refused leaf",
+   "parent_id": "5",
+   "leaf_marks": 2,
+   "pdf_page": 8,
+   "printed_text": "222 (2)\nif 2 marks not scored 1 mark for (2 × 32 =) 64 / (7 × 16 =) 112",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "222",
+      "marks": 2
+     },
+     {
+      "id": "p2a",
+      "point": "(2 × 32 =) 64",
+      "marks": 1
+     },
+     {
+      "id": "p2b",
+      "point": "(7 × 16 =) 112",
+      "marks": 1
+     }
+    ],
+    "marks": 2,
+    "notes": "222 scores 2. If 2 marks not scored, 1 mark for (2 × 32 =) 64 / (7 × 16 =) 112.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p2a"
+         },
+         {
+          "kind": "point",
+          "point_id": "p2b"
+         }
+        ],
+        "cap": 1
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2a"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2b"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2a",
+      "p2b"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2a"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "6f",
+   "class": "unmarked_rows",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal (parse_with_refusals: unmarked_rows); overlay creates the refused leaf",
+   "parent_id": "6",
+   "leaf_marks": 3,
+   "pdf_page": 8,
+   "printed_text": "1 mark each for any 3 of:\n• diffusion\n• particles move / collide / travel\n• (movement of) particles is random / in every direction\n• particles spread out [out underlined] / particles mix\n• (particles spread) from higher concentration to lower concentration",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "diffusion",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "particles move / collide / travel",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "(movement of) particles is random / in every direction",
+      "marks": 1
+     },
+     {
+      "id": "p4",
+      "point": "particles spread out / particles mix (out underlined)",
+      "marks": 1,
+      "underlined_required": [
+       "out"
+      ]
+     },
+     {
+      "id": "p5",
+      "point": "(particles spread) from higher concentration to lower concentration",
+      "marks": 1
+     }
+    ],
+    "marks": 3,
+    "notes": "1 mark each for any 3 of the five points. In 'particles spread out', the word out is underlined.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       }
+      ],
+      "cap": 3
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p4"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p4",
+      "p5"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "7a",
+   "class": "unmarked_rows",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal (parse_with_refusals: unmarked_rows); overlay creates the refused leaf",
+   "parent_id": "7",
+   "leaf_marks": 3,
+   "pdf_page": 9,
+   "printed_text": "1 mark each for any three of:\n• lustrous / shiny\n• high melting point / high boiling point\n• ductile\n• sonorous\n• high density",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "lustrous / shiny",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "high melting point / high boiling point",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "ductile",
+      "marks": 1
+     },
+     {
+      "id": "p4",
+      "point": "sonorous",
+      "marks": 1
+     },
+     {
+      "id": "p5",
+      "point": "high density",
+      "marks": 1
+     }
+    ],
+    "marks": 3,
+    "notes": "1 mark each for any three of the five points.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       }
+      ],
+      "cap": 3
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p5"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2",
+      "p4"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "7f",
+   "class": "unmarked_rows",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal (parse_with_refusals: unmarked_rows); overlay creates the refused leaf",
+   "parent_id": "7",
+   "leaf_marks": 2,
+   "pdf_page": 9,
+   "printed_text": "potassium\nmagnesium\naluminium\ncopper\ngold (2)",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "potassium, magnesium, aluminium, copper, gold (in this order, top to bottom as printed)",
+      "marks": 2
+     }
+    ],
+    "marks": 2,
+    "notes": "Order printed top to bottom: potassium, magnesium, aluminium, copper, gold (2). No 1-mark partial credit is printed.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       }
+      ]
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  },
+  {
+   "question_id": "8c_i",
+   "class": "unmarked_rows",
+   "mode": "replace_leaf",
+   "base_source": null,
+   "base_leaf_sha256": null,
+   "base_state": "det refusal (parse_with_refusals: unmarked_rows); overlay creates the refused leaf",
+   "parent_id": "8c",
+   "leaf_marks": 2,
+   "pdf_page": 10,
+   "printed_text": "1 mark each for any two of:\n(family of similar compounds with) similar chemical properties (1)\nsame [underlined] functional group (1)\nsame [underlined] general formula (1)\ngradual change in physical properties (1)",
+   "replace": {
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "(family of similar compounds with) similar chemical properties",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "same functional group (same underlined)",
+      "marks": 1,
+      "underlined_required": [
+       "same"
+      ]
+     },
+     {
+      "id": "p3",
+      "point": "same general formula (same underlined)",
+      "marks": 1,
+      "underlined_required": [
+       "same"
+      ]
+     },
+     {
+      "id": "p4",
+      "point": "gradual change in physical properties",
+      "marks": 1
+     }
+    ],
+    "marks": 2,
+    "notes": "1 mark each for any two of the four. The word same is underlined in 'same functional group' and 'same general formula'.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       }
+      ],
+      "cap": 2
+     }
+    }
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [],
+     "expect": 0
+    }
+   ]
+  }
+ ]
+}
