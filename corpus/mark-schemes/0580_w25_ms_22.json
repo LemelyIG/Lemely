@@ -1,0 +1,4795 @@
+{
+  "metadata": {
+    "subject": "Mathematics",
+    "subject_code": "0580",
+    "paper_number": 2,
+    "paper_variant": 2,
+    "session_month": "Oct/Nov",
+    "session_year": 2025,
+    "paper_type": "theory_extended",
+    "tier": "extended",
+    "maximum_mark": 100,
+    "scheme_format": "point_based",
+    "assessment_objectives": [],
+    "assessment_objectives_weighting": {},
+    "subject_specific_principles": [],
+    "generic_marking_principles": [],
+    "examiner_instructions": null,
+    "notation_key_text": null,
+    "paper_structure_summary": null,
+    "published": true,
+    "source_document": "0580_w25_ms_22.pdf"
+  },
+  "abbreviation_legend": {
+    "ecf": "Error carried forward",
+    "owtte": "Or words to that effect",
+    "AVP": "Alternative valid point",
+    "AW": "Alternative wording",
+    "isw": "Ignore subsequent working",
+    "cao": "Correct answer only",
+    "oe": "Or equivalent",
+    "dep": "Dependent",
+    "nfww": "Not from wrong working",
+    "soi": "Seen or implied",
+    "ora": "Or reverse argument",
+    "SC": "Special case",
+    "bo": "Benefit of the doubt",
+    "allow": "Acceptable phrasing variant",
+    "MP": "Mark point",
+    "FT": "Follow-through after error",
+    "A": "Acceptable alternative answer",
+    "I": "Ignore this - neither credited nor penalised",
+    "R": "Do not accept this answer",
+    "paper_specific": []
+  },
+  "questions": [
+    {
+      "id": "1",
+      "parent_id": null,
+      "marks": 1,
+      "type": "recall",
+      "question_command": null,
+      "assessment_objectives": [],
+      "topic_hint": null,
+      "scheme_format": null,
+      "answer_points": [
+        {
+          "id": "p1",
+          "point": "33",
+          "marks": 1,
+          "marks_defaulted": false,
+          "math_mark_type": null,
+          "is_alternative": false,
+          "is_optional": false,
+          "owtte": false,
+          "avp": false,
+          "accept": [],
+          "required_with": null,
+          "underlined_required": [],
+          "tolerance": null,
+          "condition": null,
+          "is_correct": null,
+          "calculated_answer": null
+        }
+      ],
+      "select_count": null,
+      "penalty_rules": null,
+      "mcq_answer": null,
+      "level_descriptors": null,
+      "reserved_marks": null,
+      "marking_guidance": null,
+      "indicative_content": null,
+      "reading_criteria": null,
+      "writing_criteria": null,
+      "content_marks": null,
+      "writing_marks": null,
+      "word_limit": null,
+      "own_words_required": null,
+      "verbatim_lift_policy": null,
+      "drawing_criteria": null,
+      "plot_requirements": null,
+      "rejected_answers": [],
+      "ignored_answers": [],
+      "notes": null,
+      "parts": []
+    },
+    {
+      "id": "2",
+      "parent_id": null,
+      "marks": 1,
+      "type": "recall",
+      "question_command": null,
+      "assessment_objectives": [],
+      "topic_hint": null,
+      "scheme_format": null,
+      "answer_points": [
+        {
+          "id": "p1",
+          "point": "1, 2, 4",
+          "marks": 1,
+          "marks_defaulted": false,
+          "math_mark_type": null,
+          "is_alternative": false,
+          "is_optional": false,
+          "owtte": false,
+          "avp": false,
+          "accept": [],
+          "required_with": null,
+          "underlined_required": [],
+          "tolerance": null,
+          "condition": null,
+          "is_correct": null,
+          "calculated_answer": null
+        }
+      ],
+      "select_count": null,
+      "penalty_rules": null,
+      "mcq_answer": null,
+      "level_descriptors": null,
+      "reserved_marks": null,
+      "marking_guidance": null,
+      "indicative_content": null,
+      "reading_criteria": null,
+      "writing_criteria": null,
+      "content_marks": null,
+      "writing_marks": null,
+      "word_limit": null,
+      "own_words_required": null,
+      "verbatim_lift_policy": null,
+      "drawing_criteria": null,
+      "plot_requirements": null,
+      "rejected_answers": [],
+      "ignored_answers": [],
+      "notes": null,
+      "parts": []
+    },
+    {
+      "id": "3",
+      "parent_id": null,
+      "marks": 2,
+      "type": "recall",
+      "question_command": null,
+      "assessment_objectives": [],
+      "topic_hint": null,
+      "scheme_format": null,
+      "answer_points": [
+        {
+          "id": "p1",
+          "point": "75",
+          "marks": 2,
+          "marks_defaulted": false,
+          "math_mark_type": null,
+          "is_alternative": false,
+          "is_optional": false,
+          "owtte": false,
+          "avp": false,
+          "accept": [],
+          "required_with": null,
+          "underlined_required": [],
+          "tolerance": null,
+          "condition": null,
+          "is_correct": null,
+          "calculated_answer": null
+        },
+        {
+          "id": "p2",
+          "point": "6 × 5 × 2.5 oe",
+          "marks": 1,
+          "marks_defaulted": false,
+          "math_mark_type": "M",
+          "is_alternative": false,
+          "is_optional": false,
+          "owtte": false,
+          "avp": false,
+          "accept": [],
+          "required_with": null,
+          "underlined_required": [],
+          "tolerance": null,
+          "condition": null,
+          "is_correct": null,
+          "calculated_answer": null
+        }
+      ],
+      "scoring_rule": {
+        "version": 1,
+        "root": {
+          "kind": "best",
+          "children": [
+            {
+              "kind": "point",
+              "point_id": "p1"
+            },
+            {
+              "kind": "point",
+              "point_id": "p2"
+            }
+          ]
+        }
+      },
+      "select_count": null,
+      "penalty_rules": null,
+      "mcq_answer": null,
+      "level_descriptors": null,
+      "reserved_marks": null,
+      "marking_guidance": null,
+      "indicative_content": null,
+      "reading_criteria": null,
+      "writing_criteria": null,
+      "content_marks": null,
+      "writing_marks": null,
+      "word_limit": null,
+      "own_words_required": null,
+      "verbatim_lift_policy": null,
+      "drawing_criteria": null,
+      "plot_requirements": null,
+      "rejected_answers": [],
+      "ignored_answers": [],
+      "notes": "Full marks for 75; otherwise M1 for the volume calculation.",
+      "parts": []
+    },
+    {
+      "id": "4",
+      "parent_id": null,
+      "marks": 2,
+      "type": "recall",
+      "question_command": null,
+      "assessment_objectives": [],
+      "topic_hint": null,
+      "scheme_format": null,
+      "answer_points": [
+        {
+          "id": "p1",
+          "point": "448",
+          "marks": 2,
+          "marks_defaulted": false,
+          "math_mark_type": null,
+          "is_alternative": false,
+          "is_optional": false,
+          "owtte": false,
+          "avp": false,
+          "accept": [],
+          "required_with": null,
+          "underlined_required": [],
+          "tolerance": null,
+          "condition": null,
+          "is_correct": null,
+          "calculated_answer": null
+        },
+        {
+          "id": "p2",
+          "point": "560 × 0.8 oe",
+          "marks": 1,
+          "marks_defaulted": false,
+          "math_mark_type": "M",
+          "is_alternative": false,
+          "is_optional": false,
+          "owtte": false,
+          "avp": false,
+          "accept": [],
+          "required_with": null,
+          "underlined_required": [],
+          "tolerance": null,
+          "condition": null,
+          "is_correct": null,
+          "calculated_answer": null
+        },
+        {
+          "id": "p3",
+          "point": "112",
+          "marks": 1,
+          "marks_defaulted": false,
+          "math_mark_type": "B",
+          "is_alternative": false,
+          "is_optional": false,
+          "owtte": false,
+          "avp": false,
+          "accept": [],
+          "required_with": null,
+          "underlined_required": [],
+          "tolerance": null,
+          "condition": null,
+          "is_correct": null,
+          "calculated_answer": null
+        }
+      ],
+      "scoring_rule": {
+        "version": 1,
+        "root": {
+          "kind": "best",
+          "children": [
+            {
+              "kind": "point",
+              "point_id": "p1"
+            },
+            {
+              "kind": "point",
+              "point_id": "p2"
+            },
+            {
+              "kind": "point",
+              "point_id": "p3"
+            }
+          ]
+        }
+      },
+      "select_count": null,
+      "penalty_rules": null,
+      "mcq_answer": null,
+      "level_descriptors": null,
+      "reserved_marks": null,
+      "marking_guidance": null,
+      "indicative_content": null,
+      "reading_criteria": null,
+      "writing_criteria": null,
+      "content_marks": null,
+      "writing_marks": null,
+      "word_limit": null,
+      "own_words_required": null,
+      "verbatim_lift_policy": null,
+      "drawing_criteria": null,
+      "plot_requirements": null,
+      "rejected_answers": [],
+      "ignored_answers": [],
+      "notes": "Full marks for 448; otherwise M1 for 560 × 0.8 or B1 for 112 (one mark at most).",
+      "parts": []
+    },
+    {
+      "id": "5",
+      "parent_id": null,
+      "marks": 0,
+      "type": "recall",
+      "question_command": null,
+      "assessment_objectives": [],
+      "topic_hint": null,
+      "scheme_format": null,
+      "answer_points": [],
+      "select_count": null,
+      "penalty_rules": null,
+      "mcq_answer": null,
+      "level_descriptors": null,
+      "reserved_marks": null,
+      "marking_guidance": null,
+      "indicative_content": null,
+      "reading_criteria": null,
+      "writing_criteria": null,
+      "content_marks": null,
+      "writing_marks": null,
+      "word_limit": null,
+      "own_words_required": null,
+      "verbatim_lift_policy": null,
+      "drawing_criteria": null,
+      "plot_requirements": null,
+      "rejected_answers": [],
+      "ignored_answers": [],
+      "notes": null,
+      "parts": [
+        {
+          "id": "5a",
+          "parent_id": "5",
+          "marks": 2,
+          "type": "recall",
+          "question_command": null,
+          "assessment_objectives": [],
+          "topic_hint": null,
+          "scheme_format": null,
+          "answer_points": [
+            {
+              "id": "p1",
+              "point": "150",
+              "marks": 2,
+              "marks_defaulted": false,
+              "math_mark_type": null,
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p2",
+              "point": "90/360 [× 600] oe",
+              "marks": 1,
+              "marks_defaulted": false,
+              "math_mark_type": "M",
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            }
+          ],
+          "scoring_rule": {
+            "version": 1,
+            "root": {
+              "kind": "best",
+              "children": [
+                {
+                  "kind": "point",
+                  "point_id": "p1"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p2"
+                }
+              ]
+            }
+          },
+          "select_count": null,
+          "penalty_rules": null,
+          "mcq_answer": null,
+          "level_descriptors": null,
+          "reserved_marks": null,
+          "marking_guidance": null,
+          "indicative_content": null,
+          "reading_criteria": null,
+          "writing_criteria": null,
+          "content_marks": null,
+          "writing_marks": null,
+          "word_limit": null,
+          "own_words_required": null,
+          "verbatim_lift_policy": null,
+          "drawing_criteria": null,
+          "plot_requirements": null,
+          "rejected_answers": [],
+          "ignored_answers": [],
+          "notes": "Full marks for 150; otherwise M1 for 90/360 (× 600).",
+          "parts": []
+        },
+        {
+          "id": "5b",
+          "parent_id": "5",
+          "marks": 3,
+          "type": "recall",
+          "question_command": null,
+          "assessment_objectives": [],
+          "topic_hint": null,
+          "scheme_format": null,
+          "answer_points": [
+            {
+              "id": "p1",
+              "point": "Correctly completed pie chart including labels of car [72] and bus [138]: the car sector is 72° and the bus sector is 138°, each labelled",
+              "marks": 3,
+              "marks_defaulted": false,
+              "math_mark_type": null,
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p2",
+              "point": "72 or 138",
+              "marks": 2,
+              "marks_defaulted": false,
+              "math_mark_type": "B",
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p3",
+              "point": "120/600 × 360 oe",
+              "marks": 1,
+              "marks_defaulted": false,
+              "math_mark_type": "M",
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p4",
+              "point": "drawing one correct sector for their angle(s)",
+              "marks": 1,
+              "marks_defaulted": false,
+              "math_mark_type": "B",
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": "FT their angle(s)",
+              "is_correct": null,
+              "calculated_answer": null
+            }
+          ],
+          "scoring_rule": {
+            "version": 1,
+            "root": {
+              "kind": "best",
+              "children": [
+                {
+                  "kind": "point",
+                  "point_id": "p1"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p2"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p3"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p4"
+                }
+              ]
+            }
+          },
+          "select_count": null,
+          "penalty_rules": null,
+          "mcq_answer": null,
+          "level_descriptors": null,
+          "reserved_marks": null,
+          "marking_guidance": null,
+          "indicative_content": null,
+          "reading_criteria": null,
+          "writing_criteria": null,
+          "content_marks": null,
+          "writing_marks": null,
+          "word_limit": null,
+          "own_words_required": null,
+          "verbatim_lift_policy": null,
+          "drawing_criteria": null,
+          "plot_requirements": null,
+          "rejected_answers": [],
+          "ignored_answers": [],
+          "notes": "Drawn answer: the completed pie chart adds a car sector of 72° and a bus sector of 138°, both labelled (angle values in brackets are optional). Otherwise B2 for 72 or 138, or M1 for 120/600 × 360, or B1FT for one correct sector drawn for their angle(s); levels, not added.",
+          "parts": []
+        }
+      ]
+    },
+    {
+      "id": "6",
+      "parent_id": null,
+      "marks": 0,
+      "type": "recall",
+      "question_command": null,
+      "assessment_objectives": [],
+      "topic_hint": null,
+      "scheme_format": null,
+      "answer_points": [],
+      "select_count": null,
+      "penalty_rules": null,
+      "mcq_answer": null,
+      "level_descriptors": null,
+      "reserved_marks": null,
+      "marking_guidance": null,
+      "indicative_content": null,
+      "reading_criteria": null,
+      "writing_criteria": null,
+      "content_marks": null,
+      "writing_marks": null,
+      "word_limit": null,
+      "own_words_required": null,
+      "verbatim_lift_policy": null,
+      "drawing_criteria": null,
+      "plot_requirements": null,
+      "rejected_answers": [],
+      "ignored_answers": [],
+      "notes": null,
+      "parts": [
+        {
+          "id": "6a",
+          "parent_id": "6",
+          "marks": 1,
+          "type": "recall",
+          "question_command": null,
+          "assessment_objectives": [],
+          "topic_hint": null,
+          "scheme_format": null,
+          "answer_points": [
+            {
+              "id": "p1",
+              "point": "105",
+              "marks": 1,
+              "marks_defaulted": false,
+              "math_mark_type": null,
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            }
+          ],
+          "select_count": null,
+          "penalty_rules": null,
+          "mcq_answer": null,
+          "level_descriptors": null,
+          "reserved_marks": null,
+          "marking_guidance": null,
+          "indicative_content": null,
+          "reading_criteria": null,
+          "writing_criteria": null,
+          "content_marks": null,
+          "writing_marks": null,
+          "word_limit": null,
+          "own_words_required": null,
+          "verbatim_lift_policy": null,
+          "drawing_criteria": null,
+          "plot_requirements": null,
+          "rejected_answers": [],
+          "ignored_answers": [],
+          "notes": null,
+          "parts": []
+        },
+        {
+          "id": "6b",
+          "parent_id": "6",
+          "marks": 1,
+          "type": "recall",
+          "question_command": null,
+          "assessment_objectives": [],
+          "topic_hint": null,
+          "scheme_format": null,
+          "answer_points": [
+            {
+              "id": "p1",
+              "point": "80",
+              "marks": 1,
+              "marks_defaulted": false,
+              "math_mark_type": null,
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            }
+          ],
+          "select_count": null,
+          "penalty_rules": null,
+          "mcq_answer": null,
+          "level_descriptors": null,
+          "reserved_marks": null,
+          "marking_guidance": null,
+          "indicative_content": null,
+          "reading_criteria": null,
+          "writing_criteria": null,
+          "content_marks": null,
+          "writing_marks": null,
+          "word_limit": null,
+          "own_words_required": null,
+          "verbatim_lift_policy": null,
+          "drawing_criteria": null,
+          "plot_requirements": null,
+          "rejected_answers": [],
+          "ignored_answers": [],
+          "notes": null,
+          "parts": []
+        },
+        {
+          "id": "6c",
+          "parent_id": "6",
+          "marks": 2,
+          "type": "recall",
+          "question_command": null,
+          "assessment_objectives": [],
+          "topic_hint": null,
+          "scheme_format": null,
+          "answer_points": [
+            {
+              "id": "p1",
+              "point": "125",
+              "marks": 2,
+              "marks_defaulted": false,
+              "math_mark_type": null,
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [
+                "FT (180 − their (b)) ÷ 2 + 75"
+              ],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p2",
+              "point": "EAD or EDA = 50",
+              "marks": 1,
+              "marks_defaulted": false,
+              "math_mark_type": "B",
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p3",
+              "point": "EAD or EDA = (180 − their (b))/2 correctly evaluated",
+              "marks": 1,
+              "marks_defaulted": false,
+              "math_mark_type": "B",
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": "FT their (b)",
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p4",
+              "point": "(180 − their (b)) ÷ 2 + 75",
+              "marks": 1,
+              "marks_defaulted": false,
+              "math_mark_type": "M",
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            }
+          ],
+          "scoring_rule": {
+            "version": 1,
+            "root": {
+              "kind": "best",
+              "children": [
+                {
+                  "kind": "point",
+                  "point_id": "p1"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p2"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p3"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p4"
+                }
+              ]
+            }
+          },
+          "select_count": null,
+          "penalty_rules": null,
+          "mcq_answer": null,
+          "level_descriptors": null,
+          "reserved_marks": null,
+          "marking_guidance": null,
+          "indicative_content": null,
+          "reading_criteria": null,
+          "writing_criteria": null,
+          "content_marks": null,
+          "writing_marks": null,
+          "word_limit": null,
+          "own_words_required": null,
+          "verbatim_lift_policy": null,
+          "drawing_criteria": null,
+          "plot_requirements": null,
+          "rejected_answers": [],
+          "ignored_answers": [],
+          "notes": "Full marks for 125, or FT (180 − their (b)) ÷ 2 + 75. Otherwise one mark at most: B1 for EAD or EDA = 50, or B1FT for (180 − their (b))/2 correctly evaluated, or M1 for (180 − their (b)) ÷ 2 + 75.",
+          "parts": []
+        }
+      ]
+    },
+    {
+      "id": "7",
+      "parent_id": null,
+      "marks": 2,
+      "type": "recall",
+      "question_command": null,
+      "assessment_objectives": [],
+      "topic_hint": null,
+      "scheme_format": null,
+      "answer_points": [
+        {
+          "id": "p1",
+          "point": "Number line from −6 to 6 showing an open circle at −4 and a closed (filled) circle at 3, joined by a line between them",
+          "marks": 2,
+          "marks_defaulted": false,
+          "math_mark_type": null,
+          "is_alternative": false,
+          "is_optional": false,
+          "owtte": false,
+          "avp": false,
+          "accept": [],
+          "required_with": null,
+          "underlined_required": [],
+          "tolerance": null,
+          "condition": null,
+          "is_correct": null,
+          "calculated_answer": null
+        },
+        {
+          "id": "p2",
+          "point": "open circle at −4 and closed circle at 3, or a line between −4 and 3 (any circles)",
+          "marks": 1,
+          "marks_defaulted": false,
+          "math_mark_type": "B",
+          "is_alternative": false,
+          "is_optional": false,
+          "owtte": false,
+          "avp": false,
+          "accept": [],
+          "required_with": null,
+          "underlined_required": [],
+          "tolerance": null,
+          "condition": null,
+          "is_correct": null,
+          "calculated_answer": null
+        }
+      ],
+      "scoring_rule": {
+        "version": 1,
+        "root": {
+          "kind": "best",
+          "children": [
+            {
+              "kind": "point",
+              "point_id": "p1"
+            },
+            {
+              "kind": "point",
+              "point_id": "p2"
+            }
+          ]
+        }
+      },
+      "select_count": null,
+      "penalty_rules": null,
+      "mcq_answer": null,
+      "level_descriptors": null,
+      "reserved_marks": null,
+      "marking_guidance": null,
+      "indicative_content": null,
+      "reading_criteria": null,
+      "writing_criteria": null,
+      "content_marks": null,
+      "writing_marks": null,
+      "word_limit": null,
+      "own_words_required": null,
+      "verbatim_lift_policy": null,
+      "drawing_criteria": null,
+      "plot_requirements": null,
+      "rejected_answers": [],
+      "ignored_answers": [],
+      "notes": "Drawn answer (the inequality −4 < x ≤ 3): the printed picture shows an open circle at −4 and a filled circle at 3 joined by a straight line. Otherwise B1 for both circles correct, or for a line between −4 and 3 with any circles.",
+      "parts": []
+    },
+    {
+      "id": "8",
+      "parent_id": null,
+      "marks": 2,
+      "type": "recall",
+      "question_command": null,
+      "assessment_objectives": [],
+      "topic_hint": null,
+      "scheme_format": null,
+      "answer_points": [
+        {
+          "id": "p1",
+          "point": "2000 − 40p final answer",
+          "marks": 2,
+          "marks_defaulted": false,
+          "math_mark_type": null,
+          "is_alternative": false,
+          "is_optional": false,
+          "owtte": false,
+          "avp": false,
+          "accept": [],
+          "required_with": null,
+          "underlined_required": [],
+          "tolerance": null,
+          "condition": null,
+          "is_correct": null,
+          "calculated_answer": null
+        },
+        {
+          "id": "p2",
+          "point": "40p or 0.4p in final answer, or 2000 − 40p seen then spoilt",
+          "marks": 1,
+          "marks_defaulted": false,
+          "math_mark_type": "B",
+          "is_alternative": false,
+          "is_optional": false,
+          "owtte": false,
+          "avp": false,
+          "accept": [],
+          "required_with": null,
+          "underlined_required": [],
+          "tolerance": null,
+          "condition": null,
+          "is_correct": null,
+          "calculated_answer": null
+        }
+      ],
+      "scoring_rule": {
+        "version": 1,
+        "root": {
+          "kind": "best",
+          "children": [
+            {
+              "kind": "point",
+              "point_id": "p1"
+            },
+            {
+              "kind": "point",
+              "point_id": "p2"
+            }
+          ]
+        }
+      },
+      "select_count": null,
+      "penalty_rules": null,
+      "mcq_answer": null,
+      "level_descriptors": null,
+      "reserved_marks": null,
+      "marking_guidance": null,
+      "indicative_content": null,
+      "reading_criteria": null,
+      "writing_criteria": null,
+      "content_marks": null,
+      "writing_marks": null,
+      "word_limit": null,
+      "own_words_required": null,
+      "verbatim_lift_policy": null,
+      "drawing_criteria": null,
+      "plot_requirements": null,
+      "rejected_answers": [],
+      "ignored_answers": [],
+      "notes": "Full marks for 2000 − 40p as the final answer; otherwise B1.",
+      "parts": []
+    },
+    {
+      "id": "9",
+      "parent_id": null,
+      "marks": 3,
+      "type": "recall",
+      "question_command": null,
+      "assessment_objectives": [],
+      "topic_hint": null,
+      "scheme_format": null,
+      "answer_points": [
+        {
+          "id": "p1",
+          "point": "5/21",
+          "marks": 3,
+          "marks_defaulted": false,
+          "math_mark_type": null,
+          "is_alternative": false,
+          "is_optional": false,
+          "owtte": false,
+          "avp": false,
+          "accept": [],
+          "required_with": null,
+          "underlined_required": [],
+          "tolerance": null,
+          "condition": null,
+          "is_correct": null,
+          "calculated_answer": null
+        },
+        {
+          "id": "p2",
+          "point": "16/21 oe",
+          "marks": 2,
+          "marks_defaulted": false,
+          "math_mark_type": "B",
+          "is_alternative": false,
+          "is_optional": false,
+          "owtte": false,
+          "avp": false,
+          "accept": [],
+          "required_with": null,
+          "underlined_required": [],
+          "tolerance": null,
+          "condition": null,
+          "is_correct": null,
+          "calculated_answer": null
+        },
+        {
+          "id": "p3",
+          "point": "1 − 1/3 − 3/7 oe",
+          "marks": 1,
+          "marks_defaulted": false,
+          "math_mark_type": "M",
+          "is_alternative": false,
+          "is_optional": false,
+          "owtte": false,
+          "avp": false,
+          "accept": [],
+          "required_with": null,
+          "underlined_required": [],
+          "tolerance": null,
+          "condition": null,
+          "is_correct": null,
+          "calculated_answer": null
+        },
+        {
+          "id": "p4",
+          "point": "converting a/3 and b/7 to two fractions with a common denominator, e.g. 1/3 (or their (1 − 1/3)) and 3/7 to 7k/21k and 9k/21k, or 14k/21k and 9k/21k, where k is an integer",
+          "marks": 1,
+          "marks_defaulted": false,
+          "math_mark_type": "M",
+          "is_alternative": false,
+          "is_optional": false,
+          "owtte": false,
+          "avp": false,
+          "accept": [],
+          "required_with": null,
+          "underlined_required": [],
+          "tolerance": null,
+          "condition": null,
+          "is_correct": null,
+          "calculated_answer": null
+        }
+      ],
+      "scoring_rule": {
+        "version": 1,
+        "root": {
+          "kind": "best",
+          "children": [
+            {
+              "kind": "point",
+              "point_id": "p1"
+            },
+            {
+              "kind": "point",
+              "point_id": "p2"
+            },
+            {
+              "kind": "sum",
+              "children": [
+                {
+                  "kind": "point",
+                  "point_id": "p3"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p4"
+                }
+              ],
+              "cap": 2
+            }
+          ]
+        }
+      },
+      "select_count": null,
+      "penalty_rules": null,
+      "mcq_answer": null,
+      "level_descriptors": null,
+      "reserved_marks": null,
+      "marking_guidance": null,
+      "indicative_content": null,
+      "reading_criteria": null,
+      "writing_criteria": null,
+      "content_marks": null,
+      "writing_marks": null,
+      "word_limit": null,
+      "own_words_required": null,
+      "verbatim_lift_policy": null,
+      "drawing_criteria": null,
+      "plot_requirements": null,
+      "rejected_answers": [],
+      "ignored_answers": [],
+      "notes": "Full marks for 5/21. Otherwise either B2 for 16/21, or the two M1 marks added (1 − 1/3 − 3/7, and converting to a common denominator), two marks at most.",
+      "parts": []
+    },
+    {
+      "id": "10",
+      "parent_id": null,
+      "marks": 0,
+      "type": "recall",
+      "question_command": null,
+      "assessment_objectives": [],
+      "topic_hint": null,
+      "scheme_format": null,
+      "answer_points": [],
+      "select_count": null,
+      "penalty_rules": null,
+      "mcq_answer": null,
+      "level_descriptors": null,
+      "reserved_marks": null,
+      "marking_guidance": null,
+      "indicative_content": null,
+      "reading_criteria": null,
+      "writing_criteria": null,
+      "content_marks": null,
+      "writing_marks": null,
+      "word_limit": null,
+      "own_words_required": null,
+      "verbatim_lift_policy": null,
+      "drawing_criteria": null,
+      "plot_requirements": null,
+      "rejected_answers": [],
+      "ignored_answers": [],
+      "notes": null,
+      "parts": [
+        {
+          "id": "10a",
+          "parent_id": "10",
+          "marks": 3,
+          "type": "recall",
+          "question_command": null,
+          "assessment_objectives": [],
+          "topic_hint": null,
+          "scheme_format": null,
+          "answer_points": [
+            {
+              "id": "p1",
+              "point": "184 with 3, 8 and 10 shown",
+              "marks": 3,
+              "marks_defaulted": false,
+              "math_mark_type": null,
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p2",
+              "point": "3, 8 and 10",
+              "marks": 1,
+              "marks_defaulted": false,
+              "math_mark_type": "B",
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p3",
+              "point": "3 × 8 + 2 × 8 × 10, or correct substitution of unrounded, truncated or incorrectly rounded values",
+              "marks": 1,
+              "marks_defaulted": false,
+              "math_mark_type": "M",
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            }
+          ],
+          "scoring_rule": {
+            "version": 1,
+            "root": {
+              "kind": "best",
+              "children": [
+                {
+                  "kind": "point",
+                  "point_id": "p1"
+                },
+                {
+                  "kind": "sum",
+                  "children": [
+                    {
+                      "kind": "point",
+                      "point_id": "p2"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p3"
+                    }
+                  ],
+                  "cap": 2
+                }
+              ]
+            }
+          },
+          "select_count": null,
+          "penalty_rules": null,
+          "mcq_answer": null,
+          "level_descriptors": null,
+          "reserved_marks": null,
+          "marking_guidance": null,
+          "indicative_content": null,
+          "reading_criteria": null,
+          "writing_criteria": null,
+          "content_marks": null,
+          "writing_marks": null,
+          "word_limit": null,
+          "own_words_required": null,
+          "verbatim_lift_policy": null,
+          "drawing_criteria": null,
+          "plot_requirements": null,
+          "rejected_answers": [],
+          "ignored_answers": [],
+          "notes": "Full marks for 184 with the rounded values 3, 8 and 10 shown. Otherwise B1 for the rounded values and M1 for the substitution, added.",
+          "parts": []
+        },
+        {
+          "id": "10b",
+          "parent_id": "10",
+          "marks": 2,
+          "type": "recall",
+          "question_command": null,
+          "assessment_objectives": [],
+          "topic_hint": null,
+          "scheme_format": null,
+          "answer_points": [
+            {
+              "id": "p1",
+              "point": "[m =] b/(d + 2k) final answer",
+              "marks": 2,
+              "marks_defaulted": false,
+              "math_mark_type": null,
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p2",
+              "point": "[b =] m(d + 2k)",
+              "marks": 1,
+              "marks_defaulted": false,
+              "math_mark_type": "M",
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            }
+          ],
+          "scoring_rule": {
+            "version": 1,
+            "root": {
+              "kind": "best",
+              "children": [
+                {
+                  "kind": "point",
+                  "point_id": "p1"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p2"
+                }
+              ]
+            }
+          },
+          "select_count": null,
+          "penalty_rules": null,
+          "mcq_answer": null,
+          "level_descriptors": null,
+          "reserved_marks": null,
+          "marking_guidance": null,
+          "indicative_content": null,
+          "reading_criteria": null,
+          "writing_criteria": null,
+          "content_marks": null,
+          "writing_marks": null,
+          "word_limit": null,
+          "own_words_required": null,
+          "verbatim_lift_policy": null,
+          "drawing_criteria": null,
+          "plot_requirements": null,
+          "rejected_answers": [],
+          "ignored_answers": [],
+          "notes": "Full marks for b/(d + 2k) as the final answer; otherwise M1 for factorising.",
+          "parts": []
+        }
+      ]
+    },
+    {
+      "id": "11",
+      "parent_id": null,
+      "marks": 0,
+      "type": "recall",
+      "question_command": null,
+      "assessment_objectives": [],
+      "topic_hint": null,
+      "scheme_format": null,
+      "answer_points": [],
+      "select_count": null,
+      "penalty_rules": null,
+      "mcq_answer": null,
+      "level_descriptors": null,
+      "reserved_marks": null,
+      "marking_guidance": null,
+      "indicative_content": null,
+      "reading_criteria": null,
+      "writing_criteria": null,
+      "content_marks": null,
+      "writing_marks": null,
+      "word_limit": null,
+      "own_words_required": null,
+      "verbatim_lift_policy": null,
+      "drawing_criteria": null,
+      "plot_requirements": null,
+      "rejected_answers": [],
+      "ignored_answers": [],
+      "notes": null,
+      "parts": [
+        {
+          "id": "11a",
+          "parent_id": "11",
+          "marks": 3,
+          "type": "recall",
+          "question_command": null,
+          "assessment_objectives": [],
+          "topic_hint": null,
+          "scheme_format": null,
+          "answer_points": [
+            {
+              "id": "p1",
+              "point": "Three correct pairs with correct reasons: PQR = PST and corresponding angles; PRQ = PTS and corresponding angles; QPR = TPS and common angle. OR two correct pairs with correct reasons and correct similarity condition e.g. AAA",
+              "marks": 3,
+              "marks_defaulted": false,
+              "math_mark_type": null,
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p2",
+              "point": "two correct pairs of equal angles with correct reasons (PQR = PST corresponding; PRQ = PTS corresponding; QPR = TPS common)",
+              "marks": 2,
+              "marks_defaulted": false,
+              "math_mark_type": "B",
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p3",
+              "point": "one correct pair of equal angles with correct reason (PQR = PST corresponding; PRQ = PTS corresponding; QPR = TPS common)",
+              "marks": 1,
+              "marks_defaulted": false,
+              "math_mark_type": "B",
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            }
+          ],
+          "scoring_rule": {
+            "version": 1,
+            "root": {
+              "kind": "best",
+              "children": [
+                {
+                  "kind": "point",
+                  "point_id": "p1"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p2"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p3"
+                }
+              ]
+            }
+          },
+          "select_count": null,
+          "penalty_rules": null,
+          "mcq_answer": null,
+          "level_descriptors": null,
+          "reserved_marks": null,
+          "marking_guidance": null,
+          "indicative_content": null,
+          "reading_criteria": null,
+          "writing_criteria": null,
+          "content_marks": null,
+          "writing_marks": null,
+          "word_limit": null,
+          "own_words_required": null,
+          "verbatim_lift_policy": null,
+          "drawing_criteria": null,
+          "plot_requirements": null,
+          "rejected_answers": [],
+          "ignored_answers": [],
+          "notes": "Full marks for three angle pairs with reasons, or two pairs with reasons plus a correct similarity condition (e.g. AAA). Otherwise B2 for two pairs or B1 for one pair, with reasons.",
+          "parts": []
+        },
+        {
+          "id": "11b",
+          "parent_id": "11",
+          "marks": 2,
+          "type": "recall",
+          "question_command": null,
+          "assessment_objectives": [],
+          "topic_hint": null,
+          "scheme_format": null,
+          "answer_points": [
+            {
+              "id": "p1",
+              "point": "15",
+              "marks": 2,
+              "marks_defaulted": false,
+              "math_mark_type": null,
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p2",
+              "point": "3/9 = 5/PQ oe or better",
+              "marks": 1,
+              "marks_defaulted": false,
+              "math_mark_type": "M",
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            }
+          ],
+          "scoring_rule": {
+            "version": 1,
+            "root": {
+              "kind": "best",
+              "children": [
+                {
+                  "kind": "point",
+                  "point_id": "p1"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p2"
+                }
+              ]
+            }
+          },
+          "select_count": null,
+          "penalty_rules": null,
+          "mcq_answer": null,
+          "level_descriptors": null,
+          "reserved_marks": null,
+          "marking_guidance": null,
+          "indicative_content": null,
+          "reading_criteria": null,
+          "writing_criteria": null,
+          "content_marks": null,
+          "writing_marks": null,
+          "word_limit": null,
+          "own_words_required": null,
+          "verbatim_lift_policy": null,
+          "drawing_criteria": null,
+          "plot_requirements": null,
+          "rejected_answers": [],
+          "ignored_answers": [],
+          "notes": null,
+          "parts": []
+        },
+        {
+          "id": "11c",
+          "parent_id": "11",
+          "marks": 2,
+          "type": "recall",
+          "question_command": null,
+          "assessment_objectives": [],
+          "topic_hint": null,
+          "scheme_format": null,
+          "answer_points": [
+            {
+              "id": "p1",
+              "point": "16k",
+              "marks": 2,
+              "marks_defaulted": false,
+              "math_mark_type": null,
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p2",
+              "point": "3² or (1/3)² oe",
+              "marks": 1,
+              "marks_defaulted": false,
+              "math_mark_type": "M",
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            }
+          ],
+          "scoring_rule": {
+            "version": 1,
+            "root": {
+              "kind": "best",
+              "children": [
+                {
+                  "kind": "point",
+                  "point_id": "p1"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p2"
+                }
+              ]
+            }
+          },
+          "select_count": null,
+          "penalty_rules": null,
+          "mcq_answer": null,
+          "level_descriptors": null,
+          "reserved_marks": null,
+          "marking_guidance": null,
+          "indicative_content": null,
+          "reading_criteria": null,
+          "writing_criteria": null,
+          "content_marks": null,
+          "writing_marks": null,
+          "word_limit": null,
+          "own_words_required": null,
+          "verbatim_lift_policy": null,
+          "drawing_criteria": null,
+          "plot_requirements": null,
+          "rejected_answers": [],
+          "ignored_answers": [],
+          "notes": "Full marks for 16k; otherwise M1 for the area scale factor 3² or (1/3)².",
+          "parts": []
+        }
+      ]
+    },
+    {
+      "id": "12",
+      "parent_id": null,
+      "marks": 0,
+      "type": "recall",
+      "question_command": null,
+      "assessment_objectives": [],
+      "topic_hint": null,
+      "scheme_format": null,
+      "answer_points": [],
+      "select_count": null,
+      "penalty_rules": null,
+      "mcq_answer": null,
+      "level_descriptors": null,
+      "reserved_marks": null,
+      "marking_guidance": null,
+      "indicative_content": null,
+      "reading_criteria": null,
+      "writing_criteria": null,
+      "content_marks": null,
+      "writing_marks": null,
+      "word_limit": null,
+      "own_words_required": null,
+      "verbatim_lift_policy": null,
+      "drawing_criteria": null,
+      "plot_requirements": null,
+      "rejected_answers": [],
+      "ignored_answers": [],
+      "notes": null,
+      "parts": [
+        {
+          "id": "12a",
+          "parent_id": "12",
+          "marks": 3,
+          "type": "recall",
+          "question_command": null,
+          "assessment_objectives": [],
+          "topic_hint": null,
+          "scheme_format": null,
+          "answer_points": [
+            {
+              "id": "p1",
+              "point": "Venn diagram with 5 in S only, 55 in S ∩ C, 15 in C only and 25 outside both circles; or the probabilities 0.05, 0.55, 0.15 and 0.25 in the same regions",
+              "marks": 3,
+              "marks_defaulted": false,
+              "math_mark_type": null,
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p2",
+              "point": "55 correctly placed",
+              "marks": 2,
+              "marks_defaulted": false,
+              "math_mark_type": "B",
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p3",
+              "point": "25 correctly placed",
+              "marks": 1,
+              "marks_defaulted": false,
+              "math_mark_type": "B",
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p4",
+              "point": "total S = 60 and total C = 70 with intersection not equal zero/not blank",
+              "marks": 1,
+              "marks_defaulted": false,
+              "math_mark_type": "M",
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p5",
+              "point": "0.55 oe correctly placed",
+              "marks": 2,
+              "marks_defaulted": false,
+              "math_mark_type": "B",
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p6",
+              "point": "0.25 oe correctly placed",
+              "marks": 1,
+              "marks_defaulted": false,
+              "math_mark_type": "B",
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p7",
+              "point": "total S = 0.6 and total C = 0.7 with intersection not equal zero/not blank",
+              "marks": 1,
+              "marks_defaulted": false,
+              "math_mark_type": "M",
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            }
+          ],
+          "scoring_rule": {
+            "version": 1,
+            "root": {
+              "kind": "best",
+              "children": [
+                {
+                  "kind": "point",
+                  "point_id": "p1"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p2"
+                },
+                {
+                  "kind": "sum",
+                  "children": [
+                    {
+                      "kind": "point",
+                      "point_id": "p3"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p4"
+                    }
+                  ],
+                  "cap": null
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p5"
+                },
+                {
+                  "kind": "sum",
+                  "children": [
+                    {
+                      "kind": "point",
+                      "point_id": "p6"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p7"
+                    }
+                  ],
+                  "cap": null
+                }
+              ]
+            }
+          },
+          "select_count": null,
+          "penalty_rules": null,
+          "mcq_answer": null,
+          "level_descriptors": null,
+          "reserved_marks": null,
+          "marking_guidance": null,
+          "indicative_content": null,
+          "reading_criteria": null,
+          "writing_criteria": null,
+          "content_marks": null,
+          "writing_marks": null,
+          "word_limit": null,
+          "own_words_required": null,
+          "verbatim_lift_policy": null,
+          "drawing_criteria": null,
+          "plot_requirements": null,
+          "rejected_answers": [],
+          "ignored_answers": [],
+          "notes": "Drawn answer: values 5 (S only), 55 (both), 15 (C only), 25 (neither), or the same as probabilities. Partial, values placed: B2 for 55 correctly placed, or B1 for 25 correctly placed plus M1 for totals S = 60 and C = 70 with a non-zero intersection. The same routes apply with probabilities (0.55; 0.25; totals 0.6 and 0.7).",
+          "parts": []
+        },
+        {
+          "id": "12b",
+          "parent_id": "12",
+          "marks": 0,
+          "type": "recall",
+          "question_command": null,
+          "assessment_objectives": [],
+          "topic_hint": null,
+          "scheme_format": null,
+          "answer_points": [],
+          "select_count": null,
+          "penalty_rules": null,
+          "mcq_answer": null,
+          "level_descriptors": null,
+          "reserved_marks": null,
+          "marking_guidance": null,
+          "indicative_content": null,
+          "reading_criteria": null,
+          "writing_criteria": null,
+          "content_marks": null,
+          "writing_marks": null,
+          "word_limit": null,
+          "own_words_required": null,
+          "verbatim_lift_policy": null,
+          "drawing_criteria": null,
+          "plot_requirements": null,
+          "rejected_answers": [],
+          "ignored_answers": [],
+          "notes": null,
+          "parts": [
+            {
+              "id": "12b_i",
+              "parent_id": "12b",
+              "marks": 1,
+              "type": "recall",
+              "question_command": null,
+              "assessment_objectives": [],
+              "topic_hint": null,
+              "scheme_format": null,
+              "answer_points": [
+                {
+                  "id": "p1",
+                  "point": "70/100 oe",
+                  "marks": 1,
+                  "marks_defaulted": false,
+                  "math_mark_type": null,
+                  "is_alternative": false,
+                  "is_optional": false,
+                  "owtte": false,
+                  "avp": false,
+                  "accept": [],
+                  "required_with": null,
+                  "underlined_required": [],
+                  "tolerance": null,
+                  "condition": null,
+                  "is_correct": null,
+                  "calculated_answer": null
+                }
+              ],
+              "select_count": null,
+              "penalty_rules": null,
+              "mcq_answer": null,
+              "level_descriptors": null,
+              "reserved_marks": null,
+              "marking_guidance": null,
+              "indicative_content": null,
+              "reading_criteria": null,
+              "writing_criteria": null,
+              "content_marks": null,
+              "writing_marks": null,
+              "word_limit": null,
+              "own_words_required": null,
+              "verbatim_lift_policy": null,
+              "drawing_criteria": null,
+              "plot_requirements": null,
+              "rejected_answers": [],
+              "ignored_answers": [],
+              "notes": null,
+              "parts": []
+            },
+            {
+              "id": "12b_ii",
+              "parent_id": "12b",
+              "marks": 1,
+              "type": "recall",
+              "question_command": null,
+              "assessment_objectives": [],
+              "topic_hint": null,
+              "scheme_format": null,
+              "answer_points": [
+                {
+                  "id": "p1",
+                  "point": "55/100 oe",
+                  "marks": 1,
+                  "marks_defaulted": false,
+                  "math_mark_type": null,
+                  "is_alternative": false,
+                  "is_optional": false,
+                  "owtte": false,
+                  "avp": false,
+                  "accept": [
+                    "FT their 55/100 from their Venn diagram"
+                  ],
+                  "required_with": null,
+                  "underlined_required": [],
+                  "tolerance": null,
+                  "condition": null,
+                  "is_correct": null,
+                  "calculated_answer": null
+                }
+              ],
+              "select_count": null,
+              "penalty_rules": null,
+              "mcq_answer": null,
+              "level_descriptors": null,
+              "reserved_marks": null,
+              "marking_guidance": null,
+              "indicative_content": null,
+              "reading_criteria": null,
+              "writing_criteria": null,
+              "content_marks": null,
+              "writing_marks": null,
+              "word_limit": null,
+              "own_words_required": null,
+              "verbatim_lift_policy": null,
+              "drawing_criteria": null,
+              "plot_requirements": null,
+              "rejected_answers": [],
+              "ignored_answers": [],
+              "notes": "Follow through their intersection value from their Venn diagram, over 100.",
+              "parts": []
+            },
+            {
+              "id": "12b_iii",
+              "parent_id": "12b",
+              "marks": 1,
+              "type": "recall",
+              "question_command": null,
+              "assessment_objectives": [],
+              "topic_hint": null,
+              "scheme_format": null,
+              "answer_points": [
+                {
+                  "id": "p1",
+                  "point": "85/100 oe",
+                  "marks": 1,
+                  "marks_defaulted": false,
+                  "math_mark_type": null,
+                  "is_alternative": false,
+                  "is_optional": false,
+                  "owtte": false,
+                  "avp": false,
+                  "accept": [
+                    "FT (their 25 + their 5 + their 55)/100 from their Venn diagram",
+                    "FT 1 − their 15/100 from their Venn diagram"
+                  ],
+                  "required_with": null,
+                  "underlined_required": [],
+                  "tolerance": null,
+                  "condition": null,
+                  "is_correct": null,
+                  "calculated_answer": null
+                }
+              ],
+              "select_count": null,
+              "penalty_rules": null,
+              "mcq_answer": null,
+              "level_descriptors": null,
+              "reserved_marks": null,
+              "marking_guidance": null,
+              "indicative_content": null,
+              "reading_criteria": null,
+              "writing_criteria": null,
+              "content_marks": null,
+              "writing_marks": null,
+              "word_limit": null,
+              "own_words_required": null,
+              "verbatim_lift_policy": null,
+              "drawing_criteria": null,
+              "plot_requirements": null,
+              "rejected_answers": [],
+              "ignored_answers": [],
+              "notes": "Follow through from their Venn diagram: (their 25 + their 5 + their 55)/100 or 1 − their 15/100.",
+              "parts": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "13",
+      "parent_id": null,
+      "marks": 0,
+      "type": "recall",
+      "question_command": null,
+      "assessment_objectives": [],
+      "topic_hint": null,
+      "scheme_format": null,
+      "answer_points": [],
+      "select_count": null,
+      "penalty_rules": null,
+      "mcq_answer": null,
+      "level_descriptors": null,
+      "reserved_marks": null,
+      "marking_guidance": null,
+      "indicative_content": null,
+      "reading_criteria": null,
+      "writing_criteria": null,
+      "content_marks": null,
+      "writing_marks": null,
+      "word_limit": null,
+      "own_words_required": null,
+      "verbatim_lift_policy": null,
+      "drawing_criteria": null,
+      "plot_requirements": null,
+      "rejected_answers": [],
+      "ignored_answers": [],
+      "notes": null,
+      "parts": [
+        {
+          "id": "13a",
+          "parent_id": "13",
+          "marks": 2,
+          "type": "recall",
+          "question_command": null,
+          "assessment_objectives": [],
+          "topic_hint": null,
+          "scheme_format": null,
+          "answer_points": [
+            {
+              "id": "p1",
+              "point": "2⁸ × 3³ × 5² × 7^[1] cao",
+              "marks": 2,
+              "marks_defaulted": false,
+              "math_mark_type": null,
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p2",
+              "point": "[14 =] 2 × 7 soi",
+              "marks": 1,
+              "marks_defaulted": false,
+              "math_mark_type": "M",
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            }
+          ],
+          "scoring_rule": {
+            "version": 1,
+            "root": {
+              "kind": "best",
+              "children": [
+                {
+                  "kind": "point",
+                  "point_id": "p1"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p2"
+                }
+              ]
+            }
+          },
+          "select_count": null,
+          "penalty_rules": null,
+          "mcq_answer": null,
+          "level_descriptors": null,
+          "reserved_marks": null,
+          "marking_guidance": null,
+          "indicative_content": null,
+          "reading_criteria": null,
+          "writing_criteria": null,
+          "content_marks": null,
+          "writing_marks": null,
+          "word_limit": null,
+          "own_words_required": null,
+          "verbatim_lift_policy": null,
+          "drawing_criteria": null,
+          "plot_requirements": null,
+          "rejected_answers": [],
+          "ignored_answers": [],
+          "notes": "Full marks for 2⁸ × 3³ × 5² × 7 (the index 1 on 7 is optional), cao; otherwise M1 for 14 = 2 × 7.",
+          "parts": []
+        },
+        {
+          "id": "13b",
+          "parent_id": "13",
+          "marks": 2,
+          "type": "recall",
+          "question_command": null,
+          "assessment_objectives": [],
+          "topic_hint": null,
+          "scheme_format": null,
+          "answer_points": [
+            {
+              "id": "p1",
+              "point": "50 or −86 400",
+              "marks": 2,
+              "marks_defaulted": false,
+              "math_mark_type": null,
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p2",
+              "point": "2³ × 3³ [× 5⁰] or 2⁶ × 3³ [× 5⁰] oe or 2⁴ × 5² or 2 × 5² oe",
+              "marks": 1,
+              "marks_defaulted": false,
+              "math_mark_type": "M",
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p3",
+              "point": "answers −50, [−]400, [−]1350, [−]3200, [−]10 800, 86 400 oe",
+              "marks": 1,
+              "marks_defaulted": false,
+              "math_mark_type": "SC",
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            }
+          ],
+          "scoring_rule": {
+            "version": 1,
+            "root": {
+              "kind": "best",
+              "children": [
+                {
+                  "kind": "point",
+                  "point_id": "p1"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p2"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p3"
+                }
+              ]
+            }
+          },
+          "select_count": null,
+          "penalty_rules": null,
+          "mcq_answer": null,
+          "level_descriptors": null,
+          "reserved_marks": null,
+          "marking_guidance": null,
+          "indicative_content": null,
+          "reading_criteria": null,
+          "writing_criteria": null,
+          "content_marks": null,
+          "writing_marks": null,
+          "word_limit": null,
+          "own_words_required": null,
+          "verbatim_lift_policy": null,
+          "drawing_criteria": null,
+          "plot_requirements": null,
+          "rejected_answers": [],
+          "ignored_answers": [],
+          "notes": "Full marks for 50 or −86 400; otherwise M1 for the method, or SC1 for one of the listed answers (one mark at most).",
+          "parts": []
+        }
+      ]
+    },
+    {
+      "id": "14",
+      "parent_id": null,
+      "marks": 0,
+      "type": "recall",
+      "question_command": null,
+      "assessment_objectives": [],
+      "topic_hint": null,
+      "scheme_format": null,
+      "answer_points": [],
+      "select_count": null,
+      "penalty_rules": null,
+      "mcq_answer": null,
+      "level_descriptors": null,
+      "reserved_marks": null,
+      "marking_guidance": null,
+      "indicative_content": null,
+      "reading_criteria": null,
+      "writing_criteria": null,
+      "content_marks": null,
+      "writing_marks": null,
+      "word_limit": null,
+      "own_words_required": null,
+      "verbatim_lift_policy": null,
+      "drawing_criteria": null,
+      "plot_requirements": null,
+      "rejected_answers": [],
+      "ignored_answers": [],
+      "notes": null,
+      "parts": [
+        {
+          "id": "14a",
+          "parent_id": "14",
+          "marks": 2,
+          "type": "recall",
+          "question_command": null,
+          "assessment_objectives": [],
+          "topic_hint": null,
+          "scheme_format": null,
+          "answer_points": [
+            {
+              "id": "p1",
+              "point": "81",
+              "marks": 2,
+              "marks_defaulted": false,
+              "math_mark_type": null,
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p2",
+              "point": "3⁴ or 3² × 9 or 9 × 9",
+              "marks": 1,
+              "marks_defaulted": false,
+              "math_mark_type": "B",
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            }
+          ],
+          "scoring_rule": {
+            "version": 1,
+            "root": {
+              "kind": "best",
+              "children": [
+                {
+                  "kind": "point",
+                  "point_id": "p1"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p2"
+                }
+              ]
+            }
+          },
+          "select_count": null,
+          "penalty_rules": null,
+          "mcq_answer": null,
+          "level_descriptors": null,
+          "reserved_marks": null,
+          "marking_guidance": null,
+          "indicative_content": null,
+          "reading_criteria": null,
+          "writing_criteria": null,
+          "content_marks": null,
+          "writing_marks": null,
+          "word_limit": null,
+          "own_words_required": null,
+          "verbatim_lift_policy": null,
+          "drawing_criteria": null,
+          "plot_requirements": null,
+          "rejected_answers": [],
+          "ignored_answers": [],
+          "notes": null,
+          "parts": []
+        },
+        {
+          "id": "14b",
+          "parent_id": "14",
+          "marks": 2,
+          "type": "recall",
+          "question_command": null,
+          "assessment_objectives": [],
+          "topic_hint": null,
+          "scheme_format": null,
+          "answer_points": [
+            {
+              "id": "p1",
+              "point": "[±] 1/64",
+              "marks": 2,
+              "marks_defaulted": false,
+              "math_mark_type": null,
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p2",
+              "point": "1/4³ or 64⁻¹ or 1/√4096",
+              "marks": 1,
+              "marks_defaulted": false,
+              "math_mark_type": "M",
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            }
+          ],
+          "scoring_rule": {
+            "version": 1,
+            "root": {
+              "kind": "best",
+              "children": [
+                {
+                  "kind": "point",
+                  "point_id": "p1"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p2"
+                }
+              ]
+            }
+          },
+          "select_count": null,
+          "penalty_rules": null,
+          "mcq_answer": null,
+          "level_descriptors": null,
+          "reserved_marks": null,
+          "marking_guidance": null,
+          "indicative_content": null,
+          "reading_criteria": null,
+          "writing_criteria": null,
+          "content_marks": null,
+          "writing_marks": null,
+          "word_limit": null,
+          "own_words_required": null,
+          "verbatim_lift_policy": null,
+          "drawing_criteria": null,
+          "plot_requirements": null,
+          "rejected_answers": [],
+          "ignored_answers": [],
+          "notes": "Full marks for 1/64 (the ± is optional); otherwise M1.",
+          "parts": []
+        }
+      ]
+    },
+    {
+      "id": "15",
+      "parent_id": null,
+      "marks": 0,
+      "type": "recall",
+      "question_command": null,
+      "assessment_objectives": [],
+      "topic_hint": null,
+      "scheme_format": null,
+      "answer_points": [],
+      "select_count": null,
+      "penalty_rules": null,
+      "mcq_answer": null,
+      "level_descriptors": null,
+      "reserved_marks": null,
+      "marking_guidance": null,
+      "indicative_content": null,
+      "reading_criteria": null,
+      "writing_criteria": null,
+      "content_marks": null,
+      "writing_marks": null,
+      "word_limit": null,
+      "own_words_required": null,
+      "verbatim_lift_policy": null,
+      "drawing_criteria": null,
+      "plot_requirements": null,
+      "rejected_answers": [],
+      "ignored_answers": [],
+      "notes": null,
+      "parts": [
+        {
+          "id": "15a",
+          "parent_id": "15",
+          "marks": 1,
+          "type": "recall",
+          "question_command": null,
+          "assessment_objectives": [],
+          "topic_hint": null,
+          "scheme_format": null,
+          "answer_points": [
+            {
+              "id": "p1",
+              "point": "(x + 8)(x − 8) final answer",
+              "marks": 1,
+              "marks_defaulted": false,
+              "math_mark_type": null,
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            }
+          ],
+          "select_count": null,
+          "penalty_rules": null,
+          "mcq_answer": null,
+          "level_descriptors": null,
+          "reserved_marks": null,
+          "marking_guidance": null,
+          "indicative_content": null,
+          "reading_criteria": null,
+          "writing_criteria": null,
+          "content_marks": null,
+          "writing_marks": null,
+          "word_limit": null,
+          "own_words_required": null,
+          "verbatim_lift_policy": null,
+          "drawing_criteria": null,
+          "plot_requirements": null,
+          "rejected_answers": [],
+          "ignored_answers": [],
+          "notes": null,
+          "parts": []
+        },
+        {
+          "id": "15b",
+          "parent_id": "15",
+          "marks": 2,
+          "type": "recall",
+          "question_command": null,
+          "assessment_objectives": [],
+          "topic_hint": null,
+          "scheme_format": null,
+          "answer_points": [
+            {
+              "id": "p1",
+              "point": "(x − 2y)(11x − 12y) oe final answer",
+              "marks": 2,
+              "marks_defaulted": false,
+              "math_mark_type": null,
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p2",
+              "point": "(x − 2y)(5x + 6(x − 2y)), or (x + ay)(11x + by) where ab = 24 or 11a + b = −34, or correct answer seen and spoilt",
+              "marks": 1,
+              "marks_defaulted": false,
+              "math_mark_type": "M",
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p3",
+              "point": "11x² − 34xy + 24y²",
+              "marks": 1,
+              "marks_defaulted": false,
+              "math_mark_type": "SC",
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": "If 0 scored",
+              "is_correct": null,
+              "calculated_answer": null
+            }
+          ],
+          "scoring_rule": {
+            "version": 1,
+            "root": {
+              "kind": "best",
+              "children": [
+                {
+                  "kind": "point",
+                  "point_id": "p1"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p2"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p3"
+                }
+              ]
+            }
+          },
+          "select_count": null,
+          "penalty_rules": null,
+          "mcq_answer": null,
+          "level_descriptors": null,
+          "reserved_marks": null,
+          "marking_guidance": null,
+          "indicative_content": null,
+          "reading_criteria": null,
+          "writing_criteria": null,
+          "content_marks": null,
+          "writing_marks": null,
+          "word_limit": null,
+          "own_words_required": null,
+          "verbatim_lift_policy": null,
+          "drawing_criteria": null,
+          "plot_requirements": null,
+          "rejected_answers": [],
+          "ignored_answers": [],
+          "notes": "Full marks for (x − 2y)(11x − 12y) as the final answer; otherwise M1, or if 0 scored SC1 for the expanded form.",
+          "parts": []
+        }
+      ]
+    },
+    {
+      "id": "16",
+      "parent_id": null,
+      "marks": 4,
+      "type": "recall",
+      "question_command": null,
+      "assessment_objectives": [],
+      "topic_hint": null,
+      "scheme_format": null,
+      "answer_points": [
+        {
+          "id": "p1",
+          "point": "36",
+          "marks": 4,
+          "marks_defaulted": false,
+          "math_mark_type": null,
+          "is_alternative": false,
+          "is_optional": false,
+          "owtte": false,
+          "avp": false,
+          "accept": [],
+          "required_with": null,
+          "underlined_required": [],
+          "tolerance": null,
+          "condition": null,
+          "is_correct": null,
+          "calculated_answer": null
+        },
+        {
+          "id": "p2",
+          "point": "360 ÷ (360/15 − 14) oe",
+          "marks": 3,
+          "marks_defaulted": false,
+          "math_mark_type": "M",
+          "is_alternative": false,
+          "is_optional": false,
+          "owtte": false,
+          "avp": false,
+          "accept": [],
+          "required_with": null,
+          "underlined_required": [],
+          "tolerance": null,
+          "condition": null,
+          "is_correct": null,
+          "calculated_answer": null
+        },
+        {
+          "id": "p3",
+          "point": "24 or 156",
+          "marks": 2,
+          "marks_defaulted": false,
+          "math_mark_type": "B",
+          "is_alternative": false,
+          "is_optional": false,
+          "owtte": false,
+          "avp": false,
+          "accept": [],
+          "required_with": null,
+          "underlined_required": [],
+          "tolerance": null,
+          "condition": null,
+          "is_correct": null,
+          "calculated_answer": null
+        },
+        {
+          "id": "p4",
+          "point": "360 ÷ 15 or (15 − 2) × 180/15 oe",
+          "marks": 1,
+          "marks_defaulted": false,
+          "math_mark_type": "M",
+          "is_alternative": false,
+          "is_optional": false,
+          "owtte": false,
+          "avp": false,
+          "accept": [],
+          "required_with": null,
+          "underlined_required": [],
+          "tolerance": null,
+          "condition": null,
+          "is_correct": null,
+          "calculated_answer": null
+        }
+      ],
+      "scoring_rule": {
+        "version": 1,
+        "root": {
+          "kind": "best",
+          "children": [
+            {
+              "kind": "point",
+              "point_id": "p1"
+            },
+            {
+              "kind": "point",
+              "point_id": "p2"
+            },
+            {
+              "kind": "point",
+              "point_id": "p3"
+            },
+            {
+              "kind": "point",
+              "point_id": "p4"
+            }
+          ]
+        }
+      },
+      "select_count": null,
+      "penalty_rules": null,
+      "mcq_answer": null,
+      "level_descriptors": null,
+      "reserved_marks": null,
+      "marking_guidance": null,
+      "indicative_content": null,
+      "reading_criteria": null,
+      "writing_criteria": null,
+      "content_marks": null,
+      "writing_marks": null,
+      "word_limit": null,
+      "own_words_required": null,
+      "verbatim_lift_policy": null,
+      "drawing_criteria": null,
+      "plot_requirements": null,
+      "rejected_answers": [],
+      "ignored_answers": [],
+      "notes": "Full marks for 36; otherwise the best of M3, B2 or M1 (levels, not added).",
+      "parts": []
+    },
+    {
+      "id": "17",
+      "parent_id": null,
+      "marks": 0,
+      "type": "recall",
+      "question_command": null,
+      "assessment_objectives": [],
+      "topic_hint": null,
+      "scheme_format": null,
+      "answer_points": [],
+      "select_count": null,
+      "penalty_rules": null,
+      "mcq_answer": null,
+      "level_descriptors": null,
+      "reserved_marks": null,
+      "marking_guidance": null,
+      "indicative_content": null,
+      "reading_criteria": null,
+      "writing_criteria": null,
+      "content_marks": null,
+      "writing_marks": null,
+      "word_limit": null,
+      "own_words_required": null,
+      "verbatim_lift_policy": null,
+      "drawing_criteria": null,
+      "plot_requirements": null,
+      "rejected_answers": [],
+      "ignored_answers": [],
+      "notes": null,
+      "parts": [
+        {
+          "id": "17a",
+          "parent_id": "17",
+          "marks": 5,
+          "type": "recall",
+          "question_command": null,
+          "assessment_objectives": [],
+          "topic_hint": null,
+          "scheme_format": null,
+          "answer_points": [
+            {
+              "id": "p1",
+              "point": "3√17 cao",
+              "marks": 5,
+              "marks_defaulted": false,
+              "math_mark_type": null,
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p2",
+              "point": "answer equivalent to 3√17 but not in the correct form, e.g. 3√68/2, 6√17/2, √153",
+              "marks": 4,
+              "marks_defaulted": false,
+              "math_mark_type": "B",
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p3",
+              "point": "√68 or 2√17",
+              "marks": 3,
+              "marks_defaulted": false,
+              "math_mark_type": "B",
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p4",
+              "point": "(9 − 1)² + (−5 − −3)² oe",
+              "marks": 2,
+              "marks_defaulted": false,
+              "math_mark_type": "M",
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p5",
+              "point": "(9 − 1) or (−5 − −3) oe",
+              "marks": 1,
+              "marks_defaulted": false,
+              "math_mark_type": "M",
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p6",
+              "point": "√(their 68) × 3/2 oe",
+              "marks": 1,
+              "marks_defaulted": false,
+              "math_mark_type": "M",
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            }
+          ],
+          "scoring_rule": {
+            "version": 1,
+            "root": {
+              "kind": "best",
+              "children": [
+                {
+                  "kind": "point",
+                  "point_id": "p1"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p2"
+                },
+                {
+                  "kind": "sum",
+                  "children": [
+                    {
+                      "kind": "best",
+                      "children": [
+                        {
+                          "kind": "point",
+                          "point_id": "p3"
+                        },
+                        {
+                          "kind": "point",
+                          "point_id": "p4"
+                        },
+                        {
+                          "kind": "point",
+                          "point_id": "p5"
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p6"
+                    }
+                  ],
+                  "cap": 4
+                }
+              ]
+            }
+          },
+          "select_count": null,
+          "penalty_rules": null,
+          "mcq_answer": null,
+          "level_descriptors": null,
+          "reserved_marks": null,
+          "marking_guidance": null,
+          "indicative_content": null,
+          "reading_criteria": null,
+          "writing_criteria": null,
+          "content_marks": null,
+          "writing_marks": null,
+          "word_limit": null,
+          "own_words_required": null,
+          "verbatim_lift_policy": null,
+          "drawing_criteria": null,
+          "plot_requirements": null,
+          "rejected_answers": [],
+          "ignored_answers": [],
+          "notes": "Full marks for 3√17 cao. Otherwise B4 for an equivalent answer not in simplest form, OR the best of B3/M2/M1 for the length of BD plus M1 for √(their 68) × 3/2, four marks at most.",
+          "parts": []
+        },
+        {
+          "id": "17b",
+          "parent_id": "17",
+          "marks": 2,
+          "type": "recall",
+          "question_command": null,
+          "assessment_objectives": [],
+          "topic_hint": null,
+          "scheme_format": null,
+          "answer_points": [
+            {
+              "id": "p1",
+              "point": "(−4, 5)",
+              "marks": 2,
+              "marks_defaulted": false,
+              "math_mark_type": null,
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p2",
+              "point": "x-coordinate −4",
+              "marks": 1,
+              "marks_defaulted": false,
+              "math_mark_type": "B",
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p3",
+              "point": "y-coordinate 5",
+              "marks": 1,
+              "marks_defaulted": false,
+              "math_mark_type": "B",
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            }
+          ],
+          "scoring_rule": {
+            "version": 1,
+            "root": {
+              "kind": "best",
+              "children": [
+                {
+                  "kind": "point",
+                  "point_id": "p1"
+                },
+                {
+                  "kind": "sum",
+                  "children": [
+                    {
+                      "kind": "point",
+                      "point_id": "p2"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p3"
+                    }
+                  ],
+                  "cap": null
+                }
+              ]
+            }
+          },
+          "select_count": null,
+          "penalty_rules": null,
+          "mcq_answer": null,
+          "level_descriptors": null,
+          "reserved_marks": null,
+          "marking_guidance": null,
+          "indicative_content": null,
+          "reading_criteria": null,
+          "writing_criteria": null,
+          "content_marks": null,
+          "writing_marks": null,
+          "word_limit": null,
+          "own_words_required": null,
+          "verbatim_lift_policy": null,
+          "drawing_criteria": null,
+          "plot_requirements": null,
+          "rejected_answers": [],
+          "ignored_answers": [],
+          "notes": "B1 for each correct coordinate.",
+          "parts": []
+        },
+        {
+          "id": "17c",
+          "parent_id": "17",
+          "marks": 4,
+          "type": "recall",
+          "question_command": null,
+          "assessment_objectives": [],
+          "topic_hint": null,
+          "scheme_format": null,
+          "answer_points": [
+            {
+              "id": "p1",
+              "point": "y = (1/4)x + 6 final answer",
+              "marks": 4,
+              "marks_defaulted": false,
+              "math_mark_type": null,
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p2",
+              "point": "[grad BD =] (9 − 1)/(−5 − −3) oe",
+              "marks": 1,
+              "marks_defaulted": false,
+              "math_mark_type": "M",
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p3",
+              "point": "[grad AC =] −1/(their grad BD)",
+              "marks": 1,
+              "marks_defaulted": false,
+              "math_mark_type": "M",
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p4",
+              "point": "their (−4, 5) substituted into y = their mx + c oe",
+              "marks": 1,
+              "marks_defaulted": false,
+              "math_mark_type": "M",
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            }
+          ],
+          "scoring_rule": {
+            "version": 1,
+            "root": {
+              "kind": "best",
+              "children": [
+                {
+                  "kind": "point",
+                  "point_id": "p1"
+                },
+                {
+                  "kind": "sum",
+                  "children": [
+                    {
+                      "kind": "point",
+                      "point_id": "p2"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p3"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p4"
+                    }
+                  ],
+                  "cap": 3
+                }
+              ]
+            }
+          },
+          "select_count": null,
+          "penalty_rules": null,
+          "mcq_answer": null,
+          "level_descriptors": null,
+          "reserved_marks": null,
+          "marking_guidance": null,
+          "indicative_content": null,
+          "reading_criteria": null,
+          "writing_criteria": null,
+          "content_marks": null,
+          "writing_marks": null,
+          "word_limit": null,
+          "own_words_required": null,
+          "verbatim_lift_policy": null,
+          "drawing_criteria": null,
+          "plot_requirements": null,
+          "rejected_answers": [],
+          "ignored_answers": [],
+          "notes": "Full marks for y = (1/4)x + 6 as the final answer; otherwise the three M1 marks add, three marks at most.",
+          "parts": []
+        }
+      ]
+    },
+    {
+      "id": "18",
+      "parent_id": null,
+      "marks": 3,
+      "type": "recall",
+      "question_command": null,
+      "assessment_objectives": [],
+      "topic_hint": null,
+      "scheme_format": null,
+      "answer_points": [
+        {
+          "id": "p1",
+          "point": "2(4 − √6) or 8 − 2√6",
+          "marks": 3,
+          "marks_defaulted": false,
+          "math_mark_type": null,
+          "is_alternative": false,
+          "is_optional": false,
+          "owtte": false,
+          "avp": false,
+          "accept": [],
+          "required_with": null,
+          "underlined_required": [],
+          "tolerance": null,
+          "condition": null,
+          "is_correct": null,
+          "calculated_answer": null
+        },
+        {
+          "id": "p2",
+          "point": "20(4 − √6)/(16 + 4√6 − 4√6 − 6) oe or better",
+          "marks": 2,
+          "marks_defaulted": false,
+          "math_mark_type": "M",
+          "is_alternative": false,
+          "is_optional": false,
+          "owtte": false,
+          "avp": false,
+          "accept": [],
+          "required_with": null,
+          "underlined_required": [],
+          "tolerance": null,
+          "condition": null,
+          "is_correct": null,
+          "calculated_answer": null
+        },
+        {
+          "id": "p3",
+          "point": "20/(4 + √6) × (4 − √6)/(4 − √6) oe",
+          "marks": 1,
+          "marks_defaulted": false,
+          "math_mark_type": "M",
+          "is_alternative": false,
+          "is_optional": false,
+          "owtte": false,
+          "avp": false,
+          "accept": [],
+          "required_with": null,
+          "underlined_required": [],
+          "tolerance": null,
+          "condition": null,
+          "is_correct": null,
+          "calculated_answer": null
+        }
+      ],
+      "scoring_rule": {
+        "version": 1,
+        "root": {
+          "kind": "best",
+          "children": [
+            {
+              "kind": "point",
+              "point_id": "p1"
+            },
+            {
+              "kind": "point",
+              "point_id": "p2"
+            },
+            {
+              "kind": "point",
+              "point_id": "p3"
+            }
+          ]
+        }
+      },
+      "select_count": null,
+      "penalty_rules": null,
+      "mcq_answer": null,
+      "level_descriptors": null,
+      "reserved_marks": null,
+      "marking_guidance": null,
+      "indicative_content": null,
+      "reading_criteria": null,
+      "writing_criteria": null,
+      "content_marks": null,
+      "writing_marks": null,
+      "word_limit": null,
+      "own_words_required": null,
+      "verbatim_lift_policy": null,
+      "drawing_criteria": null,
+      "plot_requirements": null,
+      "rejected_answers": [],
+      "ignored_answers": [],
+      "notes": "Full marks for 2(4 − √6) or 8 − 2√6; otherwise M2 or M1 (levels).",
+      "parts": []
+    },
+    {
+      "id": "19",
+      "parent_id": null,
+      "marks": 3,
+      "type": "recall",
+      "question_command": null,
+      "assessment_objectives": [],
+      "topic_hint": null,
+      "scheme_format": null,
+      "answer_points": [
+        {
+          "id": "p1",
+          "point": "√99 and states this is less than 10 oe",
+          "marks": 3,
+          "marks_defaulted": false,
+          "math_mark_type": null,
+          "is_alternative": false,
+          "is_optional": false,
+          "owtte": false,
+          "avp": false,
+          "accept": [],
+          "required_with": null,
+          "underlined_required": [],
+          "tolerance": null,
+          "condition": null,
+          "is_correct": null,
+          "calculated_answer": null
+        },
+        {
+          "id": "p2",
+          "point": "√99",
+          "marks": 2,
+          "marks_defaulted": false,
+          "math_mark_type": "B",
+          "is_alternative": false,
+          "is_optional": false,
+          "owtte": false,
+          "avp": false,
+          "accept": [],
+          "required_with": null,
+          "underlined_required": [],
+          "tolerance": null,
+          "condition": null,
+          "is_correct": null,
+          "calculated_answer": null
+        },
+        {
+          "id": "p3",
+          "point": "5² + 5² + 7² oe",
+          "marks": 2,
+          "marks_defaulted": false,
+          "math_mark_type": "M",
+          "is_alternative": false,
+          "is_optional": false,
+          "owtte": false,
+          "avp": false,
+          "accept": [],
+          "required_with": null,
+          "underlined_required": [],
+          "tolerance": null,
+          "condition": null,
+          "is_correct": null,
+          "calculated_answer": null
+        },
+        {
+          "id": "p4",
+          "point": "5² + 5² or 5² + 7² oe",
+          "marks": 1,
+          "marks_defaulted": false,
+          "math_mark_type": "M",
+          "is_alternative": false,
+          "is_optional": false,
+          "owtte": false,
+          "avp": false,
+          "accept": [],
+          "required_with": null,
+          "underlined_required": [],
+          "tolerance": null,
+          "condition": null,
+          "is_correct": null,
+          "calculated_answer": null
+        }
+      ],
+      "scoring_rule": {
+        "version": 1,
+        "root": {
+          "kind": "best",
+          "children": [
+            {
+              "kind": "point",
+              "point_id": "p1"
+            },
+            {
+              "kind": "point",
+              "point_id": "p2"
+            },
+            {
+              "kind": "point",
+              "point_id": "p3"
+            },
+            {
+              "kind": "point",
+              "point_id": "p4"
+            }
+          ]
+        }
+      },
+      "select_count": null,
+      "penalty_rules": null,
+      "mcq_answer": null,
+      "level_descriptors": null,
+      "reserved_marks": null,
+      "marking_guidance": null,
+      "indicative_content": null,
+      "reading_criteria": null,
+      "writing_criteria": null,
+      "content_marks": null,
+      "writing_marks": null,
+      "word_limit": null,
+      "own_words_required": null,
+      "verbatim_lift_policy": null,
+      "drawing_criteria": null,
+      "plot_requirements": null,
+      "rejected_answers": [],
+      "ignored_answers": [],
+      "notes": "Full marks for √99 with the statement that it is less than 10 (the rod length). Otherwise B2 for √99, or M2, or M1 (levels).",
+      "parts": []
+    },
+    {
+      "id": "20",
+      "parent_id": null,
+      "marks": 0,
+      "type": "recall",
+      "question_command": null,
+      "assessment_objectives": [],
+      "topic_hint": null,
+      "scheme_format": null,
+      "answer_points": [],
+      "select_count": null,
+      "penalty_rules": null,
+      "mcq_answer": null,
+      "level_descriptors": null,
+      "reserved_marks": null,
+      "marking_guidance": null,
+      "indicative_content": null,
+      "reading_criteria": null,
+      "writing_criteria": null,
+      "content_marks": null,
+      "writing_marks": null,
+      "word_limit": null,
+      "own_words_required": null,
+      "verbatim_lift_policy": null,
+      "drawing_criteria": null,
+      "plot_requirements": null,
+      "rejected_answers": [],
+      "ignored_answers": [],
+      "notes": null,
+      "parts": [
+        {
+          "id": "20a",
+          "parent_id": "20",
+          "marks": 0,
+          "type": "recall",
+          "question_command": null,
+          "assessment_objectives": [],
+          "topic_hint": null,
+          "scheme_format": null,
+          "answer_points": [],
+          "select_count": null,
+          "penalty_rules": null,
+          "mcq_answer": null,
+          "level_descriptors": null,
+          "reserved_marks": null,
+          "marking_guidance": null,
+          "indicative_content": null,
+          "reading_criteria": null,
+          "writing_criteria": null,
+          "content_marks": null,
+          "writing_marks": null,
+          "word_limit": null,
+          "own_words_required": null,
+          "verbatim_lift_policy": null,
+          "drawing_criteria": null,
+          "plot_requirements": null,
+          "rejected_answers": [],
+          "ignored_answers": [],
+          "notes": null,
+          "parts": [
+            {
+              "id": "20a_i",
+              "parent_id": "20a",
+              "marks": 1,
+              "type": "recall",
+              "question_command": null,
+              "assessment_objectives": [],
+              "topic_hint": null,
+              "scheme_format": null,
+              "answer_points": [
+                {
+                  "id": "p1",
+                  "point": "10",
+                  "marks": 1,
+                  "marks_defaulted": false,
+                  "math_mark_type": null,
+                  "is_alternative": false,
+                  "is_optional": false,
+                  "owtte": false,
+                  "avp": false,
+                  "accept": [],
+                  "required_with": null,
+                  "underlined_required": [],
+                  "tolerance": null,
+                  "condition": null,
+                  "is_correct": null,
+                  "calculated_answer": null
+                }
+              ],
+              "select_count": null,
+              "penalty_rules": null,
+              "mcq_answer": null,
+              "level_descriptors": null,
+              "reserved_marks": null,
+              "marking_guidance": null,
+              "indicative_content": null,
+              "reading_criteria": null,
+              "writing_criteria": null,
+              "content_marks": null,
+              "writing_marks": null,
+              "word_limit": null,
+              "own_words_required": null,
+              "verbatim_lift_policy": null,
+              "drawing_criteria": null,
+              "plot_requirements": null,
+              "rejected_answers": [],
+              "ignored_answers": [],
+              "notes": null,
+              "parts": []
+            },
+            {
+              "id": "20a_ii",
+              "parent_id": "20a",
+              "marks": 2,
+              "type": "recall",
+              "question_command": null,
+              "assessment_objectives": [],
+              "topic_hint": null,
+              "scheme_format": null,
+              "answer_points": [
+                {
+                  "id": "p1",
+                  "point": "−17",
+                  "marks": 2,
+                  "marks_defaulted": false,
+                  "math_mark_type": null,
+                  "is_alternative": false,
+                  "is_optional": false,
+                  "owtte": false,
+                  "avp": false,
+                  "accept": [],
+                  "required_with": null,
+                  "underlined_required": [],
+                  "tolerance": null,
+                  "condition": null,
+                  "is_correct": null,
+                  "calculated_answer": null
+                },
+                {
+                  "id": "p2",
+                  "point": "g(−7) oe or 3(21/(2x − 1)) + 4 oe soi",
+                  "marks": 1,
+                  "marks_defaulted": false,
+                  "math_mark_type": "M",
+                  "is_alternative": false,
+                  "is_optional": false,
+                  "owtte": false,
+                  "avp": false,
+                  "accept": [],
+                  "required_with": null,
+                  "underlined_required": [],
+                  "tolerance": null,
+                  "condition": null,
+                  "is_correct": null,
+                  "calculated_answer": null
+                }
+              ],
+              "scoring_rule": {
+                "version": 1,
+                "root": {
+                  "kind": "best",
+                  "children": [
+                    {
+                      "kind": "point",
+                      "point_id": "p1"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p2"
+                    }
+                  ]
+                }
+              },
+              "select_count": null,
+              "penalty_rules": null,
+              "mcq_answer": null,
+              "level_descriptors": null,
+              "reserved_marks": null,
+              "marking_guidance": null,
+              "indicative_content": null,
+              "reading_criteria": null,
+              "writing_criteria": null,
+              "content_marks": null,
+              "writing_marks": null,
+              "word_limit": null,
+              "own_words_required": null,
+              "verbatim_lift_policy": null,
+              "drawing_criteria": null,
+              "plot_requirements": null,
+              "rejected_answers": [],
+              "ignored_answers": [],
+              "notes": null,
+              "parts": []
+            },
+            {
+              "id": "20a_iii",
+              "parent_id": "20a",
+              "marks": 3,
+              "type": "recall",
+              "question_command": null,
+              "assessment_objectives": [],
+              "topic_hint": null,
+              "scheme_format": null,
+              "answer_points": [
+                {
+                  "id": "p1",
+                  "point": "(21 + x)/(2x) or 21/(2x) + 1/2 oe final answer",
+                  "marks": 3,
+                  "marks_defaulted": false,
+                  "math_mark_type": null,
+                  "is_alternative": false,
+                  "is_optional": false,
+                  "owtte": false,
+                  "avp": false,
+                  "accept": [],
+                  "required_with": null,
+                  "underlined_required": [],
+                  "tolerance": null,
+                  "condition": null,
+                  "is_correct": null,
+                  "calculated_answer": null
+                },
+                {
+                  "id": "p2",
+                  "point": "one step from answer, e.g. x = (21 + y)/(2y) or x = 21/(2y) + 1/2 or 2y = 21/x + 1 or 2xy = 21 + x or 2y = (21 + x)/x",
+                  "marks": 2,
+                  "marks_defaulted": false,
+                  "math_mark_type": "M",
+                  "is_alternative": false,
+                  "is_optional": false,
+                  "owtte": false,
+                  "avp": false,
+                  "accept": [],
+                  "required_with": null,
+                  "underlined_required": [],
+                  "tolerance": null,
+                  "condition": null,
+                  "is_correct": null,
+                  "calculated_answer": null
+                },
+                {
+                  "id": "p3",
+                  "point": "correct first step, e.g. x = 21/(2y − 1) or better, or y(2x − 1) = 21 or better",
+                  "marks": 1,
+                  "marks_defaulted": false,
+                  "math_mark_type": "M",
+                  "is_alternative": false,
+                  "is_optional": false,
+                  "owtte": false,
+                  "avp": false,
+                  "accept": [],
+                  "required_with": null,
+                  "underlined_required": [],
+                  "tolerance": null,
+                  "condition": null,
+                  "is_correct": null,
+                  "calculated_answer": null
+                }
+              ],
+              "scoring_rule": {
+                "version": 1,
+                "root": {
+                  "kind": "best",
+                  "children": [
+                    {
+                      "kind": "point",
+                      "point_id": "p1"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p2"
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p3"
+                    }
+                  ]
+                }
+              },
+              "select_count": null,
+              "penalty_rules": null,
+              "mcq_answer": null,
+              "level_descriptors": null,
+              "reserved_marks": null,
+              "marking_guidance": null,
+              "indicative_content": null,
+              "reading_criteria": null,
+              "writing_criteria": null,
+              "content_marks": null,
+              "writing_marks": null,
+              "word_limit": null,
+              "own_words_required": null,
+              "verbatim_lift_policy": null,
+              "drawing_criteria": null,
+              "plot_requirements": null,
+              "rejected_answers": [],
+              "ignored_answers": [],
+              "notes": "Full marks for the inverse as the final answer; otherwise M2 for one step from the answer or M1 for a correct first step.",
+              "parts": []
+            }
+          ]
+        },
+        {
+          "id": "20b",
+          "parent_id": "20",
+          "marks": 5,
+          "type": "recall",
+          "question_command": null,
+          "assessment_objectives": [],
+          "topic_hint": null,
+          "scheme_format": null,
+          "answer_points": [
+            {
+              "id": "p1",
+              "point": "5/3 and −5/2 oe",
+              "marks": 5,
+              "marks_defaulted": false,
+              "math_mark_type": null,
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p2",
+              "point": "6x² + 5x − 25 [= 0]",
+              "marks": 3,
+              "marks_defaulted": false,
+              "math_mark_type": "B",
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p3",
+              "point": "21 = (2x − 1)(3x + 4) oe",
+              "marks": 1,
+              "marks_defaulted": false,
+              "math_mark_type": "M",
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p4",
+              "point": "6x² − 3x + 8x − 4 or better",
+              "marks": 1,
+              "marks_defaulted": false,
+              "math_mark_type": "B",
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p5",
+              "point": "correct method to solve their three-term quadratic, e.g. (3x − 5)(2x + 5) [= 0] or (−5 ± √(5² − 4 × 6 × −25))/12 oe",
+              "marks": 1,
+              "marks_defaulted": false,
+              "math_mark_type": "M",
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            }
+          ],
+          "scoring_rule": {
+            "version": 1,
+            "root": {
+              "kind": "best",
+              "children": [
+                {
+                  "kind": "point",
+                  "point_id": "p1"
+                },
+                {
+                  "kind": "sum",
+                  "children": [
+                    {
+                      "kind": "best",
+                      "children": [
+                        {
+                          "kind": "point",
+                          "point_id": "p2"
+                        },
+                        {
+                          "kind": "sum",
+                          "children": [
+                            {
+                              "kind": "point",
+                              "point_id": "p3"
+                            },
+                            {
+                              "kind": "point",
+                              "point_id": "p4"
+                            }
+                          ],
+                          "cap": null
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p5"
+                    }
+                  ],
+                  "cap": 4
+                }
+              ]
+            }
+          },
+          "select_count": null,
+          "penalty_rules": null,
+          "mcq_answer": null,
+          "level_descriptors": null,
+          "reserved_marks": null,
+          "marking_guidance": null,
+          "indicative_content": null,
+          "reading_criteria": null,
+          "writing_criteria": null,
+          "content_marks": null,
+          "writing_marks": null,
+          "word_limit": null,
+          "own_words_required": null,
+          "verbatim_lift_policy": null,
+          "drawing_criteria": null,
+          "plot_requirements": null,
+          "rejected_answers": [],
+          "ignored_answers": [],
+          "notes": "Full marks for both solutions. Otherwise B3 for the quadratic 6x² + 5x − 25 = 0, or M1 + B1 for forming and expanding it; plus M1 for a correct method to solve their three-term quadratic; four marks at most.",
+          "parts": []
+        }
+      ]
+    },
+    {
+      "id": "21",
+      "parent_id": null,
+      "marks": 0,
+      "type": "recall",
+      "question_command": null,
+      "assessment_objectives": [],
+      "topic_hint": null,
+      "scheme_format": null,
+      "answer_points": [],
+      "select_count": null,
+      "penalty_rules": null,
+      "mcq_answer": null,
+      "level_descriptors": null,
+      "reserved_marks": null,
+      "marking_guidance": null,
+      "indicative_content": null,
+      "reading_criteria": null,
+      "writing_criteria": null,
+      "content_marks": null,
+      "writing_marks": null,
+      "word_limit": null,
+      "own_words_required": null,
+      "verbatim_lift_policy": null,
+      "drawing_criteria": null,
+      "plot_requirements": null,
+      "rejected_answers": [],
+      "ignored_answers": [],
+      "notes": null,
+      "parts": [
+        {
+          "id": "21a",
+          "parent_id": "21",
+          "marks": 2,
+          "type": "recall",
+          "question_command": null,
+          "assessment_objectives": [],
+          "topic_hint": null,
+          "scheme_format": null,
+          "answer_points": [
+            {
+              "id": "p1",
+              "point": "Correct sketch of y = cos x for 0° ≤ x ≤ 360° going through (0, 1), (180, −1) and (360, 1)",
+              "marks": 2,
+              "marks_defaulted": false,
+              "math_mark_type": null,
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p2",
+              "point": "correct cos curve shape through (0, 1), or almost correct sketch within tolerance but with an omission at either end, or almost correct sketch within tolerance but with incorrect curvature in one place only",
+              "marks": 1,
+              "marks_defaulted": false,
+              "math_mark_type": "M",
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            }
+          ],
+          "scoring_rule": {
+            "version": 1,
+            "root": {
+              "kind": "best",
+              "children": [
+                {
+                  "kind": "point",
+                  "point_id": "p1"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p2"
+                }
+              ]
+            }
+          },
+          "select_count": null,
+          "penalty_rules": null,
+          "mcq_answer": null,
+          "level_descriptors": null,
+          "reserved_marks": null,
+          "marking_guidance": null,
+          "indicative_content": null,
+          "reading_criteria": null,
+          "writing_criteria": null,
+          "content_marks": null,
+          "writing_marks": null,
+          "word_limit": null,
+          "own_words_required": null,
+          "verbatim_lift_policy": null,
+          "drawing_criteria": null,
+          "plot_requirements": null,
+          "rejected_answers": [],
+          "ignored_answers": [],
+          "notes": "Drawn answer: the printed picture is one full cosine wave starting at (0, 1), crossing the x-axis near 90 and 270, minimum at (180, −1), ending at (360, 1). Otherwise M1 for one of the listed near-misses; the scheme gives no numeric tolerance.",
+          "parts": []
+        },
+        {
+          "id": "21b",
+          "parent_id": "21",
+          "marks": 3,
+          "type": "recall",
+          "question_command": null,
+          "assessment_objectives": [],
+          "topic_hint": null,
+          "scheme_format": null,
+          "answer_points": [
+            {
+              "id": "p1",
+              "point": "150 and 210",
+              "marks": 3,
+              "marks_defaulted": false,
+              "math_mark_type": null,
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p2",
+              "point": "one correct answer (150 or 210)",
+              "marks": 2,
+              "marks_defaulted": false,
+              "math_mark_type": "B",
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p3",
+              "point": "cos x = −√3/2 or better",
+              "marks": 1,
+              "marks_defaulted": false,
+              "math_mark_type": "M",
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p4",
+              "point": "30 or −30",
+              "marks": 1,
+              "marks_defaulted": false,
+              "math_mark_type": "B",
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p5",
+              "point": "two answers in range with a sum of 360",
+              "marks": 1,
+              "marks_defaulted": false,
+              "math_mark_type": "SC",
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": "If M1, B1 or 0 scored",
+              "is_correct": null,
+              "calculated_answer": null
+            }
+          ],
+          "scoring_rule": {
+            "version": 1,
+            "root": {
+              "kind": "best",
+              "children": [
+                {
+                  "kind": "point",
+                  "point_id": "p1"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p2"
+                },
+                {
+                  "kind": "sum",
+                  "children": [
+                    {
+                      "kind": "best",
+                      "children": [
+                        {
+                          "kind": "point",
+                          "point_id": "p3"
+                        },
+                        {
+                          "kind": "point",
+                          "point_id": "p4"
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p5"
+                    }
+                  ],
+                  "cap": null
+                }
+              ]
+            }
+          },
+          "select_count": null,
+          "penalty_rules": null,
+          "mcq_answer": null,
+          "level_descriptors": null,
+          "reserved_marks": null,
+          "marking_guidance": null,
+          "indicative_content": null,
+          "reading_criteria": null,
+          "writing_criteria": null,
+          "content_marks": null,
+          "writing_marks": null,
+          "word_limit": null,
+          "own_words_required": null,
+          "verbatim_lift_policy": null,
+          "drawing_criteria": null,
+          "plot_requirements": null,
+          "rejected_answers": [],
+          "ignored_answers": [],
+          "notes": "Full marks for 150 and 210. Otherwise B2 for one correct answer, or M1 or B1; the SC1 for two answers in range adding to 360 is awarded when M1, B1 or 0 has been scored, so it adds to the M1 or B1.",
+          "parts": []
+        }
+      ]
+    },
+    {
+      "id": "22",
+      "parent_id": null,
+      "marks": 3,
+      "type": "recall",
+      "question_command": null,
+      "assessment_objectives": [],
+      "topic_hint": null,
+      "scheme_format": null,
+      "answer_points": [
+        {
+          "id": "p1",
+          "point": "[b =] 10 and [c =] 37",
+          "marks": 3,
+          "marks_defaulted": false,
+          "math_mark_type": null,
+          "is_alternative": false,
+          "is_optional": false,
+          "owtte": false,
+          "avp": false,
+          "accept": [],
+          "required_with": null,
+          "underlined_required": [],
+          "tolerance": null,
+          "condition": null,
+          "is_correct": null,
+          "calculated_answer": null
+        },
+        {
+          "id": "p2",
+          "point": "b = 10 or c = 37",
+          "marks": 2,
+          "marks_defaulted": false,
+          "math_mark_type": "B",
+          "is_alternative": false,
+          "is_optional": false,
+          "owtte": false,
+          "avp": false,
+          "accept": [],
+          "required_with": null,
+          "underlined_required": [],
+          "tolerance": null,
+          "condition": null,
+          "is_correct": null,
+          "calculated_answer": null
+        },
+        {
+          "id": "p3",
+          "point": "correct method for b, e.g. (x + 5)² + 12; 2x + b = 0 oe; −b/(2[1]) = −5",
+          "marks": 1,
+          "marks_defaulted": false,
+          "math_mark_type": "M",
+          "is_alternative": false,
+          "is_optional": false,
+          "owtte": false,
+          "avp": false,
+          "accept": [],
+          "required_with": null,
+          "underlined_required": [],
+          "tolerance": null,
+          "condition": null,
+          "is_correct": null,
+          "calculated_answer": null
+        },
+        {
+          "id": "p4",
+          "point": "correct method for c, e.g. x² + 5x + 5x + 25 [+ 12] oe; 12 = (−5)² + their b × −5 + c oe; c − (their b)²/(4[1]) = 12 oe",
+          "marks": 1,
+          "marks_defaulted": false,
+          "math_mark_type": "M",
+          "is_alternative": false,
+          "is_optional": false,
+          "owtte": false,
+          "avp": false,
+          "accept": [],
+          "required_with": null,
+          "underlined_required": [],
+          "tolerance": null,
+          "condition": null,
+          "is_correct": null,
+          "calculated_answer": null
+        }
+      ],
+      "scoring_rule": {
+        "version": 1,
+        "root": {
+          "kind": "best",
+          "children": [
+            {
+              "kind": "point",
+              "point_id": "p1"
+            },
+            {
+              "kind": "point",
+              "point_id": "p2"
+            },
+            {
+              "kind": "sum",
+              "children": [
+                {
+                  "kind": "point",
+                  "point_id": "p3"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p4"
+                }
+              ],
+              "cap": null
+            }
+          ]
+        }
+      },
+      "select_count": null,
+      "penalty_rules": null,
+      "mcq_answer": null,
+      "level_descriptors": null,
+      "reserved_marks": null,
+      "marking_guidance": null,
+      "indicative_content": null,
+      "reading_criteria": null,
+      "writing_criteria": null,
+      "content_marks": null,
+      "writing_marks": null,
+      "word_limit": null,
+      "own_words_required": null,
+      "verbatim_lift_policy": null,
+      "drawing_criteria": null,
+      "plot_requirements": null,
+      "rejected_answers": [],
+      "ignored_answers": [],
+      "notes": "Full marks for b = 10 and c = 37. Otherwise B2 for one of them correct, OR the two method marks added.",
+      "parts": []
+    },
+    {
+      "id": "23",
+      "parent_id": null,
+      "marks": 0,
+      "type": "recall",
+      "question_command": null,
+      "assessment_objectives": [],
+      "topic_hint": null,
+      "scheme_format": null,
+      "answer_points": [],
+      "select_count": null,
+      "penalty_rules": null,
+      "mcq_answer": null,
+      "level_descriptors": null,
+      "reserved_marks": null,
+      "marking_guidance": null,
+      "indicative_content": null,
+      "reading_criteria": null,
+      "writing_criteria": null,
+      "content_marks": null,
+      "writing_marks": null,
+      "word_limit": null,
+      "own_words_required": null,
+      "verbatim_lift_policy": null,
+      "drawing_criteria": null,
+      "plot_requirements": null,
+      "rejected_answers": [],
+      "ignored_answers": [],
+      "notes": null,
+      "parts": [
+        {
+          "id": "23a",
+          "parent_id": "23",
+          "marks": 1,
+          "type": "recall",
+          "question_command": null,
+          "assessment_objectives": [],
+          "topic_hint": null,
+          "scheme_format": null,
+          "answer_points": [
+            {
+              "id": "p1",
+              "point": "240/360 × 2 × π × 12 oe",
+              "marks": 1,
+              "marks_defaulted": false,
+              "math_mark_type": "M",
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            }
+          ],
+          "select_count": null,
+          "penalty_rules": null,
+          "mcq_answer": null,
+          "level_descriptors": null,
+          "reserved_marks": null,
+          "marking_guidance": null,
+          "indicative_content": null,
+          "reading_criteria": null,
+          "writing_criteria": null,
+          "content_marks": null,
+          "writing_marks": null,
+          "word_limit": null,
+          "own_words_required": null,
+          "verbatim_lift_policy": null,
+          "drawing_criteria": null,
+          "plot_requirements": null,
+          "rejected_answers": [],
+          "ignored_answers": [],
+          "notes": "Show-that: M1 for the arc length calculation 240/360 × 2 × π × 12.",
+          "parts": []
+        },
+        {
+          "id": "23b",
+          "parent_id": "23",
+          "marks": 6,
+          "type": "recall",
+          "question_command": null,
+          "assessment_objectives": [],
+          "topic_hint": null,
+          "scheme_format": null,
+          "answer_points": [
+            {
+              "id": "p1",
+              "point": "(256√5)π/3 cao",
+              "marks": 6,
+              "marks_defaulted": false,
+              "math_mark_type": null,
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p2",
+              "point": "answer (256√5)/3 or (256√5)π/3 seen then spoilt, or an answer equivalent to (256√5)π/3 but not in required form",
+              "marks": 5,
+              "marks_defaulted": false,
+              "math_mark_type": "B",
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p3",
+              "point": "radius of cone = 8 oe",
+              "marks": 2,
+              "marks_defaulted": false,
+              "math_mark_type": "B",
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p4",
+              "point": "2πr = 16π",
+              "marks": 1,
+              "marks_defaulted": false,
+              "math_mark_type": "M",
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p5",
+              "point": "[height of cone =] √80 oe",
+              "marks": 2,
+              "marks_defaulted": false,
+              "math_mark_type": "B",
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p6",
+              "point": "12² = their 8² + h² or better",
+              "marks": 1,
+              "marks_defaulted": false,
+              "math_mark_type": "M",
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": null,
+              "is_correct": null,
+              "calculated_answer": null
+            },
+            {
+              "id": "p7",
+              "point": "1/3 × π × their 8² × their √80 oe",
+              "marks": 1,
+              "marks_defaulted": false,
+              "math_mark_type": "M",
+              "is_alternative": false,
+              "is_optional": false,
+              "owtte": false,
+              "avp": false,
+              "accept": [],
+              "required_with": null,
+              "underlined_required": [],
+              "tolerance": null,
+              "condition": "dep on attempt at Pythagoras to find height of cone",
+              "is_correct": null,
+              "calculated_answer": null
+            }
+          ],
+          "scoring_rule": {
+            "version": 1,
+            "root": {
+              "kind": "best",
+              "children": [
+                {
+                  "kind": "point",
+                  "point_id": "p1"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p2"
+                },
+                {
+                  "kind": "sum",
+                  "children": [
+                    {
+                      "kind": "best",
+                      "children": [
+                        {
+                          "kind": "point",
+                          "point_id": "p3"
+                        },
+                        {
+                          "kind": "point",
+                          "point_id": "p4"
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "best",
+                      "children": [
+                        {
+                          "kind": "point",
+                          "point_id": "p5"
+                        },
+                        {
+                          "kind": "point",
+                          "point_id": "p6"
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "point",
+                      "point_id": "p7"
+                    }
+                  ],
+                  "cap": 5
+                }
+              ]
+            }
+          },
+          "select_count": null,
+          "penalty_rules": null,
+          "mcq_answer": null,
+          "level_descriptors": null,
+          "reserved_marks": null,
+          "marking_guidance": null,
+          "indicative_content": null,
+          "reading_criteria": null,
+          "writing_criteria": null,
+          "content_marks": null,
+          "writing_marks": null,
+          "word_limit": null,
+          "own_words_required": null,
+          "verbatim_lift_policy": null,
+          "drawing_criteria": null,
+          "plot_requirements": null,
+          "rejected_answers": [],
+          "ignored_answers": [],
+          "notes": "Full marks for (256√5)π/3 cao. Otherwise B5, OR the radius marks (B2 or M1) plus the height marks (B2 or M1) plus M1dep for the volume, which needs an attempt at Pythagoras for the height; five marks at most.",
+          "parts": []
+        }
+      ]
+    },
+    {
+      "id": "24",
+      "parent_id": null,
+      "marks": 2,
+      "type": "recall",
+      "question_command": null,
+      "assessment_objectives": [],
+      "topic_hint": null,
+      "scheme_format": null,
+      "answer_points": [
+        {
+          "id": "p1",
+          "point": "[n =] 4/3",
+          "marks": 2,
+          "marks_defaulted": false,
+          "math_mark_type": null,
+          "is_alternative": false,
+          "is_optional": false,
+          "owtte": false,
+          "avp": false,
+          "accept": [],
+          "required_with": null,
+          "underlined_required": [],
+          "tolerance": null,
+          "condition": null,
+          "is_correct": null,
+          "calculated_answer": null
+        },
+        {
+          "id": "p2",
+          "point": "3^(3n[x]) or 3^(4[x])",
+          "marks": 1,
+          "marks_defaulted": false,
+          "math_mark_type": "B",
+          "is_alternative": false,
+          "is_optional": false,
+          "owtte": false,
+          "avp": false,
+          "accept": [],
+          "required_with": null,
+          "underlined_required": [],
+          "tolerance": null,
+          "condition": null,
+          "is_correct": null,
+          "calculated_answer": null
+        }
+      ],
+      "scoring_rule": {
+        "version": 1,
+        "root": {
+          "kind": "best",
+          "children": [
+            {
+              "kind": "point",
+              "point_id": "p1"
+            },
+            {
+              "kind": "point",
+              "point_id": "p2"
+            }
+          ]
+        }
+      },
+      "select_count": null,
+      "penalty_rules": null,
+      "mcq_answer": null,
+      "level_descriptors": null,
+      "reserved_marks": null,
+      "marking_guidance": null,
+      "indicative_content": null,
+      "reading_criteria": null,
+      "writing_criteria": null,
+      "content_marks": null,
+      "writing_marks": null,
+      "word_limit": null,
+      "own_words_required": null,
+      "verbatim_lift_policy": null,
+      "drawing_criteria": null,
+      "plot_requirements": null,
+      "rejected_answers": [],
+      "ignored_answers": [],
+      "notes": "Full marks for n = 4/3; otherwise B1 for writing either side as a power of 3 (the x is optional).",
+      "parts": []
+    }
+  ]
+}

@@ -1,0 +1,3733 @@
+{
+ "format": "l8r-overlay-1",
+ "stem": "0580_w25_ms_22",
+ "ms_pdf": "0580_w25_ms_22.pdf",
+ "ms_pdf_sha256": "fc576f3b6f9753a4f8b33ea16666d57e8b25c5b2c2c1144f3f6a0c955cfe1ac2",
+ "entries": [
+  {
+   "question_id": "1",
+   "class": "hand-rewrite",
+   "mode": "replace_leaf",
+   "base_source": "work/0580-2023-u2/det-run/0580_w25_ms_22.json",
+   "base_leaf_sha256": "2c42984c7838ea4201de269983e6d3c60c1f279178314db4f702e2f0cf4a0346",
+   "base_state": "det leaf rewritten from the printed page",
+   "parent_id": null,
+   "leaf_marks": 1,
+   "pdf_page": 6,
+   "printed_text": "33",
+   "replace": {
+    "rejected_answers": [],
+    "ignored_answers": [],
+    "notes": null,
+    "scoring_rule": null,
+    "plot_requirements": null,
+    "drawing_criteria": null,
+    "select_count": null,
+    "penalty_rules": null,
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "33",
+      "marks": 1
+     }
+    ],
+    "marks": 1
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "2",
+   "class": "hand-rewrite",
+   "mode": "replace_leaf",
+   "base_source": "work/0580-2023-u2/det-run/0580_w25_ms_22.json",
+   "base_leaf_sha256": "8a400600772d64d9ae843bad91468cb89c7ecb226a6a2d2f2d2cebe467c16d76",
+   "base_state": "det leaf rewritten from the printed page",
+   "parent_id": null,
+   "leaf_marks": 1,
+   "pdf_page": 6,
+   "printed_text": "1, 2, 4",
+   "replace": {
+    "rejected_answers": [],
+    "ignored_answers": [],
+    "notes": null,
+    "scoring_rule": null,
+    "plot_requirements": null,
+    "drawing_criteria": null,
+    "select_count": null,
+    "penalty_rules": null,
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "1, 2, 4",
+      "marks": 1
+     }
+    ],
+    "marks": 1
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "3",
+   "class": "hand-rewrite",
+   "mode": "replace_leaf",
+   "base_source": "work/0580-2023-u2/det-run/0580_w25_ms_22.json",
+   "base_leaf_sha256": "82c87ebc2479c608d591d95d5a8cbbc4d378899cbbeb98d7cc4c0e85513ac999",
+   "base_state": "det leaf rewritten from the printed page",
+   "parent_id": null,
+   "leaf_marks": 2,
+   "pdf_page": 6,
+   "printed_text": "75 | M1 for 6 × 5 × 2.5 oe",
+   "replace": {
+    "rejected_answers": [],
+    "ignored_answers": [],
+    "notes": "Full marks for 75; otherwise M1 for the volume calculation.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "plot_requirements": null,
+    "drawing_criteria": null,
+    "select_count": null,
+    "penalty_rules": null,
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "75",
+      "marks": 2
+     },
+     {
+      "id": "p2",
+      "point": "6 × 5 × 2.5 oe",
+      "marks": 1,
+      "math_mark_type": "M"
+     }
+    ],
+    "marks": 2
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "4",
+   "class": "hand-rewrite",
+   "mode": "replace_leaf",
+   "base_source": "work/0580-2023-u2/det-run/0580_w25_ms_22.json",
+   "base_leaf_sha256": "e9b34532426bd38f67fc776b0152b886948eedbe9091f51146e7a10d876ea2e1",
+   "base_state": "det leaf rewritten from the printed page",
+   "parent_id": null,
+   "leaf_marks": 2,
+   "pdf_page": 6,
+   "printed_text": "448 | M1 for 560 × 0.8 oe or B1 for 112",
+   "replace": {
+    "rejected_answers": [],
+    "ignored_answers": [],
+    "notes": "Full marks for 448; otherwise M1 for 560 × 0.8 or B1 for 112 (one mark at most).",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "plot_requirements": null,
+    "drawing_criteria": null,
+    "select_count": null,
+    "penalty_rules": null,
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "448",
+      "marks": 2
+     },
+     {
+      "id": "p2",
+      "point": "560 × 0.8 oe",
+      "marks": 1,
+      "math_mark_type": "M"
+     },
+     {
+      "id": "p3",
+      "point": "112",
+      "marks": 1,
+      "math_mark_type": "B"
+     }
+    ],
+    "marks": 2
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2",
+      "p3"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "5a",
+   "class": "hand-rewrite",
+   "mode": "replace_leaf",
+   "base_source": "work/0580-2023-u2/det-run/0580_w25_ms_22.json",
+   "base_leaf_sha256": "cf8caa129552845508dc267e974efd6dfdc49955b6f58c768aeeef460d0cd718",
+   "base_state": "det leaf rewritten from the printed page",
+   "parent_id": "5",
+   "leaf_marks": 2,
+   "pdf_page": 6,
+   "printed_text": "150 | M1 for 90/360 [× 600] oe",
+   "replace": {
+    "rejected_answers": [],
+    "ignored_answers": [],
+    "notes": "Full marks for 150; otherwise M1 for 90/360 (× 600).",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "plot_requirements": null,
+    "drawing_criteria": null,
+    "select_count": null,
+    "penalty_rules": null,
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "150",
+      "marks": 2
+     },
+     {
+      "id": "p2",
+      "point": "90/360 [× 600] oe",
+      "marks": 1,
+      "math_mark_type": "M"
+     }
+    ],
+    "marks": 2
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "5b",
+   "class": "hand-rewrite",
+   "mode": "replace_leaf",
+   "base_source": "work/0580-2023-u2/det-run/0580_w25_ms_22.json",
+   "base_leaf_sha256": "9b718c7fdd1aad92ce7b4159d79b01746b31e1ada1b5977304ca0adeb654b5c8",
+   "base_state": "det leaf rewritten from the printed page",
+   "parent_id": "5",
+   "leaf_marks": 3,
+   "pdf_page": 6,
+   "printed_text": "Correctly completed pie chart including labels of car [72] and bus [138] | B2 for 72 or 138 or M1 for 120/600 × 360 oe or B1FT for drawing one correct sector for their angle(s)",
+   "replace": {
+    "rejected_answers": [],
+    "ignored_answers": [],
+    "notes": "Drawn answer: the completed pie chart adds a car sector of 72° and a bus sector of 138°, both labelled (angle values in brackets are optional). Otherwise B2 for 72 or 138, or M1 for 120/600 × 360, or B1FT for one correct sector drawn for their angle(s); levels, not added.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       }
+      ]
+     }
+    },
+    "plot_requirements": null,
+    "drawing_criteria": null,
+    "select_count": null,
+    "penalty_rules": null,
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "Correctly completed pie chart including labels of car [72] and bus [138]: the car sector is 72° and the bus sector is 138°, each labelled",
+      "marks": 3
+     },
+     {
+      "id": "p2",
+      "point": "72 or 138",
+      "marks": 2,
+      "math_mark_type": "B"
+     },
+     {
+      "id": "p3",
+      "point": "120/600 × 360 oe",
+      "marks": 1,
+      "math_mark_type": "M"
+     },
+     {
+      "id": "p4",
+      "point": "drawing one correct sector for their angle(s)",
+      "marks": 1,
+      "math_mark_type": "B",
+      "condition": "FT their angle(s)"
+     }
+    ],
+    "marks": 3
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p4"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p3",
+      "p4"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "6a",
+   "class": "hand-rewrite",
+   "mode": "replace_leaf",
+   "base_source": "work/0580-2023-u2/det-run/0580_w25_ms_22.json",
+   "base_leaf_sha256": "789d9233389f721b44a7e2c3db85b60e465801c06ce8b66cf106fe99d4e342fb",
+   "base_state": "det leaf rewritten from the printed page",
+   "parent_id": "6",
+   "leaf_marks": 1,
+   "pdf_page": 6,
+   "printed_text": "105",
+   "replace": {
+    "rejected_answers": [],
+    "ignored_answers": [],
+    "notes": null,
+    "scoring_rule": null,
+    "plot_requirements": null,
+    "drawing_criteria": null,
+    "select_count": null,
+    "penalty_rules": null,
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "105",
+      "marks": 1
+     }
+    ],
+    "marks": 1
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "6b",
+   "class": "hand-rewrite",
+   "mode": "replace_leaf",
+   "base_source": "work/0580-2023-u2/det-run/0580_w25_ms_22.json",
+   "base_leaf_sha256": "c39687870b901e20bcfeab2e0e4206a2112291dcab0526327b6e30b294ffc500",
+   "base_state": "det leaf rewritten from the printed page",
+   "parent_id": "6",
+   "leaf_marks": 1,
+   "pdf_page": 6,
+   "printed_text": "80",
+   "replace": {
+    "rejected_answers": [],
+    "ignored_answers": [],
+    "notes": null,
+    "scoring_rule": null,
+    "plot_requirements": null,
+    "drawing_criteria": null,
+    "select_count": null,
+    "penalty_rules": null,
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "80",
+      "marks": 1
+     }
+    ],
+    "marks": 1
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "6c",
+   "class": "hand-rewrite",
+   "mode": "replace_leaf",
+   "base_source": "work/0580-2023-u2/det-run/0580_w25_ms_22.json",
+   "base_leaf_sha256": "fb114229107b926be1cf87af2e585b4faf0e5f9d1ae9bb98a3f4120e49ebfd95",
+   "base_state": "det leaf rewritten from the printed page",
+   "parent_id": "6",
+   "leaf_marks": 2,
+   "pdf_page": 6,
+   "printed_text": "125 | FT (180 – their (b)) ÷ 2 + 75; B1 for EAD or EDA = 50 or B1FT for EAD or EDA = (180 − their (b))/2 correctly evaluated or M1 for (180 – their (b)) ÷ 2 + 75",
+   "replace": {
+    "rejected_answers": [],
+    "ignored_answers": [],
+    "notes": "Full marks for 125, or FT (180 − their (b)) ÷ 2 + 75. Otherwise one mark at most: B1 for EAD or EDA = 50, or B1FT for (180 − their (b))/2 correctly evaluated, or M1 for (180 − their (b)) ÷ 2 + 75.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       }
+      ]
+     }
+    },
+    "plot_requirements": null,
+    "drawing_criteria": null,
+    "select_count": null,
+    "penalty_rules": null,
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "125",
+      "marks": 2,
+      "accept": [
+       "FT (180 − their (b)) ÷ 2 + 75"
+      ]
+     },
+     {
+      "id": "p2",
+      "point": "EAD or EDA = 50",
+      "marks": 1,
+      "math_mark_type": "B"
+     },
+     {
+      "id": "p3",
+      "point": "EAD or EDA = (180 − their (b))/2 correctly evaluated",
+      "marks": 1,
+      "math_mark_type": "B",
+      "condition": "FT their (b)"
+     },
+     {
+      "id": "p4",
+      "point": "(180 − their (b)) ÷ 2 + 75",
+      "marks": 1,
+      "math_mark_type": "M"
+     }
+    ],
+    "marks": 2
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p4"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2",
+      "p4"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "7",
+   "class": "hand-rewrite",
+   "mode": "replace_leaf",
+   "base_source": "work/0580-2023-u2/det-run/0580_w25_ms_22.json",
+   "base_leaf_sha256": "9ed12751e3dec98307c574cffad3304db7a69f29e87cee5615df598dcf14129b",
+   "base_state": "det leaf rewritten from the printed page",
+   "parent_id": null,
+   "leaf_marks": 2,
+   "pdf_page": 6,
+   "printed_text": "[number line: open circle at −4, closed circle at 3, joined by a line] | B1 for open circle at –4 and closed circle at 3 or for a line between –4 and 3 (any circles)",
+   "replace": {
+    "rejected_answers": [],
+    "ignored_answers": [],
+    "notes": "Drawn answer (the inequality −4 < x ≤ 3): the printed picture shows an open circle at −4 and a filled circle at 3 joined by a straight line. Otherwise B1 for both circles correct, or for a line between −4 and 3 with any circles.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "plot_requirements": null,
+    "drawing_criteria": null,
+    "select_count": null,
+    "penalty_rules": null,
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "Number line from −6 to 6 showing an open circle at −4 and a closed (filled) circle at 3, joined by a line between them",
+      "marks": 2
+     },
+     {
+      "id": "p2",
+      "point": "open circle at −4 and closed circle at 3, or a line between −4 and 3 (any circles)",
+      "marks": 1,
+      "math_mark_type": "B"
+     }
+    ],
+    "marks": 2
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "8",
+   "class": "hand-rewrite",
+   "mode": "replace_leaf",
+   "base_source": "work/0580-2023-u2/det-run/0580_w25_ms_22.json",
+   "base_leaf_sha256": "a31e155bf8daf838c0f89e385dd05d7372f56a29ce8f8750d5f16b8d5f909278",
+   "base_state": "det leaf rewritten from the printed page",
+   "parent_id": null,
+   "leaf_marks": 2,
+   "pdf_page": 6,
+   "printed_text": "2000 – 40p final answer | B1 for 40p or 0.4p in final answer or 2000 – 40p seen then spoilt",
+   "replace": {
+    "rejected_answers": [],
+    "ignored_answers": [],
+    "notes": "Full marks for 2000 − 40p as the final answer; otherwise B1.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "plot_requirements": null,
+    "drawing_criteria": null,
+    "select_count": null,
+    "penalty_rules": null,
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "2000 − 40p final answer",
+      "marks": 2
+     },
+     {
+      "id": "p2",
+      "point": "40p or 0.4p in final answer, or 2000 − 40p seen then spoilt",
+      "marks": 1,
+      "math_mark_type": "B"
+     }
+    ],
+    "marks": 2
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "9",
+   "class": "hand-rewrite",
+   "mode": "replace_leaf",
+   "base_source": "work/0580-2023-u2/det-run/0580_w25_ms_22.json",
+   "base_leaf_sha256": "51f12112bfd12b412bf39d69324ebcc71f9143257dea0473ab51072698438ab1",
+   "base_state": "det leaf rewritten from the printed page",
+   "parent_id": null,
+   "leaf_marks": 3,
+   "pdf_page": 7,
+   "printed_text": "5/21 | B2 for 16/21 oe OR M1 for 1 − 1/3 − 3/7 oe; M1 for converting a/3 and b/7 to two fractions with a common denominator e.g. 1/3 (or their (1 − 1/3)) and 3/7 to 7k/21k and 9k/21k or 14k/21k and 9k/21k where k is an integer",
+   "replace": {
+    "rejected_answers": [],
+    "ignored_answers": [],
+    "notes": "Full marks for 5/21. Otherwise either B2 for 16/21, or the two M1 marks added (1 − 1/3 − 3/7, and converting to a common denominator), two marks at most.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p3"
+         },
+         {
+          "kind": "point",
+          "point_id": "p4"
+         }
+        ],
+        "cap": 2
+       }
+      ]
+     }
+    },
+    "plot_requirements": null,
+    "drawing_criteria": null,
+    "select_count": null,
+    "penalty_rules": null,
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "5/21",
+      "marks": 3
+     },
+     {
+      "id": "p2",
+      "point": "16/21 oe",
+      "marks": 2,
+      "math_mark_type": "B"
+     },
+     {
+      "id": "p3",
+      "point": "1 − 1/3 − 3/7 oe",
+      "marks": 1,
+      "math_mark_type": "M"
+     },
+     {
+      "id": "p4",
+      "point": "converting a/3 and b/7 to two fractions with a common denominator, e.g. 1/3 (or their (1 − 1/3)) and 3/7 to 7k/21k and 9k/21k, or 14k/21k and 9k/21k, where k is an integer",
+      "marks": 1,
+      "math_mark_type": "M"
+     }
+    ],
+    "marks": 3
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p4"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p3",
+      "p4"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "10a",
+   "class": "hand-rewrite",
+   "mode": "replace_leaf",
+   "base_source": "work/0580-2023-u2/det-run/0580_w25_ms_22.json",
+   "base_leaf_sha256": "4746433bd931266088ac1b711773ed96d8a3818c3e70bb0ccc1d2a6b82d328c3",
+   "base_state": "det leaf rewritten from the printed page",
+   "parent_id": "10",
+   "leaf_marks": 3,
+   "pdf_page": 7,
+   "printed_text": "184 with 3, 8 and 10 shown | B1 for 3, 8 and 10; M1 for 3 × 8 + 2 × 8 × 10 or for correct substitution of unrounded, truncated or incorrectly rounded values",
+   "replace": {
+    "rejected_answers": [],
+    "ignored_answers": [],
+    "notes": "Full marks for 184 with the rounded values 3, 8 and 10 shown. Otherwise B1 for the rounded values and M1 for the substitution, added.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p2"
+         },
+         {
+          "kind": "point",
+          "point_id": "p3"
+         }
+        ],
+        "cap": 2
+       }
+      ]
+     }
+    },
+    "plot_requirements": null,
+    "drawing_criteria": null,
+    "select_count": null,
+    "penalty_rules": null,
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "184 with 3, 8 and 10 shown",
+      "marks": 3
+     },
+     {
+      "id": "p2",
+      "point": "3, 8 and 10",
+      "marks": 1,
+      "math_mark_type": "B"
+     },
+     {
+      "id": "p3",
+      "point": "3 × 8 + 2 × 8 × 10, or correct substitution of unrounded, truncated or incorrectly rounded values",
+      "marks": 1,
+      "math_mark_type": "M"
+     }
+    ],
+    "marks": 3
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "10b",
+   "class": "hand-rewrite",
+   "mode": "replace_leaf",
+   "base_source": "work/0580-2023-u2/det-run/0580_w25_ms_22.json",
+   "base_leaf_sha256": "4105f38f1aa2082f8035e993b9dd9dee494bd19544fa5e03e0dd57c55c724541",
+   "base_state": "det leaf rewritten from the printed page",
+   "parent_id": "10",
+   "leaf_marks": 2,
+   "pdf_page": 7,
+   "printed_text": "[m =] b/(d + 2k) final answer | M1 for [b =] m(d + 2k)",
+   "replace": {
+    "rejected_answers": [],
+    "ignored_answers": [],
+    "notes": "Full marks for b/(d + 2k) as the final answer; otherwise M1 for factorising.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "plot_requirements": null,
+    "drawing_criteria": null,
+    "select_count": null,
+    "penalty_rules": null,
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "[m =] b/(d + 2k) final answer",
+      "marks": 2
+     },
+     {
+      "id": "p2",
+      "point": "[b =] m(d + 2k)",
+      "marks": 1,
+      "math_mark_type": "M"
+     }
+    ],
+    "marks": 2
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "11a",
+   "class": "hand-rewrite",
+   "mode": "replace_leaf",
+   "base_source": "work/0580-2023-u2/det-run/0580_w25_ms_22.json",
+   "base_leaf_sha256": "05dabb26b17f7d7bc2a68324bdf2bcbbcc2b349b244cb6b7790105568996819b",
+   "base_state": "det leaf rewritten from the printed page",
+   "parent_id": "11",
+   "leaf_marks": 3,
+   "pdf_page": 7,
+   "printed_text": "Three correct pairs with correct reasons: PQR = PST and corresponding angles; PRQ = PTS and corresponding angles; QPR = TPS and common angle OR Two correct pairs with correct reasons and correct similarity condition e.g. AAA | B2 for two correct pairs with correct reasons or B1 for one correct pair with correct reason",
+   "replace": {
+    "rejected_answers": [],
+    "ignored_answers": [],
+    "notes": "Full marks for three angle pairs with reasons, or two pairs with reasons plus a correct similarity condition (e.g. AAA). Otherwise B2 for two pairs or B1 for one pair, with reasons.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "plot_requirements": null,
+    "drawing_criteria": null,
+    "select_count": null,
+    "penalty_rules": null,
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "Three correct pairs with correct reasons: PQR = PST and corresponding angles; PRQ = PTS and corresponding angles; QPR = TPS and common angle. OR two correct pairs with correct reasons and correct similarity condition e.g. AAA",
+      "marks": 3
+     },
+     {
+      "id": "p2",
+      "point": "two correct pairs of equal angles with correct reasons (PQR = PST corresponding; PRQ = PTS corresponding; QPR = TPS common)",
+      "marks": 2,
+      "math_mark_type": "B"
+     },
+     {
+      "id": "p3",
+      "point": "one correct pair of equal angles with correct reason (PQR = PST corresponding; PRQ = PTS corresponding; QPR = TPS common)",
+      "marks": 1,
+      "math_mark_type": "B"
+     }
+    ],
+    "marks": 3
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "11b",
+   "class": "hand-rewrite",
+   "mode": "replace_leaf",
+   "base_source": "work/0580-2023-u2/det-run/0580_w25_ms_22.json",
+   "base_leaf_sha256": "f09fc0ecb73bf95d6f57187533a931f3dfd74d0ab41a52204f5568ef1dfacf82",
+   "base_state": "det leaf rewritten from the printed page",
+   "parent_id": "11",
+   "leaf_marks": 2,
+   "pdf_page": 7,
+   "printed_text": "15 | M1 for 3/9 = 5/PQ oe or better",
+   "replace": {
+    "rejected_answers": [],
+    "ignored_answers": [],
+    "notes": null,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "plot_requirements": null,
+    "drawing_criteria": null,
+    "select_count": null,
+    "penalty_rules": null,
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "15",
+      "marks": 2
+     },
+     {
+      "id": "p2",
+      "point": "3/9 = 5/PQ oe or better",
+      "marks": 1,
+      "math_mark_type": "M"
+     }
+    ],
+    "marks": 2
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "11c",
+   "class": "hand-rewrite",
+   "mode": "replace_leaf",
+   "base_source": "work/0580-2023-u2/det-run/0580_w25_ms_22.json",
+   "base_leaf_sha256": "0ba87240758655cb9d747804b5c85712916b7f83d7096fbfd1838cef2507ecec",
+   "base_state": "det leaf rewritten from the printed page",
+   "parent_id": "11",
+   "leaf_marks": 2,
+   "pdf_page": 7,
+   "printed_text": "16k | M1 for 3² or (1/3)² oe",
+   "replace": {
+    "rejected_answers": [],
+    "ignored_answers": [],
+    "notes": "Full marks for 16k; otherwise M1 for the area scale factor 3² or (1/3)².",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "plot_requirements": null,
+    "drawing_criteria": null,
+    "select_count": null,
+    "penalty_rules": null,
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "16k",
+      "marks": 2
+     },
+     {
+      "id": "p2",
+      "point": "3² or (1/3)² oe",
+      "marks": 1,
+      "math_mark_type": "M"
+     }
+    ],
+    "marks": 2
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "12a",
+   "class": "hand-rewrite",
+   "mode": "replace_leaf",
+   "base_source": "work/0580-2023-u2/det-run/0580_w25_ms_22.json",
+   "base_leaf_sha256": "5e8f0bdcef55f142876dd58e3cb5fc02924d989c502608b4515dcb4b3b028645",
+   "base_state": "det leaf rewritten from the printed page",
+   "parent_id": "12",
+   "leaf_marks": 3,
+   "pdf_page": 8,
+   "printed_text": "[Venn diagram] S only 5, S ∩ C 55, C only 15, outside 25; or S only 0.05, S ∩ C 0.55, C only 0.15, outside 0.25 | If values placed: B2 for 55 correctly placed OR B1 for 25 correctly placed, M1 for total S = 60 and total C = 70 with intersection not equal zero/not blank OR Alt method if probabilities placed: B2 for 0.55 oe correctly placed OR B1 for 0.25 oe correctly placed, M1 for total S = 0.6 and total C = 0.7 with intersection not equal zero/not blank",
+   "replace": {
+    "rejected_answers": [],
+    "ignored_answers": [],
+    "notes": "Drawn answer: values 5 (S only), 55 (both), 15 (C only), 25 (neither), or the same as probabilities. Partial, values placed: B2 for 55 correctly placed, or B1 for 25 correctly placed plus M1 for totals S = 60 and C = 70 with a non-zero intersection. The same routes apply with probabilities (0.55; 0.25; totals 0.6 and 0.7).",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p3"
+         },
+         {
+          "kind": "point",
+          "point_id": "p4"
+         }
+        ]
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p6"
+         },
+         {
+          "kind": "point",
+          "point_id": "p7"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    "plot_requirements": null,
+    "drawing_criteria": null,
+    "select_count": null,
+    "penalty_rules": null,
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "Venn diagram with 5 in S only, 55 in S ∩ C, 15 in C only and 25 outside both circles; or the probabilities 0.05, 0.55, 0.15 and 0.25 in the same regions",
+      "marks": 3
+     },
+     {
+      "id": "p2",
+      "point": "55 correctly placed",
+      "marks": 2,
+      "math_mark_type": "B"
+     },
+     {
+      "id": "p3",
+      "point": "25 correctly placed",
+      "marks": 1,
+      "math_mark_type": "B"
+     },
+     {
+      "id": "p4",
+      "point": "total S = 60 and total C = 70 with intersection not equal zero/not blank",
+      "marks": 1,
+      "math_mark_type": "M"
+     },
+     {
+      "id": "p5",
+      "point": "0.55 oe correctly placed",
+      "marks": 2,
+      "math_mark_type": "B"
+     },
+     {
+      "id": "p6",
+      "point": "0.25 oe correctly placed",
+      "marks": 1,
+      "math_mark_type": "B"
+     },
+     {
+      "id": "p7",
+      "point": "total S = 0.6 and total C = 0.7 with intersection not equal zero/not blank",
+      "marks": 1,
+      "math_mark_type": "M"
+     }
+    ],
+    "marks": 3
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p4"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p3",
+      "p4"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p5"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p6",
+      "p7"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p6"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "12b_i",
+   "class": "hand-rewrite",
+   "mode": "replace_leaf",
+   "base_source": "work/0580-2023-u2/det-run/0580_w25_ms_22.json",
+   "base_leaf_sha256": "8c10ae7922197340119ef26f568b448a396311f0f9639a556331426ff734cceb",
+   "base_state": "det leaf rewritten from the printed page",
+   "parent_id": "12b",
+   "leaf_marks": 1,
+   "pdf_page": 8,
+   "printed_text": "70/100 oe",
+   "replace": {
+    "rejected_answers": [],
+    "ignored_answers": [],
+    "notes": null,
+    "scoring_rule": null,
+    "plot_requirements": null,
+    "drawing_criteria": null,
+    "select_count": null,
+    "penalty_rules": null,
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "70/100 oe",
+      "marks": 1
+     }
+    ],
+    "marks": 1
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "12b_ii",
+   "class": "hand-rewrite",
+   "mode": "replace_leaf",
+   "base_source": "work/0580-2023-u2/det-run/0580_w25_ms_22.json",
+   "base_leaf_sha256": "d15a9c44bc141b62ed73b61ade3e1409d1fa40f78b5052ea2d91d80f38990c5a",
+   "base_state": "det leaf rewritten from the printed page",
+   "parent_id": "12b",
+   "leaf_marks": 1,
+   "pdf_page": 8,
+   "printed_text": "55/100 oe | FT their 55/100 from their Venn diagram",
+   "replace": {
+    "rejected_answers": [],
+    "ignored_answers": [],
+    "notes": "Follow through their intersection value from their Venn diagram, over 100.",
+    "scoring_rule": null,
+    "plot_requirements": null,
+    "drawing_criteria": null,
+    "select_count": null,
+    "penalty_rules": null,
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "55/100 oe",
+      "marks": 1,
+      "accept": [
+       "FT their 55/100 from their Venn diagram"
+      ]
+     }
+    ],
+    "marks": 1
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "12b_iii",
+   "class": "hand-rewrite",
+   "mode": "replace_leaf",
+   "base_source": "work/0580-2023-u2/det-run/0580_w25_ms_22.json",
+   "base_leaf_sha256": "99f0100f1060b38a342fb13632545a53e6e0e8b72554973a635566333c67562a",
+   "base_state": "det leaf rewritten from the printed page",
+   "parent_id": "12b",
+   "leaf_marks": 1,
+   "pdf_page": 8,
+   "printed_text": "85/100 oe | FT (their 25 + their 5 + their 55)/100 or 1 − their 15/100 from their Venn diagram",
+   "replace": {
+    "rejected_answers": [],
+    "ignored_answers": [],
+    "notes": "Follow through from their Venn diagram: (their 25 + their 5 + their 55)/100 or 1 − their 15/100.",
+    "scoring_rule": null,
+    "plot_requirements": null,
+    "drawing_criteria": null,
+    "select_count": null,
+    "penalty_rules": null,
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "85/100 oe",
+      "marks": 1,
+      "accept": [
+       "FT (their 25 + their 5 + their 55)/100 from their Venn diagram",
+       "FT 1 − their 15/100 from their Venn diagram"
+      ]
+     }
+    ],
+    "marks": 1
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "13a",
+   "class": "hand-rewrite",
+   "mode": "replace_leaf",
+   "base_source": "work/0580-2023-u2/det-run/0580_w25_ms_22.json",
+   "base_leaf_sha256": "d0626b8c18c2f669d6c86383c95ec87926d355152d26a5d54a1538b2d6ab0838",
+   "base_state": "det leaf rewritten from the printed page",
+   "parent_id": "13",
+   "leaf_marks": 2,
+   "pdf_page": 8,
+   "printed_text": "2⁸ × 3³ × 5² × 7^[1] cao | M1 for [14 =] 2 × 7 soi",
+   "replace": {
+    "rejected_answers": [],
+    "ignored_answers": [],
+    "notes": "Full marks for 2⁸ × 3³ × 5² × 7 (the index 1 on 7 is optional), cao; otherwise M1 for 14 = 2 × 7.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "plot_requirements": null,
+    "drawing_criteria": null,
+    "select_count": null,
+    "penalty_rules": null,
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "2⁸ × 3³ × 5² × 7^[1] cao",
+      "marks": 2
+     },
+     {
+      "id": "p2",
+      "point": "[14 =] 2 × 7 soi",
+      "marks": 1,
+      "math_mark_type": "M"
+     }
+    ],
+    "marks": 2
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "13b",
+   "class": "hand-rewrite",
+   "mode": "replace_leaf",
+   "base_source": "work/0580-2023-u2/det-run/0580_w25_ms_22.json",
+   "base_leaf_sha256": "b406c106523b0cc8bb33049dfd2ff5911c0f995000974cad89627464bffa651a",
+   "base_state": "det leaf rewritten from the printed page",
+   "parent_id": "13",
+   "leaf_marks": 2,
+   "pdf_page": 8,
+   "printed_text": "50 or –86 400 | M1 for 2³ × 3³ [× 5⁰] or 2⁶ × 3³ [× 5⁰] oe or 2⁴ × 5² or 2 × 5² oe or SC1 for answers –50, [–]400, [–]1350, [–]3200, [–]10 800, 86 400 oe",
+   "replace": {
+    "rejected_answers": [],
+    "ignored_answers": [],
+    "notes": "Full marks for 50 or −86 400; otherwise M1 for the method, or SC1 for one of the listed answers (one mark at most).",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "plot_requirements": null,
+    "drawing_criteria": null,
+    "select_count": null,
+    "penalty_rules": null,
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "50 or −86 400",
+      "marks": 2
+     },
+     {
+      "id": "p2",
+      "point": "2³ × 3³ [× 5⁰] or 2⁶ × 3³ [× 5⁰] oe or 2⁴ × 5² or 2 × 5² oe",
+      "marks": 1,
+      "math_mark_type": "M"
+     },
+     {
+      "id": "p3",
+      "point": "answers −50, [−]400, [−]1350, [−]3200, [−]10 800, 86 400 oe",
+      "marks": 1,
+      "math_mark_type": "SC"
+     }
+    ],
+    "marks": 2
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2",
+      "p3"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "14a",
+   "class": "hand-rewrite",
+   "mode": "replace_leaf",
+   "base_source": "work/0580-2023-u2/det-run/0580_w25_ms_22.json",
+   "base_leaf_sha256": "635ee64a47828bda020a8c29df7741b88873fc36d62644d8f769e82724ab0733",
+   "base_state": "det leaf rewritten from the printed page",
+   "parent_id": "14",
+   "leaf_marks": 2,
+   "pdf_page": 8,
+   "printed_text": "81 | B1 for 3⁴ or 3² × 9 or 9 × 9",
+   "replace": {
+    "rejected_answers": [],
+    "ignored_answers": [],
+    "notes": null,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "plot_requirements": null,
+    "drawing_criteria": null,
+    "select_count": null,
+    "penalty_rules": null,
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "81",
+      "marks": 2
+     },
+     {
+      "id": "p2",
+      "point": "3⁴ or 3² × 9 or 9 × 9",
+      "marks": 1,
+      "math_mark_type": "B"
+     }
+    ],
+    "marks": 2
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "14b",
+   "class": "hand-rewrite",
+   "mode": "replace_leaf",
+   "base_source": "work/0580-2023-u2/det-run/0580_w25_ms_22.json",
+   "base_leaf_sha256": "03611f8daf0ab6ff6bfcc341c0effe7e552b48df0090975c854ceb1f25bc23fc",
+   "base_state": "det leaf rewritten from the printed page",
+   "parent_id": "14",
+   "leaf_marks": 2,
+   "pdf_page": 8,
+   "printed_text": "[±] 1/64 | M1 for 1/4³ or 64⁻¹ or 1/√4096",
+   "replace": {
+    "rejected_answers": [],
+    "ignored_answers": [],
+    "notes": "Full marks for 1/64 (the ± is optional); otherwise M1.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "plot_requirements": null,
+    "drawing_criteria": null,
+    "select_count": null,
+    "penalty_rules": null,
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "[±] 1/64",
+      "marks": 2
+     },
+     {
+      "id": "p2",
+      "point": "1/4³ or 64⁻¹ or 1/√4096",
+      "marks": 1,
+      "math_mark_type": "M"
+     }
+    ],
+    "marks": 2
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "15a",
+   "class": "hand-rewrite",
+   "mode": "replace_leaf",
+   "base_source": "work/0580-2023-u2/det-run/0580_w25_ms_22.json",
+   "base_leaf_sha256": "7b56a15b5367010c31a07be1eff0871f13485bf8a60845455d2abf0b8fe057fe",
+   "base_state": "det leaf rewritten from the printed page",
+   "parent_id": "15",
+   "leaf_marks": 1,
+   "pdf_page": 9,
+   "printed_text": "(x + 8)(x – 8) final answer",
+   "replace": {
+    "rejected_answers": [],
+    "ignored_answers": [],
+    "notes": null,
+    "scoring_rule": null,
+    "plot_requirements": null,
+    "drawing_criteria": null,
+    "select_count": null,
+    "penalty_rules": null,
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "(x + 8)(x − 8) final answer",
+      "marks": 1
+     }
+    ],
+    "marks": 1
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "15b",
+   "class": "hand-rewrite",
+   "mode": "replace_leaf",
+   "base_source": "work/0580-2023-u2/det-run/0580_w25_ms_22.json",
+   "base_leaf_sha256": "97853d6c67d54d2cb38794a29595235bf9c8a0d3298baf0cc74c25b97ffde3da",
+   "base_state": "det leaf rewritten from the printed page",
+   "parent_id": "15",
+   "leaf_marks": 2,
+   "pdf_page": 9,
+   "printed_text": "(x – 2y)(11x – 12y) oe final answer | M1 for (x – 2y)(5x + 6(x – 2y)) or for (x + ay)(11x + by) where ab = 24 or 11a + b = – 34 or for correct answer seen and spoilt. If 0 scored, SC1 for 11x² – 34xy + 24y²",
+   "replace": {
+    "rejected_answers": [],
+    "ignored_answers": [],
+    "notes": "Full marks for (x − 2y)(11x − 12y) as the final answer; otherwise M1, or if 0 scored SC1 for the expanded form.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "plot_requirements": null,
+    "drawing_criteria": null,
+    "select_count": null,
+    "penalty_rules": null,
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "(x − 2y)(11x − 12y) oe final answer",
+      "marks": 2
+     },
+     {
+      "id": "p2",
+      "point": "(x − 2y)(5x + 6(x − 2y)), or (x + ay)(11x + by) where ab = 24 or 11a + b = −34, or correct answer seen and spoilt",
+      "marks": 1,
+      "math_mark_type": "M"
+     },
+     {
+      "id": "p3",
+      "point": "11x² − 34xy + 24y²",
+      "marks": 1,
+      "math_mark_type": "SC",
+      "condition": "If 0 scored"
+     }
+    ],
+    "marks": 2
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2",
+      "p3"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "16",
+   "class": "hand-rewrite",
+   "mode": "replace_leaf",
+   "base_source": "work/0580-2023-u2/det-run/0580_w25_ms_22.json",
+   "base_leaf_sha256": "584557e23d0b8d2ef26d7dee5ea776f2ccd447d3007aa56190cd3cdebcea2e3a",
+   "base_state": "det leaf rewritten from the printed page",
+   "parent_id": null,
+   "leaf_marks": 4,
+   "pdf_page": 9,
+   "printed_text": "36 | M3 for 360 ÷ (360/15 − 14) oe or B2 for 24 or 156 or M1 for 360 ÷ 15 or (15 − 2) × 180/15 oe",
+   "replace": {
+    "rejected_answers": [],
+    "ignored_answers": [],
+    "notes": "Full marks for 36; otherwise the best of M3, B2 or M1 (levels, not added).",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       }
+      ]
+     }
+    },
+    "plot_requirements": null,
+    "drawing_criteria": null,
+    "select_count": null,
+    "penalty_rules": null,
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "36",
+      "marks": 4
+     },
+     {
+      "id": "p2",
+      "point": "360 ÷ (360/15 − 14) oe",
+      "marks": 3,
+      "math_mark_type": "M"
+     },
+     {
+      "id": "p3",
+      "point": "24 or 156",
+      "marks": 2,
+      "math_mark_type": "B"
+     },
+     {
+      "id": "p4",
+      "point": "360 ÷ 15 or (15 − 2) × 180/15 oe",
+      "marks": 1,
+      "math_mark_type": "M"
+     }
+    ],
+    "marks": 4
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p4"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p3",
+      "p4"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "17a",
+   "class": "hand-rewrite",
+   "mode": "replace_leaf",
+   "base_source": "work/0580-2023-u2/det-run/0580_w25_ms_22.json",
+   "base_leaf_sha256": "3176126149ca81465ad8c4eb49f457b033a89496937f82c5930f8b6462b39735",
+   "base_state": "det leaf rewritten from the printed page",
+   "parent_id": "17",
+   "leaf_marks": 5,
+   "pdf_page": 9,
+   "printed_text": "3√17 cao | B4 for answer equivalent to 3√17 but not in the correct form e.g. 3√68/2, 6√17/2, √153 OR B3 for √68 or 2√17 or M2 for (9 – 1)² + (–5 – – 3)² oe or M1 for (9 – 1) or (–5 – – 3) oe and M1 for √(their 68) × 3/2 oe",
+   "replace": {
+    "rejected_answers": [],
+    "ignored_answers": [],
+    "notes": "Full marks for 3√17 cao. Otherwise B4 for an equivalent answer not in simplest form, OR the best of B3/M2/M1 for the length of BD plus M1 for √(their 68) × 3/2, four marks at most.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "best",
+          "children": [
+           {
+            "kind": "point",
+            "point_id": "p3"
+           },
+           {
+            "kind": "point",
+            "point_id": "p4"
+           },
+           {
+            "kind": "point",
+            "point_id": "p5"
+           }
+          ]
+         },
+         {
+          "kind": "point",
+          "point_id": "p6"
+         }
+        ],
+        "cap": 4
+       }
+      ]
+     }
+    },
+    "plot_requirements": null,
+    "drawing_criteria": null,
+    "select_count": null,
+    "penalty_rules": null,
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "3√17 cao",
+      "marks": 5
+     },
+     {
+      "id": "p2",
+      "point": "answer equivalent to 3√17 but not in the correct form, e.g. 3√68/2, 6√17/2, √153",
+      "marks": 4,
+      "math_mark_type": "B"
+     },
+     {
+      "id": "p3",
+      "point": "√68 or 2√17",
+      "marks": 3,
+      "math_mark_type": "B"
+     },
+     {
+      "id": "p4",
+      "point": "(9 − 1)² + (−5 − −3)² oe",
+      "marks": 2,
+      "math_mark_type": "M"
+     },
+     {
+      "id": "p5",
+      "point": "(9 − 1) or (−5 − −3) oe",
+      "marks": 1,
+      "math_mark_type": "M"
+     },
+     {
+      "id": "p6",
+      "point": "√(their 68) × 3/2 oe",
+      "marks": 1,
+      "math_mark_type": "M"
+     }
+    ],
+    "marks": 5
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6"
+     ],
+     "expect": 5
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p4"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p5"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p6"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p3",
+      "p6"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p4",
+      "p6"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p5",
+      "p6"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2",
+      "p3",
+      "p6"
+     ],
+     "expect": 4
+    }
+   ]
+  },
+  {
+   "question_id": "17b",
+   "class": "hand-rewrite",
+   "mode": "replace_leaf",
+   "base_source": "work/0580-2023-u2/det-run/0580_w25_ms_22.json",
+   "base_leaf_sha256": "14c4d1d81195c437262effb6126e5317603579e6fe1036d74c2fde5aa9c1fc38",
+   "base_state": "det leaf rewritten from the printed page",
+   "parent_id": "17",
+   "leaf_marks": 2,
+   "pdf_page": 9,
+   "printed_text": "(– 4, 5) | B1 for each coordinate",
+   "replace": {
+    "rejected_answers": [],
+    "ignored_answers": [],
+    "notes": "B1 for each correct coordinate.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p2"
+         },
+         {
+          "kind": "point",
+          "point_id": "p3"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    "plot_requirements": null,
+    "drawing_criteria": null,
+    "select_count": null,
+    "penalty_rules": null,
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "(−4, 5)",
+      "marks": 2
+     },
+     {
+      "id": "p2",
+      "point": "x-coordinate −4",
+      "marks": 1,
+      "math_mark_type": "B"
+     },
+     {
+      "id": "p3",
+      "point": "y-coordinate 5",
+      "marks": 1,
+      "math_mark_type": "B"
+     }
+    ],
+    "marks": 2
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "17c",
+   "class": "hand-rewrite",
+   "mode": "replace_leaf",
+   "base_source": "work/0580-2023-u2/det-run/0580_w25_ms_22.json",
+   "base_leaf_sha256": "173856f49295d03e2cfdb893828896c38f6473f8fcb756da41aea331e8d985e2",
+   "base_state": "det leaf rewritten from the printed page",
+   "parent_id": "17",
+   "leaf_marks": 4,
+   "pdf_page": 9,
+   "printed_text": "y = (1/4)x + 6 final answer | M1 for [grad BD =] (9 − 1)/(−5 − −3) oe; M1 for [grad AC =] −1/(their grad BD); M1 for their (– 4, 5) substituted into y = their mx + c oe",
+   "replace": {
+    "rejected_answers": [],
+    "ignored_answers": [],
+    "notes": "Full marks for y = (1/4)x + 6 as the final answer; otherwise the three M1 marks add, three marks at most.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p2"
+         },
+         {
+          "kind": "point",
+          "point_id": "p3"
+         },
+         {
+          "kind": "point",
+          "point_id": "p4"
+         }
+        ],
+        "cap": 3
+       }
+      ]
+     }
+    },
+    "plot_requirements": null,
+    "drawing_criteria": null,
+    "select_count": null,
+    "penalty_rules": null,
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "y = (1/4)x + 6 final answer",
+      "marks": 4
+     },
+     {
+      "id": "p2",
+      "point": "[grad BD =] (9 − 1)/(−5 − −3) oe",
+      "marks": 1,
+      "math_mark_type": "M"
+     },
+     {
+      "id": "p3",
+      "point": "[grad AC =] −1/(their grad BD)",
+      "marks": 1,
+      "math_mark_type": "M"
+     },
+     {
+      "id": "p4",
+      "point": "their (−4, 5) substituted into y = their mx + c oe",
+      "marks": 1,
+      "math_mark_type": "M"
+     }
+    ],
+    "marks": 4
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p4"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 3
+    }
+   ]
+  },
+  {
+   "question_id": "18",
+   "class": "hand-rewrite",
+   "mode": "replace_leaf",
+   "base_source": "work/0580-2023-u2/det-run/0580_w25_ms_22.json",
+   "base_leaf_sha256": "53d572472e368968de27cc0be4ee1dc6c7e54cf81c494f57b4044c7a9140f24e",
+   "base_state": "det leaf rewritten from the printed page",
+   "parent_id": null,
+   "leaf_marks": 3,
+   "pdf_page": 10,
+   "printed_text": "2(4 – √6) or 8 – 2√6 | M2 for 20(4 − √6)/(16 + 4√6 − 4√6 − 6) oe or better or M1 for 20/(4 + √6) × (4 − √6)/(4 − √6) oe",
+   "replace": {
+    "rejected_answers": [],
+    "ignored_answers": [],
+    "notes": "Full marks for 2(4 − √6) or 8 − 2√6; otherwise M2 or M1 (levels).",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "plot_requirements": null,
+    "drawing_criteria": null,
+    "select_count": null,
+    "penalty_rules": null,
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "2(4 − √6) or 8 − 2√6",
+      "marks": 3
+     },
+     {
+      "id": "p2",
+      "point": "20(4 − √6)/(16 + 4√6 − 4√6 − 6) oe or better",
+      "marks": 2,
+      "math_mark_type": "M"
+     },
+     {
+      "id": "p3",
+      "point": "20/(4 + √6) × (4 − √6)/(4 − √6) oe",
+      "marks": 1,
+      "math_mark_type": "M"
+     }
+    ],
+    "marks": 3
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "19",
+   "class": "hand-rewrite",
+   "mode": "replace_leaf",
+   "base_source": "work/0580-2023-u2/det-run/0580_w25_ms_22.json",
+   "base_leaf_sha256": "912f72ec9e47616ba56e9df1e958194fd805b9253b9de9f56926e35fcddc2a08",
+   "base_state": "det leaf rewritten from the printed page",
+   "parent_id": null,
+   "leaf_marks": 3,
+   "pdf_page": 10,
+   "printed_text": "√99 and states this is less than 10 oe | B2 for √99 or M2 for 5² + 5² + 7² oe or M1 for 5² + 5² or 5² + 7² oe",
+   "replace": {
+    "rejected_answers": [],
+    "ignored_answers": [],
+    "notes": "Full marks for √99 with the statement that it is less than 10 (the rod length). Otherwise B2 for √99, or M2, or M1 (levels).",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       }
+      ]
+     }
+    },
+    "plot_requirements": null,
+    "drawing_criteria": null,
+    "select_count": null,
+    "penalty_rules": null,
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "√99 and states this is less than 10 oe",
+      "marks": 3
+     },
+     {
+      "id": "p2",
+      "point": "√99",
+      "marks": 2,
+      "math_mark_type": "B"
+     },
+     {
+      "id": "p3",
+      "point": "5² + 5² + 7² oe",
+      "marks": 2,
+      "math_mark_type": "M"
+     },
+     {
+      "id": "p4",
+      "point": "5² + 5² or 5² + 7² oe",
+      "marks": 1,
+      "math_mark_type": "M"
+     }
+    ],
+    "marks": 3
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p4"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p3",
+      "p4"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "20a_i",
+   "class": "hand-rewrite",
+   "mode": "replace_leaf",
+   "base_source": "work/0580-2023-u2/det-run/0580_w25_ms_22.json",
+   "base_leaf_sha256": "26fe6403ea6ef39a79acd2c5f3a1f2b541c71565faef452af519828445b79083",
+   "base_state": "det leaf rewritten from the printed page",
+   "parent_id": "20a",
+   "leaf_marks": 1,
+   "pdf_page": 10,
+   "printed_text": "10",
+   "replace": {
+    "rejected_answers": [],
+    "ignored_answers": [],
+    "notes": null,
+    "scoring_rule": null,
+    "plot_requirements": null,
+    "drawing_criteria": null,
+    "select_count": null,
+    "penalty_rules": null,
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "10",
+      "marks": 1
+     }
+    ],
+    "marks": 1
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "20a_ii",
+   "class": "hand-rewrite",
+   "mode": "replace_leaf",
+   "base_source": "work/0580-2023-u2/det-run/0580_w25_ms_22.json",
+   "base_leaf_sha256": "d4436e5b0019aa9d1375b4f6ca476900594418bc560b38978bc123acb64668de",
+   "base_state": "det leaf rewritten from the printed page",
+   "parent_id": "20a",
+   "leaf_marks": 2,
+   "pdf_page": 10,
+   "printed_text": "–17 | M1 for g(–7) oe or 3(21/(2x − 1)) + 4 oe soi",
+   "replace": {
+    "rejected_answers": [],
+    "ignored_answers": [],
+    "notes": null,
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "plot_requirements": null,
+    "drawing_criteria": null,
+    "select_count": null,
+    "penalty_rules": null,
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "−17",
+      "marks": 2
+     },
+     {
+      "id": "p2",
+      "point": "g(−7) oe or 3(21/(2x − 1)) + 4 oe soi",
+      "marks": 1,
+      "math_mark_type": "M"
+     }
+    ],
+    "marks": 2
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "20a_iii",
+   "class": "hand-rewrite",
+   "mode": "replace_leaf",
+   "base_source": "work/0580-2023-u2/det-run/0580_w25_ms_22.json",
+   "base_leaf_sha256": "ff15d30ae2f6c7e2739a5f07637b07634c9079d67f4dccb0f94cbf1056d5bb4c",
+   "base_state": "det leaf rewritten from the printed page",
+   "parent_id": "20a",
+   "leaf_marks": 3,
+   "pdf_page": 10,
+   "printed_text": "(21 + x)/(2x) or 21/(2x) + 1/2 oe final answer | M2 for one step from answer e.g. x = (21 + y)/(2y) or x = 21/(2y) + 1/2 or 2y = 21/x + 1 or 2xy = 21 + x or 2y = (21 + x)/x or M1 for correct first step e.g. x = 21/(2y − 1) or better or y(2x – 1) = 21 or better",
+   "replace": {
+    "rejected_answers": [],
+    "ignored_answers": [],
+    "notes": "Full marks for the inverse as the final answer; otherwise M2 for one step from the answer or M1 for a correct first step.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "plot_requirements": null,
+    "drawing_criteria": null,
+    "select_count": null,
+    "penalty_rules": null,
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "(21 + x)/(2x) or 21/(2x) + 1/2 oe final answer",
+      "marks": 3
+     },
+     {
+      "id": "p2",
+      "point": "one step from answer, e.g. x = (21 + y)/(2y) or x = 21/(2y) + 1/2 or 2y = 21/x + 1 or 2xy = 21 + x or 2y = (21 + x)/x",
+      "marks": 2,
+      "math_mark_type": "M"
+     },
+     {
+      "id": "p3",
+      "point": "correct first step, e.g. x = 21/(2y − 1) or better, or y(2x − 1) = 21 or better",
+      "marks": 1,
+      "math_mark_type": "M"
+     }
+    ],
+    "marks": 3
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "20b",
+   "class": "hand-rewrite",
+   "mode": "replace_leaf",
+   "base_source": "work/0580-2023-u2/det-run/0580_w25_ms_22.json",
+   "base_leaf_sha256": "f09a6af87dead4c074346d6c8a6ecc2f767ed601f75405a8bc9bb8e6920b7cb2",
+   "base_state": "det leaf rewritten from the printed page",
+   "parent_id": "20",
+   "leaf_marks": 5,
+   "pdf_page": 10,
+   "printed_text": "5/3 and −5/2 oe | B3 for 6x² + 5x – 25 [= 0] or M1 for 21 = (2x – 1)(3x + 4) oe, B1 for 6x² – 3x + 8x – 4 or better and M1 for correct method to solve their three-term quadratic e.g. (3x – 5)(2x + 5) [= 0] or (−5 ± √(5² − 4 × 6 × −25))/12 oe",
+   "replace": {
+    "rejected_answers": [],
+    "ignored_answers": [],
+    "notes": "Full marks for both solutions. Otherwise B3 for the quadratic 6x² + 5x − 25 = 0, or M1 + B1 for forming and expanding it; plus M1 for a correct method to solve their three-term quadratic; four marks at most.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "best",
+          "children": [
+           {
+            "kind": "point",
+            "point_id": "p2"
+           },
+           {
+            "kind": "sum",
+            "children": [
+             {
+              "kind": "point",
+              "point_id": "p3"
+             },
+             {
+              "kind": "point",
+              "point_id": "p4"
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "kind": "point",
+          "point_id": "p5"
+         }
+        ],
+        "cap": 4
+       }
+      ]
+     }
+    },
+    "plot_requirements": null,
+    "drawing_criteria": null,
+    "select_count": null,
+    "penalty_rules": null,
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "5/3 and −5/2 oe",
+      "marks": 5
+     },
+     {
+      "id": "p2",
+      "point": "6x² + 5x − 25 [= 0]",
+      "marks": 3,
+      "math_mark_type": "B"
+     },
+     {
+      "id": "p3",
+      "point": "21 = (2x − 1)(3x + 4) oe",
+      "marks": 1,
+      "math_mark_type": "M"
+     },
+     {
+      "id": "p4",
+      "point": "6x² − 3x + 8x − 4 or better",
+      "marks": 1,
+      "math_mark_type": "B"
+     },
+     {
+      "id": "p5",
+      "point": "correct method to solve their three-term quadratic, e.g. (3x − 5)(2x + 5) [= 0] or (−5 ± √(5² − 4 × 6 × −25))/12 oe",
+      "marks": 1,
+      "math_mark_type": "M"
+     }
+    ],
+    "marks": 5
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5"
+     ],
+     "expect": 5
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p4"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p3",
+      "p4"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p5"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2",
+      "p5"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p3",
+      "p4",
+      "p5"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p2",
+      "p3",
+      "p4",
+      "p5"
+     ],
+     "expect": 4
+    }
+   ]
+  },
+  {
+   "question_id": "21a",
+   "class": "hand-rewrite",
+   "mode": "replace_leaf",
+   "base_source": "work/0580-2023-u2/det-run/0580_w25_ms_22.json",
+   "base_leaf_sha256": "1b6afe2196379f4ec8141dc89de47f8d45f3fd5bb44da858c3e687eedb5e5b88",
+   "base_state": "det leaf rewritten from the printed page",
+   "parent_id": "21",
+   "leaf_marks": 2,
+   "pdf_page": 11,
+   "printed_text": "Correct sketch to go through (0, 1), (180, –1) and (360, 1) [picture of y = cos x] | M1 for correct cos curve shape through (0, 1) or for almost correct sketch within tolerance but with an omission at either end or for almost correct sketch within tolerance but with incorrect curvature in one place only",
+   "replace": {
+    "rejected_answers": [],
+    "ignored_answers": [],
+    "notes": "Drawn answer: the printed picture is one full cosine wave starting at (0, 1), crossing the x-axis near 90 and 270, minimum at (180, −1), ending at (360, 1). Otherwise M1 for one of the listed near-misses; the scheme gives no numeric tolerance.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "plot_requirements": null,
+    "drawing_criteria": null,
+    "select_count": null,
+    "penalty_rules": null,
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "Correct sketch of y = cos x for 0° ≤ x ≤ 360° going through (0, 1), (180, −1) and (360, 1)",
+      "marks": 2
+     },
+     {
+      "id": "p2",
+      "point": "correct cos curve shape through (0, 1), or almost correct sketch within tolerance but with an omission at either end, or almost correct sketch within tolerance but with incorrect curvature in one place only",
+      "marks": 1,
+      "math_mark_type": "M"
+     }
+    ],
+    "marks": 2
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "21b",
+   "class": "hand-rewrite",
+   "mode": "replace_leaf",
+   "base_source": "work/0580-2023-u2/det-run/0580_w25_ms_22.json",
+   "base_leaf_sha256": "8d6492538256dde5f08ded4e1341d95a74e759ff9dfa3b045a1e2a4c1ec68a56",
+   "base_state": "det leaf rewritten from the printed page",
+   "parent_id": "21",
+   "leaf_marks": 3,
+   "pdf_page": 11,
+   "printed_text": "150 and 210 | B2 for one correct answer or M1 for cos x = −√3/2 or better or B1 for 30 or –30. If M1, B1 or 0 scored, award SC1 for two answers in range with a sum of 360",
+   "replace": {
+    "rejected_answers": [],
+    "ignored_answers": [],
+    "notes": "Full marks for 150 and 210. Otherwise B2 for one correct answer, or M1 or B1; the SC1 for two answers in range adding to 360 is awarded when M1, B1 or 0 has been scored, so it adds to the M1 or B1.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "best",
+          "children": [
+           {
+            "kind": "point",
+            "point_id": "p3"
+           },
+           {
+            "kind": "point",
+            "point_id": "p4"
+           }
+          ]
+         },
+         {
+          "kind": "point",
+          "point_id": "p5"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    "plot_requirements": null,
+    "drawing_criteria": null,
+    "select_count": null,
+    "penalty_rules": null,
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "150 and 210",
+      "marks": 3
+     },
+     {
+      "id": "p2",
+      "point": "one correct answer (150 or 210)",
+      "marks": 2,
+      "math_mark_type": "B"
+     },
+     {
+      "id": "p3",
+      "point": "cos x = −√3/2 or better",
+      "marks": 1,
+      "math_mark_type": "M"
+     },
+     {
+      "id": "p4",
+      "point": "30 or −30",
+      "marks": 1,
+      "math_mark_type": "B"
+     },
+     {
+      "id": "p5",
+      "point": "two answers in range with a sum of 360",
+      "marks": 1,
+      "math_mark_type": "SC",
+      "condition": "If M1, B1 or 0 scored"
+     }
+    ],
+    "marks": 3
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p4"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p5"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p3",
+      "p5"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p4",
+      "p5"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p3",
+      "p4"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2",
+      "p5"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "22",
+   "class": "hand-rewrite",
+   "mode": "replace_leaf",
+   "base_source": "work/0580-2023-u2/det-run/0580_w25_ms_22.json",
+   "base_leaf_sha256": "b16f6728ec9ed6a48da8065a32b899a57b3d9ead56687bdef15d5f1c74279077",
+   "base_state": "det leaf rewritten from the printed page",
+   "parent_id": null,
+   "leaf_marks": 3,
+   "pdf_page": 11,
+   "printed_text": "[b =] 10 [c =] 37 | B2 for b = 10 or c = 37 OR M1 for correct method for b e.g. (x + 5)² + 12; 2x + b = 0 oe; −b/(2[1]) = −5. M1 for correct method for c e.g. x² + 5x + 5x + 25 [+ 12] oe; 12 = (–5)² + their b × –5 + c oe; c − (their b)²/(4[1]) = 12 oe",
+   "replace": {
+    "rejected_answers": [],
+    "ignored_answers": [],
+    "notes": "Full marks for b = 10 and c = 37. Otherwise B2 for one of them correct, OR the two method marks added.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "point",
+          "point_id": "p3"
+         },
+         {
+          "kind": "point",
+          "point_id": "p4"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    "plot_requirements": null,
+    "drawing_criteria": null,
+    "select_count": null,
+    "penalty_rules": null,
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "[b =] 10 and [c =] 37",
+      "marks": 3
+     },
+     {
+      "id": "p2",
+      "point": "b = 10 or c = 37",
+      "marks": 2,
+      "math_mark_type": "B"
+     },
+     {
+      "id": "p3",
+      "point": "correct method for b, e.g. (x + 5)² + 12; 2x + b = 0 oe; −b/(2[1]) = −5",
+      "marks": 1,
+      "math_mark_type": "M"
+     },
+     {
+      "id": "p4",
+      "point": "correct method for c, e.g. x² + 5x + 5x + 25 [+ 12] oe; 12 = (−5)² + their b × −5 + c oe; c − (their b)²/(4[1]) = 12 oe",
+      "marks": 1,
+      "math_mark_type": "M"
+     }
+    ],
+    "marks": 3
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p4"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p3",
+      "p4"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2",
+      "p3",
+      "p4"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "23a",
+   "class": "hand-rewrite",
+   "mode": "replace_leaf",
+   "base_source": "work/0580-2023-u2/det-run/0580_w25_ms_22.json",
+   "base_leaf_sha256": "007fa2758c63906533b58730fb084cc78b70c4a451ae5096fc335d63c499cb73",
+   "base_state": "det leaf rewritten from the printed page",
+   "parent_id": "23",
+   "leaf_marks": 1,
+   "pdf_page": 12,
+   "printed_text": "240/360 × 2 × π × 12 oe | M1",
+   "replace": {
+    "rejected_answers": [],
+    "ignored_answers": [],
+    "notes": "Show-that: M1 for the arc length calculation 240/360 × 2 × π × 12.",
+    "scoring_rule": null,
+    "plot_requirements": null,
+    "drawing_criteria": null,
+    "select_count": null,
+    "penalty_rules": null,
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "240/360 × 2 × π × 12 oe",
+      "marks": 1,
+      "math_mark_type": "M"
+     }
+    ],
+    "marks": 1
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    }
+   ]
+  },
+  {
+   "question_id": "23b",
+   "class": "hand-rewrite",
+   "mode": "replace_leaf",
+   "base_source": "work/0580-2023-u2/det-run/0580_w25_ms_22.json",
+   "base_leaf_sha256": "8e5ed17c1570aad6fbcf56702e6a095a8e1fc6e473be5dae3c34834123936c67",
+   "base_state": "det leaf rewritten from the printed page",
+   "parent_id": "23",
+   "leaf_marks": 6,
+   "pdf_page": 12,
+   "printed_text": "(256√5)π/3 cao | B5 for answer (256√5)/3 or (256√5)π/3 seen then spoilt or an answer equivalent to (256√5)π/3 but not in required form OR B2 for radius of cone = 8 oe or M1 for 2πr = 16π; B2 for [height of cone =] √80 oe or M1 for 12² = their 8² + h² or better; M1dep for 1/3 × π × their 8² × their √80 oe dep on attempt at Pythagoras to find height of cone",
+   "replace": {
+    "rejected_answers": [],
+    "ignored_answers": [],
+    "notes": "Full marks for (256√5)π/3 cao. Otherwise B5, OR the radius marks (B2 or M1) plus the height marks (B2 or M1) plus M1dep for the volume, which needs an attempt at Pythagoras for the height; five marks at most.",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "sum",
+        "children": [
+         {
+          "kind": "best",
+          "children": [
+           {
+            "kind": "point",
+            "point_id": "p3"
+           },
+           {
+            "kind": "point",
+            "point_id": "p4"
+           }
+          ]
+         },
+         {
+          "kind": "best",
+          "children": [
+           {
+            "kind": "point",
+            "point_id": "p5"
+           },
+           {
+            "kind": "point",
+            "point_id": "p6"
+           }
+          ]
+         },
+         {
+          "kind": "point",
+          "point_id": "p7"
+         }
+        ],
+        "cap": 5
+       }
+      ]
+     }
+    },
+    "plot_requirements": null,
+    "drawing_criteria": null,
+    "select_count": null,
+    "penalty_rules": null,
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "(256√5)π/3 cao",
+      "marks": 6
+     },
+     {
+      "id": "p2",
+      "point": "answer (256√5)/3 or (256√5)π/3 seen then spoilt, or an answer equivalent to (256√5)π/3 but not in required form",
+      "marks": 5,
+      "math_mark_type": "B"
+     },
+     {
+      "id": "p3",
+      "point": "radius of cone = 8 oe",
+      "marks": 2,
+      "math_mark_type": "B"
+     },
+     {
+      "id": "p4",
+      "point": "2πr = 16π",
+      "marks": 1,
+      "math_mark_type": "M"
+     },
+     {
+      "id": "p5",
+      "point": "[height of cone =] √80 oe",
+      "marks": 2,
+      "math_mark_type": "B"
+     },
+     {
+      "id": "p6",
+      "point": "12² = their 8² + h² or better",
+      "marks": 1,
+      "math_mark_type": "M"
+     },
+     {
+      "id": "p7",
+      "point": "1/3 × π × their 8² × their √80 oe",
+      "marks": 1,
+      "math_mark_type": "M",
+      "condition": "dep on attempt at Pythagoras to find height of cone"
+     }
+    ],
+    "marks": 6
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7"
+     ],
+     "expect": 6
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 5
+    },
+    {
+     "awarded": [
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p4"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p5"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p6"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p3",
+      "p5"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p3",
+      "p5",
+      "p7"
+     ],
+     "expect": 5
+    },
+    {
+     "awarded": [
+      "p4",
+      "p6",
+      "p7"
+     ],
+     "expect": 3
+    },
+    {
+     "awarded": [
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7"
+     ],
+     "expect": 5
+    }
+   ]
+  },
+  {
+   "question_id": "24",
+   "class": "hand-rewrite",
+   "mode": "replace_leaf",
+   "base_source": "work/0580-2023-u2/det-run/0580_w25_ms_22.json",
+   "base_leaf_sha256": "416cdfaf3163961785ca99366f05e1f677ed458d90cf85ea745d4d034a4b75f8",
+   "base_state": "det leaf rewritten from the printed page",
+   "parent_id": null,
+   "leaf_marks": 2,
+   "pdf_page": 12,
+   "printed_text": "[n =] 4/3 | B1 for 3^(3n[x]) or 3^(4[x])",
+   "replace": {
+    "rejected_answers": [],
+    "ignored_answers": [],
+    "notes": "Full marks for n = 4/3; otherwise B1 for writing either side as a power of 3 (the x is optional).",
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "best",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "plot_requirements": null,
+    "drawing_criteria": null,
+    "select_count": null,
+    "penalty_rules": null,
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "[n =] 4/3",
+      "marks": 2
+     },
+     {
+      "id": "p2",
+      "point": "3^(3n[x]) or 3^(4[x])",
+      "marks": 1,
+      "math_mark_type": "B"
+     }
+    ],
+    "marks": 2
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
+  }
+ ]
+}
