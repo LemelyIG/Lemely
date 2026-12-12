@@ -568,9 +568,12 @@ consequences:
 - **An extraction can wait behind an upload check or a scheme parse.** With
   runs capped at one, an extraction no longer queues behind another
   extraction on the same instance. It can still wait behind an upload check
-  or a scheme parse, at most 20 s each. If it outlives its 180 s, it fails
-  with "Could not render this scan", and the paper is marked as failed rather
-  than retried.
+  or a scheme parse, at most 20 s each. A marking run's scan render waits
+  for the worker for up to 180 s and then has its own 180 s (#294), so its
+  worst case is 360 s, past Cloud Run's 300 s request timeout: a student's
+  stream can be cut by `--timeout=300` before the render fails. If the
+  render outlives its own 180 s, it fails with "Could not render this
+  scan", and the paper is marked as failed rather than retried.
 - **Thumbnails can come back busy.** One interactive worker serialises every
   preview and crop, so a page that asks for many thumbnails at once can get
   503 "busy" under load.

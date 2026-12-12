@@ -33,10 +33,10 @@ from __future__ import annotations
 import io
 import struct
 
-# Kept as attributes of this module, which callers (and the tests' patches)
-# have reached the readers through since before the split.
+# Not used here: kept as attributes of this module, which callers (and the
+# tests' patches) have reached the readers through since before the split.
 import pymupdf  # noqa: F401
-import pypdfium2 as pdfium
+import pypdfium2 as pdfium  # noqa: F401
 from PIL import Image, ImageOps
 
 from lemely.io._scan_common import (
@@ -102,6 +102,7 @@ from lemely.io._scan_common import (
     plan_pdf_pages,
 )
 from lemely.io.pdf_canonical import (
+    _pdfium_page_count,
     _pdfium_plan,
     canonical_pdf_bytes,
     check_pdf_content_bytes,
@@ -211,14 +212,17 @@ def check_scan_bytes(data: bytes) -> None:
         # not left unmeasured (Task 9b). #274: and the optional-content
         # bounds extraction's rewrite would refuse, so such a file is a 422
         # now rather than a failed extraction.
-        check_pdf_content_bytes(scanned, pdfium_pages=_pdfium_count(data), optional_content=True)
+        check_pdf_content_bytes(
+            scanned, pdfium_pages=_pdfium_page_count(data), optional_content=True
+        )
         # #286: then geometry, planned on the bytes extraction renders, MuPDF's
         # rewrite (`canonical_pdf_bytes`), never on the stored file. A page
         # object defined twice is the first definition to MuPDF and the last
         # to pdfium reading the raw bytes, so planning the raw bytes sized a
         # page nothing renders: it accepted a scan extraction then refused
         # (page_px), and refused one extraction would render.
-        _plan_rendered_pages(data)
+        # The rewrite is handed the scanned bytes, so the pre-scan still runs once.
+        _plan_rendered_pages(scanned)
         return
     try:
         # #256 review: allowlisted formats only, so no plugin decodes inside the open.
@@ -239,26 +243,8 @@ def check_scan_bytes(data: bytes) -> None:
         return
 
 
-def _pdfium_count(data: bytes) -> int | None:
-    """Pdfium's page count for the raw bytes ``data``; ``None`` when it cannot open them.
-
-    A count only: no page is sized (#286, :func:`_plan_rendered_pages` sizes
-    the pages extraction renders).
-    """
-    try:
-        pdf = pdfium.PdfDocument(data)
-    except Exception:
-        return None
-    try:
-        return len(pdf)
-    except Exception:
-        return None
-    finally:
-        pdf.close()
-
-
-def _plan_rendered_pages(data: bytes) -> None:
-    """Plan the pages extraction will render from ``data``, as extraction plans them.
+def _plan_rendered_pages(scanned: PrescannedPdf) -> None:
+    """Plan the pages extraction will render from ``scanned``, as extraction plans them.
 
     #286: the plan runs on MuPDF's rewrite (:func:`canonical_pdf_bytes`), the
     one input extraction hands pdfium, so the upload refuses exactly the
@@ -271,13 +257,13 @@ def _plan_rendered_pages(data: bytes) -> None:
     bytes are then planned, as the upload planned every PDF before.
     """
     try:
-        canonical = canonical_pdf_bytes(data)
+        canonical = canonical_pdf_bytes(scanned)
     except ValueError:  # "the PDF has no pages"
         return
     except ScanRejectedError as exc:
         if exc.reason != "uncheckable":
             raise
-        canonical = data
+        canonical = scanned.data
     _pdfium_plan(canonical)
 
 
