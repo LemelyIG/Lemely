@@ -19,4 +19,8 @@ cell(st, "4b_ii", "4b", 1, 8,
      [P("displayed formula of chloroethane: two carbon atoms joined by a C–C single bond, one carbon bonded to three H atoms, the other to two H atoms and one Cl atom, all bonds shown")],
      qtype="diagram", base_leaf=True, cls="C11", base_state="det leaf with no answer points: the printed answer is a drawn structure",
      notes="The scheme prints only a drawing of the displayed formula of chloroethane (the substitution product of ethane and chlorine), every bond drawn; the point describes that drawing.")
+A = ["cobalt has a high melting point / boiling point / lithium has a low melting point / boiling point",
+     "cobalt has a high density / lithium has a low density", "cobalt is strong/hard / lithium is weak/soft"]
+cell(st, "2b", "2", 2, 7, "any two of:\n• " + "\n• ".join(A), [P(a) for a in A],
+     notes="any two of the three, 1 mark each (det gave the points with no cap).", tests=[(["p1", "p2", "p3"], 2)], base_leaf=True)
 write(st)

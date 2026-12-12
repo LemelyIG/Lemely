@@ -17,4 +17,7 @@ cell(st, "4c", "4", 1, 9,
      [P("displayed formula of ethane: two carbon atoms joined by a C–C single bond, each carbon bonded to three H atoms, all bonds shown")],
      qtype="diagram", base_leaf=True, cls="C11", base_state="det leaf with no answer points: the printed answer is a drawn structure",
      notes="The scheme prints only a drawing of the displayed formula of ethane, every bond drawn; the point describes that drawing.")
+A = ["25–35 °C (inclusive)", "anaerobic / absence of oxygen", "yeast"]
+cell(st, "4d_i", "4d", 2, 9, "any two of:\n• " + "\n• ".join(A), [P(a) for a in A],
+     notes="any two of the three, 1 mark each (det gave the points with no cap).", tests=[(["p1", "p2", "p3"], 2)], base_leaf=True)
 write(st)
