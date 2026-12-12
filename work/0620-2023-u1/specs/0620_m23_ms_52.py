@@ -33,4 +33,8 @@ cell(st, "3", None, 6, 7, printed,
            "If more than one method given, marks are awarded for the highest scoring method. max 6. "
            "MP3 is printed 'some / known / stated concentration' (kept as printed; 'some' is a misprint for 'same'). In MP4 'of acid' is printed in bold, flagged with underlined_required as the scheme's emphasis.",
      tests=[(["p1", "p2", "p3", "p4", "p5"], 4), (["p6", "p11"], 1), (["p10", "p11", "p1"], 3)])
+cell(st, "2b", "2", 2, 6, 'M1 white precipitate\nM2 (precipitate) remains / does not dissolve / insoluble / white precipitate',
+     [P('dropwise: M1 white precipitate'), P('in excess: M2 (precipitate) remains / does not dissolve / insoluble / white precipitate')],
+     notes="QP 2(b): add aqueous sodium hydroxide dropwise until it is in excess; answer lines 'dropwise' and 'in excess'. M1 is for the dropwise line only and M2 for the in excess line only; an observation written on the other line does not score.",
+     base_state='det leaf: points not tied to the answer line they fill', tests=[(["p1"], 1), (["p2"], 1)], base_leaf=True)
 write(st)

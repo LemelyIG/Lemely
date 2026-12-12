@@ -79,4 +79,12 @@ cell(st, "1f", "1", 2, 6,
      [P("so that the sodium carbonate mix together"), P("so they react"), P("so the temperature is the same throughout the mixture")],
      qtype="explanation", notes="Any 2 from the three.", tests=[(["p3"], 1)],
      base_leaf=True, cls="C12", base_state="det leaf: three 1-mark optional points on a 2-mark cell with no cap")
+cell(st, "2d", "2", 2, 7, 'M1 white precipitate\nM2 remains / does not redissolve / no change / insoluble / white precipitate',
+     [P('dropwise: M1 white precipitate'), P('in excess: M2 remains / does not redissolve / no change / insoluble / white precipitate')],
+     notes="QP 2(d): add aqueous ammonia dropwise and then in excess; answer lines 'dropwise' and 'in excess'. M1 is for the dropwise line only and M2 for the in excess line only; an observation written on the other line does not score.",
+     base_state='det leaf: points not tied to the answer line they fill', tests=[(["p1"], 1), (["p2"], 1)], base_leaf=True)
+cell(st, "2e", "2", 2, 7, 'M1 white precipitate\nM2 dissolves / (colourless / yellow) solution',
+     [P('dropwise: M1 white precipitate'), P('in excess: M2 dissolves / (colourless / yellow) solution')],
+     notes="QP 2(e): add aqueous sodium hydroxide dropwise and then in excess; answer lines 'dropwise' and 'in excess'. M1 is for the dropwise line only and M2 for the in excess line only; an observation written on the other line does not score.",
+     base_state='det leaf: points not tied to the answer line they fill', tests=[(["p1"], 1), (["p2"], 1)], base_leaf=True)
 write(st)

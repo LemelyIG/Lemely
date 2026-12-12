@@ -926,7 +926,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "M1 white precipitate",
+              "point": "dropwise: M1 white precipitate",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -944,7 +944,7 @@
             },
             {
               "id": "p2",
-              "point": "M2 remains / does not redissolve / no change / insoluble / white precipitate",
+              "point": "in excess: M2 remains / does not redissolve / no change / insoluble / white precipitate",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -961,6 +961,23 @@
               "calculated_answer": null
             }
           ],
+          "scoring_rule": {
+            "version": 1,
+            "root": {
+              "kind": "sum",
+              "children": [
+                {
+                  "kind": "point",
+                  "point_id": "p1"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p2"
+                }
+              ],
+              "cap": null
+            }
+          },
           "select_count": null,
           "penalty_rules": null,
           "mcq_answer": null,
@@ -979,7 +996,7 @@
           "plot_requirements": null,
           "rejected_answers": [],
           "ignored_answers": [],
-          "notes": null,
+          "notes": "QP 2(d): add aqueous ammonia dropwise and then in excess; answer lines 'dropwise' and 'in excess'. M1 is for the dropwise line only and M2 for the in excess line only; an observation written on the other line does not score.",
           "parts": []
         },
         {
@@ -994,7 +1011,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "M1 white precipitate",
+              "point": "dropwise: M1 white precipitate",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -1012,7 +1029,7 @@
             },
             {
               "id": "p2",
-              "point": "M2 dissolves / (colourless / yellow) solution",
+              "point": "in excess: M2 dissolves / (colourless / yellow) solution",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -1029,6 +1046,23 @@
               "calculated_answer": null
             }
           ],
+          "scoring_rule": {
+            "version": 1,
+            "root": {
+              "kind": "sum",
+              "children": [
+                {
+                  "kind": "point",
+                  "point_id": "p1"
+                },
+                {
+                  "kind": "point",
+                  "point_id": "p2"
+                }
+              ],
+              "cap": null
+            }
+          },
           "select_count": null,
           "penalty_rules": null,
           "mcq_answer": null,
@@ -1047,7 +1081,7 @@
           "plot_requirements": null,
           "rejected_answers": [],
           "ignored_answers": [],
-          "notes": null,
+          "notes": "QP 2(e): add aqueous sodium hydroxide dropwise and then in excess; answer lines 'dropwise' and 'in excess'. M1 is for the dropwise line only and M2 for the in excess line only; an observation written on the other line does not score.",
           "parts": []
         },
         {

@@ -423,6 +423,74 @@
      "expect": 2
     }
    ]
+  },
+  {
+   "question_id": "7a_iii",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u1/pipe/cache/partial/0620_s23_ms_31.json",
+   "base_leaf_sha256": "dde56cd49bce390e541a9929b8da5e7f95a28897f28fa85bf6276ecf6b9d1913",
+   "base_state": "det leaf: points not tied to the answer line they fill",
+   "parent_id": "7a",
+   "leaf_marks": 2,
+   "pdf_page": 12,
+   "printed_text": "orange (1)\nto colourless (1)",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "from: orange",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "to: colourless",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "marks": 2,
+    "notes": "QP 7(a)(iii): describe the colour change when excess mesaconic acid is added to aqueous bromine; answer line 'from ... to ...'. orange scores only as the 'from' colour and colourless only as the 'to' colour."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
   }
  ]
 }

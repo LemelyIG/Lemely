@@ -20,4 +20,8 @@ cell(st, "3", None, 6, 9, printed,
      qtype="explanation", rejected=["MP6: heat to dryness"],
      notes="Plan: any 6 from MP1–MP7, max 6. MP6 rejects heating to dryness. MP7 needs a description of drying the crystals.",
      tests=[(["p1", "p2", "p3"], 3), (["p7"], 1)])
+cell(st, "2c", "2", 2, 8, 'M1 red-brown precipitate\nM2 remains / does not dissolve in excess / red-brown precipitate',
+     [P('dropwise: M1 red-brown precipitate'), P('in excess: M2 remains / does not dissolve in excess / red-brown precipitate')],
+     notes="QP 2(c): add aqueous sodium hydroxide dropwise and then in excess; answer lines 'dropwise' and 'in excess'. M1 is for the dropwise line only and M2 for the in excess line only; an observation written on the other line does not score.",
+     base_state='det leaf: points not tied to the answer line they fill', tests=[(["p1"], 1), (["p2"], 1)], base_leaf=True)
 write(st)

@@ -24,3 +24,9 @@ Schemes here are NOT verified yet: a separate verifier thread checks them agains
 - 04:25Z 0620_w23_ms_53: complete; 2 overlays (2j HCl or H+ and Cl-; Q3 plan, 5 routes x MP1-MP7, best route, max 6)
 - 04:26Z 0620_s23_ms_53: complete; re-assembled: added 1f overlay (det gave three optional 1-mark points on a 2-mark 'any 2 from' cell with no cap; now an explicit capped sum)
 - 04:38Z verifier fixes (aa7f3d11 blocking items): inline subscripts m23_32 6c, s23_32 7c_ii/8b_ii, s23_33 7b_i, w23_32 7d_ii; state heading repeated on every row w23_31/32/33 4c; s23_33 4d_ii row 4 labelled cathode (misprint note); w23_52 1b split M1, M2+M3, M4, M5 (straight underlined on M5 only); m23_52 3 MP4 'of acid' bold flagged, MP3 'some' noted as misprint for 'same'
+
+## Integrator fixes (draft PR 538 hold), 2026-12-12
+Points now name the answer line they fill, worded from the QP; 7 stems re-assembled, leafdiff shows only these leaves changed, defect scan adds no hits:
+- dropwise / in excess lines: m23_52 2b, s23_51 2c, s23_53 2d, s23_53 2e.
+- from / to colour change: w23_32 7a_iii and s23_31 7a_iii (from: orange, to: colourless).
+- neutron number: w23_31 8c, w23_32 8c_i, w23_33 8b now read 'number of neutrons'; notes record the scheme's misprinted 'electrons' label.

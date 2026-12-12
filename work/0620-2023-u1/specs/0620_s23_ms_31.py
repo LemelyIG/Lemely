@@ -24,4 +24,8 @@ cell(st, "8c_iv", "8c", 3, 13,
       P("molecules hit / reach litmus paper"),
       P("(molecules spread) from higher concentration to lower concentration / down concentration gradient")],
      qtype="explanation", notes="1 mark each for any 3 of the seven points.", tests=[(["p1", "p2"], 2)])
+cell(st, "7a_iii", "7a", 2, 12, 'orange (1)\nto colourless (1)',
+     [P("from: orange"), P("to: colourless")],
+     notes="QP 7(a)(iii): describe the colour change when excess mesaconic acid is added to aqueous bromine; answer line 'from ... to ...'. orange scores only as the 'from' colour and colourless only as the 'to' colour.",
+     base_state='det leaf: points not tied to the answer line they fill', tests=[(["p1"], 1), (["p2"], 1)], base_leaf=True)
 write(st)

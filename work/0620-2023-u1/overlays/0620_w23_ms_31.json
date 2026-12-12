@@ -291,6 +291,74 @@
      "expect": 1
     }
    ]
+  },
+  {
+   "question_id": "8c",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u1/pipe/cache/partial/0620_w23_ms_31.json",
+   "base_leaf_sha256": "f30d37b65ec712d5cd974a4b2f58e5a64eea4f5c1ffdb56952e701d3715cdbae",
+   "base_state": "det leaf: copied the scheme's misprinted 'electrons' label",
+   "parent_id": "8",
+   "leaf_marks": 2,
+   "pdf_page": 11,
+   "printed_text": "protons: 35 (1)\nelectrons: 44 (1)",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "number of protons: 35",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "number of neutrons: 44",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       }
+      ]
+     }
+    },
+    "marks": 2,
+    "notes": "QP 8(c): deduce the number of protons and neutrons in the bromide ion shown; answer lines 'number of protons' and 'number of neutrons'. The scheme prints the second line as 'electrons: 44', a misprint: 44 is the neutron number (79 − 35); the ion has 36 electrons."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1"
+     ],
+     "expect": 1
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 1
+    }
+   ]
   }
  ]
 }

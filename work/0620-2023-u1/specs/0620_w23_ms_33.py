@@ -34,4 +34,8 @@ cell(st, "4c", "4", 4, 7, "solid nitrogen\narrangement: regular / fixed pattern 
      [P("solid nitrogen: arrangement: regular / fixed pattern"), P("solid nitrogen: separation: touching / close together"), P("nitrogen gas: arrangement: irregular / no (particular) arrangement"), P("nitrogen gas: separation: far apart / long way from each other")],
      notes="Two state headings (solid nitrogen / nitrogen gas) each govern two printed rows; the heading is repeated on every row it governs so an answer for the wrong state does not score.",
      tests=[(["p1", "p2", "p3", "p4"], 4), (["p3"], 1)], base_leaf=True)
+cell(st, "8b", "8", 2, 11, "protons: 17 (1)\nelectrons: 20 (1)",
+     [P("number of protons: 17"), P("number of neutrons: 20")],
+     notes="QP 8(b): deduce the number of protons and neutrons in the chloride ion shown; answer lines 'number of protons' and 'number of neutrons'. The scheme prints the second line as 'electrons: 20', a misprint: 20 is the neutron number (37 − 17); the ion has 18 electrons.",
+     base_state="det leaf: copied the scheme's misprinted 'electrons' label", tests=[(["p1"], 1), (["p2"], 1)], base_leaf=True)
 write(st)
