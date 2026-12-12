@@ -17,7 +17,12 @@ Per stem
                                              refused leaf put back from the AI read (accepted verdict,
                                              precheck not wrong/unsure) or from an overlay.
   * blocked kinds                         refused_not_accepted | precheck_flagged | held_back_S-f |
-                                             overlay_failed | overlay_doubt_held | reconcile_failed
+                                             overlay_failed | overlay_doubt_held | no_marking_points |
+                                             reconcile_failed
+  * no_marking_points                     a leaf with marks whose type is a written answer (not mcq,
+                                             levels_based, indicative_content, diagram or graph_draw) and that
+                                             has no answer points blocks the stem, det leaves included; an
+                                             overlay that writes one fails as invalid.
   * overlays (l8r-overlay-1)              replace_leaf / notes_append / guidance.  An entry that records a base
                                              leaf sha applies only when the leaf's current sha equals it; otherwise it
                                              FAILS (why=base_changed ...) and the stem is blocked: a known defect would
@@ -126,6 +131,36 @@ def has_penalty(rule) -> bool:
     return False
 
 
+# Types the Question model lets carry marks without answer points: an MCQ letter, level
+# descriptors, indicative content, or drawing/plot criteria. Every other type is a
+# written answer, and a written answer with marks but no answer point cannot be marked.
+NO_POINTS_OK = {"mcq", "levels_based", "indicative_content", "diagram", "graph_draw"}
+# Marking content other than answer points, whatever the leaf's type.
+NO_POINTS_CONTENT = (
+    "mcq_answer",
+    "level_descriptors",
+    "indicative_content",
+    "drawing_criteria",
+    "plot_requirements",
+)
+
+
+def no_points_reason(leaf: dict) -> str | None:
+    """Why a written-answer leaf cannot be marked, or None.
+
+    A leaf with marks, not discounted, of a written-answer type and with no answer
+    points gives the marker nothing to award, even when its notes describe the answer
+    (a drawn formula described in notes is still no marking point).
+    """
+    if leaf.get("parts") or leaf.get("discounted") or not leaf.get("marks"):
+        return None
+    if leaf.get("type") in NO_POINTS_OK or leaf.get("answer_points"):
+        return None
+    if any(leaf.get(k) for k in NO_POINTS_CONTENT):
+        return None
+    return f"{leaf.get('type')} leaf with {leaf['marks']} marks has no answer points"
+
+
 def sf_reason(leaf: dict) -> str | None:
     if has_penalty(leaf.get("scoring_rule")):
         return "scoring_rule has a penalty node"
@@ -144,6 +179,8 @@ def validate_leaf(leaf: dict, entry_tests: list | None = None) -> str | None:
         m = Question.model_validate(leaf)
     except Exception as ex:
         return f"Question invalid: {str(ex)[:300]}"
+    if why := no_points_reason(leaf):
+        return why
     if m.scoring_rule is not None:
         pm = {p.id: p.marks for p in m.answer_points}
         att = attainable(m.scoring_rule.root, pm)
@@ -435,6 +472,15 @@ def assemble_stem(
     if rep["held_back"] and not args.release_held:
         rep["blocked"].append({"kind": "held_back_S-f", "count": len(rep["held_back"])})
 
+    # 4b. a written-answer leaf with no answer points, whatever its origin (det included)
+    rep["no_points"] = [
+        {"question_id": q["id"], "origin": sorted(origin.get(q["id"], {"det"})), "why": why}
+        for q in sl.walk(tree)
+        if sl.is_leaf(q) and (why := no_points_reason(q))
+    ]
+    if rep["no_points"]:
+        rep["blocked"].append({"kind": "no_marking_points", "count": len(rep["no_points"])})
+
     rep["leaf_origins"] = {
         k: sorted(i for i, o in origin.items() if k in o) for k in ("ai_read", "overlay")
     }
@@ -634,6 +680,7 @@ def main() -> int:
         "overlay_failed": sum(len(r["overlay_failed"]) for r in reports),
         "overlay_held_doubt": sum(len(r["overlay_held_doubt"]) for r in reports),
         "held_back_S-f_leaves": sum(len(r["held_back"]) for r in reports),
+        "no_marking_points_leaves": sum(len(r.get("no_points", [])) for r in reports),
     }
     doc = {
         "args": {
