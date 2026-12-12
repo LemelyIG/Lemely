@@ -12,3 +12,4 @@ Schemes here are NOT verified yet: a separate verifier thread checks them agains
 
 - 04:19Z 0620_m23_ms_32: complete; 7 overlays (4d 4e 6a_iv 6b 7a_ii 7a_iii 7d_ii); 7a_iii printed (1) missing on motion row, 2-mark total gives 1 each
 - 04:20Z 0620_m23_ms_52: complete; 1 overlay (Q3 plan, MP6/MP7 as best over the four printed methods)
+- 04:20Z 0620_s23_ms_31: complete; 5 overlays (5a 5d 7d 8a 8c_iv)
