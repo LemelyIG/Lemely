@@ -564,7 +564,7 @@ STEMS: list[tuple[str, str, str | None]] = [
 # options' sections (the null hypothesis and critical region of any test, "linear
 # programming problem" in D1 and D2, "not be appropriate", "exact value of x", a wall
 # struck directly or obliquely), and from the re-check (an impulse given as a vector, a
-# differential equation solved by taking logarithms).
+# differential equation solved by taking logarithms, an integral given as a single log).
 STEMS += [
     (
         "9FM0",
@@ -636,6 +636,12 @@ STEMS += [
         "9MA0",
         "Solve the differential equation dy/dx = 2y, giving y in terms of x. By taking "
         "logarithms, find x when y = 50.",
+        None,
+    ),
+    (
+        "9MA0",
+        "Find the exact value of \u222b\u2082\u2076 1/(x(x + 2)) dx, giving your answer as a "
+        "single logarithm.",
         None,
     ),
 ]

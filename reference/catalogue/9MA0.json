@@ -773,8 +773,7 @@
     "keywords": [
       "base",
       "logarithms",
-      "write as",
-      "single log"
+      "write as"
     ]
   },
   {
@@ -1026,7 +1025,9 @@
       "region",
       "bounded",
       "limits",
-      "shown shaded"
+      "shown shaded",
+      "integral",
+      "answer as a single logarithm"
     ]
   },
   {
