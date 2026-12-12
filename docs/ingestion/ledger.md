@@ -165,7 +165,7 @@ holes go to the subject's GB unit. Phantom suspects are left out of the stem lis
 | P1.0625.MS.2023+.u3 (s25, w25, m26) | — | queued | 13 MS / 10 QP to do | — | T0.1, T0.3b (P5) |
 | P1.0625.MS.2023+.u4 (s26) | — | queued | 9 MS / 9 QP to do | — | T0.1, T0.3b (P5) |
 | P1.0620.MS.2019-22.u1 (m19, s19, w19) | T0.5 thread (cmsg_01AK4ZcSS8bSsSZxRJUKBQVWHSVuAMiYe4fG2gkghrnZ4H) | written, awaiting verifier (2026-12-12 13:27Z) | 13/13 MS complete, unverified; branch ingest/w/0620-m19-s19-w19 @ 539893af | — | QP owned by P1.0620.QP; GB m19/s19/w19 missing |
-| P1.0620.MS.2019-22.u2 (m20, s20, w20) | — | queued | 14 MS / 14 QP to do | — | T0.1, T0.2, T0.3b (P5) |
+| P1.0620.MS.2019-22.u2 (m20, s20, w20) | T0.5 thread (cmsg_01AK4ZcSS8bSsSZxRJUKBQVWHSVuAMiYe4fG2gkghrnZ4H) | running (MS claimed 2026-12-12 13:31Z) | 0/14 MS; branch ingest/w/0620-m20-s20-w20 | — | QP owned by P1.0620.QP |
 | P1.0620.MS.2019-22.u3 (m21, s21, w21) | — | queued | 15 MS / 15 QP to do | — | T0.1, T0.2, T0.3b (P5) |
 | P1.0620.MS.2019-22.u4 (m22, s22, w22) | — | queued | 12 MS / 24 QP to do | — | T0.1, T0.2, T0.3b (P5) |
 | P1.0580.MS.2019-22.u1 (w19, w20, s21) | — | queued | 5 MS / 4 QP to do | — | T0.1, T0.2 |
