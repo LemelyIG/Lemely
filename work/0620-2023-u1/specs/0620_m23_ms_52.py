@@ -1,0 +1,36 @@
+from ovl import P, S, B, cell, write
+st = "0620_m23_ms_52"
+printed = """MP1 react metal(s) with hydrochloric acid in a suitable container (beaker / flask / test-tube)
+fair test – max 3 (max 3 underlined)
+MP2 same / specified / stated / known volume of acid
+MP3 some / known / stated concentration of acid
+MP4 same / known / stated / measured (start) temperature of acid ('of acid' in bold)
+MP5 same / stated / specified mass or moles of metal
+measurement
+MP6 time until all solid gone OR MP6 time until set volume of gas collected OR MP6 measure volume of gas after a set time OR MP6 measure temperature after reaction over / after a fixed time / highest temperature
+conclusion
+MP7 shortest time is most reactive OR MP7 largest volume of gas in set time is most reactive OR MP7 largest temperature / highest temperature change is most reactive
+If more than one method given, marks are awarded for the highest scoring method
+max 6"""
+cell(st, "3", None, 6, 7, printed,
+     [P("MP1 react metal(s) with hydrochloric acid in a suitable container (beaker / flask / test-tube)"),
+      P("fair test: MP2 same / specified / stated / known volume of acid"),
+      P("fair test: MP3 some / known / stated concentration of acid"),
+      P("fair test: MP4 same / known / stated / measured (start) temperature of acid"),
+      P("fair test: MP5 same / stated / specified mass or moles of metal"),
+      P("measurement: MP6 time until all solid gone"),
+      P("conclusion: MP7 shortest time is most reactive"),
+      P("measurement: MP6 time until set volume of gas collected"),
+      P("conclusion: MP7 shortest time is most reactive"),
+      P("measurement: MP6 measure volume of gas after a set time"),
+      P("conclusion: MP7 largest volume of gas in set time is most reactive"),
+      P("measurement: MP6 measure temperature after reaction over / after a fixed time / highest temperature"),
+      P("conclusion: MP7 largest temperature / highest temperature change is most reactive")],
+     rule=S(1, S(2, 3, 4, 5, cap=3), B(S(6, 7), S(8, 9), S(10, 11), S(12, 13)), cap=6),
+     qtype="explanation",
+     notes="Plan: MP1 (1); fair test MP2–MP5, max 3; measurement MP6 and conclusion MP7 for one method "
+           "(time until solid gone, time for a set volume of gas, volume of gas after a set time, or temperature). "
+           "If more than one method given, marks are awarded for the highest scoring method. max 6. "
+           "MP3 is printed 'some / known / stated concentration' (kept as printed).",
+     tests=[(["p1", "p2", "p3", "p4", "p5"], 4), (["p6", "p11"], 1), (["p10", "p11", "p1"], 3)])
+write(st)

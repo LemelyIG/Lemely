@@ -11,3 +11,4 @@ origin/tools/scheme-pipeline-import @ 9ba003a24 (default `--doubt hold`, no `--r
 Schemes here are NOT verified yet: a separate verifier thread checks them against the page images.
 
 - 04:19Z 0620_m23_ms_32: complete; 7 overlays (4d 4e 6a_iv 6b 7a_ii 7a_iii 7d_ii); 7a_iii printed (1) missing on motion row, 2-mark total gives 1 each
+- 04:20Z 0620_m23_ms_52: complete; 1 overlay (Q3 plan, MP6/MP7 as best over the four printed methods)
