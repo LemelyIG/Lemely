@@ -1013,6 +1013,23 @@ def test_a_reprinted_label_in_0625_w25_ms_41_continues_as_the_question_paper_sho
     assert leaves["5d"].marks == 3
 
 
+# 0580_s26_ms_21 25(b): three B1 rows, "25(b)" on the first and the last;
+# 0580_s26_qp_21 25(b) is one question worth [3].
+MATHS_REPRINTED_B_LABEL: Table = [
+    ["Question", "Answer", "Marks"],
+    ["25(a)(ii)", "2n - m/5", "3"],
+    ["25(b)", "QD = 6n - 3m/5 or PD = 8n - 4m/5", "B1"],
+    ["", "any two of QD, PD and PQ share a common factor", "B1"],
+    ["25(b)", "a correct conclusion: parallel with a common point", "B1"],
+]
+
+
+def test_a_reprinted_label_in_0580_s26_ms_21_continues_as_the_question_paper_shows() -> None:
+    leaves = _leaves(_parse_as("0580_s26_ms_21.pdf", MATHS_REPRINTED_B_LABEL))
+    assert list(leaves) == ["25a_ii", "25b"]
+    assert leaves["25b"].marks == 3
+
+
 def test_the_same_reprinted_label_in_any_other_scheme_stays_a_duplicate() -> None:
     ids = [q.id for q in _walk(_parse_as("0625_w25_ms_42.pdf", PHYSICS_REPRINTED_B_LABEL))]
     assert ids.count("5d") == 2
