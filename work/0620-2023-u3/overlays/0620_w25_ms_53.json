@@ -1,0 +1,282 @@
+{
+ "format": "l8r-overlay-1",
+ "stem": "0620_w25_ms_53",
+ "ms_pdf": "0620_w25_ms_53.pdf",
+ "ms_pdf_sha256": "da56e51242677856a2c2c3246a0566cb8dff2c80588fa3b68de88d82edb76fd0",
+ "entries": [
+  {
+   "question_id": "1b",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u1/pipe/cache/partial/0620_w25_ms_53.json",
+   "base_leaf_sha256": "215434ebe0aa040933fcfe5a59d2c122dd64585d619fb95b631c87407adc54ed",
+   "base_state": "det refusal: unmarked_rows (a multi-mark point over printed rows with no mark beside any row)",
+   "parent_id": "1",
+   "leaf_marks": 4,
+   "pdf_page": 6,
+   "printed_text": "M1 y-axis scale is linear, and points extend above half-way up the scale\nM2 AND M3 all points plotted correctly\nM4 best-fit line correctly drawn\n[Marks column prints 5]",
+   "replace": {
+    "type": "graph_draw",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "M1 y-axis scale is linear, and points extend above half-way up the scale",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "M2 AND M3 all points plotted correctly",
+      "marks": 2
+     },
+     {
+      "id": "p3",
+      "point": "M4 best-fit line correctly drawn",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ]
+     }
+    },
+    "marks": 4,
+    "notes": "The mark scheme's Marks column prints 5, but the question paper gives 1(b) [4] and the scheme lists M1-M4 only (M2 AND M3 = 2 marks for all points plotted correctly); with 5 the scheme totals 41 against a paper max of 40. Encoded as 4 marks: M1 (1), M2+M3 all points plotted correctly (2), M4 (1)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 4
+    },
+    {
+     "awarded": [
+      "p2"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "2b_i",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u1/pipe/cache/partial/0620_w25_ms_53.json",
+   "base_leaf_sha256": "0fbaa276a158aaa696a77cec8cd4da9701f85ecdfedc9b2f03a6c9853beca6b1",
+   "base_state": "det refusal: unmarked_rows (a multi-mark point over printed rows with no mark beside any row)",
+   "parent_id": "2b",
+   "leaf_marks": 2,
+   "pdf_page": 7,
+   "printed_text": "any two from:\n• colourless (when acid added)\n• (becomes) green solution (after standing)\n• effervescence",
+   "replace": {
+    "type": "recall",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "colourless (when acid added)",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "(becomes) green solution (after standing)",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "effervescence",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       }
+      ],
+      "cap": 2
+     }
+    },
+    "marks": 2,
+    "notes": "any two from the three, 1 mark each (det gave the points with no cap)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "expect": 2
+    }
+   ]
+  },
+  {
+   "question_id": "3",
+   "class": "C10",
+   "mode": "replace_leaf",
+   "base_source": "/tmp/u1/pipe/cache/partial/0620_w25_ms_53.json",
+   "base_leaf_sha256": "0356d55fe2eee7d31ec6fe001ef8351aaf7f52fc90871fd38f7eab8758f4768f",
+   "base_state": "det refusal: unmarked_rows (a multi-mark point over printed rows with no mark beside any row)",
+   "parent_id": null,
+   "leaf_marks": 6,
+   "pdf_page": 8,
+   "printed_text": "any six from:\nMP1 find mass of duralumin\nMP2 add (dilute) nitric acid\nMP3 acid in excess\nMP4 heat/warm\nMP5 filter\nMP6 wash (the residue/solid/aluminium with distilled water) and dry the residue and then find the mass (of the aluminium)\nMP7 percentage aluminium = (mass of aluminium ÷ mass alloy) × 100",
+   "replace": {
+    "type": "explanation",
+    "answer_points": [
+     {
+      "id": "p1",
+      "point": "MP1 find mass of duralumin",
+      "marks": 1
+     },
+     {
+      "id": "p2",
+      "point": "MP2 add (dilute) nitric acid",
+      "marks": 1
+     },
+     {
+      "id": "p3",
+      "point": "MP3 acid in excess",
+      "marks": 1
+     },
+     {
+      "id": "p4",
+      "point": "MP4 heat/warm",
+      "marks": 1
+     },
+     {
+      "id": "p5",
+      "point": "MP5 filter",
+      "marks": 1
+     },
+     {
+      "id": "p6",
+      "point": "MP6 wash (the residue/solid/aluminium with distilled water) and dry the residue and then find the mass (of the aluminium)",
+      "marks": 1
+     },
+     {
+      "id": "p7",
+      "point": "MP7 percentage aluminium = (mass of aluminium ÷ mass alloy) × 100",
+      "marks": 1
+     }
+    ],
+    "scoring_rule": {
+     "version": 1,
+     "root": {
+      "kind": "sum",
+      "children": [
+       {
+        "kind": "point",
+        "point_id": "p1"
+       },
+       {
+        "kind": "point",
+        "point_id": "p2"
+       },
+       {
+        "kind": "point",
+        "point_id": "p3"
+       },
+       {
+        "kind": "point",
+        "point_id": "p4"
+       },
+       {
+        "kind": "point",
+        "point_id": "p5"
+       },
+       {
+        "kind": "point",
+        "point_id": "p6"
+       },
+       {
+        "kind": "point",
+        "point_id": "p7"
+       }
+      ],
+      "cap": 6
+     }
+    },
+    "marks": 6,
+    "notes": "Plan: any six from MP1-MP7, 1 mark each, max 6 (det gave the points with no cap)."
+   },
+   "doubts": [],
+   "status": "ok",
+   "tests": [
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7"
+     ],
+     "expect": 6
+    },
+    {
+     "awarded": [
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5",
+      "p6",
+      "p7"
+     ],
+     "expect": 6
+    }
+   ]
+  }
+ ]
+}
