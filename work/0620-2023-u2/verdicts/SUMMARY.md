@@ -1,5 +1,12 @@
 # 0620 2023+ u2 verification (independent verifier thread, 2026-12-12)
 
+## Re-check at a1a5b1ac (PR 538 blank labels): 5 leaves, all pass
+Changed leaves: m24_32 4f_i (blank after 'C2H4 +' and blank after the arrow), s24_31 8b_i (temperature / pressure),
+s24_31 3d_iii, s24_32 3d_iii, s24_33 3b_iii (from / to). Each point names its own line and scores only there; text and
+marks unchanged. Leafdiff against c608a58c touches only these 5 leaves; the s24_32 Q6 relabel is intact (post script
+re-run changes nothing). Scan: only known hits.
+
+
 ## Re-verification at ea20be9f (all 13 stems pass)
 
 Every blocking finding is fixed, checked against the printed MS and QP pages:

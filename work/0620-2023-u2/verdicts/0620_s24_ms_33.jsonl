@@ -17,7 +17,7 @@
 {"stem": "0620_s24_ms_33", "question_id": "3a_iii", "verdict": "ok", "reason": "p6 prints positive electrode: bromine (1) / negative electrode: calcium (1); each point keeps its electrode label, so a swapped answer will not match.", "answer_misgraded": ""}
 {"stem": "0620_s24_ms_33", "question_id": "3b_i", "verdict": "ok", "reason": "p6 prints hydroxide [1]; leaf matches.", "answer_misgraded": ""}
 {"stem": "0620_s24_ms_33", "question_id": "3b_ii", "verdict": "ok", "reason": "p6 prints pH 9 [1]; leaf matches.", "answer_misgraded": ""}
-{"stem": "0620_s24_ms_33", "question_id": "3b_iii", "verdict": "ok", "reason": "p6 prints blue (1) / to red / pink (1); leaf matches; QP blanks from ... to ... keep order via \"to\".", "answer_misgraded": ""}
+{"stem": "0620_s24_ms_33", "question_id": "3b_iii", "verdict": "ok", "reason": "Re-verified at a1a5b1ac (PR 538 blank labels): QP 3(b)(iii) 'litmus' answer line 'from ... to ...'; MS 'blue (1)' 'to red / pink (1)'. Points now 'from: blue' and 'to: red / pink', each scoring only in its own place. Text and marks unchanged.", "answer_misgraded": ""}
 {"stem": "0620_s24_ms_33", "question_id": "3c_i", "verdict": "ok", "reason": "p6 prints carbon dioxide [1]; leaf matches.", "answer_misgraded": ""}
 {"stem": "0620_s24_ms_33", "question_id": "3c_ii", "verdict": "ok", "reason": "p6 prints (thermal) decomposition [1]; leaf matches.", "answer_misgraded": ""}
 {"stem": "0620_s24_ms_33", "question_id": "4a_i", "verdict": "ok", "reason": "p6 prints glucose (1) / oxygen (1); leaf matches.", "answer_misgraded": ""}
