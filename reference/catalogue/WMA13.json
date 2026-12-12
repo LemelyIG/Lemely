@@ -215,8 +215,7 @@
     "name": "The function ln x",
     "parentCode": "3",
     "strong": [
-      "natural logarithm",
-      "y = ln"
+      "natural logarithm"
     ],
     "keywords": [
       "exponential",

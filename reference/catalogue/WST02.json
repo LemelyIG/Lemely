@@ -49,9 +49,8 @@
     "keywords": [
       "binomial",
       "poisson",
-      "probability",
-      "distribution",
-      "trials"
+      "trials",
+      "successes"
     ]
   },
   {
@@ -83,11 +82,10 @@
       "poisson approximation"
     ],
     "keywords": [
-      "approximation",
       "large n",
       "small p",
-      "binomial",
-      "suitable approximation"
+      "n is large",
+      "binomial"
     ]
   },
   {
@@ -113,7 +111,6 @@
     ],
     "keywords": [
       "continuous",
-      "random variable",
       "values",
       "range",
       "continuous random variable"
@@ -169,8 +166,7 @@
       "mean",
       "variance",
       "expected",
-      "e(x)",
-      "var(x)"
+      "standard deviation"
     ]
   },
   {

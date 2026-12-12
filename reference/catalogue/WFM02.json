@@ -184,10 +184,10 @@
       "separating the variables"
     ],
     "keywords": [
-      "differential equation",
-      "general solution",
       "variables",
-      "integrate"
+      "integrate",
+      "separate",
+      "ln y"
     ]
   },
   {
@@ -201,10 +201,10 @@
       "integrating factor"
     ],
     "keywords": [
-      "differential equation",
-      "general solution",
       "first order",
-      "linear"
+      "linear",
+      "multiply",
+      "integrating"
     ]
   },
   {
@@ -221,9 +221,9 @@
     ],
     "keywords": [
       "substitution",
-      "differential equation",
       "show that",
-      "general solution"
+      "transforms",
+      "substituting"
     ]
   },
   {
@@ -349,10 +349,10 @@
       "series solution"
     ],
     "keywords": [
-      "differential equation",
       "series",
       "ascending powers",
-      "x = 0"
+      "x = 0",
+      "successive derivatives"
     ]
   },
   {

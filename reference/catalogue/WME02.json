@@ -41,15 +41,13 @@
     "name": "Vertical motion under gravity",
     "parentCode": "1",
     "strong": [
-      "projected vertically",
-      "vertically upwards"
+      "projected vertically"
     ],
     "keywords": [
-      "vertical",
-      "greatest height",
-      "gravity",
-      "projected",
-      "under gravity"
+      "vertically",
+      "rises",
+      "falls",
+      "moving up"
     ]
   },
   {
@@ -64,10 +62,10 @@
       "angle of projection"
     ],
     "keywords": [
-      "projected",
       "horizontal",
       "range",
-      "time of flight"
+      "time of flight",
+      "above the horizontal"
     ]
   },
   {
@@ -100,10 +98,10 @@
       "position vector"
     ],
     "keywords": [
-      "speed",
       "vector",
       "time t",
-      "integrate"
+      "integrate",
+      "with respect to t"
     ]
   },
   {

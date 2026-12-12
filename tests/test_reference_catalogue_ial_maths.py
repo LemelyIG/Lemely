@@ -349,9 +349,8 @@ STEMS: list[tuple[str, str, str | None]] = [
 STEMS += [
     (
         "WFM02",
-        "Find the general solution of the differential equation"
-        " d²y/dx² + 4 dy/dx + 13y = 0. This is the auxiliary equation method.",
-        "5.1",
+        "Find the general solution of the differential equation d²y/dx² + 4 dy/dx + 13y = 26x.",
+        "5",
     ),
     (
         "WFM02",
@@ -359,24 +358,28 @@ STEMS += [
         " for which y = 3 at x = 0, using an integrating factor.",
         "4.2",
     ),
-    ("WST02", "X ~ B(n, p). Given that E(X) = 6 and Var(X) = 4.2, find n and p.", None),
     (
         "WST02",
-        "X ~ B(200, 0.4). Using a suitable approximation, find P(X > 90). Use a normal"
-        " approximation with a continuity correction.",
-        "3.2",
+        "The random variable X ~ B(n, p). Given that E(X) = 6 and Var(X) = 4.2, find the"
+        " value of n and the value of p.",
+        None,
+    ),
+    (
+        "WST02",
+        "The number of faulty bolts in a batch of 200 has distribution B(200, 0.4). Using a"
+        " suitable approximation, find the probability that more than 90 are faulty.",
+        None,
     ),
     (
         "WDM11",
         "Calculate a lower bound for the number of workers needed to complete the project in"
-        " the minimum time. Draw a cascade chart.",
+        " the minimum time.",
         "4.4",
     ),
     (
         "WFM03",
-        "Find the exact value of ∫ cosh²x dx between 0 and ln 3, giving your answer in terms"
-        " of e. Integrate sinh and cosh.",
-        "4.1",
+        "Find the exact value of ∫ cosh²x dx between 0 and ln 3, giving your answer in terms of e.",
+        None,
     ),
     (
         "WMA14",
@@ -410,15 +413,47 @@ STEMS += [
     ),
     (
         "WME02",
-        "A particle is projected from a point on horizontal ground with speed 20 m s\u207b¹ at an"
-        " angle of projection of 30° and moves freely under gravity. Find the time of flight.",
-        "1.2",
+        "A particle is projected from a point O on horizontal ground with speed 20 m s\u207b¹ at"
+        " an angle \u03b1 above the horizontal and moves freely under gravity. Find the greatest"
+        " height above the ground reached by the particle.",
+        None,
     ),
     (
         "WST03",
         "A random sample of 25 is taken. Test whether the mean is greater than 50, given the"
-        " known standard deviation. Find the sample mean.",
+        " known standard deviation.",
         "3.5",
+    ),
+    (
+        "WMA11",
+        "Sketch, for 0 \u2264 x \u2264 360°, the graph of y = sin(x + 30°). Write down the exact"
+        " coordinates of the points where the graph meets the coordinate axes.",
+        "3.3",
+    ),
+    (
+        "WMA14",
+        "With respect to a fixed origin O, the lines l\u2081 and l\u2082 are given by the"
+        " equations r = (i + 2j) + \u03bb(3i \u2212 k) and r = (2j + k) + \u03bc(i + j).",
+        "7",
+    ),
+    (
+        "WMA14",
+        "With respect to a fixed origin O, the line l\u2081 has equation r = (2i + j) + \u03bbk."
+        " The line l\u2082 passes through A(1, 0, 2) and B(3, 4, 0). Find a vector equation"
+        " for l\u2082.",
+        "7.6",
+    ),
+    (
+        "WMA13",
+        "The curve C has equation y = ln(4x \u2212 3). The point P on C has x-coordinate 1."
+        " Find an equation of the normal to C at P.",
+        None,
+    ),
+    (
+        "WME02",
+        "A particle P is projected vertically upwards from a point A with speed 14 m s\u207b¹."
+        " Use the work-energy principle to find the greatest height above A reached by P.",
+        None,
     ),
 ]
 
