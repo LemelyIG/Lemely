@@ -12,6 +12,13 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  # One coverage version for the shards that write the data and the `coverage`
+  # job that combines it: a newer coverage may change the data-file schema, and
+  # an older one then refuses to combine it. Matches uv.lock; bump it with the
+  # lock, in this one place.
+  COVERAGE_VERSION: "7.14.3"
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -19,6 +26,34 @@ jobs:
       fail-fast: false
       matrix:
         python-version: ["3.12", "3.13", "3.14"]
+        # The suite (16k+ tests) took 80-135 minutes serially. Each Python now
+        # runs it as 4 shard jobs (tests/conftest.py assigns every test file to
+        # exactly one shard) with xdist inside each job. 3.14 is the coverage
+        # interpreter and runs twice as many, smaller shards (5 to 8 below):
+        # even with 2 xdist workers its shards 2 and 4 still lost their runner
+        # after 66 and 78 minutes. Keep these lists and the shard count in
+        # LEMELY_TEST_SHARD below (4, or 8 on 3.14) in step.
+        shard: [1, 2, 3, 4]
+        include:
+          - python-version: "3.14"
+            shard: 5
+          - python-version: "3.14"
+            shard: 6
+          - python-version: "3.14"
+            shard: 7
+          - python-version: "3.14"
+            shard: 8
+    env:
+      # Coverage is measured on one interpreter only: 3.14, where it is
+      # cheapest (sys.monitoring). The `coverage` job below combines the four
+      # shards and enforces the 70% floor from pyproject.toml.
+      MEASURE_COVERAGE: ${{ matrix.python-version == '3.14' }}
+      # xdist workers per shard. The coverage legs run 2: with `-n auto` (4
+      # workers, each with its own test DB, plus coverage) three of the four
+      # 3.14 shards lost their runner mid-pytest ("runner has received a
+      # shutdown signal" / "lost communication", i.e. CPU or memory
+      # starvation). 3.12 and 3.13 never did, so they keep `auto`.
+      XDIST_WORKERS: ${{ matrix.python-version == '3.14' && '2' || 'auto' }}
     # Postgres on the Supabase-local port (54322) with the well-known dev
     # credentials so the DB/auth/authz/seat/device integration tests actually RUN
     # in CI instead of skipping when no server is reachable. (GoTrue is NOT run
@@ -50,21 +85,41 @@ jobs:
 
       # `pdftotext`: the fin4 mark-scheme input tests compare its layout text (the runtime
       # image installs the same package).
+      #
+      # Retried: a run died here once with "Unable to locate package
+      # poppler-utils" on a fresh runner image (the package lists were not yet
+      # usable after `apt-get update`). Each attempt refreshes the lists first.
       - name: Install Poppler
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils
+        run: |
+          for attempt in 1 2 3; do
+            if sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils; then
+              exit 0
+            fi
+            echo "::warning::poppler-utils install failed (attempt $attempt of 3)"
+            sleep $((attempt * 10))
+          done
+          echo "::error::poppler-utils could not be installed after 3 attempts"
+          exit 1
 
+      # coverage is pinned (COVERAGE_VERSION, top of file) so the shards and the
+      # `coverage` job agree on the data-file format.
       - name: Install package + dev extras
         run: |
           python -m pip install --upgrade pip
-          pip install -e ".[dev,ui,web,db]"
+          pip install -e ".[dev,ui,web,db]" "coverage[toml]==${COVERAGE_VERSION}"
 
+      # The static gates and the review-rate gate do not depend on the shard,
+      # so they run once per Python version, in shard 1.
       - name: Ruff (lint)
+        if: matrix.shard == 1
         run: ruff check .
 
       - name: Ruff (format check)
+        if: matrix.shard == 1
         run: ruff format --check .
 
       - name: Mypy
+        if: matrix.shard == 1
         run: mypy lemely
 
       # Task #42: mypy's pydantic plugin type-checks a BaseModel(...) call's
@@ -76,9 +131,11 @@ jobs:
       # handful of pre-existing, out-of-scope findings) is excluded per-file
       # per-rule with a named reason in pyproject.toml's [tool.pyright].
       - name: Pyright
+        if: matrix.shard == 1
         run: pyright lemely
 
       - name: Import-linter
+        if: matrix.shard == 1
         run: lint-imports
 
       # Apply migrations against the service Postgres — proves the Alembic head
@@ -86,8 +143,36 @@ jobs:
       - name: Alembic upgrade head
         run: alembic upgrade head
 
+      # One shard covers only its own slice, so it must neither fail on the 70%
+      # floor nor print a coverage table: the floor is enforced on the combined
+      # data in the `coverage` job. pytest-cov APPENDS report options, so
+      # `--cov-report=` alone would leave the `--cov-report=term-missing` and
+      # `--cov-fail-under=70` from pyproject.toml's addopts in force. The
+      # coverage legs therefore replace addopts (`-o addopts=...`: the same
+      # flags as pyproject.toml minus its three --cov options) and ask for the
+      # data file only. Keep the replacement in step with that addopts.
       - name: Pytest
-        run: pytest
+        env:
+          LEMELY_TEST_SHARD: ${{ matrix.shard }}/${{ matrix.python-version == '3.14' && '8' || '4' }}
+          COVERAGE_FILE: .coverage.shard-${{ matrix.shard }}
+        run: |
+          if [ "$MEASURE_COVERAGE" = "true" ]; then
+            pytest -n "$XDIST_WORKERS" --durations=20 \
+              -o addopts="-ra -q --strict-markers" \
+              --cov=lemely --cov-report=
+          else
+            pytest -n "$XDIST_WORKERS" --durations=20 --no-cov
+          fi
+
+      - name: Upload coverage data
+        if: env.MEASURE_COVERAGE == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-shard-${{ matrix.shard }}
+          path: .coverage.shard-${{ matrix.shard }}
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
 
       # M0.9 (#33): review-rate two-part ratchet gate (spec §4 M0.9, §5).
       #
@@ -113,7 +198,29 @@ jobs:
       # tests/golden/results/ is gitignored and will not exist on a fresh CI
       # checkout, so CI deterministically gates on the committed artifact.
       - name: Review-rate gate
+        if: matrix.shard == 1
         run: python scripts/check_review_rate_gate.py
+
+  # Combines the per-shard coverage data and enforces the floor that a single
+  # serial `pytest` run used to enforce through `--cov-fail-under` in addopts.
+  coverage:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      # Same version as the shards that wrote the data (see COVERAGE_VERSION).
+      - run: python -m pip install "coverage[toml]==${COVERAGE_VERSION}"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: coverage-shard-*
+          merge-multiple: true
+      - name: Combine and enforce coverage floor
+        run: |
+          coverage combine .coverage.shard-*
+          coverage report --skip-covered --show-missing --fail-under=70
 
   pre-commit:
     runs-on: ubuntu-latest

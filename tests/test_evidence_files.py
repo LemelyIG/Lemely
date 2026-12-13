@@ -263,8 +263,10 @@ def _open(data: bytes) -> Image.Image:
         (_png(), JPEG_TYPE, PNG_TYPE, "png"),
         (_jpeg(), PNG_TYPE, JPEG_TYPE, "jpg"),
         (_jpeg(), "text/html", JPEG_TYPE, "jpg"),
-        (PDF, PNG_TYPE, PDF_TYPE, "pdf"),
-        (PDF, "application/octet-stream", PDF_TYPE, "pdf"),
+        # PDF has a random trailer /ID, so its default id (the bytes) differs per process and
+        # pytest-xdist workers would collect different test lists: name these cases.
+        pytest.param(PDF, PNG_TYPE, PDF_TYPE, "pdf", id="pdf-declared-png"),
+        pytest.param(PDF, "application/octet-stream", PDF_TYPE, "pdf", id="pdf-declared-octet"),
     ],
 )
 @pytest.mark.usefixtures("in_process_sandbox")
