@@ -1,0 +1,107 @@
+"""Tests for scripts/agent/hooks/block-secrets (PreToolUse guard)."""
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+HOOK = Path(__file__).resolve().parents[1] / "scripts" / "agent" / "hooks" / "block-secrets"
+
+
+def run(tool: str, **tool_input) -> subprocess.CompletedProcess:
+    payload = json.dumps({"tool_name": tool, "tool_input": tool_input})
+    return subprocess.run(
+        [sys.executable, str(HOOK)], input=payload, capture_output=True, text=True, check=False
+    )
+
+
+BLOCK_BASH = [
+    "cat .env",
+    "cat apps/api/.env.local",
+    "less staging.env",
+    "head -n 3 .env.production",
+    "tail -f ~/.ssh/id_rsa",
+    "grep API_KEY .env",
+    "rg SECRET .dev.vars",
+    "sed -n 1p cert.pem",
+    "awk '{print}' server.key",
+    "source .env",
+    ". ./.env",
+    "set -a && . .env && set +a",
+    "xargs < .env",
+    "cat < .env",
+    "env $(cat .env) printenv",
+    "python3 -c \"print(open('.env').read())\"",
+    "node -e \"console.log(require('fs').readFileSync('.env','utf8'))\"",
+    "cat secrets/prod.txt",
+    "cat gcp-credentials.json",
+    "ls -a && cat .env",
+]
+ALLOW_BASH = [
+    "ls -a",
+    "git status",
+    "git check-ignore .env",
+    "cp .env.example .env",
+    "test -f .env",
+    "cat .env.example",
+    "grep FOO .env.sample",
+    "head .env.template",
+    "cat staging.env.example",
+    "cat ~/.ssh/id_rsa.pub",
+    "rg process.env src/",
+    "uv run pytest tests/",
+    "git diff -- README.md",
+]
+
+
+@pytest.mark.parametrize("cmd", BLOCK_BASH)
+def test_bash_blocked(cmd):
+    r = run("Bash", command=cmd)
+    assert r.returncode == 2, cmd
+    assert "BLOCKED" in r.stderr and "ask the user" in r.stderr.lower()
+
+
+@pytest.mark.parametrize("cmd", ALLOW_BASH)
+def test_bash_allowed(cmd):
+    r = run("Bash", command=cmd)
+    assert r.returncode == 0, (cmd, r.stderr)
+
+
+@pytest.mark.parametrize(
+    ("tool", "args"),
+    [
+        ("Read", {"file_path": "/repo/.env"}),
+        ("Read", {"file_path": "/repo/apps/web/.env.local"}),
+        ("Read", {"file_path": "/repo/certs/server.pem"}),
+        ("Edit", {"file_path": "/repo/.dev.vars", "old_string": "a", "new_string": "b"}),
+        ("Write", {"file_path": "/repo/staging.env", "content": "x"}),
+        ("Grep", {"pattern": "KEY", "path": "/repo/.env"}),
+        ("Grep", {"pattern": "KEY", "glob": "**/.env*"}),
+        ("Glob", {"pattern": "**/.env"}),
+    ],
+)
+def test_tools_blocked(tool, args):
+    assert run(tool, **args).returncode == 2
+
+
+@pytest.mark.parametrize(
+    ("tool", "args"),
+    [
+        ("Read", {"file_path": "/repo/.env.example"}),
+        ("Read", {"file_path": "/repo/README.md"}),
+        ("Grep", {"pattern": "process.env", "path": "/repo/src"}),
+        ("Glob", {"pattern": "**/*.py"}),
+        ("Edit", {"file_path": "/repo/.env.sample", "old_string": "a", "new_string": "b"}),
+    ],
+)
+def test_tools_allowed(tool, args):
+    assert run(tool, **args).returncode == 0
+
+
+def test_malformed_input_fails_open():
+    r = subprocess.run(
+        [sys.executable, str(HOOK)], input="not json", capture_output=True, text=True, check=False
+    )
+    assert r.returncode == 0
