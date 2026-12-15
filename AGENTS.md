@@ -1,18 +1,48 @@
-## graphify
+# Agent rules
 
-This project has a knowledge graph at graphify-out/ with god nodes, community structure, and cross-file relationships.
+These rules apply to every tool. See [methodology](docs/agents/METHODOLOGY.md), [lane brief](.agents/skills/lane-brief/SKILL.md), and [design taste](design-taste.md).
 
-When the user types `/graphify`, use the installed graphify skill or instructions before doing anything else.
+## Session and lanes
 
-Rules:
-- When graphify-out/graph.json exists, run `graphify query "<question>"` before your first grep, search or source-file read for a codebase question, and put this rule in every subagent prompt that explores code. Read raw files only for lines the graph or an earlier read already located. Use `graphify path "<A>" "<B>"` for relationships and `graphify explain "<concept>"` for focused concepts. These return a scoped subgraph, usually much smaller than GRAPH_REPORT.md or raw grep output.
-- Dirty graphify-out/ files are expected after hooks or incremental updates; dirty graph files are not a reason to skip graphify. Only skip graphify if the task is about stale or incorrect graph output, or the user explicitly says not to use it.
-- If graphify-out/wiki/index.md exists, use it for broad navigation instead of raw source browsing.
-- Read graphify-out/GRAPH_REPORT.md only for broad architecture review or when query/path/explain do not surface enough context.
-- After modifying code, run `graphify update .` to keep the graph current (AST-only, no API cost).
-- A committed graphify-out/graph.json is rewritten whole on every build, so a large diff to it in a pull request is expected. Do not flag it as churn or suggest skipping the graph rebuild or its hooks.
+- Start by reading or creating `.superpowers/sdd/<initiative>/STATE.md` from [the template](docs/agents/STATE.template.md); check git status, initiative PRs and worktrees; list applicable skills. Update state at phase changes and before compaction. Start a new session for each plan phase. Close by recording next steps, stopping lanes and cleaning up merged worktrees safely.
+- The lead plans, briefs, judges, merges and communicates; it may implement a one-file change. Larger work goes to isolated lanes: one worktree, branch and draft PR each. Fresh one-shot lanes and fresh fix agents report only done or blocked in at most 10 lines; put details in a worktree file. Roster messages are from your own team. Record out-of-scope work in state.
+- Ask before saving a new user rule, including where to save it: project rules here or cross-project memory.
+- Push status at phase changes, whenever waiting on the user, and hourly during active work: lane, state, PR, CI, blocker. Ask blocking decisions immediately, one at a time, with lettered options and a recommendation; continue independent lanes. Keep the task list to open and in-progress work.
+
+## Models and resilience
+
+Specify a model on every spawn:
+
+| Tier | Work | Model |
+| --- | --- | --- |
+| T0 | Status, CI logs, file moves, screenshots | `plan-first-low` |
+| T1 | Routine implementation, tests, fixes, debugging, data; default | `plan-first-med` |
+| T2 | Design from mock, UI critique, planning/spec, final review of large PRs; security, payments, migrations and auth review | `plan-first-opus` |
+
+- Use independent SHA-pinned reviews with severity and verdict. Limit review/fix to three rounds, then escalate the whole diff to one Opus review. Security, payments, migrations and auth may be implemented by T1 but require Opus review.
+- At most six heavy lanes (tests, builds, browsers) concurrently; light lanes are uncapped. After 15 minutes without progress, nudge once; if still stuck, replace with a fresh lane and tell the user.
+- On quota limits, fall back only to a tool-capable model of similar tier; otherwise schedule automatic resume at reset + five minutes. Back off. After a crash or interruption, reconcile git, PRs and any affected database before repeating side effects, then continue and report what was redone.
+- Subscription models are uncapped. Put a cap on paid API calls in the plan; total spend under $2 is auto-approved, spend of $2 or more requires user approval.
 
 ## Pull requests
 
-- When a pull request you opened is ready to merge and only waiting on CI, watch its checks. If one fails, fix the cause, push, and watch again until every check passes, then merge it without asking. This applies only to pull requests you opened; never merge anyone else's.
-- Don't re-run a failed pytest job. If at least one pytest job in the Python version matrix passes, count a red one as a flaky test or a runner problem, not a real failure, and merge once the rest is green.
+- Use conventional commits; agent commits need not be signed. Keep code PRs around 800 lines or less; data/corpus batches are separate PRs without that cap. Re-lands after revert name the fix.
+- Watch CI on your own PRs. Read the first failing job log immediately; fix caused failures, push and watch again. Cancel superseded CI and runs on merged PRs. Do not rerun a failed pytest job if another Python matrix job in the same run passed; only then may it be treated as flaky. If all versions fail, investigate.
+- You may merge your own PR into `develop` once CI is green. User approval is required for migrations, payments/billing, auth, PRs touching active UI lanes, and anything into `main`. Never merge another person's PR without authorization.
+- UI PRs embed screenshots hosted on the `pr-screenshots` branch. For fixed review threads: fix, push, reply, resolve. Leave declined threads open.
+
+## UI and corpus
+
+- Before UI work read `design-taste.md`. Interview, show labelled mix-and-match variants, obtain approval and lock the mock. Build to the mock, compare screenshot beside mock and run impeccable critique before showing the user. Check mobile 390 and desktop 1280, tablet, light/dark, RTL, empty and sparse states; use themed controls and original Binny without obscuring content. Update design taste after each approval. No pixel-diff/drift gates or committed screenshot dumps unless asked.
+- Corpus work: set a budget and priority order, run a pilot first, then one Opus review across the batch and one T1 fix round. Fix parsers instead of rejecting mark schemes. Missing mark schemes, grade boundaries or paper data are data bugs for supported syllabuses except very old papers or very recent papers whose scheme is unpublished.
+- If a browser check hits an auth wall, ask once for a pre-authenticated profile or token; never retry login.
+
+## Code navigation
+
+- For architecture and relationships, use Graphify first: when `graphify-out/graph.json` exists, run `graphify query "<question>"` before codebase exploration; use `graphify path` or `graphify explain` for relationships or concepts. Give this rule to code-exploring lanes. Prefer its wiki for broad navigation, and its report only for broad review or insufficient query results. Honor `/graphify` with the graphify skill. Dirty or ignored graph output is not a reason to skip it; skip only when investigating stale/incorrect graph output or explicitly instructed.
+- Next use tokensave for symbol lookup and reads; in worktrees pass `graph_root` of the main repository or initialize tokensave there. Check index freshness and fall back to scoped source inspection when needed. After code changes run `graphify update .` (AST-only). `graphify-out/` is local, ignored output.
+
+## Environment
+
+- Activate `.venv/`; copy `lemely.toml.example` to ignored `lemely.toml`, set `GEMINI_API_KEY` in the environment, and run `lemely doctor`. Never commit secrets.
+- Agent tooling and MCP setup: [docs/agent-tooling.md](docs/agent-tooling.md).
