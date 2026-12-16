@@ -4,7 +4,7 @@ These rules apply to every tool. See [methodology](docs/agents/METHODOLOGY.md), 
 
 ## Session and lanes
 
-- Start by reading or creating `.superpowers/sdd/<initiative>/STATE.md` from [the template](docs/agents/STATE.template.md); check git status, initiative PRs and worktrees; list applicable skills. Update state at phase changes and before compaction. Start a new session for each plan phase. Close by recording next steps, stopping lanes and cleaning up merged worktrees safely.
+- Start by reading or creating `.superpowers/sdd/<initiative>/STATE.md` from [the template](docs/agents/STATE.template.md); check git status, initiative PRs and worktrees; list applicable skills. Update state at phase changes and before compaction. Start a new session for each plan phase. Close by recording next steps, stopping lanes and using `scripts/agent/worktree-janitor` to inspect and remove selected merged worktrees safely.
 - The lead plans, briefs, judges, merges and communicates; it may implement a one-file change. Larger work goes to isolated lanes: one worktree, branch and draft PR each. Fresh one-shot lanes and fresh fix agents report only done or blocked in at most 10 lines; put details in a worktree file. Roster messages are from your own team. Record out-of-scope work in state.
 - Ask before saving a new user rule, including where to save it: project rules here or cross-project memory.
 - Push status at phase changes, whenever waiting on the user, and hourly during active work: lane, state, PR, CI, blocker. Ask blocking decisions immediately, one at a time, with lettered options and a recommendation; continue independent lanes. Keep the task list to open and in-progress work.
@@ -29,7 +29,7 @@ Specify a model on every spawn:
 - Use conventional commits; agent commits need not be signed. Keep code PRs around 800 lines or less; data/corpus batches are separate PRs without that cap. Re-lands after revert name the fix.
 - Watch CI on your own PRs. Read the first failing job log immediately; fix caused failures, push and watch again. Cancel superseded CI and runs on merged PRs. Do not rerun a failed pytest job if another Python matrix job in the same run passed; only then may it be treated as flaky. If all versions fail, investigate.
 - You may merge your own PR into `develop` once CI is green. User approval is required for migrations, payments/billing, auth, PRs touching active UI lanes, and anything into `main`. Never merge another person's PR without authorization.
-- UI PRs embed screenshots hosted on the `pr-screenshots` branch. For fixed review threads: fix, push, reply, resolve. Leave declined threads open.
+- UI PRs embed screenshots using `scripts/agent/pr-shots`. For fixed review threads: fix, push, reply and resolve selected threads with `scripts/agent/resolve-threads`. Leave declined threads open.
 
 ## UI and corpus
 

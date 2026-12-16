@@ -29,7 +29,7 @@ flowchart LR
 - Read the initiative **state file** if one exists; otherwise create it.
 - Check `git status`, open PRs owned by this initiative, running worktrees.
 - List applicable skills .
-- every tool is used interchangeably, so the method has to work in all of them. The core lives in portable files (AGENTS.md and STATE.md); scripts are planned. Hooks are per-tool adapters on top of that and nothing depends on them.
+- Every tool is used interchangeably, so the method has to work in all of them. The core lives in portable files (AGENTS.md and STATE.md); hooks are per-tool adapters on top of that and nothing depends on them.
 
 ### 2.2 Plan
 - Classify the task: **tier**, **risk** (money / migrations / auth / prod data / public copy), **surface** (backend, web UI, corpus data, ops).
@@ -48,7 +48,7 @@ flowchart LR
 
 ### 2.6 Close
 - Update state file: done / open / decisions pending / next step.
-- Stop all lanes; remove merged worktrees; delete stale tmp artifacts.
+- Stop all lanes; inspect worktrees with `scripts/agent/worktree-janitor`, then remove selected merged worktrees with `--remove <path>`; delete stale tmp artifacts.
 - Ask the user whether and where to save any new rule (AGENTS.md if project-wide, memory if cross-project).
 - each plan phase gets a new session, and STATE.md carries the handoff.
 
@@ -128,8 +128,8 @@ Written by the lead at every phase change and before any compaction.
 
 - Commits use the conventional `type(scope):` format. Agent commits need not be signed.
 - Code PRs stay around 800 lines or less. Corpus/data batches go in separate PRs with no size cap. A re-land after a revert names the fix it contains.
-- UI PRs embed screenshots uploaded to the `pr-screenshots` branch. A helper script is planned.
-- Review threads: fix, push, reply, then resolve the fixed threads. A helper script is planned. Declined threads stay open.
+- UI PRs embed screenshots using `scripts/agent/pr-shots <PR#> <png>... --append-body`.
+- Review threads: fix, push, then list with `scripts/agent/resolve-threads <PR#> --list`; reply and resolve only fixed IDs using `--reply <text>`. Declined threads stay open.
 - CI: read the first failing job log right away instead of waiting for the full run. The agent cancels superseded runs, and runs on merged PRs, on its own.
 - a red pytest job counts as a flake only if another matrix job **in the same run** passed. If every version fails, it's a real failure.
 - the agent has a standing grant to merge its own PRs into `develop` once CI is green. The exceptions need your "merge": migrations, payments/billing, auth, PRs touching active UI lanes, and anything going to `main`.
