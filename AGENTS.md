@@ -1,6 +1,6 @@
 # Agent rules
 
-These rules apply to every tool. See [methodology](docs/agents/METHODOLOGY.md), [lane brief](.agents/skills/lane-brief/SKILL.md), and [design taste](design-taste.md).
+These rules apply to every tool. See [methodology](docs/agents/METHODOLOGY.md), [lane brief](.agents/skills/lane-brief/SKILL.md), [ship](.agents/skills/lemely-ship/SKILL.md), [UI gate](.agents/skills/lemely-ui-gate/SKILL.md), [session](.agents/skills/lemely-session/SKILL.md), and [design taste](design-taste.md).
 
 ## Session and lanes
 
