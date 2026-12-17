@@ -9,4 +9,6 @@ Follow the [session lifecycle](../../../docs/agents/METHODOLOGY.md#2-session-lif
 
 **Start:** Read or create the initiative `STATE.md`; write the initiative name to `.superpowers/sdd/ACTIVE` in the current worktree. Check status, PRs and worktrees, list applicable skills, and verify the main checkout is on current `develop`. For a worktree, initialize tokensave there or use the main repository as `graph_root`.
 
-**Close:** Update `STATE.md` with decisions and next steps; push the lane/state/PR/CI/blocker status table. Stop lanes, inspect with `scripts/agent/worktree-janitor` and remove only selected merged worktrees. Clear the current worktree's `ACTIVE` marker.
+After interruption, reconcile Git, PRs and affected databases before repeating side effects.
+
+**Close:** Update `STATE.md` with decisions and next steps; push the lane/state/PR/CI/blocker status table. Stop lanes and cancel pending timers with `scripts/agent/recovery cancel`. Inspect with `scripts/agent/worktree-janitor`; use `--remove <path>` only for merged paths the user picked, and get the user's yes for `--force`. Clear the current worktree's `ACTIVE` marker.
