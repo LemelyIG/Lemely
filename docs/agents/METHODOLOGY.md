@@ -145,6 +145,24 @@ Written by the lead at every phase change and before any compaction.
 5. No pixel-diff/drift gates or committed screenshot dumps unless asked.
 6. Your design taste is kept in a separate **`design-taste.md`** (likes, dislikes, approved variants), updated after every design approval and read before any UI work.
 
+Designer plugins are enabled only for UI sessions. Before starting a UI session, add the following to `.claude/settings.local.json`, merging with any existing settings. Remove these entries after the session and restart Claude Code when changing plugin settings.
+
+```json
+{
+  "enabledPlugins": {
+    "design-research@designer-skills": true,
+    "design-systems@designer-skills": true,
+    "ux-strategy@designer-skills": true,
+    "ui-design@designer-skills": true,
+    "interaction-design@designer-skills": true,
+    "prototyping-testing@designer-skills": true,
+    "design-ops@designer-skills": true,
+    "designer-toolkit@designer-skills": true,
+    "visual-critique@designer-skills": true
+  }
+}
+```
+
 ## 7. Data / corpus work
 - Budget cap + pilot slice first + priority order (the ingestion pattern that worked).
 - "Fix the parser, never reject a scheme" is a hard constraint.
