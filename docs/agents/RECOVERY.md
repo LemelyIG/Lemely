@@ -1,0 +1,54 @@
+# Agent recovery runbook
+
+Run commands from the initiative's checkout. Recovery uses the current worktree and main checkout to find `.superpowers/sdd/<initiative>/STATE.md`; keep that file current, especially before compaction. The lead reconciles Git, PRs and affected external state before repeating interrupted side effects, and honors existing approvals.
+
+## Select an initiative
+
+Set `LEMELY_AGENT_INITIATIVE` to the initiative directory name, pass `--initiative <name>` before the command, or write that name to the current worktree's `.superpowers/sdd/ACTIVE` file. The explicit flag or environment variable takes precedence over the marker. Hooks and operational commands require one of these selections. Missing or ambiguous state injects nothing; operational commands report an error.
+
+`python3 scripts/agent/recovery context --active` shows the opted-in context. Without `--active`, `context` can also infer a single state across the current worktree and main checkout. Context is a preview (up to 24 KB); read the full STATE.md when truncated.
+
+## Run, resume and cancel
+
+Use the full native session ID: UUID for Claude, Codex, Copilot and Antigravity (`agy`); `ses_` followed by the full OpenCode session ID for OpenCode. OpenCode additionally checks that the session exists in the project session list. Do not use a shortened ID or substitute a different session.
+
+```sh
+export LEMELY_AGENT_INITIATIVE=my-initiative
+python3 scripts/agent/recovery run claude FULL-SESSION-UUID 'Continue the assigned work'
+python3 scripts/agent/recovery resume claude FULL-SESSION-UUID
+python3 scripts/agent/recovery cancel claude FULL-SESSION-UUID
+```
+
+Replace `claude` with `codex`, `opencode`, `copilot` or `agy` as appropriate. `run` resumes the existing session with the supplied prompt and monitors structured output for a quota failure. `resume` sends the standard reconciliation prompt immediately. Both commands cancel a pending timer for that session before starting. `cancel` stops a pending retry without starting a turn and works after the initiative is closed. A per-session lock prevents concurrent turns launched through recovery.
+
+## Quota and timers
+
+From an approved normal host shell where the scheduled service is allowed to operate, set `export LEMELY_RECOVERY_HOST=1` before scheduling. Never use this setting to leave a sandbox. When `run` exits unsuccessfully with a recognized structured quota error and explicit reset metadata, it schedules one resume for reset plus five minutes. Free-form error text is not enough. If the provider exposes the reset separately, schedule explicitly using an ISO 8601 timestamp with timezone:
+
+```sh
+python3 scripts/agent/recovery quota claude FULL-SESSION-UUID '2026-12-18T10:00:00+00:00'
+# Or pipe a typed error object with status/code and resets_at or retry_after:
+printf '%s\n' '{"status":429,"retry_after":3600}' | python3 scripts/agent/recovery quota claude FULL-SESSION-UUID
+```
+
+A missing reset, expired reset window, unavailable agent executable, or failed scheduling needs operator attention; do not guess the reset or loop. Automatic detection covers only recognized structured events produced through `run`, not every 429 in every interactive harness. The scheduled command makes one recovery attempt. A later quota failure requires a fresh reset and schedule.
+
+Timers use transient Linux `systemd --user` units under the user manager. The service receives the checkout as its working directory, the initiating PATH, known profile directory overrides and the initiative. It does not pass per-process credential environment variables. A working user systemd manager, `systemd-run`, `systemctl`, Python, the agent executable and its existing credentials/configuration are required. The user manager must remain available until the timer fires; configure user lingering through your normal system administration process if needed. The timer uses the user manager’s environment and the agent’s existing permission settings. The service launches from the host, so set it up only from an authorized host shell. Inspect user timers with `systemctl --user list-timers` and their service logs with `journalctl --user`; `cancel` stops the matching pending timer.
+
+## Lanes and watchdog
+
+Register actual progress with `python3 scripts/agent/recovery lane <lane> progress`. An `idle` event does not count as progress. For completion or a blocker, use `lane <lane> done '<report>'` or `lane <lane> blocked '<report>'`. Only the first terminal report is printed: its header plus at most nine message lines, capped at 4,000 message characters. Progress and idle events print no report.
+
+Run `python3 scripts/agent/recovery watch` to check due events, or `watch --wait` to wait until one is due or no live lanes remain. After 15 minutes without progress it emits `nudge <lane>` once; after another 15 minutes without fresh progress it emits `replace <lane>` once. The lead sends the nudge and arranges replacement; the watchdog emits signals and does not message or replace agents itself. Fresh progress resets the stall clock. Terminal lanes are not watched; give replacement attempts distinct lane IDs.
+
+## Native context hooks
+
+Hooks supply context, not process supervision; missing state or unsupported events produce no injection. Confirm the relevant harness loads the checkout configuration, and read STATE.md manually if it does not.
+
+- **Claude:** project SessionStart hook covers startup, resume, clear and compact.
+- **Codex:** checkout hook configuration specifies SessionStart for startup, resume, clear, compact and fork. Hook support and project configuration loading depend on the installed Codex version; verify it fires.
+- **Copilot:** repository hooks inject at session start. `PreCompact` records a pending reinjection, delivered on the next successful `postToolUse`; no successful tool means no immediate reinjection. That post-tool preview is limited to 8 KB.
+- **Antigravity (`agy`):** the project PreInvocation hook reinjects when state changes or the step count falls. It skips child conversations when the host provides a root conversation ID.
+- **OpenCode:** the project v2 plugin injects the active context on turns and compaction. It relies on the installed v2 plugin API and a selected initiative; if the plugin is unavailable or fails, reload state manually.
+
+These repository settings do not modify global harness configuration. Use the recovery CLI for scheduling and lane tracking.

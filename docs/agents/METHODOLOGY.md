@@ -112,9 +112,10 @@ Report: ≤10 lines to lead on done/blocked; details → <path>
 Written by the lead at every phase change and before any compaction.
 
 ### 4.2 Automatic recovery
-- **Limits:** on any limit/429, schedule resume at reset + 5 min automatically; never wait for "resume". Back off, don't loop.
-- **Compaction / restart:** reload STATE.md and rules; lead resumes without being told. Automated reinjection is planned.
+- **Limits:** schedule resume at the provider reset + 5 minutes when a reliable reset is available; back off, don't loop. Structured quota detection applies to recovery-managed runs.
+- **Compaction / restart:** reload STATE.md and rules; lead resumes without being told. Native reinjection support and limitations vary by harness.
 - **Crash:** reconcile real state (git, PRs, DB) before re-running side effects.
+- Follow the [recovery runbook](RECOVERY.md) for session IDs, commands, timers, hooks and lane watchdogs.
 
 ### 4.3 Pushed status (replaces "progress?")
 - status is pushed at every phase change, whenever something waits on you, and hourly during active work.
