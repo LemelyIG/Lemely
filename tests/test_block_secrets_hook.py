@@ -12,7 +12,7 @@ HOOK = Path(__file__).resolve().parents[1] / "scripts" / "agent" / "hooks" / "bl
 
 def run(tool: str, **tool_input) -> subprocess.CompletedProcess:
     payload = json.dumps({"tool_name": tool, "tool_input": tool_input})
-    return subprocess.run(
+    return subprocess.run(  # noqa: S603
         [sys.executable, str(HOOK)], input=payload, capture_output=True, text=True, check=False
     )
 
@@ -101,7 +101,50 @@ def test_tools_allowed(tool, args):
 
 
 def test_malformed_input_fails_open():
-    r = subprocess.run(
+    r = subprocess.run(  # noqa: S603
         [sys.executable, str(HOOK)], input="not json", capture_output=True, text=True, check=False
     )
     assert r.returncode == 0
+
+
+@pytest.mark.parametrize(
+    ("agent", "payload", "decision"),
+    [
+        ("codex", {"tool_name": "Bash", "tool_input": {"command": "cat .env"}}, None),
+        ("copilot", {"toolName": "bash", "toolArgs": '{"command":"cat .env"}'}, "deny"),
+        ("agy", {"toolCall": {"name": "read_file", "args": {"Path": "/repo/.env"}}}, "deny"),
+        ("agy", {"toolCall": {"name": "run_command", "args": {"CommandLine": "cat .env"}}}, "deny"),
+    ],
+)
+def test_agent_adapter_denies_secret(agent, payload, decision):
+    result = subprocess.run(  # noqa: S603
+        [sys.executable, str(HOOK), agent],
+        input=json.dumps(payload),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if agent == "codex":
+        assert result.returncode == 2
+    else:
+        assert result.returncode == 0
+        output = json.loads(result.stdout)
+        assert output["decision" if agent == "agy" else "permissionDecision"] == decision
+
+
+@pytest.mark.parametrize("agent", ["copilot", "agy"])
+def test_agent_adapter_does_not_auto_allow(agent):
+    payload = (
+        {"toolName": "bash", "toolArgs": '{"command":"cat README.md"}'}
+        if agent == "copilot"
+        else {"toolCall": {"name": "read_file", "args": {"Path": "README.md"}}}
+    )
+    result = subprocess.run(  # noqa: S603
+        [sys.executable, str(HOOK), agent],
+        input=json.dumps(payload),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0
+    assert json.loads(result.stdout) == {}

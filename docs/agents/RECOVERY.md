@@ -46,7 +46,7 @@ Run `python3 scripts/agent/recovery watch` to check due events, or `watch --wait
 Hooks supply context, not process supervision; missing state or unsupported events produce no injection. Confirm the relevant harness loads the checkout configuration, and read STATE.md manually if it does not.
 
 - **Claude:** project SessionStart hook covers startup, resume, clear and compact.
-- **Codex:** checkout hook configuration specifies SessionStart for startup, resume, clear, compact and fork. Hook support and project configuration loading depend on the installed Codex version; verify it fires.
+- **Codex:** checkout hook configuration specifies SessionStart for startup, resume, clear, compact and fork. In linked worktrees Codex loads hooks from the main checkout: keep the main checkout on current develop and re-trust its hooks in Codex after updates. Hook support depends on the installed Codex version; verify it fires.
 - **Copilot:** repository hooks inject at session start. `PreCompact` records a pending reinjection, delivered on the next successful `postToolUse`; no successful tool means no immediate reinjection. That post-tool preview is limited to 8 KB.
 - **Antigravity (`agy`):** the project PreInvocation hook reinjects when state changes or the step count falls. It skips child conversations when the host provides a root conversation ID.
 - **OpenCode:** the project v2 plugin injects the active context on turns and compaction. It relies on the installed v2 plugin API and a selected initiative; if the plugin is unavailable or fails, reload state manually.
