@@ -1,0 +1,11 @@
+{
+  "lemely-initiative-state": {
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "python3 \"$(git rev-parse --show-toplevel)/scripts/agent/recovery\" hook agy",
+        "timeout": 5
+      }
+    ]
+  }
+}
