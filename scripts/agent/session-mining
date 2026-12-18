@@ -21,6 +21,7 @@ import re
 import sqlite3
 import sys
 import time
+import urllib.parse
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -31,7 +32,7 @@ if TYPE_CHECKING:
 
 LEMELY = "Code/Lemely"
 # Lemely checkouts: ~/Code/Lemely[/...] and Codex worktrees ~/.codex/worktrees/<id>/Lemely.
-LEMELY_PATH = re.compile(r"Code/Lemely|/worktrees/[^/]+/Lemely(?:/|$)")
+LEMELY_PATH = re.compile(r"Code/Lemely(?![\w.-])|/worktrees/[^/]+/Lemely(?![\w.-])")
 TOOLS = ("claude", "codex", "opencode", "antigravity")
 
 # User text that is harness-injected rather than typed by the user.
@@ -115,8 +116,25 @@ _NUM = re.compile(r"\b\d+\b")
 _WS = re.compile(r"\s+")
 
 
+_SECRETS = re.compile(
+    r"sk-[A-Za-z0-9_-]{16,}"
+    r"|gh[pousr]_[A-Za-z0-9]{20,}"
+    r"|github_pat_\w+"
+    r"|AKIA[0-9A-Z]{16}"
+    r"|xox[abprs]-[\w-]+"
+    r"|eyJ[\w-]+(?:\.[\w-]+){0,2}"
+    r"|(?i:\b[\w-]*(?:key|token|secret|passw(?:or)?d)\b)\s*[=:]\s*\S+"
+    r"|\b[A-Za-z0-9]{24,}\b"
+)
+
+
+def redact(text: str) -> str:
+    """Mask likely credentials; the report must never carry them."""
+    return _SECRETS.sub("[REDACTED]", text)
+
+
 def normalize(text: str, limit: int = KEY_LEN) -> str:
-    t = _URL.sub("URL", text.lower())
+    t = _URL.sub("URL", redact(text).lower())
     t = _PATH.sub("PATH", t)
     t = _HEX.sub("HEX", t)
     t = _NUM.sub("N", t)
@@ -125,7 +143,7 @@ def normalize(text: str, limit: int = KEY_LEN) -> str:
 
 
 def clip(text: str, n: int = 140) -> str:
-    t = _WS.sub(" ", text).strip()
+    t = _WS.sub(" ", redact(text)).strip()
     return t if len(t) <= n else t[: n - 1] + "..."
 
 
@@ -157,7 +175,10 @@ def _claude_wanted(line: str) -> bool:
 
 def collect_claude(home: Path, since: datetime) -> list[Session]:
     out: list[Session] = []
-    for proj in sorted(glob.glob(str(home / ".claude/projects/-home-*-Code-Lemely*"))):
+    base = str(home / ".claude/projects")
+    # `-Code-Lemely` exactly, or a worktree dir `-Code-Lemely--...`; not `-Code-LemelyFoo`.
+    projs = glob.glob(f"{base}/-home-*-Code-Lemely") + glob.glob(f"{base}/-home-*-Code-Lemely--*")
+    for proj in sorted(set(projs)):
         for path in glob.glob(proj + "/**/*.jsonl", recursive=True):
             if not recent(path, since):
                 continue
@@ -225,16 +246,15 @@ def collect_codex(home: Path, since: datetime) -> list[Session]:
         names: dict[str, str] = {}
         cwd = None
         texts: set[str] = set()
-        events = []
+        seen = False
         for d in jsonl(path):
             p = d.get("payload") or {}
             if cwd is None and p.get("cwd"):
                 cwd = p["cwd"]
-            events.append((d, p))
-        if not cwd or not LEMELY_PATH.search(cwd):
-            continue
-        seen = False
-        for d, p in events:
+                if not LEMELY_PATH.search(cwd):
+                    break  # not a Lemely session: stop after the meta line
+            if cwd is None:
+                continue
             ts = parse_ts(d.get("timestamp"))
             if not in_window(ts, since):
                 continue
@@ -279,7 +299,8 @@ def collect_codex(home: Path, since: datetime) -> list[Session]:
 
 
 def _ro_connect(db: Path) -> sqlite3.Connection:
-    con = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=5)
+    uri = f"file:{urllib.parse.quote(str(db))}?mode=ro"
+    con = sqlite3.connect(uri, uri=True, timeout=5)
     con.execute("PRAGMA query_only = ON")
     return con
 
@@ -291,12 +312,14 @@ def _tables(con: sqlite3.Connection) -> set[str]:
 def _oc_sessions(con: sqlite3.Connection, table: str, since: datetime) -> list[tuple]:
     # Match by directory OR by project worktree: OpenCode worktrees live under
     # ~/.local/share/opencode/worktree/<project-id>/..., not under Code/Lemely.
-    return con.execute(
-        f"SELECT s.id, s.parent_id, s.time_created FROM {table} s "  # noqa: S608 (fixed names)
+    rows = con.execute(
+        f"SELECT s.id, s.parent_id, s.time_created, s.directory, p.worktree FROM {table} s "  # noqa: S608
         "LEFT JOIN project p ON p.id = s.project_id "
         "WHERE s.time_updated >= ? AND (s.directory LIKE ? OR p.worktree LIKE ?)",
         (int(since.timestamp() * 1000), f"%{LEMELY}%", f"%{LEMELY}%"),
     ).fetchall()
+    # SQL LIKE is only a prefilter; anchor the match so `Code/LemelyFoo` is excluded.
+    return [r[:3] for r in rows if LEMELY_PATH.search(f"{r[3]}\n{r[4] or ''}")]
 
 
 def _oc_legacy(con: sqlite3.Connection, since: datetime) -> list[Session]:
@@ -370,19 +393,19 @@ def collect_opencode(home: Path, since: datetime) -> list[Session]:
         return []
     out: list[Session] = []
     try:
-        con = _ro_connect(db)
-        have = _tables(con)
-        if "project" in have:
-            if {"session", "message", "part"} <= have:
-                out += _oc_legacy(con, since)
-            if {"session_v2", "session_message"} <= have:
-                out += _oc_v2(con, since)
-        con.close()
+        with contextlib.closing(_ro_connect(db)) as con:
+            have = _tables(con)
+            if "project" in have:
+                if {"session", "message", "part"} <= have:
+                    out += _oc_legacy(con, since)
+                if {"session_v2", "session_message"} <= have:
+                    out += _oc_v2(con, since)
     except sqlite3.Error as exc:
         print(f"session-mining: opencode skipped ({exc})", file=sys.stderr)
     return out
 
 
+_ACP_PARENT = re.compile(r'<acp-session[^>]*\bparent="[^"]+"')
 _REQ = re.compile(r"<USER_REQUEST>\s*(.*?)\s*</USER_REQUEST>", re.S)
 
 
@@ -405,6 +428,8 @@ def collect_antigravity(home: Path, since: datetime) -> list[Session]:
             body = stringify(d.get("content", ""))
             if LEMELY_PATH.search(body):
                 lemely = True
+            if d.get("source") == "SYSTEM_SDK" and _ACP_PARENT.search(body):
+                s.sub = True  # SessionStart hook names a parent conversation
             if not in_window(ts, since):
                 continue
             seen = True
@@ -419,6 +444,8 @@ def collect_antigravity(home: Path, since: datetime) -> list[Session]:
                 s.errors.append((f"ag:{typ}", stringify(d["error"])))
             elif typ == "ERROR_MESSAGE" and d.get("error"):
                 s.errors.append(("ag:ERROR_MESSAGE", stringify(d["error"])))
+        if s.sub:
+            s.prompts.clear()  # child briefs are not user corrections
         if lemely and seen:
             out.append(s)
     return out
@@ -561,6 +588,15 @@ def render(
 # --------------------------------------------------------------------------- main
 
 
+def write_private(path: Path, text: str) -> None:
+    """Create the report owner-only from the first byte (no 0644 window, no symlink follow)."""
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        os.fchmod(fh.fileno(), 0o600)  # tighten a pre-existing file before writing content
+        fh.write(text)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--since", help="start date YYYY-MM-DD (default: 31 days ago)")
@@ -602,9 +638,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.out
         else home / ".local/share/lemely/session-mining" / f"{now:%Y-%m}.md"
     )
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(report, encoding="utf-8")
-    out.chmod(0o600)
+    write_private(out, report)
     print(f"{out} ({len(sessions)} sessions, {time.monotonic() - started:.1f}s)")
     return 0
 

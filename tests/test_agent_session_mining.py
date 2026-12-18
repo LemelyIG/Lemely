@@ -63,6 +63,8 @@ def home(tmp_path):
     write_jsonl(proj / "a.jsonl", claude_rows(RULE, "exit 2 at /tmp/x1/file 123"))
     write_jsonl(proj / "b.jsonl", claude_rows(RULE, "exit 2 at /tmp/y9/file 456"))
     write_jsonl(other / "c.jsonl", claude_rows(RULE, "other"))
+    lookalike = tmp_path / ".claude/projects/-home-sico-Code-LemelyOther"
+    write_jsonl(lookalike / "d.jsonl", claude_rows(RULE, "lookalike"))
     write_jsonl(proj / "a/subagents/s.jsonl", claude_rows("brief text here please", "boom"))
 
     meta = {"timestamp": TS, "type": "session_meta", "payload": {"cwd": "/home/sico/Code/Lemely"}}
@@ -99,6 +101,12 @@ def home(tmp_path):
         "payload": {"cwd": "/home/sico/.codex/worktrees/3bae/Lemely"},
     }
     write_jsonl(tmp_path / ".codex/sessions/2026/12/01/w.jsonl", [wt, msg])
+    near = {
+        "timestamp": TS,
+        "type": "session_meta",
+        "payload": {"cwd": "/home/sico/Code/LemelyOld"},
+    }
+    write_jsonl(tmp_path / ".codex/sessions/2026/12/01/n.jsonl", [near, msg])
 
     db = tmp_path / ".local/share/opencode/opencode.db"
     db.parent.mkdir(parents=True)
@@ -179,6 +187,30 @@ def home(tmp_path):
             },
         ],
     )
+    child = tmp_path / ".gemini/antigravity-cli/brain/kid/.system_generated/logs"
+    write_jsonl(
+        child / "transcript.jsonl",
+        [
+            {
+                "source": "SYSTEM_SDK",
+                "type": "SYSTEM_MESSAGE",
+                "created_at": TS,
+                "content": '<acp-session conversation_id="kid" parent="abc">',
+            },
+            {
+                "source": "USER_EXPLICIT",
+                "type": "USER_INPUT",
+                "created_at": TS,
+                "content": f"<USER_REQUEST>\n{RULE}\n</USER_REQUEST>",
+            },
+            {
+                "source": "MODEL",
+                "type": "VIEW_FILE",
+                "created_at": TS,
+                "content": "file:///home/sico/Code/Lemely/y",
+            },
+        ],
+    )
     return tmp_path
 
 
@@ -199,7 +231,7 @@ def test_report_counts_clusters_and_filters(mining, home):
     assert "| 2 | 0 |" in rows["codex"]  # EasyMill filtered; worktree cwd kept
     assert "| 2 | 0 |" in rows["opencode"]  # legacy + v2 worktree session; other project filtered
     assert "`shell: blocked secrets`" in report
-    assert "| 1 | 0 |" in rows["antigravity"]
+    assert "| 1 | 1 |" in rows["antigravity"]  # child session counted as child, prompts dropped
     assert "2x (2 sessions) `Bash: exit N at PATH N`" in report  # paths/numbers normalised
     assert "## Promotion candidates" in report
     promo = report.split("## Promotion candidates")[1]
@@ -226,3 +258,76 @@ def test_sqlite_is_opened_read_only(mining, home):
     assert db.read_bytes() == before
     with pytest.raises(sqlite3.OperationalError):
         mining._ro_connect(db).execute("create table t(x)")
+
+
+SECRETS = [
+    "sk-abcdefghijklmnop1234",
+    "ghp_" + "a1" * 12,
+    "github_pat_11ABCDEFG_xyz",
+    "AKIAABCDEFGHIJKLMNOP",
+    "xoxb-123-456-abcdef",
+    "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abc_def",
+    "password=hunter2hunter",
+    "API_KEY: s3cr3t",
+    "Q" * 30,
+]
+
+
+@pytest.mark.parametrize("secret", SECRETS)
+def test_redaction_in_clip_and_normalize(mining, secret):
+    text = f"use {secret} for this"
+    assert secret not in mining.clip(text)
+    assert secret.lower() not in mining.normalize(text)
+    assert "[REDACTED]" in mining.clip(text)
+
+
+def test_secrets_never_reach_report(mining, tmp_path):
+    secret = "ghp_" + "z9" * 12
+    prompt = f"Never paste {secret} anywhere."
+    proj = tmp_path / ".claude/projects/-home-sico-Code-Lemely"
+    for name in ("a", "b"):
+        write_jsonl(proj / f"{name}.jsonl", claude_rows(prompt, f"token={secret}"))
+    out = tmp_path / "r.md"
+    assert mining.main(["--home", str(tmp_path), "--out", str(out), "--tools", "claude"]) == 0
+    report = out.read_text()
+    assert secret not in report
+    assert "[REDACTED]" in report
+
+
+def test_report_created_private_and_not_through_symlink(mining, tmp_path):
+    out = tmp_path / "new/dir/r.md"
+    out.parent.mkdir(parents=True)
+    out.write_text("old")
+    out.chmod(0o644)
+    mining.write_private(out, "x")
+    assert out.stat().st_mode & 0o777 == 0o600
+    fresh = tmp_path / "fresh/r.md"
+    mining.write_private(fresh, "x")
+    assert fresh.parent.stat().st_mode & 0o777 == 0o700
+    target = tmp_path / "target.md"
+    target.write_text("keep")
+    link = tmp_path / "link.md"
+    link.symlink_to(target)
+    with pytest.raises(OSError):
+        mining.write_private(link, "pwn")
+    assert target.read_text() == "keep"
+
+
+def test_ro_connect_quotes_uri_path_and_closes(mining, tmp_path):
+    weird = tmp_path / "a b#c?d"
+    weird.mkdir()
+    db = weird / "x.db"
+    con = sqlite3.connect(db)
+    con.execute("create table t(x)")
+    con.commit()
+    con.close()
+    ro = mining._ro_connect(db)
+    assert ro.execute("select count(*) from t").fetchone() == (0,)
+    ro.close()
+
+
+def test_lemely_path_is_anchored(mining):
+    match = mining.LEMELY_PATH.search
+    assert match("/home/sico/Code/Lemely") and match("/home/sico/Code/Lemely/x")
+    assert match("/home/sico/.codex/worktrees/3bae/Lemely")
+    assert not match("/home/sico/Code/LemelyOld") and not match("/home/sico/Code/Lemely-old/x")
