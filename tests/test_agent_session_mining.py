@@ -187,8 +187,11 @@ def home(tmp_path):
             },
         ],
     )
-    # a parent echoes its children's tags: it must stay a main session with its prompts
-    echo = '<acp-session conversation_id="kid" parent="abc">'
+    # a user-driven session may have a parent and echoes its children's tags: stays main
+    echo = (
+        '<acp-session conversation_id="kid" parent="abc">'
+        ' <acp-session conversation_id="abc" parent="zzz">'
+    )
     write_jsonl(
         logs / "transcript.jsonl",
         [
@@ -205,12 +208,6 @@ def home(tmp_path):
                 "type": "SYSTEM_MESSAGE",
                 "created_at": TS,
                 "content": '<acp-session conversation_id="kid" parent="abc">',
-            },
-            {
-                "source": "USER_EXPLICIT",
-                "type": "USER_INPUT",
-                "created_at": TS,
-                "content": f"<USER_REQUEST>\n{RULE}\n</USER_REQUEST>",
             },
             {
                 "source": "MODEL",

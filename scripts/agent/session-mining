@@ -410,13 +410,14 @@ _ACP_ATTR = re.compile(r'\b(conversation_id|parent)="([^"]*)"')
 
 
 def _acp_child(body: str, sid: str) -> bool:
-    """True when a SessionStart tag names THIS conversation with a parent.
+    """True when a SessionStart tag names THIS conversation with a real parent.
 
-    A parent's transcript also echoes its children's tags, so the id must match.
+    A parent's transcript also echoes its children's tags, so the id must match;
+    top-level sessions carry parent="root".
     """
     for tag in _ACP_TAG.findall(body):
         attrs = dict(_ACP_ATTR.findall(tag))
-        if attrs.get("conversation_id") == sid and attrs.get("parent"):
+        if attrs.get("conversation_id") == sid and attrs.get("parent") not in (None, "", "root"):
             return True
     return False
 
@@ -437,20 +438,21 @@ def collect_antigravity(home: Path, since: datetime) -> list[Session]:
             continue
         sid = Path(path).parents[2].name
         s = Session("antigravity", sid)
-        lemely = seen = False
+        lemely = seen = parented = typed = False
         for d in jsonl(path):
             ts = parse_ts(d.get("created_at"))
             body = stringify(d.get("content", ""))
             if LEMELY_PATH.search(body):
                 lemely = True
             if d.get("source") == "SYSTEM_SDK" and _acp_child(body, sid):
-                s.sub = True  # SessionStart hook names a parent conversation
+                parented = True
             if not in_window(ts, since):
                 continue
             seen = True
             s.start = s.start or ts
             src, typ = d.get("source"), d.get("type")
             if src == "USER_EXPLICIT" and typ == "USER_INPUT":
+                typed = True
                 m = _REQ.search(body)
                 text = (m.group(1) if m else body).strip()
                 if keep_prompt(text):
@@ -459,8 +461,9 @@ def collect_antigravity(home: Path, since: datetime) -> list[Session]:
                 s.errors.append((f"ag:{typ}", stringify(d["error"])))
             elif typ == "ERROR_MESSAGE" and d.get("error"):
                 s.errors.append(("ag:ERROR_MESSAGE", stringify(d["error"])))
-        if s.sub:
-            s.prompts.clear()  # child briefs are not user corrections
+        # A spawned worker has a parent and never receives typed user turns (its brief
+        # arrives as a system message); a user-driven session may also have a parent.
+        s.sub = parented and not typed
         if lemely and seen:
             out.append(s)
     return out
