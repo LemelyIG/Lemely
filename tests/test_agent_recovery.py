@@ -93,20 +93,19 @@ def test_lane_watchdog_emits_one_nudge_then_one_escalation(recovery, tmp_path):
     with recovery.lane_store(tmp_path) as store:
         recovery.record_lane(store, "worker", "progress", 100, "")
         assert recovery.check_lanes(store, 999) == []
-        assert recovery.check_lanes(store, 1000) == [("worker", "nudge")]
+        assert recovery.check_lanes(store, 1000) == [("worker", "nudge", 1)]
         assert recovery.check_lanes(store, 1001) == []
         assert recovery.check_lanes(store, 1899) == []
-        assert recovery.check_lanes(store, 1900) == [("worker", "replace")]
-        assert recovery.check_lanes(store, 2800) == []
-        recovery.record_lane(store, "worker", "progress", 2800, "")
-        assert recovery.check_lanes(store, 3700) == [("worker", "nudge")]
+        assert recovery.check_lanes(store, 1900) == [("worker", "replace", 2)]
+        assert recovery.check_lanes(store, 2799) == []
+        assert recovery.check_lanes(store, 2800) == [("worker", "nudge", 2)]
 
 
 def test_idle_and_duplicate_terminal_events_are_quiet(recovery, tmp_path):
     with recovery.lane_store(tmp_path) as store:
         assert recovery.record_lane(store, "worker", "progress", 100, "") is None
         assert recovery.record_lane(store, "worker", "idle", 999, "irrelevant") is None
-        assert recovery.check_lanes(store, 1000) == [("worker", "nudge")]
+        assert recovery.check_lanes(store, 1000) == [("worker", "nudge", 1)]
         assert recovery.record_lane(store, "worker", "done", 1001, "Finished") == "Finished"
         assert recovery.record_lane(store, "worker", "done", 1002, "Duplicate") is None
         assert recovery.check_lanes(store, 3000) == []
@@ -245,3 +244,117 @@ def test_hooks_require_an_active_initiative(checkout):
     assert cli(checkout, "context", "--active") == ""
     activate(checkout, "one")
     assert "This initiative is inactive" in cli(checkout, "context", "--active")
+
+
+def test_superseded_attempt_cannot_reset_the_replacement_watchdog(recovery, tmp_path):
+    with recovery.lane_store(tmp_path) as store:
+        recovery.record_lane(store, "worker", "progress", 100, "", attempt=1)
+        assert recovery.check_lanes(store, 1000) == [("worker", "nudge", 1)]
+        assert recovery.check_lanes(store, 1900) == [("worker", "replace", 2)]
+        # The replaced attempt keeps reporting; none of it may touch attempt 2.
+        recovery.record_lane(store, "worker", "progress", 2000, "", attempt=1)
+        assert recovery.record_lane(store, "worker", "done", 2001, "Old result", attempt=1) is None
+        assert recovery.check_lanes(store, 2800) == [("worker", "nudge", 2)]
+        recovery.record_lane(store, "worker", "progress", 2900, "", attempt=2)
+        assert recovery.check_lanes(store, 3700) == []
+        assert recovery.record_lane(store, "worker", "done", 3701, "New", attempt=2) == "New"
+
+
+def test_lane_attempt_defaults_to_current_and_cli_prints_it(checkout):
+    state(checkout, "one", "x")
+    env = {"LEMELY_AGENT_INITIATIVE": "one"}
+    cli(checkout, "lane", "worker", "progress", extra_env=env)
+    cli(checkout, "lane", "worker", "progress", "--attempt", "1", extra_env=env)
+    assert cli(checkout, "lane", "worker", "done", "Fine", "--attempt", "2", extra_env=env) == ""
+    assert "Fine" in cli(checkout, "lane", "worker", "done", "Fine", extra_env=env)
+
+
+def test_lane_store_migrates_existing_database(recovery, tmp_path):
+    import sqlite3
+
+    with sqlite3.connect(tmp_path / "lanes.sqlite3") as old:
+        old.execute(
+            "CREATE TABLE lane (name TEXT PRIMARY KEY, progress REAL NOT NULL, "
+            "nudged REAL, terminal TEXT)"
+        )
+        old.execute("INSERT INTO lane VALUES ('worker', 100, NULL, NULL)")
+    with recovery.lane_store(tmp_path) as store:
+        assert recovery.check_lanes(store, 1000) == [("worker", "nudge", 1)]
+
+
+@pytest.mark.parametrize("agent", ["claude", "codex"])
+def test_copilot_hosted_claude_hooks_do_not_double_inject(checkout, agent):
+    state(checkout, "one", "Resume once")
+    activate(checkout, "one")
+    signal = json.dumps({"hook_event_name": "SessionStart", "session_id": "session_1"})
+    copilot = {"COPILOT_CLI": "1", "COPILOT_HOOK_DIR": str(checkout / ".claude")}
+    assert cli(checkout, "hook", agent, stdin=signal, extra_env=copilot) == ""
+    assert "Resume once" in cli(checkout, "hook", "copilot", stdin=signal, extra_env=copilot)
+    # A harness launched from a Copilot shell command has no hook marker and still injects.
+    assert "Resume once" in cli(
+        checkout, "hook", agent, stdin=signal, extra_env={"COPILOT_CLI": "1"}
+    )
+    assert "Resume once" in cli(checkout, "hook", agent, stdin=signal)
+
+
+def agy_signal(**extra):
+    return json.dumps(
+        {"hookEventName": "PreInvocation", "conversationId": "root", "initialNumSteps": 1, **extra}
+    )
+
+
+@pytest.mark.parametrize("extra", [{}, {"rootConversationId": "root"}])
+def test_agy_injects_for_root_with_or_without_root_id(checkout, extra):
+    state(checkout, "one", "Agy state")
+    activate(checkout, "one")
+    assert "Agy state" in cli(checkout, "hook", "agy", stdin=agy_signal(**extra))
+
+
+def test_agy_skips_child_conversations_when_root_id_is_present(checkout):
+    state(checkout, "one", "Agy state")
+    activate(checkout, "one")
+    child = agy_signal(conversationId="child", rootConversationId="root")
+    assert cli(checkout, "hook", "agy", stdin=child) == ""
+
+
+def run_failed_turn(recovery, tmp_path, attempt, reset):
+    with (
+        patch.object(recovery, "start_turn", return_value=(1, reset)),
+        patch.object(recovery, "schedule_resume", return_value=0) as schedule,
+    ):
+        code = recovery.run_turn(tmp_path, "one", "codex", SESSION, "Work", attempt=attempt)
+    return code, schedule
+
+
+def test_timed_resume_reschedules_after_another_quota_failure(recovery, tmp_path):
+    reset = datetime(2026, 12, 18, 12, tzinfo=UTC)
+    code, schedule = run_failed_turn(recovery, tmp_path, 1, reset)
+    assert code == 1
+    assert schedule.call_args.args[1:5] == ("one", "codex", SESSION, reset)
+    assert schedule.call_args.kwargs == {"attempt": 1}
+
+
+def test_timed_resume_stops_after_attempt_cap(recovery, tmp_path, capsys):
+    reset = datetime(2026, 12, 18, 12, tzinfo=UTC)
+    code, schedule = run_failed_turn(recovery, tmp_path, recovery.MAX_TIMED_RESUMES, reset)
+    assert code == 1
+    schedule.assert_not_called()
+    assert "blocked" in capsys.readouterr().err
+
+
+def test_timer_units_are_distinct_per_attempt_and_inherit_host_flag(recovery, checkout):
+    reset = datetime(2026, 12, 17, 23, 45, tzinfo=UTC)
+    with patch.object(recovery.shutil, "which", return_value="/usr/bin/codex"):
+        first = recovery.timer_args(checkout, "codex", SESSION, reset, reset.timestamp())
+        third = recovery.timer_args(checkout, "codex", SESSION, reset, reset.timestamp(), attempt=3)
+    unit = next(arg for arg in first if arg.startswith("--unit="))
+    assert f"{unit}-3" in third
+    assert "--setenv=LEMELY_RECOVERY_HOST=1" in third
+
+
+def test_timed_resume_runs_a_monitored_turn_and_counts_attempts(recovery, tmp_path):
+    with recovery.lane_store(tmp_path) as store:
+        assert recovery.next_resume_attempt(store, "codex", SESSION) == 1
+        assert recovery.next_resume_attempt(store, "codex", SESSION) == 2
+        recovery.reset_resume_attempts(store, "codex", SESSION)
+        assert recovery.next_resume_attempt(store, "codex", SESSION) == 1

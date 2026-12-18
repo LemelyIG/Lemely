@@ -25,6 +25,7 @@ from typing import Any
 AGENTS = ("claude", "codex", "opencode", "copilot", "agy")
 STATE_DIR = Path(".superpowers/sdd")
 STALL_SECONDS = 15 * 60
+MAX_TIMED_RESUMES = 5
 PROFILE_PATHS = (
     "XDG_CONFIG_HOME",
     "XDG_DATA_HOME",
@@ -139,6 +140,11 @@ def copilot_context(path: Path, event: str, payload: dict[str, Any]) -> dict[str
     return None
 
 
+def copilot_hosted() -> bool:
+    """True inside a hook launched by Copilot CLI (COPILOT_CLI is also set in its shell tool)."""
+    return os.environ.get("COPILOT_CLI") == "1" and bool(os.environ.get("COPILOT_HOOK_DIR"))
+
+
 def hook(
     agent: str,
     checkout: Path,
@@ -154,6 +160,9 @@ def hook(
         "copilot": {"SessionStart", "preCompact", "postToolUse"},
     }
     if event not in supported.get(agent, {"SessionStart"}):
+        return None
+    if agent != "copilot" and copilot_hosted():
+        # Copilot CLI also loads .claude/settings.json hooks; its own hook already injects.
         return None
     path = state_path(checkout, initiative, active=True)
     if path is None:
@@ -285,26 +294,32 @@ def ensure_session(agent: str, session: str) -> None:
             raise ValueError("OpenCode session is missing from the project session list")
 
 
-def run_turn(checkout: Path, initiative: str, agent: str, session: str, prompt: str) -> int:
+def run_turn(
+    checkout: Path, initiative: str, agent: str, session: str, prompt: str, *, attempt: int = 0
+) -> int:
+    """Run a monitored turn; `attempt` counts the timed resumes already used."""
     ensure_session(agent, session)
     code, reset = start_turn(resume_args(agent, session, prompt, machine=True), session)
-    if (
-        code > 0
-        and reset is not None
-        and schedule_resume(checkout, initiative, agent, session, reset)
-    ):
-        print("recovery: quota retry could not be queued", file=sys.stderr)
+    if code > 0 and reset is not None:
+        if attempt >= MAX_TIMED_RESUMES:
+            print(
+                f"recovery: blocked: quota limit persisted after {attempt} timed resumes; "
+                "operator attention needed",
+                file=sys.stderr,
+            )
+        elif schedule_resume(checkout, initiative, agent, session, reset, attempt=attempt):
+            print("recovery: quota retry could not be queued", file=sys.stderr)
     return code
 
 
 def schedule_resume(
-    checkout: Path, initiative: str, agent: str, session: str, reset: datetime
+    checkout: Path, initiative: str, agent: str, session: str, reset: datetime, *, attempt: int = 0
 ) -> int:
     if os.environ.get("LEMELY_RECOVERY_HOST") != "1":
         raise ValueError(
             "enable the user scheduler from an approved host shell with LEMELY_RECOVERY_HOST=1"
         )
-    command = timer_args(checkout, agent, session, reset, time.time())
+    command = timer_args(checkout, agent, session, reset, time.time(), attempt=attempt)
     if initiative:
         command.insert(
             command.index(sys.executable),
@@ -313,21 +328,26 @@ def schedule_resume(
     return subprocess.run(command, check=False).returncode
 
 
-def timer_unit(agent: str, session: str) -> str:
+def timer_unit(agent: str, session: str, attempt: int = 0) -> str:
     identity = f"{agent}\0{exact_session(agent, session)}"
-    return "lemely-recovery-" + hashlib.sha256(identity.encode()).hexdigest()[:24]
+    unit = "lemely-recovery-" + hashlib.sha256(identity.encode()).hexdigest()[:24]
+    # A rescheduling timed resume runs inside the previous unit, so each attempt needs its own.
+    return f"{unit}-{attempt}" if attempt else unit
 
 
 def cancel_timer(agent: str, session: str) -> int:
-    unit = timer_unit(agent, session) + ".timer"
     if not shutil.which("systemctl"):
         return 0
-    active = subprocess.run(["systemctl", "--user", "is-active", "--quiet", unit], check=False)
-    if active.returncode == 0:
-        return subprocess.run(["systemctl", "--user", "stop", unit], check=False).returncode
-    if active.returncode not in {3, 4}:
-        print("recovery: could not inspect the pending quota timer", file=sys.stderr)
-        return active.returncode
+    for attempt in range(MAX_TIMED_RESUMES + 1):
+        unit = timer_unit(agent, session, attempt) + ".timer"
+        active = subprocess.run(["systemctl", "--user", "is-active", "--quiet", unit], check=False)
+        if active.returncode == 0:
+            stopped = subprocess.run(["systemctl", "--user", "stop", unit], check=False)
+            if stopped.returncode:
+                return stopped.returncode
+        elif active.returncode not in {3, 4}:
+            print("recovery: could not inspect the pending quota timer", file=sys.stderr)
+            return active.returncode
     return 0
 
 
@@ -348,7 +368,9 @@ def session_lock(directory: Path, agent: str, session: str) -> Iterator[None]:
         yield
 
 
-def timer_args(checkout: Path, agent: str, session: str, reset: datetime, now: float) -> list[str]:
+def timer_args(
+    checkout: Path, agent: str, session: str, reset: datetime, now: float, *, attempt: int = 0
+) -> list[str]:
     session = exact_session(agent, session)
     if reset.tzinfo is None:
         raise ValueError("quota reset needs an explicit time zone")
@@ -357,7 +379,7 @@ def timer_args(checkout: Path, agent: str, session: str, reset: datetime, now: f
     delay = math.ceil(reset.timestamp() + 300 - now)
     if delay <= 0:
         raise ValueError("quota reset window expired; use a fresh provider reset")
-    unit = timer_unit(agent, session)
+    unit = timer_unit(agent, session, attempt)
     return [
         "systemd-run",
         "--user",
@@ -369,6 +391,8 @@ def timer_args(checkout: Path, agent: str, session: str, reset: datetime, now: f
         "--property=NoNewPrivileges=yes",
         f"--working-directory={checkout}",
         f"--setenv=PATH={os.environ.get('PATH', os.defpath)}",
+        # The host opt-in was checked when scheduling; the service may need to reschedule.
+        "--setenv=LEMELY_RECOVERY_HOST=1",
         *(
             f"--setenv={key}={Path(os.environ[key]).resolve()}"
             for key in PROFILE_PATHS
@@ -387,7 +411,13 @@ def lane_store(directory: Path) -> Iterator[sqlite3.Connection]:
     store = sqlite3.connect(directory / "lanes.sqlite3")
     try:
         store.execute("""CREATE TABLE IF NOT EXISTS lane (
-            name TEXT PRIMARY KEY, progress REAL NOT NULL, nudged REAL, terminal TEXT
+            name TEXT PRIMARY KEY, progress REAL NOT NULL, nudged REAL, terminal TEXT,
+            attempt INTEGER NOT NULL DEFAULT 1
+        )""")
+        if not any(column[1] == "attempt" for column in store.execute("PRAGMA table_info(lane)")):
+            store.execute("ALTER TABLE lane ADD COLUMN attempt INTEGER NOT NULL DEFAULT 1")
+        store.execute("""CREATE TABLE IF NOT EXISTS resume_attempts (
+            unit TEXT PRIMARY KEY, attempts INTEGER NOT NULL
         )""")
         store.execute("""CREATE TABLE IF NOT EXISTS agy_context (
             session TEXT PRIMARY KEY, digest TEXT NOT NULL, steps INTEGER NOT NULL
@@ -400,42 +430,67 @@ def lane_store(directory: Path) -> Iterator[sqlite3.Connection]:
         store.close()
 
 
+def next_resume_attempt(store: sqlite3.Connection, agent: str, session: str) -> int:
+    unit = timer_unit(agent, session)
+    store.execute(
+        "INSERT INTO resume_attempts VALUES (?, 1) "
+        "ON CONFLICT(unit) DO UPDATE SET attempts=attempts+1",
+        (unit,),
+    )
+    return store.execute("SELECT attempts FROM resume_attempts WHERE unit=?", (unit,)).fetchone()[0]
+
+
+def reset_resume_attempts(store: sqlite3.Connection, agent: str, session: str) -> None:
+    store.execute("DELETE FROM resume_attempts WHERE unit=?", (timer_unit(agent, session),))
+
+
 def record_lane(
-    store: sqlite3.Connection, lane: str, event: str, now: float, message: str
+    store: sqlite3.Connection,
+    lane: str,
+    event: str,
+    now: float,
+    message: str,
+    attempt: int | None = None,
 ) -> str | None:
-    if event == "idle":
+    row = store.execute("SELECT attempt FROM lane WHERE name=?", (lane,)).fetchone()
+    current = row[0] if row else (attempt or 1)
+    if event == "idle" or (attempt is not None and attempt != current):
+        # A superseded attempt must not touch the replacement's watchdog or terminal state.
         return None
     if event == "progress":
         store.execute(
-            """INSERT INTO lane (name, progress) VALUES (?, ?)
+            """INSERT INTO lane (name, progress, attempt) VALUES (?, ?, ?)
             ON CONFLICT(name) DO UPDATE SET progress=excluded.progress, nudged=NULL
             WHERE lane.terminal IS NULL AND excluded.progress > lane.progress""",
-            (lane, now),
+            (lane, now, current),
         )
         return None
     result = store.execute(
-        """INSERT INTO lane (name, progress, terminal) VALUES (?, ?, ?)
+        """INSERT INTO lane (name, progress, terminal, attempt) VALUES (?, ?, ?, ?)
         ON CONFLICT(name) DO UPDATE SET terminal=excluded.terminal WHERE lane.terminal IS NULL""",
-        (lane, now, event),
+        (lane, now, event, current),
     )
     if result.rowcount:
         return "\n".join(message.splitlines()[:9])[:4000]
     return None
 
 
-def check_lanes(store: sqlite3.Connection, now: float) -> list[tuple[str, str]]:
+def check_lanes(store: sqlite3.Connection, now: float) -> list[tuple[str, str, int]]:
     events = []
     rows = store.execute(
-        "SELECT name, progress, nudged FROM lane WHERE terminal IS NULL ORDER BY name"
+        "SELECT name, progress, nudged, attempt FROM lane WHERE terminal IS NULL ORDER BY name"
     )
-    for lane, progress, nudged in rows.fetchall():
+    for lane, progress, nudged, attempt in rows.fetchall():
         if nudged is None and now - progress >= STALL_SECONDS:
             store.execute("UPDATE lane SET nudged=? WHERE name=?", (now, lane))
-            events.append((lane, "nudge"))
+            events.append((lane, "nudge", attempt))
         elif nudged is not None and now - nudged >= STALL_SECONDS:
-            # Leave a replaced lane quiet until it shows fresh progress or reports its result.
-            store.execute("UPDATE lane SET nudged=? WHERE name=?", (math.inf, lane))
-            events.append((lane, "replace"))
+            # The replacement is a new attempt with its own stall clock.
+            store.execute(
+                "UPDATE lane SET attempt=attempt+1, progress=?, nudged=NULL WHERE name=?",
+                (now, lane),
+            )
+            events.append((lane, "replace", attempt + 1))
     return events
 
 
@@ -466,6 +521,7 @@ def parse_args() -> argparse.Namespace:
     lane.add_argument("name")
     lane.add_argument("event", choices=("progress", "idle", "done", "blocked"))
     lane.add_argument("message", nargs="?", default="")
+    lane.add_argument("--attempt", type=int, help="attempt number from the replace event")
     watch = commands.add_parser("watch", help="emit the first due watchdog events")
     watch.add_argument("--wait", action="store_true", help="wait until a watchdog event is due")
     return parser.parse_args()
@@ -506,21 +562,35 @@ def main() -> int:
         if args.command in {"run", "resume", "timed-resume"}:
             session = exact_session(args.agent, args.session)
             with session_lock(path.parent, args.agent, session):
-                if args.command != "timed-resume":
+                if args.command == "timed-resume":
+                    with lane_store(path.parent) as store:
+                        attempt = next_resume_attempt(store, args.agent, session)
+                else:
+                    attempt = 0
                     canceled = cancel_timer(args.agent, session)
                     if canceled:
                         return canceled
+                    with lane_store(path.parent) as store:
+                        reset_resume_attempts(store, args.agent, session)
                 if args.command == "run":
                     return run_turn(cwd, path.parent.name, args.agent, session, args.prompt)
-                ensure_session(args.agent, session)
                 prompt = f"{RECOVERY_PROMPT} State file: {path}"
-                return subprocess.run(
-                    resume_args(args.agent, session, prompt), check=False
-                ).returncode
+                if args.command == "resume":
+                    ensure_session(args.agent, session)
+                    return subprocess.run(
+                        resume_args(args.agent, session, prompt), check=False
+                    ).returncode
+                # A timed resume is monitored too, so a repeated quota limit reschedules it.
+                return run_turn(cwd, path.parent.name, args.agent, session, prompt, attempt=attempt)
         if args.command == "lane":
             with lane_store(path.parent) as store:
                 report = record_lane(
-                    store, identifier(args.name), args.event, time.time(), args.message
+                    store,
+                    identifier(args.name),
+                    args.event,
+                    time.time(),
+                    args.message,
+                    args.attempt,
                 )
             if report is not None:
                 print(f"{args.name} {args.event}")
@@ -530,13 +600,9 @@ def main() -> int:
         while True:
             with lane_store(path.parent) as store:
                 events = check_lanes(store, time.time())
-                live = store.execute(
-                    "SELECT 1 FROM lane WHERE terminal IS NULL "
-                    "AND (nudged IS NULL OR nudged < ?) LIMIT 1",
-                    (math.inf,),
-                ).fetchone()
-            for lane, event in events:
-                print(f"{event} {lane}", flush=True)
+                live = store.execute("SELECT 1 FROM lane WHERE terminal IS NULL LIMIT 1").fetchone()
+            for lane, event, attempt in events:
+                print(f"{event} {lane} attempt={attempt}", flush=True)
             if events or not args.wait or not live:
                 return 0
             time.sleep(15)
