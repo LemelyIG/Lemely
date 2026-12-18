@@ -277,20 +277,32 @@ SECRETS = [
     "ghp_" + "a1" * 12,
     "github_pat_11ABCDEFG_xyz",
     "AKIAABCDEFGHIJKLMNOP",
+    "AIza" + "b-" * 16,
+    "sk_live_abc123def456",
+    "pk_test_abc123def456",
+    "rk_live_abc123def456",
     "xoxb-123-456-abcdef",
     "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abc_def",
+    "user:p4ssw0rd@",
     "password=hunter2hunter",
     "API_KEY: s3cr3t",
+    '"api_key": "abcd1234efgh',
+    "'client_secret':'zz99yy88",
+    "Bearer abc.def_ghi-123.xyz",
     "Q" * 30,
+    "ab_cd-" * 6,
 ]
 
 
 @pytest.mark.parametrize("secret", SECRETS)
 def test_redaction_in_clip_and_normalize(mining, secret):
-    text = f"use {secret} for this"
+    text = (
+        f"use https://{secret}host for this" if secret.endswith("@") else f"use {secret} for this"
+    )
     assert secret not in mining.clip(text)
     assert secret.lower() not in mining.normalize(text)
     assert "[REDACTED]" in mining.clip(text)
+    assert secret not in mining.redact(text)
 
 
 def test_secrets_never_reach_report(mining, tmp_path):
@@ -311,8 +323,10 @@ def test_report_created_private_and_not_through_symlink(mining, tmp_path):
     out.parent.mkdir(parents=True)
     out.write_text("old")
     out.chmod(0o644)
+    out.parent.chmod(0o755)
     mining.write_private(out, "x")
     assert out.stat().st_mode & 0o777 == 0o600
+    assert out.parent.stat().st_mode & 0o777 == 0o700  # pre-existing leaf dir tightened
     fresh = tmp_path / "fresh/r.md"
     mining.write_private(fresh, "x")
     assert fresh.parent.stat().st_mode & 0o777 == 0o700

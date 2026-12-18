@@ -121,10 +121,16 @@ _SECRETS = re.compile(
     r"|gh[pousr]_[A-Za-z0-9]{20,}"
     r"|github_pat_\w+"
     r"|AKIA[0-9A-Z]{16}"
+    r"|AIza[\w-]{30,}"
+    r"|[sprk]k_(?:live|test)_\w+"
     r"|xox[abprs]-[\w-]+"
     r"|eyJ[\w-]+(?:\.[\w-]+){0,2}"
-    r"|(?i:\b[\w-]*(?:key|token|secret|passw(?:or)?d)\b)\s*[=:]\s*\S+"
+    r"|://[^/\s:@]+:[^@\s]+@"  # URL credentials
+    r"|(?i:bearer)\s+[\w.~+/=-]{8,}"
+    # key / token / secret / password followed by = or : (also JSON "api_key": "...")
+    r"|(?i:\b[\w-]*(?:key|token|secret|passw(?:or)?d)\b)[\"']?\s*[=:]\s*[\"']?[^\s\"',}]+"
     r"|\b[A-Za-z0-9]{24,}\b"
+    r"|(?<![\w-])[\w-]{32,}(?![\w-])"
 )
 
 
@@ -446,13 +452,14 @@ def collect_antigravity(home: Path, since: datetime) -> list[Session]:
                 lemely = True
             if d.get("source") == "SYSTEM_SDK" and _acp_child(body, sid):
                 parented = True
+            src, typ = d.get("source"), d.get("type")
+            if src == "USER_EXPLICIT" and typ == "USER_INPUT":
+                typed = True  # even outside the window: it makes the session user-driven
             if not in_window(ts, since):
                 continue
             seen = True
             s.start = s.start or ts
-            src, typ = d.get("source"), d.get("type")
             if src == "USER_EXPLICIT" and typ == "USER_INPUT":
-                typed = True
                 m = _REQ.search(body)
                 text = (m.group(1) if m else body).strip()
                 if keep_prompt(text):
@@ -608,7 +615,12 @@ def render(
 
 def write_private(path: Path, text: str) -> None:
     """Create the report owner-only from the first byte (no 0644 window, no symlink follow)."""
-    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    parent = path.parent
+    parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if parent.stat().st_uid == os.getuid():
+        parent.chmod(
+            0o700
+        )  # also tighten a pre-existing leaf dir (never someone else's, e.g. /tmp)
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as fh:
         os.fchmod(fh.fileno(), 0o600)  # tighten a pre-existing file before writing content
