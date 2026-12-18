@@ -187,6 +187,15 @@ def home(tmp_path):
             },
         ],
     )
+    # a parent echoes its children's tags: it must stay a main session with its prompts
+    echo = '<acp-session conversation_id="kid" parent="abc">'
+    write_jsonl(
+        logs / "transcript.jsonl",
+        [
+            {"source": "SYSTEM_SDK", "type": "SYSTEM_MESSAGE", "created_at": TS, "content": echo},
+            *rows_of(logs / "transcript.jsonl"),
+        ],
+    )
     child = tmp_path / ".gemini/antigravity-cli/brain/kid/.system_generated/logs"
     write_jsonl(
         child / "transcript.jsonl",
@@ -214,6 +223,10 @@ def home(tmp_path):
     return tmp_path
 
 
+def rows_of(path: Path) -> list[dict]:
+    return [json.loads(line) for line in path.read_text().splitlines() if line.startswith("{")]
+
+
 def run(mining, home, *extra):
     out = home / "out/report.md"
     assert mining.main(["--home", str(home), "--out", str(out), *extra]) == 0
@@ -231,7 +244,9 @@ def test_report_counts_clusters_and_filters(mining, home):
     assert "| 2 | 0 |" in rows["codex"]  # EasyMill filtered; worktree cwd kept
     assert "| 2 | 0 |" in rows["opencode"]  # legacy + v2 worktree session; other project filtered
     assert "`shell: blocked secrets`" in report
-    assert "| 1 | 1 |" in rows["antigravity"]  # child session counted as child, prompts dropped
+    assert (
+        "| 1 | 1 |" in rows["antigravity"]
+    )  # parent echoing a child tag stays main; child dropped
     assert "2x (2 sessions) `Bash: exit N at PATH N`" in report  # paths/numbers normalised
     assert "## Promotion candidates" in report
     promo = report.split("## Promotion candidates")[1]

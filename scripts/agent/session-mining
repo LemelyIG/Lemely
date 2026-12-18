@@ -405,7 +405,22 @@ def collect_opencode(home: Path, since: datetime) -> list[Session]:
     return out
 
 
-_ACP_PARENT = re.compile(r'<acp-session[^>]*\bparent="[^"]+"')
+_ACP_TAG = re.compile(r"<acp-session\b[^>]*>")
+_ACP_ATTR = re.compile(r'\b(conversation_id|parent)="([^"]*)"')
+
+
+def _acp_child(body: str, sid: str) -> bool:
+    """True when a SessionStart tag names THIS conversation with a parent.
+
+    A parent's transcript also echoes its children's tags, so the id must match.
+    """
+    for tag in _ACP_TAG.findall(body):
+        attrs = dict(_ACP_ATTR.findall(tag))
+        if attrs.get("conversation_id") == sid and attrs.get("parent"):
+            return True
+    return False
+
+
 _REQ = re.compile(r"<USER_REQUEST>\s*(.*?)\s*</USER_REQUEST>", re.S)
 
 
@@ -428,7 +443,7 @@ def collect_antigravity(home: Path, since: datetime) -> list[Session]:
             body = stringify(d.get("content", ""))
             if LEMELY_PATH.search(body):
                 lemely = True
-            if d.get("source") == "SYSTEM_SDK" and _ACP_PARENT.search(body):
+            if d.get("source") == "SYSTEM_SDK" and _acp_child(body, sid):
                 s.sub = True  # SessionStart hook names a parent conversation
             if not in_window(ts, since):
                 continue
