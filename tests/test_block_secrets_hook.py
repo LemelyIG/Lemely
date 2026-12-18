@@ -265,3 +265,22 @@ def test_patch_secret_path_blocked(operation):
 )
 def test_other_credential_paths(path):
     assert run("Read", file_path=path).returncode == 2
+
+
+@pytest.mark.parametrize("cmd", ["cat .*", "cat .??*", "grep -r KEY .*"])
+def test_hidden_secret_globs_blocked(cmd):
+    assert run("Bash", command=cmd).returncode == 2
+
+
+@pytest.mark.parametrize("field", ["command", "patchText"])
+def test_patch_alternate_field_blocked(field):
+    assert (
+        run(
+            "apply_patch", **{field: "*** Begin Patch\n*** Update File: .env\n*** End Patch"}
+        ).returncode
+        == 2
+    )
+
+
+def test_unknown_tool_path_with_spaces_blocked():
+    assert run("mcp__tokensave__tokensave_read", path="/home/u/My Repo/.env").returncode == 2
