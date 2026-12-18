@@ -14,7 +14,6 @@ import pytest
 
 AGENT = Path(__file__).resolve().parents[1] / "scripts/agent"
 SETUP = AGENT / "worktree-setup"
-INSTALL = AGENT / "install-worktree-hook"
 FAKE_TOKENSAVE = """#!/bin/sh
 echo "$PWD $*" >> "$FAKE_LOG"
 [ "$FAKE_RC" = "0" ] || { mkdir -p .tokensave; touch .tokensave/partial; exit "$FAKE_RC"; }
@@ -150,50 +149,6 @@ def test_missing_tokensave_and_opt_out_are_noops(repo, env, monkeypatch):
     assert subprocess.run(["which", "tokensave"], capture_output=True, check=False).returncode != 0
     assert setup(wt, "--wait").returncode == 0
     assert calls(env) == []
-
-
-def test_installer_keeps_existing_hook_and_is_idempotent(tmp_path):
-    hooks = tmp_path / "hooks"
-    hooks.mkdir()
-    hook = hooks / "post-checkout"
-    hook.write_text("#!/bin/sh\n# graphify-checkout-hook-start\necho graphify\n")
-    run = [sys.executable, str(INSTALL), "--hooks-dir", str(hooks)]
-    subprocess.run(run, check=True, capture_output=True)
-    first = hook.read_text()
-    subprocess.run(run, check=True, capture_output=True)
-    assert hook.read_text() == first
-    assert first.startswith("#!/bin/sh\n# lemely-worktree-setup-start")
-    assert first.count("lemely-worktree-setup-start") == 1
-    assert first.endswith("echo graphify\n")
-    assert os.access(hook, os.X_OK)
-    subprocess.run([*run, "--uninstall"], check=True, capture_output=True)
-    assert hook.read_text() == "#!/bin/sh\n# graphify-checkout-hook-start\necho graphify\n"
-
-
-def test_installer_creates_missing_hook(tmp_path):
-    subprocess.run(
-        [sys.executable, str(INSTALL), "--hooks-dir", str(tmp_path / "h")],
-        check=True,
-        capture_output=True,
-    )
-    assert (tmp_path / "h/post-checkout").read_text().startswith("#!/bin/sh\n")
-
-
-def test_installed_hook_indexes_new_worktree_end_to_end(repo, env, tmp_path):
-    (repo / "scripts/agent").mkdir(parents=True)
-    (repo / "scripts/agent/worktree-setup").write_text(SETUP.read_text())
-    hooks = tmp_path / "shared-hooks"
-    subprocess.run(["git", "-C", str(repo), "config", "core.hooksPath", str(hooks)], check=True)
-    subprocess.run(
-        [sys.executable, str(INSTALL), "--hooks-dir", str(hooks)], check=True, capture_output=True
-    )
-    wt = add_worktree(repo, "fresh")
-    assert wait_for(lambda: (wt / ".tokensave/tokensave.db").is_file())
-    # An ordinary branch switch is not a new worktree and must not trigger anything.
-    count = len(calls(env))
-    subprocess.run(["git", "-C", str(wt), "checkout", "-q", "-b", "other"], check=True)
-    time.sleep(0.5)
-    assert len(calls(env)) == count
 
 
 @pytest.fixture

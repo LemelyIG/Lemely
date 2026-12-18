@@ -2,8 +2,7 @@
 """Give a linked Git worktree its own tokensave index; idempotent and never blocks.
 
 tokensave does not walk up to the main checkout, so every call in a fresh worktree fails
-until `tokensave init` has run there. Safe to call from git hooks and agent session starts:
-the main checkout, indexed worktrees and machines without tokensave are skipped, and the
+until `tokensave init` has run there. Run by the session-start hook, or by hand with --wait. The main checkout, indexed worktrees and machines without tokensave are skipped, and the
 index is built by a detached child (about a minute) whose output goes to the log.
 """
 
@@ -125,7 +124,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("path", nargs="?", default=".", help="worktree path (default: cwd)")
     parser.add_argument("--wait", action="store_true", help="index in the foreground")
-    parser.add_argument("--hook", action="store_true", help="called from git: ignore git's args")
+    parser.add_argument(
+        "--hook", action="store_true", help="called from a session-start hook: use the cwd"
+    )
     args, _ = parser.parse_known_args()
     if args.hook:
         args.path = "."
