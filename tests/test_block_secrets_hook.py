@@ -364,3 +364,15 @@ def test_agy_malformed_input_emits_nothing():
     )
     assert result.returncode == 0
     assert result.stdout == ""
+
+
+def test_agy_post_parse_exception_emits_nothing():
+    result = subprocess.run(  # noqa: S603
+        [sys.executable, str(HOOK), "agy"],
+        input=json.dumps({"toolCall": "x"}),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0
+    assert result.stdout == ""
