@@ -123,6 +123,10 @@ Written by the lead at every phase change and before any compaction.
 - ask **immediately, one at a time**, as soon as a decision blocks work, with lettered options and a recommendation. Lanes that don't depend on the decision keep running.
 - TaskList shows only open + in-progress.
 
+### 4.4 Monthly session mining
+- Run `scripts/agent/session-mining` monthly (default last 31 days, `--since YYYY-MM-DD`). It reads Claude Code, Codex, OpenCode and Antigravity Lemely sessions read-only and writes a private report to `~/.local/share/lemely/session-mining/YYYY-MM.md` (never commit it).
+- Any rule or correction repeated 2+ times (the report's promotion candidates) is promoted into AGENTS.md, a skill or memory, after asking where to save it.
+
 ---
 
 ## 5. PR / CI / merge

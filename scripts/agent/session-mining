@@ -1,0 +1,560 @@
+#!/usr/bin/env python3
+"""Mine local agent sessions for repeated corrections and tool errors.
+
+Reads (read-only) Lemely sessions from Claude Code, Codex, OpenCode and
+Antigravity, and writes a private markdown report outside the repo to
+~/.local/share/lemely/session-mining/YYYY-MM.md. Never commit that report.
+
+Usage: scripts/agent/session-mining [--since YYYY-MM-DD | --days N]
+       [--min-count 2] [--out PATH] [--home DIR]
+"""
+
+from __future__ import annotations
+
+import argparse
+import collections
+import contextlib
+import glob
+import json
+import os
+import re
+import sqlite3
+import sys
+import time
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterator
+
+LEMELY = "Code/Lemely"
+TOOLS = ("claude", "codex", "opencode", "antigravity")
+
+# User text that is harness-injected rather than typed by the user.
+NOISE = re.compile(
+    r"^(<system-reminder>|<local-command|<command-name>|<task-notification>|<environment_context>"
+    r"|<user_action>|<SYSTEM_MESSAGE>|Caveat:|\[Request interrupted|\[Message\]|# AGENTS\.md"
+    r"|The following is a <SYSTEM_MESSAGE>|You have just started|<INSTRUCTIONS>|<acp-session"
+    r"|<send_user_message|\[\{\"answer\"|<command-message>"
+    r"|Another Claude session sent|<teammate-message"
+    r"|Do not use any tools\. If your context)",
+    re.I,
+)
+# Wording that signals a correction or standing instruction.
+DIRECTIVE = re.compile(
+    r"\b(never|always|don'?t|do not|must|stop|instead|i said|i told you|wrong|not what|"
+    r"again|should(?:n'?t)?|make sure|remember|keep|avoid|only|without asking|from now on)\b",
+    re.I,
+)
+MAX_PROMPT = 1500  # longer texts are pasted briefs/logs, not corrections
+MAX_SENTENCE = 300
+KEY_LEN = 160
+
+
+@dataclass
+class Session:
+    tool: str
+    sid: str
+    start: datetime | None = None
+    sub: bool = False  # subagent/child session: errors count, prompts do not
+    prompts: list[tuple[datetime | None, str]] = field(default_factory=list)
+    errors: list[tuple[str, str]] = field(default_factory=list)  # (tool name, text)
+    interrupts: int = 0
+
+
+# --------------------------------------------------------------------------- helpers
+
+
+def parse_ts(value: object) -> datetime | None:
+    if value is None:
+        return None
+    try:
+        if isinstance(value, (int, float)):
+            return datetime.fromtimestamp(value / 1000 if value > 1e11 else value, UTC)
+        return datetime.fromisoformat(str(value).replace("Z", "+00:00")).astimezone(UTC)
+    except (ValueError, OSError, OverflowError):
+        return None
+
+
+def jsonl(path: str, want: Callable[[str], bool] | None = None) -> Iterator[dict]:
+    """Yield dict rows; `want` can reject a raw line before the (costly) JSON parse."""
+    try:
+        with open(path, encoding="utf-8", errors="ignore") as fh:
+            for line in fh:
+                if want is not None and not want(line):
+                    continue
+                try:
+                    d = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(d, dict):
+                    yield d
+    except OSError:
+        return
+
+
+def recent(path: str, since: datetime) -> bool:
+    try:
+        return os.path.getmtime(path) >= since.timestamp()
+    except OSError:
+        return False
+
+
+def in_window(ts: datetime | None, since: datetime) -> bool:
+    return ts is None or ts >= since
+
+
+_PATH = re.compile(r"(?:/[\w.@+-]+){2,}")
+_URL = re.compile(r"https?://\S+")
+_HEX = re.compile(r"\b[0-9a-f]{7,}\b|\b[0-9a-f]{8}-[0-9a-f-]{27,}\b", re.I)
+_NUM = re.compile(r"\b\d+\b")
+_WS = re.compile(r"\s+")
+
+
+def normalize(text: str, limit: int = KEY_LEN) -> str:
+    t = _URL.sub("URL", text.lower())
+    t = _PATH.sub("PATH", t)
+    t = _HEX.sub("HEX", t)
+    t = _NUM.sub("N", t)
+    t = re.sub(r"[^\w\s]", " ", t)
+    return _WS.sub(" ", t).strip()[:limit]
+
+
+def clip(text: str, n: int = 140) -> str:
+    t = _WS.sub(" ", text).strip()
+    return t if len(t) <= n else t[: n - 1] + "..."
+
+
+def keep_prompt(text: str) -> bool:
+    t = text.strip()
+    return bool(t) and len(t) <= MAX_PROMPT and not NOISE.match(t)
+
+
+def stringify(value: object) -> str:
+    if isinstance(value, str):
+        return value
+    try:
+        return json.dumps(value, ensure_ascii=False)
+    except (TypeError, ValueError):
+        return str(value)
+
+
+# --------------------------------------------------------------------------- collectors
+
+
+def _claude_wanted(line: str) -> bool:
+    """Cheap raw-line filter: transcripts are GBs, mostly tool output we never read."""
+    if '"type":"assistant"' in line:
+        return '"tool_use"' in line
+    if '"type":"user"' in line:
+        return '"tool_result"' not in line or '"is_error":true' in line
+    return False
+
+
+def collect_claude(home: Path, since: datetime) -> list[Session]:
+    out: list[Session] = []
+    for proj in sorted(glob.glob(str(home / ".claude/projects/-home-*-Code-Lemely*"))):
+        for path in glob.glob(proj + "/**/*.jsonl", recursive=True):
+            if not recent(path, since):
+                continue
+            sub = "/subagents/" in path
+            s = Session("claude", Path(path).stem, sub=sub)
+            names: dict[str, str] = {}
+            seen = False
+            for d in jsonl(path, _claude_wanted):
+                ts = parse_ts(d.get("timestamp"))
+                if not in_window(ts, since):
+                    continue
+                seen = True
+                s.start = s.start or ts
+                msg = d.get("message") or {}
+                content = msg.get("content")
+                if d.get("type") == "assistant" and isinstance(content, list):
+                    for c in content:
+                        if isinstance(c, dict) and c.get("type") == "tool_use":
+                            names[c.get("id", "")] = c.get("name", "?")
+                elif d.get("type") == "user":
+                    texts, is_result = [], False
+                    for c in content if isinstance(content, list) else []:
+                        if not isinstance(c, dict):
+                            continue
+                        if c.get("type") == "tool_result":
+                            is_result = True
+                            if c.get("is_error"):
+                                s.errors.append(
+                                    (
+                                        names.get(c.get("tool_use_id", ""), "?"),
+                                        stringify(c.get("content")),
+                                    )
+                                )
+                        elif c.get("type") == "text":
+                            texts.append(c.get("text", ""))
+                    if isinstance(content, str):
+                        texts.append(content)
+                    text = "\n".join(texts).strip()
+                    if "[Request interrupted" in text:
+                        s.interrupts += 1
+                    if (
+                        is_result
+                        or sub
+                        or d.get("isMeta")
+                        or d.get("isSidechain")
+                        or d.get("isCompactSummary")
+                        or not keep_prompt(text)
+                    ):
+                        continue
+                    s.prompts.append((ts, text))
+            if seen:
+                out.append(s)
+    return out
+
+
+_EXIT = re.compile(r"(?:exit(?:ed)? (?:with )?code|exit code)[:= ]+([1-9]\d*)", re.I)
+
+
+def collect_codex(home: Path, since: datetime) -> list[Session]:
+    out: list[Session] = []
+    for path in glob.glob(str(home / ".codex/sessions/**/*.jsonl"), recursive=True):
+        if not recent(path, since):
+            continue
+        s = Session("codex", Path(path).stem)
+        names: dict[str, str] = {}
+        cwd = None
+        texts: set[str] = set()
+        events = []
+        for d in jsonl(path):
+            p = d.get("payload") or {}
+            if cwd is None and p.get("cwd"):
+                cwd = p["cwd"]
+            events.append((d, p))
+        if not cwd or LEMELY not in cwd:
+            continue
+        seen = False
+        for d, p in events:
+            ts = parse_ts(d.get("timestamp"))
+            if not in_window(ts, since):
+                continue
+            seen = True
+            s.start = s.start or ts
+            et, pt = d.get("type"), p.get("type")
+            if et == "response_item" and pt in ("function_call", "custom_tool_call"):
+                names[p.get("call_id", "")] = p.get("name", "?")
+            elif et == "response_item" and pt in (
+                "function_call_output",
+                "custom_tool_call_output",
+            ):
+                out_text = stringify(p.get("output"))
+                if _EXIT.search(out_text) or out_text.lstrip().lower().startswith("error"):
+                    s.errors.append((names.get(p.get("call_id", ""), "?"), out_text))
+            elif et == "event_msg" and pt == "mcp_tool_call_end":
+                res = p.get("result") or {}
+                if isinstance(res, dict) and "Err" in res:
+                    inv = p.get("invocation") or {}
+                    s.errors.append(
+                        (
+                            f"mcp:{inv.get('server', '?')}.{inv.get('tool', '?')}",
+                            stringify(res["Err"]),
+                        )
+                    )
+            elif et == "event_msg" and pt == "turn_aborted":
+                s.interrupts += 1
+            elif et == "event_msg" and pt == "user_message":
+                texts.add(str(p.get("message", "")).strip())
+                if keep_prompt(str(p.get("message", ""))):
+                    s.prompts.append((ts, str(p["message"]).strip()))
+            elif et == "response_item" and pt == "message" and p.get("role") == "user":
+                body = "\n".join(
+                    c.get("text", "") for c in p.get("content") or [] if isinstance(c, dict)
+                ).strip()
+                if body not in texts and keep_prompt(body):
+                    texts.add(body)
+                    s.prompts.append((ts, body))
+        if seen:
+            out.append(s)
+    return out
+
+
+def _ro_connect(db: Path) -> sqlite3.Connection:
+    con = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=5)
+    con.execute("PRAGMA query_only = ON")
+    return con
+
+
+def collect_opencode(home: Path, since: datetime) -> list[Session]:
+    db = home / ".local/share/opencode/opencode.db"
+    if not db.exists():
+        return []
+    out: list[Session] = []
+    try:
+        con = _ro_connect(db)
+        rows = con.execute(
+            "SELECT s.id, s.parent_id, s.time_created FROM session s "
+            "LEFT JOIN project p ON p.id = s.project_id "
+            "WHERE s.time_updated >= ? AND (s.directory LIKE ? OR p.worktree LIKE ?)",
+            (int(since.timestamp() * 1000), f"%{LEMELY}%", f"%{LEMELY}%"),
+        ).fetchall()
+        for sid, parent, created in rows:
+            s = Session("opencode", sid, start=parse_ts(created), sub=bool(parent))
+            roles = {}
+            for mid, data in con.execute(
+                "SELECT id, data FROM message WHERE session_id = ?", (sid,)
+            ):
+                with contextlib.suppress(ValueError):
+                    roles[mid] = json.loads(data).get("role")
+            for mid, tcreated, data in con.execute(
+                "SELECT message_id, time_created, data FROM part "
+                "WHERE session_id = ? ORDER BY time_created",
+                (sid,),
+            ):
+                ts = parse_ts(tcreated)
+                if not in_window(ts, since):
+                    continue
+                try:
+                    part = json.loads(data)
+                except ValueError:
+                    continue
+                if part.get("type") == "text" and roles.get(mid) == "user" and not s.sub:
+                    text = str(part.get("text", "")).strip()
+                    if keep_prompt(text):
+                        s.prompts.append((ts, text))
+                elif part.get("type") == "tool":
+                    st = part.get("state") or {}
+                    if st.get("status") == "error":
+                        s.errors.append((part.get("tool", "?"), stringify(st.get("error"))))
+            out.append(s)
+        con.close()
+    except sqlite3.Error as exc:
+        print(f"session-mining: opencode skipped ({exc})", file=sys.stderr)
+    return out
+
+
+_REQ = re.compile(r"<USER_REQUEST>\s*(.*?)\s*</USER_REQUEST>", re.S)
+
+
+def collect_antigravity(home: Path, since: datetime) -> list[Session]:
+    paths = glob.glob(
+        str(home / ".gemini/antigravity/brain/*/.system_generated/logs/transcript.jsonl")
+    )
+    paths += glob.glob(
+        str(home / ".gemini/antigravity-cli/brain/*/.system_generated/logs/transcript.jsonl")
+    )
+    out: list[Session] = []
+    for path in paths:
+        if not recent(path, since):
+            continue
+        sid = Path(path).parents[2].name
+        s = Session("antigravity", sid)
+        lemely = seen = False
+        for d in jsonl(path):
+            ts = parse_ts(d.get("created_at"))
+            body = stringify(d.get("content", ""))
+            if LEMELY in body:
+                lemely = True
+            if not in_window(ts, since):
+                continue
+            seen = True
+            s.start = s.start or ts
+            src, typ = d.get("source"), d.get("type")
+            if src == "USER_EXPLICIT" and typ == "USER_INPUT":
+                m = _REQ.search(body)
+                text = (m.group(1) if m else body).strip()
+                if keep_prompt(text):
+                    s.prompts.append((ts, text))
+            elif d.get("status") in ("ERROR", "INVALID") and d.get("error"):
+                s.errors.append((f"ag:{typ}", stringify(d["error"])))
+            elif typ == "ERROR_MESSAGE" and d.get("error"):
+                s.errors.append(("ag:ERROR_MESSAGE", stringify(d["error"])))
+        if lemely and seen:
+            out.append(s)
+    return out
+
+
+COLLECTORS = {
+    "claude": collect_claude,
+    "codex": collect_codex,
+    "opencode": collect_opencode,
+    "antigravity": collect_antigravity,
+}
+
+
+# --------------------------------------------------------------------------- analysis
+
+
+def error_signature(tool: str, text: str) -> str:
+    lines = [ln for ln in re.sub(r"</?tool_use_error>", "", text).splitlines() if ln.strip()]
+    if len(lines) > 1 and re.fullmatch(r"\s*exit code:? ?\d+\s*", lines[0], re.I):
+        lines = lines[1:]  # the bare exit-code line says nothing; the next line is the cause
+    first = lines[0] if lines else text
+    return f"{tool}: {normalize(first, 110)}"
+
+
+def sentences(text: str) -> Iterator[str]:
+    for part in re.split(r"(?<=[.!?])\s+|\n+", text):
+        part = part.strip().lstrip("-* ")
+        if 12 <= len(part) <= MAX_SENTENCE:
+            yield part
+
+
+@dataclass
+class Cluster:
+    count: int = 0
+    sessions: set = field(default_factory=set)
+    examples: list[str] = field(default_factory=list)
+
+    def add(self, sid: str, example: str) -> None:
+        self.count += 1
+        self.sessions.add(sid)
+        ex = clip(example)
+        if len(self.examples) < 2 and ex not in self.examples:
+            self.examples.append(ex)
+
+
+def analyse(
+    sessions: list[Session],
+) -> tuple[dict[str, Cluster], dict[str, Cluster], dict[str, Cluster]]:
+    errors: dict[str, Cluster] = collections.defaultdict(Cluster)
+    prompts: dict[str, Cluster] = collections.defaultdict(Cluster)  # whole repeated prompts
+    directives: dict[str, Cluster] = collections.defaultdict(
+        Cluster
+    )  # repeated directive sentences
+    for s in sessions:
+        for tool, text in s.errors:
+            errors[error_signature(tool, text)].add(s.sid, text)
+        for _, text in s.prompts:
+            key = normalize(text)
+            if len(key) >= 8:
+                prompts[key].add(s.sid, text)
+            for sent in sentences(text):
+                if DIRECTIVE.search(sent):
+                    k = normalize(sent, 200)
+                    if len(k) >= 12:
+                        directives[k].add(s.sid, sent)
+    return errors, prompts, directives
+
+
+def render(
+    sessions: list[Session],
+    since: datetime,
+    now: datetime,
+    min_count: int,
+    errors: dict[str, Cluster],
+    prompts: dict[str, Cluster],
+    directives: dict[str, Cluster],
+    stores: dict[str, str],
+) -> str:
+    L = [
+        f"# Lemely session mining {now:%Y-%m}",
+        "",
+        f"Window: {since:%Y-%m-%d} -> {now:%Y-%m-%d} (generated {now:%Y-%m-%d %H:%M}Z). "
+        "Private: contains user text; do not commit or share.",
+        "",
+        "## Sessions per tool",
+        "",
+        "| tool | store | sessions | subagent/child | user prompts | tool errors | interrupts |",
+        "| --- | --- | ---: | ---: | ---: | ---: | ---: |",
+    ]
+    for tool in TOOLS:
+        ss = [s for s in sessions if s.tool == tool]
+        L.append(
+            f"| {tool} | {stores[tool]} | {sum(not s.sub for s in ss)} | {sum(s.sub for s in ss)} "
+            f"| {sum(len(s.prompts) for s in ss)} | {sum(len(s.errors) for s in ss)} "
+            f"| {sum(s.interrupts for s in ss)} |"
+        )
+
+    def top(clusters: dict[str, Cluster], n: int, floor: int = 1) -> list[tuple[str, Cluster]]:
+        return sorted(
+            ((k, c) for k, c in clusters.items() if c.count >= floor),
+            key=lambda kc: (-kc[1].count, kc[0]),
+        )[:n]
+
+    L += ["", "## Top tool-error signatures", ""]
+    rows = top(errors, 20)
+    if not rows:
+        L.append("None.")
+    for sig, c in rows:
+        L.append(f"- {c.count}x ({len(c.sessions)} sessions) `{sig}`")
+
+    def section(title: str, clusters: dict[str, Cluster], n: int) -> None:
+        L.extend(["", f"## {title}", ""])
+        rows = top(clusters, n, min_count)
+        if not rows:
+            L.append("None.")
+        for _, c in rows:
+            L.append(f"- {c.count}x ({len(c.sessions)} sessions)")
+            L.extend(f'  - "{e}"' for e in c.examples)
+
+    section(f"Repeated user instructions (whole prompts, count >= {min_count})", prompts, 30)
+    section(f"Repeated corrections / directives (sentences, count >= {min_count})", directives, 40)
+
+    # Promotion candidates: directive sentences repeated across >= min_count sessions,
+    # plus whole-prompt repeats that also read as directives.
+    cands = {k: c for k, c in directives.items() if c.count >= min_count}
+    for k, c in prompts.items():
+        if c.count >= min_count and any(DIRECTIVE.search(e) for e in c.examples):
+            cands.setdefault(k, c)
+    L.extend(["", f"## Promotion candidates (count >= {min_count})", ""])
+    ranked = top(cands, 25)
+    if not ranked:
+        L.append("None.")
+    for i, (_, c) in enumerate(ranked, 1):
+        L.append(f"{i}. {c.count}x / {len(c.sessions)} sessions")
+        L.extend(f'   - "{e}"' for e in c.examples)
+    L.append("")
+    return "\n".join(L)
+
+
+# --------------------------------------------------------------------------- main
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--since", help="start date YYYY-MM-DD (default: 31 days ago)")
+    ap.add_argument("--days", type=int, default=31, help="window length when --since is absent")
+    ap.add_argument("--min-count", type=int, default=2)
+    ap.add_argument(
+        "--out", help="report path (default ~/.local/share/lemely/session-mining/YYYY-MM.md)"
+    )
+    ap.add_argument("--home", default=os.path.expanduser("~"), help=argparse.SUPPRESS)
+    ap.add_argument("--tools", default=",".join(TOOLS), help="comma list to include")
+    args = ap.parse_args(argv)
+
+    now = datetime.now(UTC)
+    if args.since:
+        since = datetime.fromisoformat(args.since).replace(tzinfo=UTC)
+    else:
+        since = now - timedelta(days=args.days)
+    home = Path(args.home)
+    wanted = [t for t in args.tools.split(",") if t in COLLECTORS]
+
+    started = time.monotonic()
+    sessions: list[Session] = []
+    stores: dict[str, str] = {}
+    for tool in TOOLS:
+        if tool not in wanted:
+            stores[tool] = "skipped"
+            continue
+        try:
+            got = COLLECTORS[tool](home, since)
+            stores[tool] = "ok" if got else "none in window"
+        except Exception as exc:  # one broken store must not sink the report
+            print(f"session-mining: {tool} failed: {exc!r}", file=sys.stderr)
+            got, stores[tool] = [], "error"
+        sessions += got
+
+    report = render(sessions, since, now, args.min_count, *analyse(sessions), stores)
+    out = (
+        Path(args.out)
+        if args.out
+        else home / ".local/share/lemely/session-mining" / f"{now:%Y-%m}.md"
+    )
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(report, encoding="utf-8")
+    out.chmod(0o600)
+    print(f"{out} ({len(sessions)} sessions, {time.monotonic() - started:.1f}s)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
