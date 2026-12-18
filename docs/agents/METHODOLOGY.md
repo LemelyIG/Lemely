@@ -29,6 +29,7 @@ flowchart LR
 - Read the initiative **state file** if one exists; otherwise create it.
 - Check `git status`, open PRs owned by this initiative, running worktrees.
 - List applicable skills .
+- Once per machine: `scripts/agent/install-worktree-hook` (local post-checkout hook; each new worktree then indexes itself with tokensave in the background via `scripts/agent/worktree-setup`).
 - Every tool is used interchangeably, so the method has to work in all of them. The core lives in portable files (AGENTS.md and STATE.md); hooks are per-tool adapters on top of that and nothing depends on them.
 
 ### 2.2 Plan

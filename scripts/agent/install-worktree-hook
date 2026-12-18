@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+"""Install (or remove) the post-checkout hook that runs worktree-setup for new worktrees.
+
+The hook goes into the hooks directory Git actually uses (core.hooksPath is honored), so it
+covers every worktree however it is created. It is local to this machine and is never
+committed. Existing hook content, such as graphify's, is kept; re-running updates the block.
+"""
+
+# Fixed argument lists, no shell.
+# ruff: noqa: S607
+
+import argparse
+import os
+import re
+import stat
+import subprocess
+import sys
+from pathlib import Path
+
+START = "# lemely-worktree-setup-start (scripts/agent/install-worktree-hook)"
+END = "# lemely-worktree-setup-end"
+BLOCK = f"""{START}
+# A new worktree is checked out from the all-zero commit; index it in the background.
+case "$1" in *[!0]*) ;; *)
+  _lws_common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)
+  for _lws in "${{_lws_common%/.git}}/scripts/agent/worktree-setup" \\
+              "$(git rev-parse --show-toplevel 2>/dev/null)/scripts/agent/worktree-setup"; do
+    if [ -f "$_lws" ]; then python3 "$_lws" --hook </dev/null >/dev/null 2>&1; break; fi
+  done ;;
+esac
+{END}
+"""
+PATTERN = re.compile(rf"{re.escape(START)}.*?{re.escape(END)}\n?", re.DOTALL)
+
+
+def hooks_dir() -> Path:
+    result = subprocess.run(
+        ("git", "rev-parse", "--path-format=absolute", "--git-path", "hooks"),
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    if result.returncode:
+        raise SystemExit(f"not in a Git repository: {result.stderr.strip()}")
+    return Path(result.stdout.strip())
+
+
+def render(existing: str | None, install: bool) -> str:
+    text = PATTERN.sub("", existing or "")
+    if not install:
+        return text
+    if not text.startswith("#!"):
+        text = "#!/bin/sh\n" + text
+    first, _, rest = text.partition("\n")
+    return f"{first}\n{BLOCK}{rest}"
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--uninstall", action="store_true", help="remove the block")
+    parser.add_argument("--hooks-dir", type=Path, help="override the hooks directory")
+    args = parser.parse_args()
+    hook = (args.hooks_dir or hooks_dir()) / "post-checkout"
+    existing = hook.read_text(encoding="utf-8") if hook.exists() else None
+    if args.uninstall and existing is None:
+        print(f"nothing to remove: {hook}")
+        return 0
+    text = render(existing, not args.uninstall)
+    hook.parent.mkdir(parents=True, exist_ok=True)
+    temp = hook.with_name(f".post-checkout.{os.getpid()}.tmp")
+    temp.write_text(text, encoding="utf-8")
+    mode = hook.stat().st_mode if hook.exists() else 0o644
+    temp.chmod(mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    temp.replace(hook)
+    print(f"{'removed from' if args.uninstall else 'installed in'} {hook}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

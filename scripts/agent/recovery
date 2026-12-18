@@ -17,7 +17,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -175,6 +175,22 @@ def hook(
     if agent == "agy":
         return agy_context(path, text, payload)
     return {"hookSpecificOutput": {"hookEventName": event, "additionalContext": text}}
+
+
+def start_worktree_setup(cwd: Path) -> None:
+    """Index a fresh worktree with tokensave; the helper detaches and skips quickly otherwise."""
+    helper = Path(__file__).resolve().with_name("worktree-setup")
+    if not helper.is_file():
+        return
+    with suppress(OSError):
+        subprocess.Popen(
+            [sys.executable, str(helper), "--hook"],
+            cwd=cwd,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
 
 
 def exact_session(agent: str, session: str) -> str:
@@ -613,6 +629,8 @@ def main() -> int:
     cwd = Path.cwd()
     try:
         if args.command == "hook":
+            if args.event not in {"preCompact", "postToolUse"}:
+                start_worktree_setup(cwd)
             payload = json.load(sys.stdin)
             if not isinstance(payload, dict):
                 raise ValueError("expected an object from the hook")
