@@ -290,7 +290,7 @@ SECRETS = [
     "'client_secret':'zz99yy88",
     "Bearer abc.def_ghi-123.xyz",
     "Q" * 30,
-    "ab_cd-" * 6,
+    "ab_c1-" * 6,
 ]
 
 
@@ -326,7 +326,9 @@ def test_report_created_private_and_not_through_symlink(mining, tmp_path):
     out.parent.chmod(0o755)
     mining.write_private(out, "x")
     assert out.stat().st_mode & 0o777 == 0o600
-    assert out.parent.stat().st_mode & 0o777 == 0o700  # pre-existing leaf dir tightened
+    assert out.parent.stat().st_mode & 0o777 == 0o755  # a chosen dir is never chmod-ed
+    mining.write_private(out, "x", tighten=True)
+    assert out.parent.stat().st_mode & 0o777 == 0o700  # the default report dir is tightened
     fresh = tmp_path / "fresh/r.md"
     mining.write_private(fresh, "x")
     assert fresh.parent.stat().st_mode & 0o777 == 0o700
@@ -357,3 +359,27 @@ def test_lemely_path_is_anchored(mining):
     assert match("/home/sico/Code/Lemely") and match("/home/sico/Code/Lemely/x")
     assert match("/home/sico/.codex/worktrees/3bae/Lemely")
     assert not match("/home/sico/Code/LemelyOld") and not match("/home/sico/Code/Lemely-old/x")
+
+
+def test_out_flag_never_chmods_existing_dir_but_default_dir_is_tightened(mining, tmp_path):
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    shared.chmod(0o755)
+    assert mining.main(["--home", str(tmp_path), "--out", str(shared / "r.md"), "--tools", ""]) == 0
+    assert shared.stat().st_mode & 0o777 == 0o755
+    default = tmp_path / ".local/share/lemely/session-mining"
+    default.mkdir(parents=True)
+    default.chmod(0o755)
+    assert mining.main(["--home", str(tmp_path), "--tools", ""]) == 0
+    assert default.stat().st_mode & 0o777 == 0o700
+
+
+def test_long_identifiers_without_digits_survive_redaction(mining):
+    names = [
+        "test_report_created_private_and_not_through_symlink",
+        "feat/session-mining-redaction-extra-long-name",
+        "docs/agents/METHODOLOGY-monthly-session-mining-pointer.md",
+    ]
+    for name in names:
+        assert "[REDACTED]" not in mining.clip(f"see {name} please"), name
+    assert "[REDACTED]" in mining.clip("tok " + "ab-cd" * 4 + "-1" + "x-y" * 4)

@@ -130,7 +130,7 @@ _SECRETS = re.compile(
     # key / token / secret / password followed by = or : (also JSON "api_key": "...")
     r"|(?i:\b[\w-]*(?:key|token|secret|passw(?:or)?d)\b)[\"']?\s*[=:]\s*[\"']?[^\s\"',}]+"
     r"|\b[A-Za-z0-9]{24,}\b"
-    r"|(?<![\w-])[\w-]{32,}(?![\w-])"
+    r"|(?<![\w-])(?=[\w-]*\d)[\w-]{32,}(?![\w-])"  # long run with a digit; spares names
 )
 
 
@@ -613,14 +613,12 @@ def render(
 # --------------------------------------------------------------------------- main
 
 
-def write_private(path: Path, text: str) -> None:
+def write_private(path: Path, text: str, tighten: bool = False) -> None:
     """Create the report owner-only from the first byte (no 0644 window, no symlink follow)."""
     parent = path.parent
     parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    if parent.stat().st_uid == os.getuid():
-        parent.chmod(
-            0o700
-        )  # also tighten a pre-existing leaf dir (never someone else's, e.g. /tmp)
+    if tighten:  # only the default report dir: never chmod a user-chosen dir ($HOME, repo root)
+        parent.chmod(0o700)
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as fh:
         os.fchmod(fh.fileno(), 0o600)  # tighten a pre-existing file before writing content
@@ -668,7 +666,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.out
         else home / ".local/share/lemely/session-mining" / f"{now:%Y-%m}.md"
     )
-    write_private(out, report)
+    write_private(out, report, tighten=not args.out)
     print(f"{out} ({len(sessions)} sessions, {time.monotonic() - started:.1f}s)")
     return 0
 
