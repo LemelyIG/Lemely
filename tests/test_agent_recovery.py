@@ -534,10 +534,76 @@ def test_quota_takes_the_lock_cancels_timers_and_resets_the_count(
     assert "already running" in capsys.readouterr().err
 
 
-def test_timed_resume_agent_does_not_inherit_the_host_flag(recovery, tmp_path, monkeypatch):
+def test_agent_children_never_inherit_the_host_flag(recovery, tmp_path, monkeypatch):
     monkeypatch.setenv("LEMELY_RECOVERY_HOST", "1")
     with patch.object(recovery, "start_turn", return_value=(0, None)) as start:
-        recovery.run_turn(tmp_path, "one", "codex", SESSION, "W", attempt=1, strip_host=True)
+        recovery.run_turn(tmp_path, "one", "codex", SESSION, "W", attempt=1)
         assert "LEMELY_RECOVERY_HOST" not in start.call_args.kwargs["env"]
         recovery.run_turn(tmp_path, "one", "codex", SESSION, "W")
-        assert start.call_args.kwargs["env"] is None
+        assert "LEMELY_RECOVERY_HOST" not in start.call_args.kwargs["env"]
+
+
+def test_resume_child_does_not_inherit_the_host_flag(recovery, checkout, monkeypatch):
+    state(checkout, "one", "x")
+    monkeypatch.chdir(checkout)
+    monkeypatch.setenv("LEMELY_AGENT_INITIATIVE", "one")
+    monkeypatch.setenv("LEMELY_RECOVERY_HOST", "1")
+    real = subprocess.run
+    launched = []
+
+    def fake(command, **kwargs):
+        if command[0] != "claude":
+            return real(command, **kwargs)
+        launched.append(kwargs)
+        return subprocess.CompletedProcess(command, 0)
+
+    with patch.object(recovery.subprocess, "run", side_effect=fake):
+        assert run_main(recovery, monkeypatch, "resume", "claude", SESSION) == 0
+    assert "LEMELY_RECOVERY_HOST" not in launched[0]["env"]
+
+
+def test_old_infinite_nudge_rows_become_blocked_and_watch_ends(recovery, tmp_path):
+    import sqlite3
+
+    with sqlite3.connect(tmp_path / "lanes.sqlite3") as old:
+        old.execute(
+            "CREATE TABLE lane (name TEXT PRIMARY KEY, progress REAL NOT NULL, "
+            "nudged REAL, terminal TEXT)"
+        )
+        old.execute("INSERT INTO lane VALUES ('worker', 100, ?, NULL)", (float("inf"),))
+    with recovery.lane_store(tmp_path) as store:
+        assert store.execute("SELECT terminal FROM lane").fetchone() == ("blocked",)
+        assert recovery.check_lanes(store, 10_000) == []
+        assert store.execute("SELECT 1 FROM lane WHERE terminal IS NULL").fetchone() is None
+
+
+def test_cancel_commits_tombstone_before_stopping_and_sweeps_timers_again(recovery, tmp_path):
+    order = []
+    real = recovery.lane_store
+
+    def probe(directory):
+        order.append("open")
+        return real(directory)
+
+    def stop(agent, session, *, services=False):
+        # The tombstone is already committed, so a second connection can read it.
+        with real(tmp_path) as other:
+            order.append(("stop", services, recovery.resume_attempts(other, agent, session)))
+        return 0
+
+    with (
+        patch.object(recovery, "lane_store", side_effect=probe),
+        patch.object(recovery, "cancel_timer", side_effect=stop),
+    ):
+        assert recovery.cancel_chain(tmp_path, "codex", SESSION) == 0
+    stops = [item for item in order if item != "open"]
+    assert stops == [("stop", True, recovery.CANCELED), ("stop", False, recovery.CANCELED)]
+
+
+def test_lane_store_waits_for_a_busy_writer(recovery, tmp_path):
+    with (
+        patch.object(recovery.sqlite3, "connect", wraps=recovery.sqlite3.connect) as connect,
+        recovery.lane_store(tmp_path),
+    ):
+        pass
+    assert connect.call_args.kwargs["timeout"] >= 30

@@ -300,6 +300,11 @@ def ensure_session(agent: str, session: str) -> None:
             raise ValueError("OpenCode session is missing from the project session list")
 
 
+def agent_env() -> dict[str, str]:
+    """Environment for agent children: the scheduler opt-in stays with the recovery process."""
+    return {k: v for k, v in os.environ.items() if k != "LEMELY_RECOVERY_HOST"}
+
+
 def run_turn(
     checkout: Path,
     initiative: str,
@@ -309,14 +314,12 @@ def run_turn(
     *,
     attempt: int = 0,
     state_dir: Path | None = None,
-    strip_host: bool = False,
 ) -> int:
     """Run a monitored turn; `attempt` counts the timed resumes already used."""
     ensure_session(agent, session)
-    env = None
-    if strip_host:
-        env = {k: v for k, v in os.environ.items() if k != "LEMELY_RECOVERY_HOST"}
-    code, reset = start_turn(resume_args(agent, session, prompt, machine=True), session, env=env)
+    code, reset = start_turn(
+        resume_args(agent, session, prompt, machine=True), session, env=agent_env()
+    )
     if code <= 0 or reset is None:
         return code
     if attempt >= MAX_TIMED_RESUMES:
@@ -390,11 +393,15 @@ def cancel_chain(directory: Path | None, agent: str, session: str) -> int:
     if directory is None:
         print("recovery: no initiative state found; stopping systemd units only", file=sys.stderr)
         return cancel_timer(agent, session, services=True)
+    # Commit the tombstone first so a mid-turn chain sees it, then stop units outside the lock.
     with lane_store(directory) as store:
         store.execute(
             "REPLACE INTO resume_attempts VALUES (?, ?)", (timer_unit(agent, session), CANCELED)
         )
-        return cancel_timer(agent, session, services=True)
+    status = cancel_timer(agent, session, services=True)
+    # A turn that was already past its check may have queued one more timer meanwhile.
+    sweep = cancel_timer(agent, session)
+    return status or sweep
 
 
 @contextmanager
@@ -464,7 +471,7 @@ def add_attempt_column(store: sqlite3.Connection) -> None:
 
 @contextmanager
 def lane_store(directory: Path) -> Iterator[sqlite3.Connection]:
-    store = sqlite3.connect(directory / "lanes.sqlite3")
+    store = sqlite3.connect(directory / "lanes.sqlite3", timeout=60)
     try:
         store.execute("""CREATE TABLE IF NOT EXISTS lane (
             name TEXT PRIMARY KEY, progress REAL NOT NULL, nudged REAL, terminal TEXT,
@@ -480,6 +487,11 @@ def lane_store(directory: Path) -> Iterator[sqlite3.Connection]:
         store.execute("CREATE TABLE IF NOT EXISTS copilot_compact (session TEXT PRIMARY KEY)")
         with store:
             store.execute("BEGIN IMMEDIATE")
+            # Lanes replaced by older code carry an infinite nudge; they are finished, not live.
+            store.execute(
+                "UPDATE lane SET terminal='blocked' WHERE terminal IS NULL AND nudged=?",
+                (math.inf,),
+            )
             yield store
     finally:
         store.close()
@@ -668,7 +680,7 @@ def main() -> int:
                 if args.command == "resume":
                     ensure_session(args.agent, session)
                     return subprocess.run(
-                        resume_args(args.agent, session, prompt), check=False
+                        resume_args(args.agent, session, prompt), check=False, env=agent_env()
                     ).returncode
                 # A timed resume is monitored too, so a repeated quota limit reschedules it.
                 return run_turn(
@@ -679,7 +691,6 @@ def main() -> int:
                     prompt,
                     attempt=attempt,
                     state_dir=path.parent,
-                    strip_host=True,
                 )
         if args.command == "lane":
             with lane_store(path.parent) as store:
