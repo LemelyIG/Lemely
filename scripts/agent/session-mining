@@ -30,6 +30,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
 LEMELY = "Code/Lemely"
+# Lemely checkouts: ~/Code/Lemely[/...] and Codex worktrees ~/.codex/worktrees/<id>/Lemely.
+LEMELY_PATH = re.compile(r"Code/Lemely|/worktrees/[^/]+/Lemely(?:/|$)")
 TOOLS = ("claude", "codex", "opencode", "antigravity")
 
 # User text that is harness-injected rather than typed by the user.
@@ -229,7 +231,7 @@ def collect_codex(home: Path, since: datetime) -> list[Session]:
             if cwd is None and p.get("cwd"):
                 cwd = p["cwd"]
             events.append((d, p))
-        if not cwd or LEMELY not in cwd:
+        if not cwd or not LEMELY_PATH.search(cwd):
             continue
         seen = False
         for d, p in events:
@@ -282,6 +284,86 @@ def _ro_connect(db: Path) -> sqlite3.Connection:
     return con
 
 
+def _tables(con: sqlite3.Connection) -> set[str]:
+    return {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+
+
+def _oc_sessions(con: sqlite3.Connection, table: str, since: datetime) -> list[tuple]:
+    # Match by directory OR by project worktree: OpenCode worktrees live under
+    # ~/.local/share/opencode/worktree/<project-id>/..., not under Code/Lemely.
+    return con.execute(
+        f"SELECT s.id, s.parent_id, s.time_created FROM {table} s "  # noqa: S608 (fixed names)
+        "LEFT JOIN project p ON p.id = s.project_id "
+        "WHERE s.time_updated >= ? AND (s.directory LIKE ? OR p.worktree LIKE ?)",
+        (int(since.timestamp() * 1000), f"%{LEMELY}%", f"%{LEMELY}%"),
+    ).fetchall()
+
+
+def _oc_legacy(con: sqlite3.Connection, since: datetime) -> list[Session]:
+    """Older schema: session / message / part tables."""
+    out: list[Session] = []
+    for sid, parent, created in _oc_sessions(con, "session", since):
+        s = Session("opencode", sid, start=parse_ts(created), sub=bool(parent))
+        roles = {}
+        for mid, data in con.execute("SELECT id, data FROM message WHERE session_id = ?", (sid,)):
+            with contextlib.suppress(ValueError):
+                roles[mid] = json.loads(data).get("role")
+        for mid, tcreated, data in con.execute(
+            "SELECT message_id, time_created, data FROM part "
+            "WHERE session_id = ? ORDER BY time_created",
+            (sid,),
+        ):
+            ts = parse_ts(tcreated)
+            if not in_window(ts, since):
+                continue
+            try:
+                part = json.loads(data)
+            except ValueError:
+                continue
+            if part.get("type") == "text" and roles.get(mid) == "user" and not s.sub:
+                text = str(part.get("text", "")).strip()
+                if keep_prompt(text):
+                    s.prompts.append((ts, text))
+            elif part.get("type") == "tool":
+                st = part.get("state") or {}
+                if st.get("status") == "error":
+                    s.errors.append((part.get("tool", "?"), stringify(st.get("error"))))
+        out.append(s)
+    return out
+
+
+def _oc_v2(con: sqlite3.Connection, since: datetime) -> list[Session]:
+    """Current schema: session_v2 / session_message (type user|assistant, JSON data)."""
+    out: list[Session] = []
+    for sid, parent, created in _oc_sessions(con, "session_v2", since):
+        s = Session("opencode", sid, start=parse_ts(created), sub=bool(parent))
+        for mtype, mcreated, data in con.execute(
+            "SELECT type, time_created, data FROM session_message "
+            "WHERE session_id = ? AND type IN ('user', 'assistant') ORDER BY seq",
+            (sid,),
+        ):
+            ts = parse_ts(mcreated)
+            if not in_window(ts, since):
+                continue
+            try:
+                d = json.loads(data)
+            except ValueError:
+                continue
+            if mtype == "user":
+                text = str(d.get("text", "")).strip()
+                if not s.sub and keep_prompt(text):
+                    s.prompts.append((ts, text))
+                continue
+            for c in d.get("content") or []:
+                st = c.get("state") if isinstance(c, dict) else None
+                if isinstance(st, dict) and st.get("status") == "error":
+                    err = st.get("error")
+                    msg = err.get("message") if isinstance(err, dict) else err
+                    s.errors.append((c.get("name", "?"), stringify(msg)))
+        out.append(s)
+    return out
+
+
 def collect_opencode(home: Path, since: datetime) -> list[Session]:
     db = home / ".local/share/opencode/opencode.db"
     if not db.exists():
@@ -289,41 +371,12 @@ def collect_opencode(home: Path, since: datetime) -> list[Session]:
     out: list[Session] = []
     try:
         con = _ro_connect(db)
-        rows = con.execute(
-            "SELECT s.id, s.parent_id, s.time_created FROM session s "
-            "LEFT JOIN project p ON p.id = s.project_id "
-            "WHERE s.time_updated >= ? AND (s.directory LIKE ? OR p.worktree LIKE ?)",
-            (int(since.timestamp() * 1000), f"%{LEMELY}%", f"%{LEMELY}%"),
-        ).fetchall()
-        for sid, parent, created in rows:
-            s = Session("opencode", sid, start=parse_ts(created), sub=bool(parent))
-            roles = {}
-            for mid, data in con.execute(
-                "SELECT id, data FROM message WHERE session_id = ?", (sid,)
-            ):
-                with contextlib.suppress(ValueError):
-                    roles[mid] = json.loads(data).get("role")
-            for mid, tcreated, data in con.execute(
-                "SELECT message_id, time_created, data FROM part "
-                "WHERE session_id = ? ORDER BY time_created",
-                (sid,),
-            ):
-                ts = parse_ts(tcreated)
-                if not in_window(ts, since):
-                    continue
-                try:
-                    part = json.loads(data)
-                except ValueError:
-                    continue
-                if part.get("type") == "text" and roles.get(mid) == "user" and not s.sub:
-                    text = str(part.get("text", "")).strip()
-                    if keep_prompt(text):
-                        s.prompts.append((ts, text))
-                elif part.get("type") == "tool":
-                    st = part.get("state") or {}
-                    if st.get("status") == "error":
-                        s.errors.append((part.get("tool", "?"), stringify(st.get("error"))))
-            out.append(s)
+        have = _tables(con)
+        if "project" in have:
+            if {"session", "message", "part"} <= have:
+                out += _oc_legacy(con, since)
+            if {"session_v2", "session_message"} <= have:
+                out += _oc_v2(con, since)
         con.close()
     except sqlite3.Error as exc:
         print(f"session-mining: opencode skipped ({exc})", file=sys.stderr)
@@ -350,7 +403,7 @@ def collect_antigravity(home: Path, since: datetime) -> list[Session]:
         for d in jsonl(path):
             ts = parse_ts(d.get("created_at"))
             body = stringify(d.get("content", ""))
-            if LEMELY in body:
+            if LEMELY_PATH.search(body):
                 lemely = True
             if not in_window(ts, since):
                 continue

@@ -92,6 +92,13 @@ def home(tmp_path):
         "payload": {"cwd": "/home/sico/Code/EasyMill"},
     }
     write_jsonl(tmp_path / ".codex/sessions/2026/12/01/o.jsonl", [elsewhere, msg])
+    # Codex worktree checkouts live outside Code/Lemely
+    wt = {
+        "timestamp": TS,
+        "type": "session_meta",
+        "payload": {"cwd": "/home/sico/.codex/worktrees/3bae/Lemely"},
+    }
+    write_jsonl(tmp_path / ".codex/sessions/2026/12/01/w.jsonl", [wt, msg])
 
     db = tmp_path / ".local/share/opencode/opencode.db"
     db.parent.mkdir(parents=True)
@@ -121,6 +128,29 @@ def home(tmp_path):
     ]
     for pid, mid, data in parts:
         con.execute("insert into part values(?,?,'s1',?,?)", (pid, mid, MS, json.dumps(data)))
+    # current OpenCode schema; the Lemely session sits in a worktree outside Code/Lemely
+    con.executescript(
+        "create table session_v2(id text, project_id text, parent_id text, directory text,"
+        " time_created int, time_updated int);"
+        "create table session_message(id text, session_id text, type text, seq int,"
+        " time_created int, data text);"
+    )
+    wt_dir = "/home/sico/.local/share/opencode/worktree/p/wt"
+    con.execute("insert into session_v2 values('v1','p',null,?,?,?)", (wt_dir, MS, MS))
+    con.execute(
+        "insert into session_v2 values('v2','q',null,'/home/sico/Code/Other',?,?)", (MS, MS)
+    )
+    err = {"state": {"status": "error", "error": {"message": "BLOCKED: secrets"}}, "name": "shell"}
+    msgs = [
+        ("u1", "v1", "user", 1, {"text": RULE}),
+        ("a1", "v1", "assistant", 2, {"content": [err]}),
+        ("u2", "v2", "user", 1, {"text": RULE}),
+    ]
+    for mid, sid, typ, seq, data in msgs:
+        con.execute(
+            "insert into session_message values(?,?,?,?,?,?)",
+            (mid, sid, typ, seq, MS, json.dumps(data)),
+        )
     con.commit()
     con.close()
 
@@ -166,19 +196,20 @@ def test_report_counts_clusters_and_filters(mining, home):
         if line.startswith("| ") and "---" not in line
     }
     assert "| 2 | 1 |" in rows["claude"]  # two main sessions, one subagent; other project excluded
-    assert "| 1 | 0 |" in rows["codex"]  # EasyMill session filtered
-    assert "| 1 | 0 |" in rows["opencode"]  # other project filtered
+    assert "| 2 | 0 |" in rows["codex"]  # EasyMill filtered; worktree cwd kept
+    assert "| 2 | 0 |" in rows["opencode"]  # legacy + v2 worktree session; other project filtered
+    assert "`shell: blocked secrets`" in report
     assert "| 1 | 0 |" in rows["antigravity"]
     assert "2x (2 sessions) `Bash: exit N at PATH N`" in report  # paths/numbers normalised
     assert "## Promotion candidates" in report
     promo = report.split("## Promotion candidates")[1]
-    assert RULE in promo and "5x" in promo  # claude x2, codex, opencode, antigravity
+    assert RULE in promo and "7x" in promo  # claude x2, codex x2, opencode x2, antigravity
     assert "brief text here please" not in promo  # subagent prompts ignored
     assert "system-reminder" not in report
 
 
 def test_below_min_count_not_promoted(mining, home):
-    report = run(mining, home, "--tools", "codex")
+    report = run(mining, home, "--tools", "codex", "--min-count", "3")
     assert RULE not in report.split("## Promotion candidates")[1]
 
 
