@@ -1,6 +1,9 @@
 # Local CLI fixtures executed without a shell.
 # ruff: noqa: S603, S607
 
+import fcntl
+import io
+import json
 import os
 import subprocess
 import sys
@@ -16,6 +19,7 @@ AGENT = Path(__file__).resolve().parents[1] / "scripts/agent"
 SETUP = AGENT / "worktree-setup"
 FAKE_TOKENSAVE = """#!/bin/sh
 echo "$PWD $*" >> "$FAKE_LOG"
+sleep "${FAKE_SLEEP:-0}"
 [ "$FAKE_RC" = "0" ] || { mkdir -p .tokensave; touch .tokensave/partial; exit "$FAKE_RC"; }
 mkdir -p .tokensave
 touch .tokensave/tokensave.db
@@ -104,7 +108,7 @@ def test_default_mode_detaches_and_indexes(repo, env):
     wt = add_worktree(repo)
     assert setup(wt).returncode == 0
     assert wait_for(lambda: (wt / ".tokensave/tokensave.db").is_file())
-    assert wait_for(lambda: not (repo / f".git/worktrees/{wt.name}/lemely-tokensave.lock").exists())
+    assert wait_for(lambda: not (git_dir(repo, wt) / "lemely-tokensave.running").exists())
     assert len(calls(env)) == 1
 
 
@@ -119,25 +123,54 @@ def test_failed_init_cleans_up_and_never_fails_the_caller(repo, env, monkeypatch
     assert (wt / ".tokensave/tokensave.db").is_file()
 
 
+def git_dir(repo, wt):
+    return repo / ".git/worktrees" / wt.name
+
+
 def test_interrupted_init_is_discarded_and_redone(repo, env):
     wt = add_worktree(repo)
-    lock = repo / f".git/worktrees/{wt.name}/lemely-tokensave.lock"
-    lock.mkdir()
-    (lock / "pid").write_text("999999999")
+    marker = git_dir(repo, wt) / "lemely-tokensave.running"
+    marker.write_text("999999999")
     (wt / ".tokensave").mkdir()
     (wt / ".tokensave/tokensave.db").write_text("partial")
     assert setup(wt, "--wait").returncode == 0
     assert len(calls(env)) == 1
-    assert not lock.exists()
+    assert not marker.exists()
+    assert (wt / ".tokensave/tokensave.db").read_text() == ""
 
 
-def test_live_lock_skips(repo, env):
+def test_left_behind_lock_file_keeps_a_complete_index(repo, env):
     wt = add_worktree(repo)
-    lock = repo / f".git/worktrees/{wt.name}/lemely-tokensave.lock"
-    lock.mkdir()
-    (lock / "pid").write_text(str(os.getpid()))
+    (git_dir(repo, wt) / "lemely-tokensave.lock").write_text("")
+    (wt / ".tokensave").mkdir()
+    (wt / ".tokensave/tokensave.db").write_text("complete")
     assert setup(wt, "--wait").returncode == 0
     assert calls(env) == []
+    assert (wt / ".tokensave/tokensave.db").read_text() == "complete"
+
+
+def test_abandoned_empty_lock_file_does_not_block_setup(repo, env):
+    wt = add_worktree(repo)
+    (git_dir(repo, wt) / "lemely-tokensave.lock").write_text("")
+    assert setup(wt, "--wait").returncode == 0
+    assert len(calls(env)) == 1
+
+
+def test_held_lock_skips(repo, env):
+    wt = add_worktree(repo)
+    with (git_dir(repo, wt) / "lemely-tokensave.lock").open("a") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        assert setup(wt, "--wait").returncode == 0
+    assert calls(env) == []
+
+
+def test_parallel_spawns_run_exactly_one_init(repo, env, monkeypatch):
+    wt = add_worktree(repo)
+    monkeypatch.setenv("FAKE_SLEEP", "1")
+    procs = [subprocess.Popen([sys.executable, str(SETUP), "--wait"], cwd=wt) for _ in range(8)]
+    assert [proc.wait(timeout=30) for proc in procs] == [0] * 8
+    assert len(calls(env)) == 1
+    assert (wt / ".tokensave/tokensave.db").is_file()
 
 
 def test_missing_tokensave_and_opt_out_are_noops(repo, env, monkeypatch):
@@ -152,16 +185,36 @@ def test_missing_tokensave_and_opt_out_are_noops(repo, env, monkeypatch):
 
 
 @pytest.fixture
-def recovery():
+def recovery(env):
     loader = SourceFileLoader("agent_recovery_ws", str(AGENT / "recovery"))
     module = module_from_spec(spec_from_loader(loader.name, loader))
     loader.exec_module(module)
     return module
 
 
-def test_session_start_hook_kicks_setup_detached(recovery, tmp_path):
+def linked(tmp_path, *, indexed=False, running=False):
+    """A fake linked worktree: .git is a file pointing at a git dir."""
+    wt = tmp_path / "wt"
+    git = tmp_path / "gitdir"
+    (wt / "sub").mkdir(parents=True)
+    git.mkdir()
+    (wt / ".git").write_text(f"gitdir: {git}\n")
+    if indexed:
+        (wt / ".tokensave").mkdir()
+        (wt / ".tokensave/tokensave.db").write_text("x")
+    if running:
+        (git / "lemely-tokensave.running").write_text("1")
+    return wt
+
+
+def spawns(recovery, cwd):
     with patch.object(recovery.subprocess, "Popen") as popen:
-        recovery.start_worktree_setup(tmp_path)
+        recovery.start_worktree_setup(cwd)
+    return popen
+
+
+def test_session_start_hook_kicks_setup_detached(recovery, tmp_path):
+    popen = spawns(recovery, linked(tmp_path) / "sub")
     command = popen.call_args.args[0]
     assert command[1].endswith("scripts/agent/worktree-setup")
     assert command[2] == "--hook"
@@ -170,4 +223,85 @@ def test_session_start_hook_kicks_setup_detached(recovery, tmp_path):
 
 def test_session_start_hook_survives_spawn_failure(recovery, tmp_path):
     with patch.object(recovery.subprocess, "Popen", side_effect=OSError):
-        recovery.start_worktree_setup(tmp_path)
+        recovery.start_worktree_setup(linked(tmp_path))
+
+
+def test_every_turn_skips_cheaply_once_indexed_and_for_main_checkout(recovery, tmp_path):
+    assert not spawns(recovery, linked(tmp_path, indexed=True) / "sub").called
+    main = tmp_path / "main"
+    (main / ".git").mkdir(parents=True)
+    assert not spawns(recovery, main).called
+    assert not spawns(recovery, tmp_path / "nowhere").called
+
+
+def test_interrupted_init_is_retried_by_the_hook(recovery, tmp_path):
+    assert spawns(recovery, linked(tmp_path, indexed=True, running=True)).called
+
+
+def run_main(recovery, monkeypatch, argv, payload, cwd):
+    monkeypatch.chdir(cwd)
+    monkeypatch.setattr(sys, "argv", ["recovery", *argv])
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
+    with patch.object(recovery, "start_worktree_setup") as start:
+        recovery.main()
+    return start
+
+
+@pytest.mark.parametrize(
+    ("agent", "event", "expected"),
+    [
+        ("claude", "SessionStart", True),
+        ("agy", "PreInvocation", True),
+        ("copilot", "SessionStart", True),
+        ("copilot", "preCompact", False),
+        ("copilot", "postToolUse", False),
+    ],
+)
+def test_only_session_and_turn_starts_spawn_setup(
+    recovery, monkeypatch, tmp_path, agent, event, expected
+):
+    start = run_main(recovery, monkeypatch, ["hook", agent], {"hookEventName": event}, tmp_path)
+    assert start.called is expected
+
+
+def test_opencode_context_path_spawns_setup(recovery, monkeypatch, tmp_path, capsys):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(sys, "argv", ["recovery", "context", "--active"])
+    with patch.object(recovery, "start_worktree_setup") as start:
+        recovery.main()
+    assert start.called
+
+
+def test_hook_stdout_stays_valid_json_while_setup_spawns(repo, env):
+    wt = add_worktree(repo)
+    state = wt / ".superpowers/sdd/demo/STATE.md"
+    state.parent.mkdir(parents=True)
+    state.write_text("# Demo\nnext: ship\n")
+    done = subprocess.run(
+        [sys.executable, str(AGENT / "recovery"), "--initiative", "demo", "hook", "claude"],
+        cwd=wt,
+        input=json.dumps({"hook_event_name": "SessionStart"}),
+        text=True,
+        capture_output=True,
+        check=True,
+    )
+    assert "additionalContext" in json.loads(done.stdout)["hookSpecificOutput"]
+    assert wait_for(lambda: (wt / ".tokensave/tokensave.db").is_file())
+    assert len(calls(env)) == 1
+
+
+def test_hook_skips_setup_without_tokensave_or_inside_copilot(recovery, monkeypatch, tmp_path):
+    wt = linked(tmp_path)
+    assert spawns(recovery, wt).called
+    monkeypatch.setenv("COPILOT_CLI", "1")
+    monkeypatch.setenv("COPILOT_HOOK_DIR", str(tmp_path))
+    claude = run_main(
+        recovery, monkeypatch, ["hook", "claude"], {"hookEventName": "SessionStart"}, wt
+    )
+    assert not claude.called
+    native = run_main(
+        recovery, monkeypatch, ["hook", "copilot"], {"hookEventName": "SessionStart"}, wt
+    )
+    assert native.called
+    monkeypatch.setenv("PATH", "/usr/bin:/bin")
+    assert not spawns(recovery, wt).called

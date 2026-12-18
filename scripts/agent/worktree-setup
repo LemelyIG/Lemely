@@ -10,6 +10,7 @@ index is built by a detached child (about a minute) whose output goes to the log
 # ruff: noqa: S603, S607
 
 import argparse
+import fcntl
 import os
 import shutil
 import subprocess
@@ -59,51 +60,24 @@ def locate(path: Path) -> tuple[Path, Path] | None:
     return Path(top), Path(git_dir)
 
 
-def alive(pid: int) -> bool:
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    return True
-
-
-def lock_holder(lock: Path) -> int | None:
-    try:
-        return int((lock / "pid").read_text().strip())
-    except (OSError, ValueError):
-        return None
-
-
-def busy(lock: Path) -> bool:
-    pid = lock_holder(lock)
-    return lock.exists() and pid is not None and alive(pid)
-
-
 def indexed(root: Path) -> bool:
     return (root / ".tokensave" / "tokensave.db").is_file()
 
 
 def build(root: Path, git_dir: Path) -> int:
-    lock = git_dir / "lemely-tokensave.lock"
-    try:
-        lock.mkdir()
-    except FileExistsError:
-        if busy(lock):
+    """Index under an flock the kernel drops when this process dies: no stale locks or pids."""
+    marker = git_dir / "lemely-tokensave.running"
+    with (git_dir / "lemely-tokensave.lock").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
             log(f"skip {root}: setup already running")
             return 0
-        # A dead holder means an interrupted init: discard its partial index.
-        shutil.rmtree(lock, ignore_errors=True)
+        if indexed(root) and not marker.exists():
+            return 0
+        # Reached with no index, or with a marker left by an init that was killed midway.
         shutil.rmtree(root / ".tokensave", ignore_errors=True)
-        try:
-            lock.mkdir()
-        except OSError:
-            return 0
-    try:
-        (lock / "pid").write_text(str(os.getpid()))
-        if indexed(root):
-            return 0
+        marker.write_text(str(os.getpid()))
         started = time.monotonic()
         try:
             done = subprocess.run(INIT, cwd=root, stdin=subprocess.DEVNULL, timeout=TIMEOUT_SECONDS)
@@ -115,8 +89,7 @@ def build(root: Path, git_dir: Path) -> int:
             log(f"failed {root}: tokensave init {failure}")
         else:
             log(f"ok {root}: indexed in {time.monotonic() - started:.0f}s")
-    finally:
-        shutil.rmtree(lock, ignore_errors=True)
+        marker.unlink(missing_ok=True)
     return 0
 
 
@@ -136,12 +109,10 @@ def main() -> int:
     if not found:
         return 0
     root, git_dir = found
-    if indexed(root) and not (git_dir / "lemely-tokensave.lock").exists():
+    if indexed(root) and not (git_dir / "lemely-tokensave.running").exists():
         return 0
     if args.wait:
         return build(root, git_dir)
-    if busy(git_dir / "lemely-tokensave.lock"):
-        return 0
     try:
         out = open(log_path(), "a", encoding="utf-8")  # noqa: SIM115 (owned by the child)
     except OSError:

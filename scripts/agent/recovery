@@ -177,10 +177,29 @@ def hook(
     return {"hookSpecificOutput": {"hookEventName": event, "additionalContext": text}}
 
 
+def needs_worktree_setup(cwd: Path) -> bool:
+    """Cheap check, no subprocess: a linked worktree without a finished tokensave index."""
+    if shutil.which("tokensave") is None:
+        return False
+    for directory in (cwd, *cwd.parents):
+        dotgit = directory / ".git"
+        if dotgit.is_dir():
+            return False
+        if dotgit.is_file():
+            try:
+                target = dotgit.read_text().strip().removeprefix("gitdir:").strip()
+            except OSError:
+                return True
+            git_dir = directory / target
+            done = (directory / ".tokensave/tokensave.db").is_file()
+            return not done or (git_dir / "lemely-tokensave.running").exists()
+    return False
+
+
 def start_worktree_setup(cwd: Path) -> None:
-    """Index a fresh worktree with tokensave; the helper detaches and skips quickly otherwise."""
+    """Index a linked worktree with tokensave; the helper detaches and re-checks under a lock."""
     helper = Path(__file__).resolve().with_name("worktree-setup")
-    if not helper.is_file():
+    if not helper.is_file() or not needs_worktree_setup(cwd):
         return
     with suppress(OSError):
         subprocess.Popen(
@@ -629,11 +648,14 @@ def main() -> int:
     cwd = Path.cwd()
     try:
         if args.command == "hook":
-            if args.event not in {"preCompact", "postToolUse"}:
-                start_worktree_setup(cwd)
             payload = json.load(sys.stdin)
             if not isinstance(payload, dict):
                 raise ValueError("expected an object from the hook")
+            name = args.event or payload.get("hook_event_name") or payload.get("hookEventName")
+            if name in {None, "SessionStart", "PreInvocation"} and (
+                args.agent == "copilot" or not copilot_hosted()
+            ):
+                start_worktree_setup(cwd)
             result = hook(args.agent, cwd, args.initiative, payload, args.event)
             if result:
                 print(json.dumps(result))
@@ -644,6 +666,8 @@ def main() -> int:
             except (ValueError, subprocess.SubprocessError, OSError):
                 found = None
             return cancel_chain(found.parent if found else None, args.agent, args.session)
+        if args.command == "context":
+            start_worktree_setup(cwd)
         path = state_path(cwd, args.initiative, active=getattr(args, "active", True))
         if args.command == "context":
             if path:
