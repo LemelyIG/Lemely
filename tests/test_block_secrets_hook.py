@@ -376,3 +376,36 @@ def test_agy_post_parse_exception_emits_nothing():
     )
     assert result.returncode == 0
     assert result.stdout == ""
+
+
+@pytest.mark.parametrize(
+    "key",
+    ["profile", "file_text", "fileText", "directive", "FileContent", "file_description", "mobile"],
+)
+def test_non_path_key_prose_with_secret_name_allowed(key):
+    assert run("mcp__x__tool", **{key: "Please do not read .env"}).returncode == 0
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        "AbsolutePath",
+        "TargetFile",
+        "file_path",
+        "filePath",
+        "Includes",
+        "SearchPath",
+        "cwd",
+        "dir",
+        "directory",
+        "uri",
+        "paths",
+        "files",
+        "filename",
+        "target-file",
+        "path2",
+        "outputDir",
+    ],
+)
+def test_path_key_with_spaced_secret_path_blocked(key):
+    assert run("mcp__x__tool", **{key: "/home/u/My Repo/.env"}).returncode == 2
