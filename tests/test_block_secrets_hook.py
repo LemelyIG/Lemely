@@ -405,6 +405,16 @@ def test_non_path_key_prose_with_secret_name_allowed(key):
         "target-file",
         "path2",
         "outputDir",
+        "workdir",
+        "rootdir",
+        "basedir",
+        "dirname",
+        "pathname",
+        "dirpath",
+        "absolutepath",
+        "targetfile",
+        "pathspec",
+        "pdfpath",
     ],
 )
 def test_path_key_with_spaced_secret_path_blocked(key):
