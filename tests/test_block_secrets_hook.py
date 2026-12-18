@@ -213,3 +213,55 @@ def test_real_agent_payloads_block(agent, payload):
         assert output["decision" if agent == "agy" else "permissionDecision"] == "deny"
     else:
         assert result.returncode == 2
+
+
+@pytest.mark.parametrize(
+    ("tool", "args"),
+    [
+        (
+            "apply_patch",
+            {"patch": "*** Begin Patch\n*** Update File: src/app.py\n-a\n+b\n*** End Patch"},
+        ),
+        (
+            "apply_patch",
+            {"patch": "*** Begin Patch\n*** Update File: .env.example\n+a\n*** End Patch"},
+        ),
+        ("create", {"path": "README.md", "content": "* one"}),
+        ("post_message", {"text": "* fixed"}),
+        ("Bash", {"command": "grep foo *"}),
+        ("Glob", {"pattern": "*"}),
+        ("spawn_agent", {"prompt": "Please document .env in the README"}),
+        ("Bash", {"command": "git commit -m '* bullet'"}),
+        ("Bash", {"command": "ls"}),
+        ("Bash", {"command": "git status"}),
+    ],
+)
+def test_allow_normal_work(tool, args):
+    assert run(tool, **args).returncode == 0
+
+
+@pytest.mark.parametrize("operation", ["Add", "Update", "Delete", "Move to"])
+def test_patch_secret_path_blocked(operation):
+    label = f"{operation} File:" if operation != "Move to" else "Move to:"
+    assert (
+        run("apply_patch", patch=f"*** Begin Patch\n*** {label} .env\n*** End Patch").returncode
+        == 2
+    )
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/home/user/.config/supabase/access-token",
+        "/home/user/.wrangler/config/default.toml",
+        "/home/user/.git-credentials",
+        "/home/user/.docker/config.json",
+        "/home/user/.npmrc",
+        "/home/user/.pypirc",
+        "/home/user/.kube/config",
+        "/home/user/.claude.json",
+        "/home/user/.gemini/oauth_creds.json",
+    ],
+)
+def test_other_credential_paths(path):
+    assert run("Read", file_path=path).returncode == 2
