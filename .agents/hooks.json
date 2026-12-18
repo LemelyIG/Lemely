@@ -7,5 +7,19 @@
         "timeout": 5
       }
     ]
+  },
+  "lemely-block-secrets": {
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$(git rev-parse --show-toplevel)/scripts/agent/hooks/block-secrets\" agy",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
   }
 }

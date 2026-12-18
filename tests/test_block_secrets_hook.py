@@ -12,7 +12,7 @@ HOOK = Path(__file__).resolve().parents[1] / "scripts" / "agent" / "hooks" / "bl
 
 def run(tool: str, **tool_input) -> subprocess.CompletedProcess:
     payload = json.dumps({"tool_name": tool, "tool_input": tool_input})
-    return subprocess.run(
+    return subprocess.run(  # noqa: S603
         [sys.executable, str(HOOK)], input=payload, capture_output=True, text=True, check=False
     )
 
@@ -101,7 +101,167 @@ def test_tools_allowed(tool, args):
 
 
 def test_malformed_input_fails_open():
-    r = subprocess.run(
+    r = subprocess.run(  # noqa: S603
         [sys.executable, str(HOOK)], input="not json", capture_output=True, text=True, check=False
     )
     assert r.returncode == 0
+
+
+@pytest.mark.parametrize(
+    ("agent", "payload", "decision"),
+    [
+        ("codex", {"tool_name": "Bash", "tool_input": {"command": "cat .env"}}, None),
+        ("copilot", {"toolName": "bash", "toolArgs": '{"command":"cat .env"}'}, "deny"),
+        ("agy", {"toolCall": {"name": "read_file", "args": {"Path": "/repo/.env"}}}, "deny"),
+        ("agy", {"toolCall": {"name": "run_command", "args": {"CommandLine": "cat .env"}}}, "deny"),
+    ],
+)
+def test_agent_adapter_denies_secret(agent, payload, decision):
+    result = subprocess.run(  # noqa: S603
+        [sys.executable, str(HOOK), agent],
+        input=json.dumps(payload),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if agent == "codex":
+        assert result.returncode == 2
+    else:
+        assert result.returncode == 0
+        output = json.loads(result.stdout)
+        assert output["decision" if agent == "agy" else "permissionDecision"] == decision
+
+
+@pytest.mark.parametrize("agent", ["copilot", "agy"])
+def test_agent_adapter_does_not_auto_allow(agent):
+    payload = (
+        {"toolName": "bash", "toolArgs": '{"command":"cat README.md"}'}
+        if agent == "copilot"
+        else {"toolCall": {"name": "read_file", "args": {"Path": "README.md"}}}
+    )
+    result = subprocess.run(  # noqa: S603
+        [sys.executable, str(HOOK), agent],
+        input=json.dumps(payload),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0
+    assert json.loads(result.stdout) == {}
+
+
+@pytest.mark.parametrize(
+    "cmd",
+    [
+        "rtk read .env",
+        "rev .env",
+        "dd if=.env",
+        "tar cf - .env",
+        "cp .env /tmp/out",
+        "ln .env /tmp/out",
+        "cat .''env",
+        "cat .e*",
+        "cat .en?",
+        "printenv",
+        "env",
+    ],
+)
+def test_additional_shell_blocked(cmd):
+    assert run("Bash", command=cmd).returncode == 2
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        ".envrc",
+        "/home/user/.ssh/id_ed25519",
+        "/home/user/.aws/credentials",
+        "/home/user/.netrc",
+        "/home/user/.pgpass",
+        "/home/user/.codex/auth.json",
+        "/home/user/.config/gh/hosts.yml",
+        "/home/user/.config/opencode/opencode.json",
+        "prod-service-account.json",
+    ],
+)
+def test_additional_secret_paths(path):
+    assert run("Read", file_path=path).returncode == 2
+
+
+@pytest.mark.parametrize(
+    ("agent", "payload"),
+    [
+        ("codex", {"tool_name": "mcp__tokensave__tokensave_read", "tool_input": {"path": ".env"}}),
+        ("agy", {"toolCall": {"name": "call_mcp_tool", "args": {"Arguments": {"path": ".env"}}}}),
+        ("agy", {"toolCall": {"name": "view_file", "args": {"AbsolutePath": "/r/.env"}}}),
+        ("agy", {"toolCall": {"name": "grep_search", "args": {"Includes": [".env"]}}}),
+        ("opencode", {"tool_name": "grep", "tool_input": {"include": ".env"}}),
+        ("copilot", {"toolName": "write_bash", "toolArgs": {"input": "cat .env\n"}}),
+        ("codex", {"tool_name": "Bash", "tool_input": {"command": ["cat", ".env"]}}),
+    ],
+)
+def test_real_agent_payloads_block(agent, payload):
+    result = subprocess.run(  # noqa: S603
+        [sys.executable, str(HOOK), agent],
+        input=json.dumps(payload),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if agent in ("agy", "copilot"):
+        output = json.loads(result.stdout)
+        assert output["decision" if agent == "agy" else "permissionDecision"] == "deny"
+    else:
+        assert result.returncode == 2
+
+
+@pytest.mark.parametrize(
+    ("tool", "args"),
+    [
+        (
+            "apply_patch",
+            {"patch": "*** Begin Patch\n*** Update File: src/app.py\n-a\n+b\n*** End Patch"},
+        ),
+        (
+            "apply_patch",
+            {"patch": "*** Begin Patch\n*** Update File: .env.example\n+a\n*** End Patch"},
+        ),
+        ("create", {"path": "README.md", "content": "* one"}),
+        ("post_message", {"text": "* fixed"}),
+        ("Bash", {"command": "grep foo *"}),
+        ("Glob", {"pattern": "*"}),
+        ("spawn_agent", {"prompt": "Please document .env in the README"}),
+        ("Bash", {"command": "git commit -m '* bullet'"}),
+        ("Bash", {"command": "ls"}),
+        ("Bash", {"command": "git status"}),
+    ],
+)
+def test_allow_normal_work(tool, args):
+    assert run(tool, **args).returncode == 0
+
+
+@pytest.mark.parametrize("operation", ["Add", "Update", "Delete", "Move to"])
+def test_patch_secret_path_blocked(operation):
+    label = f"{operation} File:" if operation != "Move to" else "Move to:"
+    assert (
+        run("apply_patch", patch=f"*** Begin Patch\n*** {label} .env\n*** End Patch").returncode
+        == 2
+    )
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/home/user/.config/supabase/access-token",
+        "/home/user/.wrangler/config/default.toml",
+        "/home/user/.git-credentials",
+        "/home/user/.docker/config.json",
+        "/home/user/.npmrc",
+        "/home/user/.pypirc",
+        "/home/user/.kube/config",
+        "/home/user/.claude.json",
+        "/home/user/.gemini/oauth_creds.json",
+    ],
+)
+def test_other_credential_paths(path):
+    assert run("Read", file_path=path).returncode == 2

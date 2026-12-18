@@ -57,7 +57,7 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash|Read|Grep|Glob|Edit|Write",
+        "matcher": "Bash|Read|Grep|Glob|Edit|Write|mcp__.*",
         "hooks": [
           {
             "type": "command",
