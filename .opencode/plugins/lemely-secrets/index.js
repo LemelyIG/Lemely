@@ -10,6 +10,7 @@ export default {
       const result = spawnSync("python3", [guard, "opencode"], {
         input: JSON.stringify({ tool_name: tool, tool_input: input }),
         encoding: "utf8",
+        timeout: 8000,
       });
       if (result.status === 2) throw new Error(result.stderr.trim());
     });

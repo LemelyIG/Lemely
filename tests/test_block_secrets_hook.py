@@ -148,3 +148,68 @@ def test_agent_adapter_does_not_auto_allow(agent):
     )
     assert result.returncode == 0
     assert json.loads(result.stdout) == {}
+
+
+@pytest.mark.parametrize(
+    "cmd",
+    [
+        "rtk read .env",
+        "rev .env",
+        "dd if=.env",
+        "tar cf - .env",
+        "cp .env /tmp/out",
+        "ln .env /tmp/out",
+        "cat .''env",
+        "cat .e*",
+        "cat .en?",
+        "printenv",
+        "env",
+    ],
+)
+def test_additional_shell_blocked(cmd):
+    assert run("Bash", command=cmd).returncode == 2
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        ".envrc",
+        "/home/user/.ssh/id_ed25519",
+        "/home/user/.aws/credentials",
+        "/home/user/.netrc",
+        "/home/user/.pgpass",
+        "/home/user/.codex/auth.json",
+        "/home/user/.config/gh/hosts.yml",
+        "/home/user/.config/opencode/opencode.json",
+        "prod-service-account.json",
+    ],
+)
+def test_additional_secret_paths(path):
+    assert run("Read", file_path=path).returncode == 2
+
+
+@pytest.mark.parametrize(
+    ("agent", "payload"),
+    [
+        ("codex", {"tool_name": "mcp__tokensave__tokensave_read", "tool_input": {"path": ".env"}}),
+        ("agy", {"toolCall": {"name": "call_mcp_tool", "args": {"Arguments": {"path": ".env"}}}}),
+        ("agy", {"toolCall": {"name": "view_file", "args": {"AbsolutePath": "/r/.env"}}}),
+        ("agy", {"toolCall": {"name": "grep_search", "args": {"Includes": [".env"]}}}),
+        ("opencode", {"tool_name": "grep", "tool_input": {"include": ".env"}}),
+        ("copilot", {"toolName": "write_bash", "toolArgs": {"input": "cat .env\n"}}),
+        ("codex", {"tool_name": "Bash", "tool_input": {"command": ["cat", ".env"]}}),
+    ],
+)
+def test_real_agent_payloads_block(agent, payload):
+    result = subprocess.run(  # noqa: S603
+        [sys.executable, str(HOOK), agent],
+        input=json.dumps(payload),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if agent in ("agy", "copilot"):
+        output = json.loads(result.stdout)
+        assert output["decision" if agent == "agy" else "permissionDecision"] == "deny"
+    else:
+        assert result.returncode == 2
