@@ -358,3 +358,186 @@ def test_timed_resume_runs_a_monitored_turn_and_counts_attempts(recovery, tmp_pa
         assert recovery.next_resume_attempt(store, "codex", SESSION) == 2
         recovery.reset_resume_attempts(store, "codex", SESSION)
         assert recovery.next_resume_attempt(store, "codex", SESSION) == 1
+
+
+def test_events_without_attempt_do_not_count_after_a_replacement(recovery, tmp_path):
+    with recovery.lane_store(tmp_path) as store:
+        recovery.record_lane(store, "worker", "progress", 100, "")
+        assert recovery.check_lanes(store, 1000) == [("worker", "nudge", 1)]
+        assert recovery.check_lanes(store, 1900) == [("worker", "replace", 2)]
+        recovery.record_lane(store, "worker", "progress", 2000, "")
+        assert recovery.record_lane(store, "worker", "done", 2001, "Old") is None
+        assert recovery.check_lanes(store, 2800) == [("worker", "nudge", 2)]
+
+
+def test_replacements_are_capped_then_the_lane_is_blocked(recovery, tmp_path):
+    with recovery.lane_store(tmp_path) as store:
+        recovery.record_lane(store, "worker", "progress", 0, "")
+        now = 0
+        events = []
+        for _ in range(12):
+            now += recovery.STALL_SECONDS
+            events += recovery.check_lanes(store, now)
+        assert [event for _, event, _ in events].count("replace") == 3
+        assert events[-1] == ("worker", "blocked", 4)
+        assert recovery.check_lanes(store, now + 10_000) == []
+        assert recovery.record_lane(store, "worker", "done", now, "Late", attempt=4) is None
+
+
+def test_concurrent_watchers_emit_each_event_once(recovery, tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+
+    with recovery.lane_store(tmp_path) as store:
+        recovery.record_lane(store, "worker", "progress", 100, "")
+
+    def watch():
+        with recovery.lane_store(tmp_path) as store:
+            return recovery.check_lanes(store, 1000)
+
+    with ThreadPoolExecutor(8) as pool:
+        results = [event for batch in pool.map(lambda _: watch(), range(8)) for event in batch]
+    assert results == [("worker", "nudge", 1)]
+
+
+def test_migration_tolerates_a_concurrent_column_add(recovery):
+    import sqlite3
+
+    class Racing:
+        def execute(self, sql, *args):
+            if sql.startswith("PRAGMA"):
+                return []
+            raise sqlite3.OperationalError("duplicate column name: attempt")
+
+    recovery.add_attempt_column(Racing())
+
+
+def systemctl_double(active, fail_stop=()):
+    calls = []
+
+    def fake(command, check=False, **_):
+        calls.append(command)
+        unit = command[-1]
+        if command[2] == "is-active":
+            return subprocess.CompletedProcess(command, active.get(unit, 3))
+        return subprocess.CompletedProcess(command, 1 if unit in fail_stop else 0)
+
+    return fake, calls
+
+
+def test_cancel_stops_every_attempt_timer_and_running_service(recovery):
+    names = {recovery.timer_unit("codex", SESSION, n) for n in (0, 3)}
+    active = {f"{unit}.timer": 0 for unit in names} | {
+        f"{recovery.timer_unit('codex', SESSION, 3)}.service": 0
+    }
+    fake, calls = systemctl_double(active)
+    with (
+        patch.object(recovery.shutil, "which", return_value="/usr/bin/systemctl"),
+        patch.object(recovery.subprocess, "run", side_effect=fake),
+    ):
+        assert recovery.cancel_timer("codex", SESSION) == 0
+        timers_only = [c[-1] for c in calls if c[2] == "stop"]
+        calls.clear()
+        assert recovery.cancel_timer("codex", SESSION, services=True) == 0
+    assert sorted(timers_only) == sorted(f"{unit}.timer" for unit in names)
+    stopped = [c[-1] for c in calls if c[2] == "stop"]
+    assert len(stopped) == 3
+    assert any(unit.endswith(".service") for unit in stopped)
+
+
+def test_cancel_reports_stop_and_inspection_failures(recovery, capsys):
+    timer = recovery.timer_unit("codex", SESSION, 1) + ".timer"
+    fake, calls = systemctl_double({timer: 0}, fail_stop={timer})
+    with (
+        patch.object(recovery.shutil, "which", return_value="/usr/bin/systemctl"),
+        patch.object(recovery.subprocess, "run", side_effect=fake),
+    ):
+        assert recovery.cancel_timer("codex", SESSION) == 1
+    assert len([c for c in calls if c[2] == "is-active"]) == recovery.MAX_TIMED_RESUMES + 1
+    unit = recovery.timer_unit("codex", SESSION, 2) + ".timer"
+    fake, _ = systemctl_double({unit: 1})
+    with (
+        patch.object(recovery.shutil, "which", return_value="/usr/bin/systemctl"),
+        patch.object(recovery.subprocess, "run", side_effect=fake),
+    ):
+        assert recovery.cancel_timer("codex", SESSION) == 1
+    assert "could not inspect" in capsys.readouterr().err
+
+
+def test_cancel_during_a_timed_resume_blocks_the_next_reschedule(recovery, tmp_path):
+    reset = datetime(2026, 12, 18, 12, tzinfo=UTC)
+    with recovery.lane_store(tmp_path) as store:
+        assert recovery.next_resume_attempt(store, "codex", SESSION) == 1
+
+    def cancel_while_running(*_, **__):
+        with patch.object(recovery, "cancel_timer", return_value=0):
+            assert recovery.cancel_chain(tmp_path, "codex", SESSION) == 0
+        return 1, reset
+
+    with (
+        patch.object(recovery, "start_turn", side_effect=cancel_while_running),
+        patch.object(recovery, "schedule_resume", return_value=0) as schedule,
+    ):
+        code = recovery.run_turn(
+            tmp_path, "one", "codex", SESSION, "Work", attempt=1, state_dir=tmp_path
+        )
+    assert code == 1
+    schedule.assert_not_called()
+    with recovery.lane_store(tmp_path) as store:
+        # A timer that still fires after the cancel must not run a turn.
+        assert recovery.next_resume_attempt(store, "codex", SESSION) > recovery.MAX_TIMED_RESUMES
+
+
+def test_chain_reschedules_only_while_it_is_current(recovery, tmp_path):
+    reset = datetime(2026, 12, 18, 12, tzinfo=UTC)
+    with recovery.lane_store(tmp_path) as store:
+        recovery.next_resume_attempt(store, "codex", SESSION)
+    with (
+        patch.object(recovery, "start_turn", return_value=(1, reset)),
+        patch.object(recovery, "schedule_resume", return_value=0) as schedule,
+    ):
+        recovery.run_turn(tmp_path, "one", "codex", SESSION, "W", attempt=1, state_dir=tmp_path)
+        assert schedule.call_count == 1
+        recovery.run_turn(tmp_path, "one", "codex", SESSION, "W", attempt=0, state_dir=tmp_path)
+        assert schedule.call_count == 1
+
+
+def run_main(recovery, monkeypatch, *argv):
+    monkeypatch.setattr(sys, "argv", ["recovery", *argv])
+    return recovery.main()
+
+
+def test_quota_takes_the_lock_cancels_timers_and_resets_the_count(
+    recovery, checkout, monkeypatch, capsys
+):
+    path = state(checkout, "one", "x")
+    monkeypatch.chdir(checkout)
+    monkeypatch.setenv("LEMELY_AGENT_INITIATIVE", "one")
+    with recovery.lane_store(path.parent) as store:
+        recovery.next_resume_attempt(store, "codex", SESSION)
+        recovery.next_resume_attempt(store, "codex", SESSION)
+    order = []
+    with (
+        patch.object(
+            recovery, "cancel_timer", side_effect=lambda *a, **k: order.append("cancel") or 0
+        ),
+        patch.object(
+            recovery, "schedule_resume", side_effect=lambda *a, **k: order.append("schedule") or 0
+        ),
+    ):
+        args = ("quota", "codex", SESSION, "2026-12-18T12:00:00+00:00")
+        assert run_main(recovery, monkeypatch, *args) == 0
+        assert order == ["cancel", "schedule"]
+        with recovery.lane_store(path.parent) as store:
+            assert recovery.next_resume_attempt(store, "codex", SESSION) == 1
+        with recovery.session_lock(path.parent, "codex", SESSION):
+            assert run_main(recovery, monkeypatch, *args) == 1
+    assert "already running" in capsys.readouterr().err
+
+
+def test_timed_resume_agent_does_not_inherit_the_host_flag(recovery, tmp_path, monkeypatch):
+    monkeypatch.setenv("LEMELY_RECOVERY_HOST", "1")
+    with patch.object(recovery, "start_turn", return_value=(0, None)) as start:
+        recovery.run_turn(tmp_path, "one", "codex", SESSION, "W", attempt=1, strip_host=True)
+        assert "LEMELY_RECOVERY_HOST" not in start.call_args.kwargs["env"]
+        recovery.run_turn(tmp_path, "one", "codex", SESSION, "W")
+        assert start.call_args.kwargs["env"] is None

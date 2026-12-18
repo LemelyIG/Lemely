@@ -26,6 +26,8 @@ AGENTS = ("claude", "codex", "opencode", "copilot", "agy")
 STATE_DIR = Path(".superpowers/sdd")
 STALL_SECONDS = 15 * 60
 MAX_TIMED_RESUMES = 5
+CANCELED = MAX_TIMED_RESUMES + 1
+MAX_LANE_ATTEMPTS = 4
 PROFILE_PATHS = (
     "XDG_CONFIG_HOME",
     "XDG_DATA_HOME",
@@ -272,9 +274,13 @@ def quota_event(line: str, session: str, now: float) -> datetime | None:
     )
 
 
-def start_turn(command: list[str], session: str) -> tuple[int, datetime | None]:
+def start_turn(
+    command: list[str], session: str, *, env: dict[str, str] | None = None
+) -> tuple[int, datetime | None]:
     reset = None
-    with subprocess.Popen(command, stdout=subprocess.PIPE, text=True, errors="replace") as process:
+    with subprocess.Popen(
+        command, stdout=subprocess.PIPE, text=True, errors="replace", env=env
+    ) as process:
         for line in process.stdout:
             print(line, end="", flush=True)
             candidate = quota_event(line, session, time.time())
@@ -295,20 +301,42 @@ def ensure_session(agent: str, session: str) -> None:
 
 
 def run_turn(
-    checkout: Path, initiative: str, agent: str, session: str, prompt: str, *, attempt: int = 0
+    checkout: Path,
+    initiative: str,
+    agent: str,
+    session: str,
+    prompt: str,
+    *,
+    attempt: int = 0,
+    state_dir: Path | None = None,
+    strip_host: bool = False,
 ) -> int:
     """Run a monitored turn; `attempt` counts the timed resumes already used."""
     ensure_session(agent, session)
-    code, reset = start_turn(resume_args(agent, session, prompt, machine=True), session)
-    if code > 0 and reset is not None:
-        if attempt >= MAX_TIMED_RESUMES:
-            print(
-                f"recovery: blocked: quota limit persisted after {attempt} timed resumes; "
-                "operator attention needed",
-                file=sys.stderr,
-            )
-        elif schedule_resume(checkout, initiative, agent, session, reset, attempt=attempt):
-            print("recovery: quota retry could not be queued", file=sys.stderr)
+    env = None
+    if strip_host:
+        env = {k: v for k, v in os.environ.items() if k != "LEMELY_RECOVERY_HOST"}
+    code, reset = start_turn(resume_args(agent, session, prompt, machine=True), session, env=env)
+    if code <= 0 or reset is None:
+        return code
+    if attempt >= MAX_TIMED_RESUMES:
+        print(
+            f"recovery: blocked: quota limit persisted after {attempt} timed resumes; "
+            "operator attention needed",
+            file=sys.stderr,
+        )
+        return code
+    if state_dir is None:
+        queued = schedule_resume(checkout, initiative, agent, session, reset, attempt=attempt)
+    else:
+        # Check and schedule under one write lock so a concurrent cancel cannot slip between.
+        with lane_store(state_dir) as store:
+            if resume_attempts(store, agent, session) != attempt:
+                print("recovery: quota retry skipped; the chain was canceled or restarted")
+                return code
+            queued = schedule_resume(checkout, initiative, agent, session, reset, attempt=attempt)
+    if queued:
+        print("recovery: quota retry could not be queued", file=sys.stderr)
     return code
 
 
@@ -335,20 +363,38 @@ def timer_unit(agent: str, session: str, attempt: int = 0) -> str:
     return f"{unit}-{attempt}" if attempt else unit
 
 
-def cancel_timer(agent: str, session: str) -> int:
+def cancel_timer(agent: str, session: str, *, services: bool = False) -> int:
+    """Stop every pending retry timer (and running retry services when `services`)."""
     if not shutil.which("systemctl"):
         return 0
+    status = 0
+    kinds = (".timer", ".service") if services else (".timer",)
     for attempt in range(MAX_TIMED_RESUMES + 1):
-        unit = timer_unit(agent, session, attempt) + ".timer"
-        active = subprocess.run(["systemctl", "--user", "is-active", "--quiet", unit], check=False)
-        if active.returncode == 0:
-            stopped = subprocess.run(["systemctl", "--user", "stop", unit], check=False)
-            if stopped.returncode:
-                return stopped.returncode
-        elif active.returncode not in {3, 4}:
-            print("recovery: could not inspect the pending quota timer", file=sys.stderr)
-            return active.returncode
-    return 0
+        for kind in kinds:
+            unit = timer_unit(agent, session, attempt) + kind
+            active = subprocess.run(
+                ["systemctl", "--user", "is-active", "--quiet", unit], check=False
+            )
+            if active.returncode == 0:
+                stopped = subprocess.run(["systemctl", "--user", "stop", unit], check=False)
+                status = status or stopped.returncode
+            elif active.returncode not in {3, 4}:
+                print("recovery: could not inspect the pending quota timer", file=sys.stderr)
+                status = status or active.returncode
+    return status
+
+
+def cancel_chain(directory: Path | None, agent: str, session: str) -> int:
+    """Cancel pending and running retries; the tombstone stops a chain that is mid-turn."""
+    session = exact_session(agent, session)
+    if directory is None:
+        print("recovery: no initiative state found; stopping systemd units only", file=sys.stderr)
+        return cancel_timer(agent, session, services=True)
+    with lane_store(directory) as store:
+        store.execute(
+            "REPLACE INTO resume_attempts VALUES (?, ?)", (timer_unit(agent, session), CANCELED)
+        )
+        return cancel_timer(agent, session, services=True)
 
 
 @contextmanager
@@ -406,6 +452,16 @@ def timer_args(
     ]
 
 
+def add_attempt_column(store: sqlite3.Connection) -> None:
+    if any(column[1] == "attempt" for column in store.execute("PRAGMA table_info(lane)")):
+        return
+    try:
+        store.execute("ALTER TABLE lane ADD COLUMN attempt INTEGER NOT NULL DEFAULT 1")
+    except sqlite3.OperationalError as exc:
+        if "duplicate column" not in str(exc):
+            raise
+
+
 @contextmanager
 def lane_store(directory: Path) -> Iterator[sqlite3.Connection]:
     store = sqlite3.connect(directory / "lanes.sqlite3")
@@ -414,8 +470,7 @@ def lane_store(directory: Path) -> Iterator[sqlite3.Connection]:
             name TEXT PRIMARY KEY, progress REAL NOT NULL, nudged REAL, terminal TEXT,
             attempt INTEGER NOT NULL DEFAULT 1
         )""")
-        if not any(column[1] == "attempt" for column in store.execute("PRAGMA table_info(lane)")):
-            store.execute("ALTER TABLE lane ADD COLUMN attempt INTEGER NOT NULL DEFAULT 1")
+        add_attempt_column(store)
         store.execute("""CREATE TABLE IF NOT EXISTS resume_attempts (
             unit TEXT PRIMARY KEY, attempts INTEGER NOT NULL
         )""")
@@ -430,14 +485,22 @@ def lane_store(directory: Path) -> Iterator[sqlite3.Connection]:
         store.close()
 
 
+def resume_attempts(store: sqlite3.Connection, agent: str, session: str) -> int:
+    row = store.execute(
+        "SELECT attempts FROM resume_attempts WHERE unit=?", (timer_unit(agent, session),)
+    ).fetchone()
+    return row[0] if row else 0
+
+
 def next_resume_attempt(store: sqlite3.Connection, agent: str, session: str) -> int:
-    unit = timer_unit(agent, session)
-    store.execute(
-        "INSERT INTO resume_attempts VALUES (?, 1) "
-        "ON CONFLICT(unit) DO UPDATE SET attempts=attempts+1",
-        (unit,),
-    )
-    return store.execute("SELECT attempts FROM resume_attempts WHERE unit=?", (unit,)).fetchone()[0]
+    """Count a timed resume; a canceled chain keeps its tombstone value above the cap."""
+    attempts = resume_attempts(store, agent, session)
+    if attempts < CANCELED:
+        attempts += 1
+        store.execute(
+            "REPLACE INTO resume_attempts VALUES (?, ?)", (timer_unit(agent, session), attempts)
+        )
+    return attempts
 
 
 def reset_resume_attempts(store: sqlite3.Connection, agent: str, session: str) -> None:
@@ -453,8 +516,10 @@ def record_lane(
     attempt: int | None = None,
 ) -> str | None:
     row = store.execute("SELECT attempt FROM lane WHERE name=?", (lane,)).fetchone()
-    current = row[0] if row else (attempt or 1)
-    if event == "idle" or (attempt is not None and attempt != current):
+    # Reports without --attempt belong to the original attempt 1.
+    attempt = 1 if attempt is None else attempt
+    current = row[0] if row else attempt
+    if event == "idle" or attempt != current:
         # A superseded attempt must not touch the replacement's watchdog or terminal state.
         return None
     if event == "progress":
@@ -485,6 +550,10 @@ def check_lanes(store: sqlite3.Connection, now: float) -> list[tuple[str, str, i
             store.execute("UPDATE lane SET nudged=? WHERE name=?", (now, lane))
             events.append((lane, "nudge", attempt))
         elif nudged is not None and now - nudged >= STALL_SECONDS:
+            if attempt >= MAX_LANE_ATTEMPTS:
+                store.execute("UPDATE lane SET terminal='blocked' WHERE name=?", (lane,))
+                events.append((lane, "blocked", attempt))
+                continue
             # The replacement is a new attempt with its own stall clock.
             store.execute(
                 "UPDATE lane SET attempt=attempt+1, progress=?, nudged=NULL WHERE name=?",
@@ -540,7 +609,11 @@ def main() -> int:
                 print(json.dumps(result))
             return 0
         if args.command == "cancel":
-            return cancel_timer(args.agent, args.session)
+            try:
+                found = state_path(cwd, args.initiative)
+            except (ValueError, subprocess.SubprocessError, OSError):
+                found = None
+            return cancel_chain(found.parent if found else None, args.agent, args.session)
         path = state_path(cwd, args.initiative, active=getattr(args, "active", True))
         if args.command == "context":
             if path:
@@ -558,13 +631,23 @@ def main() -> int:
             )
             if reset is None:
                 raise ValueError("a typed provider quota error with reset metadata is required")
-            return schedule_resume(cwd, path.parent.name, args.agent, args.session, reset)
+            session = exact_session(args.agent, args.session)
+            with session_lock(path.parent, args.agent, session):
+                canceled = cancel_timer(args.agent, session)
+                if canceled:
+                    return canceled
+                with lane_store(path.parent) as store:
+                    reset_resume_attempts(store, args.agent, session)
+                    return schedule_resume(cwd, path.parent.name, args.agent, session, reset)
         if args.command in {"run", "resume", "timed-resume"}:
             session = exact_session(args.agent, args.session)
             with session_lock(path.parent, args.agent, session):
                 if args.command == "timed-resume":
                     with lane_store(path.parent) as store:
                         attempt = next_resume_attempt(store, args.agent, session)
+                    if attempt > MAX_TIMED_RESUMES:
+                        print("recovery: timed resume skipped; the chain was canceled")
+                        return 0
                 else:
                     attempt = 0
                     canceled = cancel_timer(args.agent, session)
@@ -573,7 +656,14 @@ def main() -> int:
                     with lane_store(path.parent) as store:
                         reset_resume_attempts(store, args.agent, session)
                 if args.command == "run":
-                    return run_turn(cwd, path.parent.name, args.agent, session, args.prompt)
+                    return run_turn(
+                        cwd,
+                        path.parent.name,
+                        args.agent,
+                        session,
+                        args.prompt,
+                        state_dir=path.parent,
+                    )
                 prompt = f"{RECOVERY_PROMPT} State file: {path}"
                 if args.command == "resume":
                     ensure_session(args.agent, session)
@@ -581,7 +671,16 @@ def main() -> int:
                         resume_args(args.agent, session, prompt), check=False
                     ).returncode
                 # A timed resume is monitored too, so a repeated quota limit reschedules it.
-                return run_turn(cwd, path.parent.name, args.agent, session, prompt, attempt=attempt)
+                return run_turn(
+                    cwd,
+                    path.parent.name,
+                    args.agent,
+                    session,
+                    prompt,
+                    attempt=attempt,
+                    state_dir=path.parent,
+                    strip_host=True,
+                )
         if args.command == "lane":
             with lane_store(path.parent) as store:
                 report = record_lane(
