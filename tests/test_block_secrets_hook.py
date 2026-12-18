@@ -284,3 +284,29 @@ def test_patch_alternate_field_blocked(field):
 
 def test_unknown_tool_path_with_spaces_blocked():
     assert run("mcp__tokensave__tokensave_read", path="/home/u/My Repo/.env").returncode == 2
+
+
+@pytest.mark.parametrize(
+    ("agent", "payload"),
+    [
+        ("agy", {"toolCall": {"name": "post_message", "args": {"text": "Do not read .env"}}}),
+        ("agy", {"toolCall": {"name": "invoke_subagent", "args": {"prompt": "Do not read .env"}}}),
+        ("codex", {"tool_name": "spawn_agent", "tool_input": {"prompt": "never cat .env"}}),
+        ("copilot", {"toolName": "task", "toolArgs": {"prompt": "Do not read .env"}}),
+        (
+            "codex",
+            {"tool_name": "mcp__github__create_pr", "tool_input": {"body": "Avoid reads of .env"}},
+        ),
+    ],
+)
+def test_prose_with_secret_names_allowed(agent, payload):
+    result = subprocess.run(  # noqa: S603
+        [sys.executable, str(HOOK), agent],
+        input=json.dumps(payload),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0
+    if agent in ("agy", "copilot"):
+        assert json.loads(result.stdout) == {}
