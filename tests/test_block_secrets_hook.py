@@ -147,7 +147,11 @@ def test_agent_adapter_does_not_auto_allow(agent):
         check=False,
     )
     assert result.returncode == 0
-    assert json.loads(result.stdout) == {}
+    if agent == "agy":
+        # Antigravity reads `{}` (no decision) as a deny; empty stdout fails open.
+        assert result.stdout == ""
+    else:
+        assert json.loads(result.stdout) == {}
 
 
 @pytest.mark.parametrize(
@@ -308,5 +312,67 @@ def test_prose_with_secret_names_allowed(agent, payload):
         check=False,
     )
     assert result.returncode == 0
-    if agent in ("agy", "copilot"):
+    if agent == "agy":
+        assert result.stdout == ""
+    elif agent == "copilot":
         assert json.loads(result.stdout) == {}
+
+
+AGY_REAL_PAYLOAD = {
+    "artifactDirectoryPath": "/home/u/.gemini/antigravity/brain/c1",
+    "conversationId": "c1",
+    "cwd": "/repo/.agents",
+    "hookEventName": "PreToolUse",
+    "modelName": "m",
+    "rootConversationId": "c1",
+    "stepIdx": 3,
+    "transcriptPath": "/home/u/t.jsonl",
+    "workspacePaths": ["/repo"],
+}
+
+
+@pytest.mark.parametrize(
+    ("path", "denied"),
+    [("/repo/README.md", False), ("/repo/.env", True)],
+)
+def test_agy_real_payload_shape(path, denied):
+    payload = {
+        **AGY_REAL_PAYLOAD,
+        "toolCall": {"args": {"EndLine": 3, "Path": path}, "id": "toolu_1", "name": "read_file"},
+    }
+    result = subprocess.run(  # noqa: S603
+        [sys.executable, str(HOOK), "agy"],
+        input=json.dumps(payload),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0
+    if denied:
+        assert json.loads(result.stdout)["decision"] == "deny"
+    else:
+        assert result.stdout == ""
+
+
+def test_agy_malformed_input_emits_nothing():
+    result = subprocess.run(  # noqa: S603
+        [sys.executable, str(HOOK), "agy"],
+        input="not json",
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0
+    assert result.stdout == ""
+
+
+def test_agy_post_parse_exception_emits_nothing():
+    result = subprocess.run(  # noqa: S603
+        [sys.executable, str(HOOK), "agy"],
+        input=json.dumps({"toolCall": "x"}),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0
+    assert result.stdout == ""
