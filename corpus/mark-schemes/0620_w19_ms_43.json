@@ -2431,7 +2431,7 @@
       "answer_points": [
         {
           "id": "p1",
-          "point": "M1 5 moles of calcium nitrate (1)",
+          "point": "M1 5 moles of calcium nitrate",
           "marks": 1,
           "marks_defaulted": false,
           "math_mark_type": null,
@@ -3145,7 +3145,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "(1)\nbut-2-ene (1)",
+                  "point": "(1)\nbut-2-ene",
                   "marks": 2,
                   "marks_defaulted": false,
                   "math_mark_type": null,

@@ -865,7 +865,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "2Na(s) + 2H2O(l) → 2NaOH(aq) + H2(g)\nM1 NaOH as product in equation (1)",
+                  "point": "2Na(s) + 2H2O(l) → 2NaOH(aq) + H2(g)\nM1 NaOH as product in equation",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -883,7 +883,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 fully correct equation (1)",
+                  "point": "M2 fully correct equation",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -901,7 +901,7 @@
                 },
                 {
                   "id": "p3",
-                  "point": "M3 state symbols (1)",
+                  "point": "M3 state symbols",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1140,7 +1140,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 (6 × 10) + (7 × 90) (= 690) (1)",
+                  "point": "M1 (6 × 10) + (7 × 90) (= 690)",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1158,7 +1158,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 690 / 100 = 6.9 (1)",
+                  "point": "M2 690 / 100 = 6.9",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1210,7 +1210,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "M1 eight dots in third shell of both K (1)",
+              "point": "M1 eight dots in third shell of both K",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -1228,7 +1228,7 @@
             },
             {
               "id": "p2",
-              "point": "M2 six crosses and two dots in second shell of O (1)",
+              "point": "M2 six crosses and two dots in second shell of O",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -1246,7 +1246,7 @@
             },
             {
               "id": "p3",
-              "point": "M3 ‘+’ charge on each K on correct answer line and ‘2–‘ charge on O ion on correct answer line (1)",
+              "point": "M3 ‘+’ charge on each K on correct answer line and ‘2–‘ charge on O ion on correct answer line",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -1526,7 +1526,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 450 (1)",
+                  "point": "M1 450",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1544,7 +1544,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 20 000 (1)",
+                  "point": "M2 20 000",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1562,7 +1562,7 @@
                 },
                 {
                   "id": "p3",
-                  "point": "M3 iron (1)",
+                  "point": "M3 iron",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1982,7 +1982,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 Mr of (NH4)2SO4 = 132 (1)",
+                  "point": "M1 Mr of (NH4)2SO4 = 132",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2000,7 +2000,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 2 × 14 = 28 and %N = 100 × 28 / 132 = 21.2% (1)",
+                  "point": "M2 2 × 14 = 28 and %N = 100 × 28 / 132 = 21.2%",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2610,7 +2610,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "CuSO4∙5H2O\nM1 CuSO4 (1)",
+                  "point": "CuSO4∙5H2O\nM1 CuSO4",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2628,7 +2628,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 ∙5H2O (1)",
+                  "point": "M2 ∙5H2O",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2810,7 +2810,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 Mr of Cu(NO3)2 = 188 (1)",
+                  "point": "M1 Mr of Cu(NO3)2 = 188",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2828,7 +2828,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 = 0.0200 × M1 = 0.0200 × 188 = 3.76 g (1)",
+                  "point": "M2 = 0.0200 × M1 = 0.0200 × 188 = 3.76 g",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2878,7 +2878,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 moles of gas formed = 0.0200 × 5 / 2 = 0.05(00) (1)",
+                  "point": "M1 moles of gas formed = 0.0200 × 5 / 2 = 0.05(00)",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2896,7 +2896,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 volume = M1 × 24.0 = 0.05(00) × 24.0 = 1.2(0) (1)",
+                  "point": "M2 volume = M1 × 24.0 = 0.05(00) × 24.0 = 1.2(0)",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2946,7 +2946,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "2Al + 3CuO → Al2O3 + 3Cu\nM1 correct products (1)",
+                  "point": "2Al + 3CuO → Al2O3 + 3Cu\nM1 correct products",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2964,7 +2964,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 rest of equation correct (1)",
+                  "point": "M2 rest of equation correct",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -3198,7 +3198,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "M1 propan-2-ol (1)",
+              "point": "M1 propan-2-ol",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -3216,7 +3216,7 @@
             },
             {
               "id": "p2",
-              "point": "M2 displayed formula of propan-2-ol (1)",
+              "point": "M2 displayed formula of propan-2-ol",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -3296,7 +3296,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "C10H22 → C3H8 + C3H6 + C4H8\nM1 C3H8 + C3H6 (1)",
+                  "point": "C10H22 → C3H8 + C3H6 + C4H8\nM1 C3H8 + C3H6",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -3314,7 +3314,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 rest of equation correct (1)",
+                  "point": "M2 rest of equation correct",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -3446,7 +3446,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 six C atoms joined by single bonds in a chain and with continuation bonds (1)",
+                  "point": "M1 six C atoms joined by single bonds in a chain and with continuation bonds",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -3464,7 +3464,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 3 × CH3 at two C intervals and whole structure correctly displayed (1)",
+                  "point": "M2 3 × CH3 at two C intervals and whole structure correctly displayed",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -3828,7 +3828,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 displayed formula of any ester linkage (1)",
+                  "point": "M1 displayed formula of any ester linkage",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -3846,7 +3846,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 correct structure of ethyl propanoate (1)",
+                  "point": "M2 correct structure of ethyl propanoate",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,

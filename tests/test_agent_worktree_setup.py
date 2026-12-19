@@ -252,9 +252,8 @@ def run_main(recovery, monkeypatch, argv, payload, cwd):
     [
         ("claude", "SessionStart", True),
         ("agy", "PreInvocation", True),
-        ("copilot", "SessionStart", True),
-        ("copilot", "preCompact", False),
-        ("copilot", "postToolUse", False),
+        ("claude", "PreCompact", False),
+        ("agy", "PostInvocation", False),
     ],
 )
 def test_only_session_and_turn_starts_spawn_setup(
@@ -290,18 +289,8 @@ def test_hook_stdout_stays_valid_json_while_setup_spawns(repo, env):
     assert len(calls(env)) == 1
 
 
-def test_hook_skips_setup_without_tokensave_or_inside_copilot(recovery, monkeypatch, tmp_path):
+def test_hook_skips_setup_without_tokensave(recovery, monkeypatch, tmp_path):
     wt = linked(tmp_path)
     assert spawns(recovery, wt).called
-    monkeypatch.setenv("COPILOT_CLI", "1")
-    monkeypatch.setenv("COPILOT_HOOK_DIR", str(tmp_path))
-    claude = run_main(
-        recovery, monkeypatch, ["hook", "claude"], {"hookEventName": "SessionStart"}, wt
-    )
-    assert not claude.called
-    native = run_main(
-        recovery, monkeypatch, ["hook", "copilot"], {"hookEventName": "SessionStart"}, wt
-    )
-    assert native.called
     monkeypatch.setenv("PATH", "/usr/bin:/bin")
     assert not spawns(recovery, wt).called

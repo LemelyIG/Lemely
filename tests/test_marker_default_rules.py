@@ -122,12 +122,13 @@ def test_every_corpus_scheme_gets_the_default_only_if_it_is_a_science_paper() ->
             with_default[metadata.subject_code] = with_default.get(metadata.subject_code, 0) + 1
     # 0610 and 5070 are stored for their multiple-choice papers only so far: 0610 papers 1
     # and 2 (106 schemes) and 5070 paper 1 (30). They are science papers, so they get the
-    # default like 0625.
-    assert set(with_default) == {"0610", "0625", "5070"}
+    # default like 0625, as does 0620 (Chemistry).
+    assert set(with_default) == {"0610", "0620", "0625", "5070"}
     assert set(without) == _MATHS_CODES
     assert sum(with_default.values()) + sum(without.values()) >= 289
     assert with_default["0625"] >= 143
     assert with_default["0610"] >= 106
+    assert with_default["0620"] >= 220
     assert with_default["5070"] >= 30
     assert without["0580"] >= 130
     assert without["0606"] >= 16
