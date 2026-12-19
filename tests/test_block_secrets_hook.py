@@ -111,7 +111,6 @@ def test_malformed_input_fails_open():
     ("agent", "payload", "decision"),
     [
         ("codex", {"tool_name": "Bash", "tool_input": {"command": "cat .env"}}, None),
-        ("copilot", {"toolName": "bash", "toolArgs": '{"command":"cat .env"}'}, "deny"),
         ("agy", {"toolCall": {"name": "read_file", "args": {"Path": "/repo/.env"}}}, "deny"),
         ("agy", {"toolCall": {"name": "run_command", "args": {"CommandLine": "cat .env"}}}, "deny"),
     ],
@@ -129,16 +128,12 @@ def test_agent_adapter_denies_secret(agent, payload, decision):
     else:
         assert result.returncode == 0
         output = json.loads(result.stdout)
-        assert output["decision" if agent == "agy" else "permissionDecision"] == decision
+        assert output["decision"] == decision
 
 
-@pytest.mark.parametrize("agent", ["copilot", "agy"])
+@pytest.mark.parametrize("agent", ["agy"])
 def test_agent_adapter_does_not_auto_allow(agent):
-    payload = (
-        {"toolName": "bash", "toolArgs": '{"command":"cat README.md"}'}
-        if agent == "copilot"
-        else {"toolCall": {"name": "read_file", "args": {"Path": "README.md"}}}
-    )
+    payload = {"toolCall": {"name": "read_file", "args": {"Path": "README.md"}}}
     result = subprocess.run(  # noqa: S603
         [sys.executable, str(HOOK), agent],
         input=json.dumps(payload),
@@ -200,7 +195,6 @@ def test_additional_secret_paths(path):
         ("agy", {"toolCall": {"name": "view_file", "args": {"AbsolutePath": "/r/.env"}}}),
         ("agy", {"toolCall": {"name": "grep_search", "args": {"Includes": [".env"]}}}),
         ("opencode", {"tool_name": "grep", "tool_input": {"include": ".env"}}),
-        ("copilot", {"toolName": "write_bash", "toolArgs": {"input": "cat .env\n"}}),
         ("codex", {"tool_name": "Bash", "tool_input": {"command": ["cat", ".env"]}}),
     ],
 )
@@ -212,9 +206,9 @@ def test_real_agent_payloads_block(agent, payload):
         text=True,
         check=False,
     )
-    if agent in ("agy", "copilot"):
+    if agent == "agy":
         output = json.loads(result.stdout)
-        assert output["decision" if agent == "agy" else "permissionDecision"] == "deny"
+        assert output["decision"] == "deny"
     else:
         assert result.returncode == 2
 
@@ -296,7 +290,6 @@ def test_unknown_tool_path_with_spaces_blocked():
         ("agy", {"toolCall": {"name": "post_message", "args": {"text": "Do not read .env"}}}),
         ("agy", {"toolCall": {"name": "invoke_subagent", "args": {"prompt": "Do not read .env"}}}),
         ("codex", {"tool_name": "spawn_agent", "tool_input": {"prompt": "never cat .env"}}),
-        ("copilot", {"toolName": "task", "toolArgs": {"prompt": "Do not read .env"}}),
         (
             "codex",
             {"tool_name": "mcp__github__create_pr", "tool_input": {"body": "Avoid reads of .env"}},
@@ -314,8 +307,6 @@ def test_prose_with_secret_names_allowed(agent, payload):
     assert result.returncode == 0
     if agent == "agy":
         assert result.stdout == ""
-    elif agent == "copilot":
-        assert json.loads(result.stdout) == {}
 
 
 AGY_REAL_PAYLOAD = {
@@ -419,3 +410,18 @@ def test_non_path_key_prose_with_secret_name_allowed(key):
 )
 def test_path_key_with_spaced_secret_path_blocked(key):
     assert run("mcp__x__tool", **{key: "/home/u/My Repo/.env"}).returncode == 2
+
+
+def test_copilot_adapter_removed():
+    """Copilot was dropped: its payload shape is no longer parsed and its hook file is gone."""
+    payload = {"toolName": "bash", "toolArgs": '{"command":"cat .env"}'}
+    result = subprocess.run(  # noqa: S603
+        [sys.executable, str(HOOK), "copilot"],
+        input=json.dumps(payload),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0
+    assert result.stdout == ""
+    assert not (HOOK.parents[3] / ".github" / "hooks" / "block-secrets.json").exists()

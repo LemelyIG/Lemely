@@ -417,7 +417,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "M1 5p and 5e (1)",
+              "point": "M1 5p and 5e",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -435,7 +435,7 @@
             },
             {
               "id": "p2",
-              "point": "M2 6n (1)",
+              "point": "M2 6n",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -565,7 +565,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 0.540 / 10.8 = 0.05(0) mol (1)",
+                  "point": "M1 0.540 / 10.8 = 0.05(0) mol",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -583,7 +583,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 0.05 × 6.02 × 10²³ = 3.01 × 10²² (1)",
+                  "point": "M2 0.05 × 6.02 × 10²³ = 3.01 × 10²²",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -715,7 +715,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 cryolite (1)",
+                  "point": "M1 cryolite",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -733,7 +733,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 lowers operating temperature OR improves conductivity (1)",
+                  "point": "M2 lowers operating temperature OR improves conductivity",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -783,7 +783,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "Al3+ + 3e⁻ → Al\nM1 Al3+ + 3e⁻ on the left-hand side (1)",
+                  "point": "Al3+ + 3e⁻ → Al\nM1 Al3+ + 3e⁻ on the left-hand side",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -801,7 +801,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 equation correct (1)",
+                  "point": "M2 equation correct",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -851,7 +851,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 (anodes of) carbon react with oxygen (formed at the anode) (1)",
+                  "point": "M1 (anodes of) carbon react with oxygen (formed at the anode)",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -869,7 +869,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 (form) carbon dioxide (1)",
+                  "point": "M2 (form) carbon dioxide",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -921,7 +921,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "M1 (good) conductor (of electricity) (1)",
+              "point": "M1 (good) conductor (of electricity)",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -939,7 +939,7 @@
             },
             {
               "id": "p2",
-              "point": "M2 low density (1)",
+              "point": "M2 low density",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -989,7 +989,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "M1 aluminium oxide layer (1)",
+              "point": "M1 aluminium oxide layer",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -1007,7 +1007,7 @@
             },
             {
               "id": "p2",
-              "point": "M2 (oxide layer) is unreactive (1)",
+              "point": "M2 (oxide layer) is unreactive",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -1087,7 +1087,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "2Al + 3F2 → 2AlF3\nM1 Al and F2 as reactants (1)",
+                  "point": "2Al + 3F2 → 2AlF3\nM1 Al and F2 as reactants",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1105,7 +1105,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 equation correct (1)",
+                  "point": "M2 equation correct",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1155,7 +1155,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 eight crosses in second shell of Al (1)",
+                  "point": "M1 eight crosses in second shell of Al",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1173,7 +1173,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 7 dots and 1 cross in second shell of F (1)",
+                  "point": "M2 7 dots and 1 cross in second shell of F",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1191,7 +1191,7 @@
                 },
                 {
                   "id": "p3",
-                  "point": "M3 3+ charge on Al ion on correct answer line and – charge on F ion on correct answer line (1)",
+                  "point": "M3 3+ charge on Al ion on correct answer line and – charge on F ion on correct answer line",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1462,7 +1462,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "Zn + 2AgNO3 → Zn(NO3)2 + 2Ag\nM1 Zn(NO3)2 on the right hand side (1)",
+                  "point": "Zn + 2AgNO3 → Zn(NO3)2 + 2Ag\nM1 Zn(NO3)2 on the right hand side",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1480,7 +1480,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 correct equation (1)",
+                  "point": "M2 correct equation",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1562,7 +1562,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 colourless (1)",
+                  "point": "M1 colourless",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1580,7 +1580,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 orange (1)",
+                  "point": "M2 orange",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1630,7 +1630,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "Cl2(g) + 2Br⁻(aq) → Br2(aq) + 2Cl–(aq)\nM1 Br2 + Cl– as products (1)",
+                  "point": "Cl2(g) + 2Br⁻(aq) → Br2(aq) + 2Cl–(aq)\nM1 Br2 + Cl– as products",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1648,7 +1648,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 correct equation (1)",
+                  "point": "M2 correct equation",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1666,7 +1666,7 @@
                 },
                 {
                   "id": "p3",
-                  "point": "M3 state symbols (1)",
+                  "point": "M3 state symbols",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1930,7 +1930,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 concentration (of H2O2 particles) decreases (1)",
+                  "point": "M1 concentration (of H2O2 particles) decreases",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1948,7 +1948,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 frequency of collisions between particles decreases (1)",
+                  "point": "M2 frequency of collisions between particles decreases",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1998,7 +1998,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 steeper curve which does not cross original curve and levels off before the original curve (1)",
+                  "point": "M1 steeper curve which does not cross original curve and levels off before the original curve",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2016,7 +2016,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 finishes at same volume (1)",
+                  "point": "M2 finishes at same volume",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2068,7 +2068,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "M1 mol O2 = 72 / 24000 = 0.003(00) (1)",
+              "point": "M1 mol O2 = 72 / 24000 = 0.003(00)",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -2086,7 +2086,7 @@
             },
             {
               "id": "p2",
-              "point": "M2 mol H2O2 = M1 × 2 = 0.002 × 2 = 0.006(00) (1)",
+              "point": "M2 mol H2O2 = M1 × 2 = 0.002 × 2 = 0.006(00)",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -2104,7 +2104,7 @@
             },
             {
               "id": "p3",
-              "point": "M3 conc H2O2 = M2 × 1000 / 20 = 0.006 × 1000 / 20 = 0.3(00) (1)",
+              "point": "M3 conc H2O2 = M2 × 1000 / 20 = 0.006 × 1000 / 20 = 0.3(00)",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -2122,7 +2122,7 @@
             },
             {
               "id": "p4",
-              "point": "M4 Mr H2O2 = 34 (1)",
+              "point": "M4 Mr H2O2 = 34",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -2140,7 +2140,7 @@
             },
             {
               "id": "p5",
-              "point": "M5 = M4 × M3 = 34 × 0.3 = 10.2 (g / dm³) (1)",
+              "point": "M5 = M4 × M3 = 34 × 0.3 = 10.2 (g / dm³)",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -2272,7 +2272,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "M1 the rate of forward reaction equals (the rate of the) reverse reaction (1)",
+              "point": "M1 the rate of forward reaction equals (the rate of the) reverse reaction",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -2290,7 +2290,7 @@
             },
             {
               "id": "p2",
-              "point": "M2 the concentrations of reactants and products are no longer changing (1)",
+              "point": "M2 the concentrations of reactants and products are no longer changing",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -2370,7 +2370,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 concentration decreases (1)",
+                  "point": "M1 concentration decreases",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2388,7 +2388,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 position of equilibrium shifts to left AND fewer moles of gas on left hand side (1)",
+                  "point": "M2 position of equilibrium shifts to left AND fewer moles of gas on left hand side",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2438,7 +2438,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 concentration increases (1)",
+                  "point": "M1 concentration increases",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2456,7 +2456,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 position of equilibrium shifts to the right AND forward reaction is endothermic (1)",
+                  "point": "M2 position of equilibrium shifts to the right AND forward reaction is endothermic",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2506,7 +2506,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 no change (1)",
+                  "point": "M1 no change",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2524,7 +2524,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 catalysts do not affect position of equilibrium (1)",
+                  "point": "M2 catalysts do not affect position of equilibrium",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2847,7 +2847,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "M1 yeast (1)",
+              "point": "M1 yeast",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -2865,7 +2865,7 @@
             },
             {
               "id": "p2",
-              "point": "M2 absence of air (1)",
+              "point": "M2 absence of air",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -2945,7 +2945,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 300 (1)",
+                  "point": "M1 300",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2963,7 +2963,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 6000 (1)",
+                  "point": "M2 6000",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -3245,7 +3245,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 4 × –2 or –8 (1)",
+                  "point": "M1 4 × –2 or –8",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -3263,7 +3263,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 P + (4 × –2) = –3 P = +5 (1)",
+                  "point": "M2 P + (4 × –2) = –3 P = +5",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -3315,7 +3315,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "M1 uses renewable re∴sources (1)",
+              "point": "M1 uses renewable re∴sources",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -3333,7 +3333,7 @@
             },
             {
               "id": "p2",
-              "point": "M2 high rate of reaction (1)",
+              "point": "M2 high rate of reaction",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,

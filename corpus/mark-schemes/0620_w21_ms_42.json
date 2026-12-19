@@ -1434,7 +1434,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 exothermic mark\nhorizontal line below energy level to R.H.S. of reactants line\nand\nlabelled COCl (g) (1)\n2",
+                  "point": "M1 exothermic mark\nhorizontal line below energy level to R.H.S. of reactants line\nand\nlabelled COCl (g)\n2",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1452,7 +1452,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 activation E mark\nactivation energy ‘hump’ with upward arrow labelled A / activation energy (1)",
+                  "point": "M2 activation E mark\nactivation energy ‘hump’ with upward arrow labelled A / activation energy",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1470,7 +1470,7 @@
                 },
                 {
                   "id": "p3",
-                  "point": "M3 energy change mark\none downward arrow labelled ΔH\nand\nenergy change starting from E level of reactants and finishing at E level of products (1)",
+                  "point": "M3 energy change mark\none downward arrow labelled ΔH\nand\nenergy change starting from E level of reactants and finishing at E level of products",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2890,7 +2890,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "CnH2n+1OH (1)",
+              "point": "CnH2n+1OH",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
