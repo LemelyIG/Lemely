@@ -54,23 +54,29 @@ def test_watchdog_cli_concurrent_lanes_and_terminal_exit(watchdog):
     assert outputs == ["", "", ""]
     assert invoke(999, "lane", "alpha", "idle", "quiet") == ""
     assert invoke(999, "watch") == ""
-    assert invoke(1000, "watch") == "nudge alpha\nnudge beta\nnudge gamma\n"
+    assert (
+        invoke(1000, "watch")
+        == "nudge alpha attempt=1\nnudge beta attempt=1\nnudge gamma attempt=1\n"
+    )
     assert invoke(1001, "watch") == ""
     assert invoke(1002, "lane", "beta", "progress") == ""
     assert invoke(1003, "lane", "gamma", "done", "Finished") == "gamma done\nFinished\n"
     assert invoke(1004, "lane", "gamma", "done", "Duplicate") == ""
     assert invoke(1899, "watch") == ""
-    assert invoke(1900, "watch") == "replace alpha\n"
-    assert invoke(1902, "watch") == "nudge beta\n"
-    assert invoke(2800, "watch") == ""
-    assert invoke(2802, "watch") == "replace beta\n"
-    assert invoke(3700, "watch") == ""
+    assert invoke(1900, "watch") == "replace alpha attempt=2\n"
+    assert invoke(1902, "watch") == "nudge beta attempt=1\n"
+    assert invoke(2800, "watch") == "nudge alpha attempt=2\n"
+    assert invoke(2802, "watch") == "replace beta attempt=2\n"
+    assert invoke(3700, "watch") == "replace alpha attempt=3\n"
     with sqlite3.connect(database) as store:
         assert store.execute("SELECT name, terminal FROM lane ORDER BY name").fetchall() == [
             ("alpha", None),
             ("beta", None),
             ("gamma", "done"),
         ]
-    assert invoke(3701, "lane", "alpha", "blocked", "Blocked") == "alpha blocked\nBlocked\n"
-    assert invoke(3702, "lane", "beta", "done", "Done") == "beta done\nDone\n"
+    assert (
+        invoke(3701, "lane", "alpha", "blocked", "Blocked", "--attempt", "3")
+        == "alpha blocked\nBlocked\n"
+    )
+    assert invoke(3702, "lane", "beta", "done", "Done", "--attempt", "2") == "beta done\nDone\n"
     assert invoke(3703, "watch", "--wait") == ""

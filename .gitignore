@@ -164,6 +164,7 @@ BUILD/accuracy-runs/claude-c-*/**
 
 # Local agent graphs, caches and generated runs
 graphify-out/
-BUILD/accuracy-runs/
+BUILD/accuracy-runs/*
+!BUILD/accuracy-runs/claude-c-*/
 *.dump
 .claude/worktree-archive-*.tar.gz
