@@ -588,11 +588,11 @@ _MARK_MARKER_RE = re.compile(r"(?<=\S)[^\S\n]+\(\d{1,2}\)[^\S\n]*$", re.MULTILIN
 
 
 def strip_trailing_mark_marker(text: str) -> str:
-    """Drop the "(n)" Cambridge 5070 prints at the end of a point's line ("... shell (1)").
+    """Drop the "(n)" Cambridge 5070 and 0620 print at the end of a point's line ("... (1)").
 
     Only a final bracketed number that follows other text on its line goes; a "(n)" inside a
     line, or a line that is nothing but "(n)", stays. CAUTION: a real trailing "(2)" in answer
-    text goes too, so call it only on 5070 cells, where the marker is printed.
+    text goes too, so call it only on 5070 and 0620 cells, where the marker is printed.
     """
     return _MARK_MARKER_RE.sub("", text)
 

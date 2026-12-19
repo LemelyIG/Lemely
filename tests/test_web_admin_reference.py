@@ -215,6 +215,9 @@ DRAFT_BODY = {
     "origin": "admin",
 }
 _DRAFT_ID = "00000000-0000-0000-0000-000000000001"
+# A fixed request id, not uuid4(): WRITES and SHARED feed parametrize ids built at import, and a
+# random one would give each pytest-xdist worker a different test list.
+_REQUEST_ID = "44dbb1bf-95eb-482f-8195-9d3a1c5e7b20"
 WRITES: list[tuple[str, str, Any]] = [
     ("POST", "/grade_boundaries/drafts", DRAFT_BODY),
     ("POST", "/corpus_files/drafts", DRAFT_BODY),
@@ -222,7 +225,7 @@ WRITES: list[tuple[str, str, Any]] = [
     ("DELETE", f"/drafts/{_DRAFT_ID}?revision=1", None),
     ("POST", "/exam_dates/import?dryRun=true", {"format": "csv", "content": "x"}),
     ("POST", "/exam_dates/import", {"format": "csv", "content": "x", "previewSha256": "0"}),
-    ("POST", "/publish", {"requestId": str(uuid.uuid4()), "drafts": []}),
+    ("POST", "/publish", {"requestId": _REQUEST_ID, "drafts": []}),
     (
         "POST",
         "/anomalies/ack",
@@ -232,7 +235,7 @@ WRITES: list[tuple[str, str, Any]] = [
 ]
 #: Routes each environment answers with its own row (staging or production, R1).
 SHARED: list[tuple[str, str, Any]] = [
-    ("POST", f"/changesets/{_DRAFT_ID}/rollback", {"requestId": str(uuid.uuid4())}),
+    ("POST", f"/changesets/{_DRAFT_ID}/rollback", {"requestId": _REQUEST_ID}),
     ("POST", f"/changesets/{_DRAFT_ID}/rollback/preview", {}),
 ]
 READS: list[tuple[str, str, Any]] = [
@@ -1048,8 +1051,8 @@ def test_busy_database_is_busy_retry(web: _Web) -> None:
         ),
         (
             "/publish",
-            f'{{"requestId": "{uuid.uuid4()}", '
-            f'"drafts": [{{"id": "{uuid.uuid4()}", "revision": 1, "revision": 2}}]}}',
+            f'{{"requestId": "{_REQUEST_ID}", '
+            f'"drafts": [{{"id": "{_DRAFT_ID}", "revision": 1, "revision": 2}}]}}',
         ),
         ("/exam_dates/import?dryRun=true", '{"format": "json", "content": "[]", "content": "[1]"}'),
     ],

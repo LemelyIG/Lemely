@@ -60,6 +60,7 @@ EXPECTED_TABLES = {
     "question_result_revisions",
     "weakness_records",
     "review_queue",
+    "console_question_overrides",
     "announcements",
     "notifications",
     "at_risk_acknowledgements",
@@ -243,6 +244,9 @@ TABLES_WITHOUT_TIMESTAMPS = {
     "anomaly_scan_fingerprints",
     "admin_alerts",
     "admin_alert_emails",
+    # Migration 0082: one row per paper and question, rewritten in place by each override;
+    # ``overridden_at`` is set on every write and is the row's only timestamp.
+    "console_question_overrides",
 }
 
 
