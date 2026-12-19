@@ -19,6 +19,7 @@ from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Literal
 
+import pytest
 import sqlalchemy as sa
 
 from lemely.core.subscription_rules import PAYMOB_ACCOUNT_TZ
@@ -41,6 +42,7 @@ from lemely.db.models.team import (
     TeacherMemberStatus,
 )
 from lemely.db.models.usage import UsageDebt, UsageGrant
+from lemely.db.subscription_repo import SubscriptionService
 from lemely.io.paymob.hmac import sign, subscription_hmac_message
 from lemely.runtime.config import PaymobSettings
 from tests.paymob_fixtures import (
@@ -66,6 +68,25 @@ import_all_models()
 
 HMAC_SECRET = TEST_HMAC_SECRET
 T0 = datetime(2026, 11, 10, 9, 0, tzinfo=UTC)
+
+
+@pytest.fixture
+def subscription_wall_clock_at_t0(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Pin ``SubscriptionService``'s wall clock to :data:`T0` wherever no clock is passed.
+
+    The seeded periods run from ``T0`` to ``T0 + 30 days`` (10 December 2026). Code that builds
+    a ``SubscriptionService`` without a clock (the post-commit amount push in
+    ``merchant_charge_repo``, and these tests' own helpers) reads the real date instead, so
+    every assertion that a push goes out, or lands at the caller's ``now``, started failing
+    once the calendar passed the seeded period end. The tests describe a time inside the
+    period; this makes the wall clock agree. A clock passed explicitly is kept.
+    """
+    original = SubscriptionService.__init__
+
+    def init(self: SubscriptionService, *args: Any, clock: Any = None, **kwargs: Any) -> None:
+        original(self, *args, clock=clock or (lambda: T0), **kwargs)
+
+    monkeypatch.setattr(SubscriptionService, "__init__", init)
 
 
 @contextmanager

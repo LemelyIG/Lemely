@@ -1084,7 +1084,7 @@
                 },
                 {
                   "id": "p3",
-                  "point": "M3 2+ on Mg and 1- on both F (1)",
+                  "point": "M3 2+ on Mg and 1- on both F",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1328,7 +1328,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 6 non-bonding dots on one fluorine atom and 6 non-\nbonding crosses on the other fluorine atom to complete both\noctets (1)",
+                  "point": "M2 6 non-bonding dots on one fluorine atom and 6 non-\nbonding crosses on the other fluorine atom to complete both\noctets",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1396,7 +1396,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 because –240 ° C is lower than the melting point / melting\npoint is above –240 ° C (1)",
+                  "point": "M2 because –240 ° C is lower than the melting point / melting\npoint is above –240 ° C",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -3050,7 +3050,7 @@
                 },
                 {
                   "id": "p3",
-                  "point": "M3 3.04 (1)",
+                  "point": "M3 3.04",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,

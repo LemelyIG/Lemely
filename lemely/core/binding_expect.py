@@ -279,6 +279,83 @@ def matches_expected(answer: str, question: Question) -> bool:
     return any(_values_match(got, want) for got in _answer_values(answer) for want in expected)
 
 
+_BRACKETED = re.compile(r"\(([^()]*)\)")
+_NOT_WORD = re.compile(r"[^\w\s]")
+_TERM_SPLIT = re.compile(r"\s+/\s+|\s+OR\s+|\n")
+_TERM_MAX_WORDS = 3
+# A printed mark label opening a point ("M1 colourless", "MP2 ...", "B1 ..."): notation.
+_MARK_LABEL = re.compile(r"^\s*(?:MP?|[ABC])\d{1,2}\b\s*")
+# Scheme notation that is never an answer a student writes (#559 review).
+_NOTATION = frozenset(
+    {
+        "avp",
+        "ora",
+        "ecf",
+        "owtte",
+        "oe",
+        "cao",
+        "isw",
+        "and",
+        "or",
+        "not",
+        "type",
+        "allow",
+        "accept",
+        "ignore",
+        "reject",
+        "an additional",
+    }
+)
+_NOTATION_OPENERS = ("correct ", "suitable ", "any ", "an additional ")
+
+
+def _term_forms(text: str) -> set[str]:
+    """``text`` folded two ways: an optional bracketed word kept, and left out.
+
+    "(hot) air" gives "hot air" and "air"; case, punctuation and spacing are folded, and
+    a leading printed mark label ("M1 ") is dropped.
+    """
+    folded = _MARK_LABEL.sub("", text).casefold()
+    forms = {_BRACKETED.sub(r" \1 ", folded), _BRACKETED.sub(" ", folded)}
+    return {" ".join(_NOT_WORD.sub(" ", form).split()) for form in forms}
+
+
+def _is_term(form: str) -> bool:
+    words = form.split()
+    return (
+        0 < len(words) <= _TERM_MAX_WORDS
+        and not any(ch.isdigit() for ch in form)
+        and sum(ch.isalpha() for ch in form) >= 3
+        and form not in _NOTATION
+        and not form.startswith(_NOTATION_OPENERS)
+    )
+
+
+def expected_terms(question: Question) -> frozenset[str]:
+    """The short worded answers the leaf credits, folded; empty when it has none.
+
+    A term is an alternative of an answer point (split at " / ", "OR" and line breaks) of
+    at most three words, with no digit and at least three letters: "naphtha", "(hot)
+    air", "sodium phosphate". Longer prose, labelled lines ("from: orange") and anything
+    with a value are left out: only a word or a name a student writes as it is printed.
+    A leading mark label ("M1 colourless") is dropped first; scheme notation ("AVP",
+    "ora", "correct equation") is never a term.
+    """
+    terms: set[str] = set()
+    for point in question.answer_points:
+        for alternative in _TERM_SPLIT.split(point.point):
+            if ":" in alternative or "=" in alternative:
+                continue
+            terms.update(form for form in _term_forms(alternative) if _is_term(form))
+    return frozenset(terms)
+
+
+def answer_is_term(answer: str, question: Question) -> bool:
+    """True when the whole of ``answer`` is one of the leaf's ``expected_terms``."""
+    terms = expected_terms(question)
+    return bool(terms) and any(form in terms for form in _term_forms(answer) if _is_term(form))
+
+
 def answer_matches_only(answer: str, question: Question) -> bool:
     """True when every value read from ``answer`` equals an expected value of ``question``.
 
