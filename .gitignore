@@ -161,3 +161,9 @@ BUILD/accuracy-runs/claude-c-*/**
 !BUILD/accuracy-runs/claude-c-*/LADDER.md
 !BUILD/accuracy-runs/claude-c-*/FLIP.md
 !BUILD/accuracy-runs/claude-c-*/*.toml
+
+# Local agent graphs, caches and generated runs
+graphify-out/
+BUILD/accuracy-runs/
+*.dump
+.claude/worktree-archive-*.tar.gz
