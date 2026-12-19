@@ -2,8 +2,10 @@
 
 The files are the console's "import" input for the ``grade_boundaries`` dataset: the
 sessions the automated ingest cannot verify (November 2022, the March series of 2023 to
-2025), every 2026 series, and all of 5070. Each row was read from the official Cambridge
-document for its session; ``sourceUrl`` names the copy that was read.
+2025), every 2026 series, all of 5070, every published 0620 series from 2016, and every
+published 0625 series from 2016. Each row was read from the official Cambridge document for
+its session; ``sourceUrl`` names the copy that was read, and
+``reference/grade_boundaries/sources/<code>.json`` records its sha256.
 """
 
 from __future__ import annotations
@@ -33,7 +35,7 @@ import_all_models()
 ROOT = Path(__file__).resolve().parents[1]
 DIRECTORY = ROOT / "reference" / "grade_boundaries"
 FIXTURES = Path(__file__).parent / "fixtures"
-SUBJECTS = ("0580", "0610", "0625", "5070")
+SUBJECTS = ("0580", "0610", "0620", "0625", "5070")
 
 type Row = dict[str, object]
 
@@ -56,10 +58,18 @@ EXTRA_0610_SESSIONS = {
     (2025, "may_june"),
     (2025, "oct_nov"),
 }
+#: 0625's coverage window starts in 2016, so its file holds every series Cambridge published
+#: from March 2016 to June 2026. June 2020 was never held, so it has no thresholds.
+WINDOW_2016_SESSIONS = {
+    (year, month)
+    for year in range(2016, 2026)
+    for month in ("feb_mar", "may_june", "oct_nov")
+    if (year, month) != (2020, "may_june")
+} | {(2026, "feb_mar"), (2026, "may_june")}
 EXPECTED_CAIE_SESSIONS = {
     "0580": CAIE_SESSIONS,
     "0610": CAIE_SESSIONS | EXTRA_0610_SESSIONS,
-    "0625": CAIE_SESSIONS,
+    "0625": WINDOW_2016_SESSIONS,
 }
 #: 5070 sits no March series, and June 2020 was never held, so Cambridge published no
 #: thresholds for it.
@@ -118,6 +128,169 @@ def test_0610_extra_sessions_hold_every_component_and_option_the_document_prints
         assert set(["BX", "BY", "BZ", "CX", "CY", "CZ", "FX", "FY", "GX", "GY", "GZ"]) <= options, (
             session
         )
+
+
+#: 0620 holds every series from 2016 to the latest published: Feb/Mar, May/June and Oct/Nov,
+#: except June 2020 (exams cancelled, no document) and November 2026 (results not yet out).
+SESSIONS_0620 = {
+    (year, month)
+    for year in range(2016, 2027)
+    for month in ("feb_mar", "may_june", "oct_nov")
+    if (year, month) not in {(2020, "may_june"), (2026, "oct_nov")}
+}
+#: The private-candidate route (component 50, option P1) that the threshold parser drops;
+#: these rows were read from the printed table.
+P1_SESSIONS_0620 = {(2022, "may_june"), (2022, "oct_nov"), (2023, "may_june")}
+SOURCES = DIRECTORY / "sources"
+
+
+def test_0620_holds_every_published_session_from_2016() -> None:
+    rows = _rows("0620")
+    assert _sessions(rows) == SESSIONS_0620
+    for session in SESSIONS_0620:
+        kinds = {r["kind"] for r in rows if (r["sessionYear"], r["sessionMonth"]) == session}
+        assert kinds == {"component", "option"}, session
+
+
+def test_0620_every_option_is_built_from_components_of_its_own_session() -> None:
+    rows = _rows("0620")
+    for session in SESSIONS_0620:
+        in_session = [r for r in rows if (r["sessionYear"], r["sessionMonth"]) == session]
+        components = {
+            cast("int", r["paperNumber"]) * 10 + cast("int", r["paperVariant"])
+            for r in in_session
+            if r["kind"] == "component"
+        }
+        for r in in_session:
+            if r["kind"] == "option":
+                assert set(cast("list[int]", r["componentNumbers"])) <= components, (session, r)
+
+
+def test_0620_keeps_the_p1_option_the_parser_drops() -> None:
+    rows = _rows("0620")
+    for session in P1_SESSIONS_0620:
+        [p1] = [
+            r
+            for r in rows
+            if (r["sessionYear"], r["sessionMonth"]) == session and r.get("optionCode") == "P1"
+        ]
+        assert p1["componentNumbers"] == [50]
+        assert p1["maxMarkAfterWeighting"] == 90
+        assert set(cast("dict[str, int]", p1["thresholds"])) == {
+            "A*",
+            "A",
+            "B",
+            "C",
+            "D",
+            "E",
+            "F",
+            "G",
+        }
+        assert any(
+            r["kind"] == "component"
+            and (r["sessionYear"], r["sessionMonth"]) == session
+            and (r["paperNumber"], r["paperVariant"]) == (5, 0)
+            for r in rows
+        ), session
+
+
+def test_0620_cites_one_hashed_document_per_session() -> None:
+    manifest = json.loads((SOURCES / "0620.json").read_text(encoding="utf-8"))
+    documents = manifest["documents"]
+    by_session = {(d["sessionYear"], d["sessionMonth"]): d for d in documents}
+    assert len(by_session) == len(documents)
+    assert set(by_session) == SESSIONS_0620
+    for document in documents:
+        assert len(document["sha256"]) == 64
+        assert str(document["sourceUrl"]).startswith("https://")
+    for row in _rows("0620"):
+        assert (
+            row["sourceUrl"] == by_session[(row["sessionYear"], row["sessionMonth"])]["sourceUrl"]
+        )
+
+
+@pytest.mark.parametrize("code", ["0620", "0625"])
+def test_june_2020_is_a_documented_exception(code: str) -> None:
+    body = json.loads((ROOT / "corpus" / "coverage-exceptions.json").read_text(encoding="utf-8"))
+    entries = [
+        e
+        for e in body["grade_boundary_exceptions"]
+        if (e["subjectCode"], e["sessionYear"], e["sessionMonth"]) == (code, 2020, "may_june")
+    ]
+    assert len(entries) == 1
+    assert entries[0]["status"] == "NOT_PUBLISHED"
+    assert entries[0]["reason"]
+
+
+def test_0625_cites_one_hashed_document_per_session_from_2016_to_2025() -> None:
+    """The manifest names the copy read for each series; rows read from it cite it."""
+    manifest = json.loads((SOURCES / "0625.json").read_text(encoding="utf-8"))
+    documents = manifest["documents"]
+    by_session = {(d["sessionYear"], d["sessionMonth"]): d for d in documents}
+    assert len(by_session) == len(documents)
+    assert set(by_session) == {s for s in WINDOW_2016_SESSIONS if s[0] < 2026}
+    for document in documents:
+        assert len(document["sha256"]) == 64
+        assert str(document["sourceUrl"]).startswith("https://")
+    for row in _rows("0625"):
+        document = by_session.get((row["sessionYear"], row["sessionMonth"]))
+        if document is not None and "papacambridge" in str(row["sourceUrl"]):
+            assert row["sourceUrl"] == document["sourceUrl"]
+
+
+def test_0625_window_sessions_hold_every_component_and_option_the_document_prints() -> None:
+    """Each 0625 series has papers 1 to 6 in its variants, and the options built from them.
+
+    March sits variant 2 only. Cambridge printed no FZ option in June 2023, June 2024 or
+    November 2024, and Component 50 with its P1 option only in June 2022, June 2023 and
+    November 2023; the files follow the documents.
+    """
+    rows = _rows("0625")
+    no_fz = {(2023, "may_june"), (2024, "may_june"), (2024, "oct_nov")}
+    with_p1 = {(2022, "may_june"), (2023, "may_june"), (2023, "oct_nov")}
+    for session in {s for s in WINDOW_2016_SESSIONS if s[0] < 2026}:
+        in_session = [r for r in rows if (r["sessionYear"], r["sessionMonth"]) == session]
+        components = {
+            (r["paperNumber"], r["paperVariant"]) for r in in_session if r["kind"] == "component"
+        }
+        options = {r["optionCode"] for r in in_session if r["kind"] == "option"}
+        if session[1] == "feb_mar":
+            assert {(p, 2) for p in range(1, 7)} <= components, session
+            assert {"BY", "CY", "FY", "GY"} <= options, session
+            continue
+        assert {(p, v) for p in range(1, 7) for v in (1, 2, 3)} <= components, session
+        expected = {f"{a}{b}" for a in "BCFG" for b in "XYZ"}
+        if session in no_fz:
+            expected -= {"FZ"}
+        assert expected <= options, session
+        assert ((5, 0) in components) == ("P1" in options) == (session in with_p1), session
+
+
+@pytest.mark.parametrize(
+    ("fixture", "year"), [("0625_s19_gt.pdf", 2019), ("0625_s24_gt.pdf", 2024)]
+)
+def test_0625_june_rows_match_the_committed_fixture(fixture: str, year: int) -> None:
+    """Re-read two committed 0625 documents and compare them with the file's rows.
+
+    The parser skips the P1 option (its code holds a digit), so that row is checked by hand
+    in the documents that print it, not here.
+    """
+    components, options = parse_threshold_pdf((FIXTURES / fixture).read_bytes())
+    rows = [r for r in _rows("0625") if (r["sessionYear"], r["sessionMonth"]) == (year, "may_june")]
+    by_component = {
+        (r["paperNumber"], r["paperVariant"]): r for r in rows if r["kind"] == "component"
+    }
+    by_option = {r["optionCode"]: r for r in rows if r["kind"] == "option"}
+    assert len(by_component) == len(components)
+    assert len(by_option) == len(options)
+    for c in components:
+        row = by_component[(c.paper_number, c.paper_variant)]
+        assert (row["thresholds"], row["maxMark"]) == (c.thresholds, c.max_mark)
+    for o in options:
+        row = by_option[o.option_code]
+        assert row["thresholds"] == o.thresholds
+        assert row["componentNumbers"] == o.component_numbers
+        assert row["maxMarkAfterWeighting"] == o.max_mark_after_weighting
 
 
 def test_5070_holds_every_session_cambridge_published() -> None:
