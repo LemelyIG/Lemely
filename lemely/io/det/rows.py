@@ -534,7 +534,7 @@ def build_questions(
             ``SubjectProfile.strict_science_shapes``) and read the guidance printed beside
             every row of a leaf, not only beside its label.
         strip_mark_markers: Drop the "(n)" a scheme prints after the text of each mark
-            (``SubjectProfile.strips_printed_mark_markers``; 5070 only).
+            (``SubjectProfile.strips_printed_mark_markers``; 5070 and 0620).
         emphasis: The underlined or bold runs printed in a cell, by the cell's text (0610 and
             5070): the runs that occur in a point's text become its ``underlined_required``.
     """
