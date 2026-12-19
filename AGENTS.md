@@ -33,7 +33,7 @@ Specify a model on every spawn:
 
 ## UI and corpus
 
-- Before UI work read `design-taste.md`. Interview, show labelled mix-and-match variants, obtain approval and lock the mock. Build to the mock, compare screenshot beside mock and run impeccable critique before showing the user. Check mobile 390 and desktop 1280, tablet, light/dark, RTL, empty and sparse states; use themed controls and original Binny without obscuring content. Update design taste after each approval. No pixel-diff/drift gates or committed screenshot dumps unless asked.
+- `design-taste.md` is for Lemely product UI only; read it before that work. Internal agent tooling (dashboards, panels) does not use it. All design work, product or internal, uses the impeccable skill. Interview, show labelled mix-and-match variants, obtain approval and lock the mock. Build to the mock, compare screenshot beside mock and run impeccable critique before showing the user. Check mobile 390 and desktop 1280, tablet, light/dark, RTL, empty and sparse states; use themed controls and original Binny without obscuring content. Update design taste after each approval. No pixel-diff/drift gates or committed screenshot dumps unless asked.
 - Corpus work: set a budget and priority order, run a pilot first, then one Opus review across the batch and one T1 fix round. Fix parsers instead of rejecting mark schemes. Missing mark schemes, grade boundaries or paper data are data bugs for supported syllabuses except very old papers or very recent papers whose scheme is unpublished.
 - Billing: exchange rates default to the live API value; an admin override is the exception, never the default.
 - If a browser check hits an auth wall, ask once for a pre-authenticated profile or token; never retry login.
