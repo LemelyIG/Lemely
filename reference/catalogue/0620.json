@@ -1,0 +1,1226 @@
+[
+  {
+    "kind": "subject",
+    "code": "0620",
+    "name": "Chemistry",
+    "board": "caie",
+    "active": false,
+    "qualificationLevel": "igcse",
+    "syllabusVersion": "2026-2028",
+    "sourceUrl": "https://www.cambridgeinternational.org/Images/697205-2026-2028-syllabus.pdf"
+  },
+  {
+    "kind": "paper",
+    "board": "caie",
+    "subjectCode": "0620",
+    "paperNumber": 1,
+    "name": "Paper 1 Multiple Choice (Core)",
+    "tier": "core",
+    "durationMinutes": 45,
+    "totalMarks": 40,
+    "practical": false,
+    "sourceDocument": "0620 syllabus 2026-2028 (version 2, August 2026)",
+    "sourceUrl": "https://www.cambridgeinternational.org/Images/697205-2026-2028-syllabus.pdf",
+    "syllabusVersion": "2026-2028"
+  },
+  {
+    "kind": "paper",
+    "board": "caie",
+    "subjectCode": "0620",
+    "paperNumber": 2,
+    "name": "Paper 2 Multiple Choice (Extended)",
+    "tier": "extended",
+    "durationMinutes": 45,
+    "totalMarks": 40,
+    "practical": false,
+    "sourceDocument": "0620 syllabus 2026-2028 (version 2, August 2026)",
+    "sourceUrl": "https://www.cambridgeinternational.org/Images/697205-2026-2028-syllabus.pdf",
+    "syllabusVersion": "2026-2028"
+  },
+  {
+    "kind": "paper",
+    "board": "caie",
+    "subjectCode": "0620",
+    "paperNumber": 3,
+    "name": "Paper 3 Theory (Core)",
+    "tier": "core",
+    "durationMinutes": 75,
+    "totalMarks": 80,
+    "practical": false,
+    "sourceDocument": "0620 syllabus 2026-2028 (version 2, August 2026)",
+    "sourceUrl": "https://www.cambridgeinternational.org/Images/697205-2026-2028-syllabus.pdf",
+    "syllabusVersion": "2026-2028"
+  },
+  {
+    "kind": "paper",
+    "board": "caie",
+    "subjectCode": "0620",
+    "paperNumber": 4,
+    "name": "Paper 4 Theory (Extended)",
+    "tier": "extended",
+    "durationMinutes": 75,
+    "totalMarks": 80,
+    "practical": false,
+    "sourceDocument": "0620 syllabus 2026-2028 (version 2, August 2026)",
+    "sourceUrl": "https://www.cambridgeinternational.org/Images/697205-2026-2028-syllabus.pdf",
+    "syllabusVersion": "2026-2028"
+  },
+  {
+    "kind": "paper",
+    "board": "caie",
+    "subjectCode": "0620",
+    "paperNumber": 5,
+    "name": "Paper 5 Practical Test",
+    "tier": null,
+    "durationMinutes": 75,
+    "totalMarks": 40,
+    "practical": true,
+    "sourceDocument": "0620 syllabus 2026-2028 (version 2, August 2026)",
+    "sourceUrl": "https://www.cambridgeinternational.org/Images/697205-2026-2028-syllabus.pdf",
+    "syllabusVersion": "2026-2028"
+  },
+  {
+    "kind": "paper",
+    "board": "caie",
+    "subjectCode": "0620",
+    "paperNumber": 6,
+    "name": "Paper 6 Alternative to Practical",
+    "tier": null,
+    "durationMinutes": 60,
+    "totalMarks": 40,
+    "practical": false,
+    "sourceDocument": "0620 syllabus 2026-2028 (version 2, August 2026)",
+    "sourceUrl": "https://www.cambridgeinternational.org/Images/697205-2026-2028-syllabus.pdf",
+    "syllabusVersion": "2026-2028"
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0620",
+    "code": "1",
+    "name": "States of matter",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0620",
+    "code": "1.1",
+    "name": "Solids, liquids and gases",
+    "parentCode": "1",
+    "strong": [
+      "kinetic particle theory",
+      "change of state",
+      "heating curve"
+    ],
+    "keywords": [
+      "solid",
+      "liquid",
+      "gas",
+      "melting",
+      "boiling",
+      "condensing",
+      "particle arrangement"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0620",
+    "code": "1.2",
+    "name": "Diffusion",
+    "parentCode": "1",
+    "strong": [
+      "diffusion",
+      "relative molecular mass",
+      "rate of diffusion"
+    ],
+    "keywords": [
+      "gas",
+      "particles",
+      "random movement",
+      "ammonia",
+      "hydrogen chloride"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0620",
+    "code": "2",
+    "name": "Atoms, elements and compounds",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0620",
+    "code": "2.1",
+    "name": "Elements, compounds and mixtures",
+    "parentCode": "2",
+    "strong": [
+      "element",
+      "compound",
+      "mixture"
+    ],
+    "keywords": [
+      "pure substance",
+      "separate",
+      "chemically combined",
+      "properties"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0620",
+    "code": "2.2",
+    "name": "Atomic structure and the Periodic Table",
+    "parentCode": "2",
+    "strong": [
+      "proton number",
+      "nucleon number",
+      "electronic configuration"
+    ],
+    "keywords": [
+      "proton",
+      "neutron",
+      "electron",
+      "shell",
+      "nucleus",
+      "group",
+      "period"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0620",
+    "code": "2.3",
+    "name": "Isotopes",
+    "parentCode": "2",
+    "strong": [
+      "isotope",
+      "relative atomic mass",
+      "abundance"
+    ],
+    "keywords": [
+      "neutrons",
+      "same element",
+      "mass number",
+      "chlorine-35"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0620",
+    "code": "2.4",
+    "name": "Ions and ionic bonds",
+    "parentCode": "2",
+    "strong": [
+      "ionic bond",
+      "giant lattice",
+      "cation"
+    ],
+    "keywords": [
+      "anion",
+      "electrostatic attraction",
+      "transfer of electrons",
+      "melting point",
+      "conducts when molten"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0620",
+    "code": "2.5",
+    "name": "Simple molecules and covalent bonds",
+    "parentCode": "2",
+    "strong": [
+      "covalent bond",
+      "shared pair",
+      "dot-and-cross diagram"
+    ],
+    "keywords": [
+      "molecule",
+      "intermolecular forces",
+      "low boiling point",
+      "non-metal",
+      "double bond"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0620",
+    "code": "2.6",
+    "name": "Giant covalent structures",
+    "parentCode": "2",
+    "strong": [
+      "giant covalent",
+      "diamond",
+      "graphite"
+    ],
+    "keywords": [
+      "silicon(IV) oxide",
+      "lubricant",
+      "electrode",
+      "cutting tools",
+      "hardness"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0620",
+    "code": "2.7",
+    "name": "Metallic bonding",
+    "parentCode": "2",
+    "strong": [
+      "metallic bonding",
+      "sea of delocalised electrons",
+      "positive ions"
+    ],
+    "keywords": [
+      "malleable",
+      "ductile",
+      "conductor",
+      "lattice"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0620",
+    "code": "3",
+    "name": "Stoichiometry",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0620",
+    "code": "3.1",
+    "name": "Formulae",
+    "parentCode": "3",
+    "strong": [
+      "empirical formula",
+      "molecular formula",
+      "ionic equation"
+    ],
+    "keywords": [
+      "balanced equation",
+      "state symbols",
+      "word equation",
+      "charges on ions"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0620",
+    "code": "3.2",
+    "name": "Relative masses of atoms and molecules",
+    "parentCode": "3",
+    "strong": [
+      "relative atomic mass",
+      "relative molecular mass",
+      "relative formula mass"
+    ],
+    "keywords": [
+      "Ar",
+      "Mr",
+      "isotopes",
+      "carbon-12"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0620",
+    "code": "3.3",
+    "name": "The mole and the Avogadro constant",
+    "parentCode": "3",
+    "strong": [
+      "mole",
+      "Avogadro constant",
+      "molar gas volume"
+    ],
+    "keywords": [
+      "concentration",
+      "mol/dm3",
+      "percentage yield",
+      "percentage purity",
+      "limiting reactant",
+      "24 dm3"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0620",
+    "code": "4",
+    "name": "Electrochemistry",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0620",
+    "code": "4.1",
+    "name": "Electrolysis",
+    "parentCode": "4",
+    "strong": [
+      "electrolysis",
+      "electrode",
+      "electroplating"
+    ],
+    "keywords": [
+      "anode",
+      "cathode",
+      "electrolyte",
+      "molten",
+      "aqueous solution",
+      "half-equation",
+      "inert electrode"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0620",
+    "code": "4.2",
+    "name": "Hydrogen–oxygen fuel cells",
+    "parentCode": "4",
+    "strong": [
+      "fuel cell",
+      "hydrogen",
+      "oxygen"
+    ],
+    "keywords": [
+      "electricity",
+      "water",
+      "anode",
+      "cathode",
+      "half-equation",
+      "pollution"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0620",
+    "code": "5",
+    "name": "Chemical energetics",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0620",
+    "code": "5.1",
+    "name": "Exothermic and endothermic reactions",
+    "parentCode": "5",
+    "strong": [
+      "exothermic",
+      "endothermic",
+      "activation energy"
+    ],
+    "keywords": [
+      "reaction pathway diagram",
+      "bond energy",
+      "enthalpy change",
+      "bond breaking",
+      "bond making"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0620",
+    "code": "6",
+    "name": "Chemical reactions",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0620",
+    "code": "6.1",
+    "name": "Physical and chemical changes",
+    "parentCode": "6",
+    "strong": [
+      "physical change",
+      "chemical change",
+      "new substance"
+    ],
+    "keywords": [
+      "reversible",
+      "energy change",
+      "difference"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0620",
+    "code": "6.2",
+    "name": "Rate of reaction",
+    "parentCode": "6",
+    "strong": [
+      "rate of reaction",
+      "collision theory",
+      "catalyst"
+    ],
+    "keywords": [
+      "concentration",
+      "temperature",
+      "surface area",
+      "activation energy",
+      "gas syringe",
+      "enzymes"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0620",
+    "code": "6.3",
+    "name": "Reversible reactions and equilibrium",
+    "parentCode": "6",
+    "strong": [
+      "reversible reaction",
+      "Haber process",
+      "Contact process"
+    ],
+    "keywords": [
+      "equilibrium",
+      "closed system",
+      "ammonia",
+      "sulfur trioxide",
+      "position of equilibrium",
+      "pressure",
+      "hydrated",
+      "anhydrous"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0620",
+    "code": "6.4",
+    "name": "Redox",
+    "parentCode": "6",
+    "strong": [
+      "redox",
+      "oxidising agent",
+      "reducing agent"
+    ],
+    "keywords": [
+      "oxidation",
+      "reduction",
+      "oxidation number",
+      "acidified potassium manganate(VII)",
+      "electron transfer"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0620",
+    "code": "7",
+    "name": "Acids, bases and salts",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0620",
+    "code": "7.1",
+    "name": "The characteristic properties of acids and bases",
+    "parentCode": "7",
+    "strong": [
+      "proton donor",
+      "proton acceptor",
+      "strong acid"
+    ],
+    "keywords": [
+      "pH",
+      "indicator",
+      "neutralisation",
+      "alkali",
+      "weak acid",
+      "universal indicator"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0620",
+    "code": "7.2",
+    "name": "Oxides",
+    "parentCode": "7",
+    "strong": [
+      "amphoteric oxide",
+      "acidic oxide",
+      "basic oxide"
+    ],
+    "keywords": [
+      "metal oxide",
+      "non-metal oxide",
+      "salt",
+      "water"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0620",
+    "code": "7.3",
+    "name": "Preparation of salts",
+    "parentCode": "7",
+    "strong": [
+      "precipitation",
+      "water of crystallisation",
+      "soluble salt"
+    ],
+    "keywords": [
+      "insoluble salt",
+      "crystallisation",
+      "filtration",
+      "hydrated",
+      "anhydrous",
+      "titration"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0620",
+    "code": "8",
+    "name": "The Periodic Table",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0620",
+    "code": "8.1",
+    "name": "Arrangement of elements",
+    "parentCode": "8",
+    "strong": [
+      "period",
+      "metallic character",
+      "proton number"
+    ],
+    "keywords": [
+      "Periodic Table",
+      "group number",
+      "valence electrons",
+      "trends"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0620",
+    "code": "8.2",
+    "name": "Group I properties",
+    "parentCode": "8",
+    "strong": [
+      "alkali metals",
+      "Group I",
+      "sodium"
+    ],
+    "keywords": [
+      "lithium",
+      "potassium",
+      "relatively soft",
+      "increasing density",
+      "melting point",
+      "increasing reactivity"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0620",
+    "code": "8.3",
+    "name": "Group VII properties",
+    "parentCode": "8",
+    "strong": [
+      "halogens",
+      "displacement reaction",
+      "reactivity trend"
+    ],
+    "keywords": [
+      "chlorine",
+      "bromine",
+      "iodine",
+      "colour",
+      "diatomic",
+      "halide"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0620",
+    "code": "8.4",
+    "name": "Transition elements",
+    "parentCode": "8",
+    "strong": [
+      "transition elements",
+      "variable oxidation numbers",
+      "coloured compounds"
+    ],
+    "keywords": [
+      "catalyst",
+      "high density",
+      "high melting point",
+      "iron(II)",
+      "iron(III)"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0620",
+    "code": "8.5",
+    "name": "Noble gases",
+    "parentCode": "8",
+    "strong": [
+      "noble gases",
+      "unreactive",
+      "Group VIII"
+    ],
+    "keywords": [
+      "monatomic",
+      "electronic configuration",
+      "helium",
+      "argon"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0620",
+    "code": "9",
+    "name": "Metals",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0620",
+    "code": "9.1",
+    "name": "Properties of metals",
+    "parentCode": "9",
+    "strong": [
+      "physical properties of metals",
+      "conductivity",
+      "malleable"
+    ],
+    "keywords": [
+      "ductile",
+      "density",
+      "melting point",
+      "metals and non-metals",
+      "oxides"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0620",
+    "code": "9.2",
+    "name": "Uses of metals",
+    "parentCode": "9",
+    "strong": [
+      "uses of metals",
+      "aluminium",
+      "copper"
+    ],
+    "keywords": [
+      "aircraft",
+      "overhead electrical cables",
+      "food containers",
+      "electrical wiring",
+      "low density",
+      "resistance to corrosion"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0620",
+    "code": "9.3",
+    "name": "Alloys and their properties",
+    "parentCode": "9",
+    "strong": [
+      "alloy",
+      "brass",
+      "stainless steel"
+    ],
+    "keywords": [
+      "harder",
+      "stronger",
+      "layers",
+      "chromium",
+      "cutlery",
+      "different sized atoms"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0620",
+    "code": "9.4",
+    "name": "Reactivity series",
+    "parentCode": "9",
+    "strong": [
+      "reactivity series",
+      "displacement reaction",
+      "positive ions"
+    ],
+    "keywords": [
+      "potassium",
+      "magnesium",
+      "cold water",
+      "steam",
+      "dilute hydrochloric acid",
+      "oxide layer"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0620",
+    "code": "9.5",
+    "name": "Corrosion of metals",
+    "parentCode": "9",
+    "strong": [
+      "rusting",
+      "sacrificial protection",
+      "galvanising"
+    ],
+    "keywords": [
+      "iron",
+      "oxygen and water",
+      "painting",
+      "coating",
+      "zinc"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0620",
+    "code": "9.6",
+    "name": "Extraction of metals",
+    "parentCode": "9",
+    "strong": [
+      "blast furnace",
+      "hematite",
+      "bauxite"
+    ],
+    "keywords": [
+      "ore",
+      "coke",
+      "limestone",
+      "slag",
+      "cryolite",
+      "carbon monoxide",
+      "carbon anodes"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0620",
+    "code": "10",
+    "name": "Chemistry of the environment",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0620",
+    "code": "10.1",
+    "name": "Water",
+    "parentCode": "10",
+    "strong": [
+      "anhydrous copper(II) sulfate",
+      "anhydrous cobalt(II) chloride",
+      "distilled water"
+    ],
+    "keywords": [
+      "dissolved oxygen",
+      "sewage",
+      "harmful microbes",
+      "nitrates",
+      "phosphates",
+      "chlorination",
+      "filtration",
+      "domestic water supply"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0620",
+    "code": "10.2",
+    "name": "Fertilisers",
+    "parentCode": "10",
+    "strong": [
+      "fertiliser",
+      "NPK",
+      "ammonium salts"
+    ],
+    "keywords": [
+      "nitrogen",
+      "phosphorus",
+      "potassium",
+      "nitrates",
+      "plant growth"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0620",
+    "code": "10.3",
+    "name": "Air quality and climate",
+    "parentCode": "10",
+    "strong": [
+      "greenhouse gas",
+      "carbon monoxide",
+      "catalytic converter"
+    ],
+    "keywords": [
+      "carbon dioxide",
+      "methane",
+      "acid rain",
+      "sulfur dioxide",
+      "oxides of nitrogen",
+      "global warming",
+      "clean, dry air"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0620",
+    "code": "11",
+    "name": "Organic chemistry",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0620",
+    "code": "11.1",
+    "name": "Formulae, functional groups and terminology",
+    "parentCode": "11",
+    "strong": [
+      "homologous series",
+      "functional group",
+      "structural formula"
+    ],
+    "keywords": [
+      "general formula",
+      "isomer",
+      "saturated",
+      "unsaturated",
+      "displayed formula"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0620",
+    "code": "11.2",
+    "name": "Naming organic compounds",
+    "parentCode": "11",
+    "strong": [
+      "IUPAC naming",
+      "alkane",
+      "carboxylic acid"
+    ],
+    "keywords": [
+      "prefix",
+      "suffix",
+      "ester",
+      "-ane",
+      "-ene",
+      "-ol"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0620",
+    "code": "11.3",
+    "name": "Fuels",
+    "parentCode": "11",
+    "strong": [
+      "fossil fuel",
+      "fractional distillation",
+      "petroleum"
+    ],
+    "keywords": [
+      "coal",
+      "natural gas",
+      "fraction",
+      "fractionating column",
+      "hydrocarbon",
+      "viscosity",
+      "volatility"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0620",
+    "code": "11.4",
+    "name": "Alkanes",
+    "parentCode": "11",
+    "strong": [
+      "alkane",
+      "substitution reaction",
+      "complete combustion"
+    ],
+    "keywords": [
+      "methane",
+      "saturated hydrocarbon",
+      "chlorine",
+      "ultraviolet light",
+      "unreactive"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0620",
+    "code": "11.5",
+    "name": "Alkenes",
+    "parentCode": "11",
+    "strong": [
+      "alkene",
+      "addition reaction",
+      "cracking"
+    ],
+    "keywords": [
+      "double bond",
+      "aqueous bromine",
+      "steam",
+      "nickel catalyst",
+      "unsaturated",
+      "ethene"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0620",
+    "code": "11.6",
+    "name": "Alcohols",
+    "parentCode": "11",
+    "strong": [
+      "alcohol",
+      "fermentation",
+      "ethanol"
+    ],
+    "keywords": [
+      "addition of steam to ethene",
+      "yeast",
+      "glucose",
+      "combustion",
+      "solvent",
+      "fuel"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0620",
+    "code": "11.7",
+    "name": "Carboxylic acids",
+    "parentCode": "11",
+    "strong": [
+      "carboxylic acid",
+      "ethanoic acid",
+      "ester"
+    ],
+    "keywords": [
+      "oxidation of ethanol",
+      "acidified potassium manganate(VII)",
+      "vinegar",
+      "carbonates",
+      "acid catalyst",
+      "alcohol"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0620",
+    "code": "11.8",
+    "name": "Polymers",
+    "parentCode": "11",
+    "strong": [
+      "addition polymer",
+      "condensation polymer",
+      "monomer"
+    ],
+    "keywords": [
+      "poly(ethene)",
+      "nylon",
+      "PET",
+      "polyamide",
+      "polyester",
+      "repeat unit",
+      "plastics",
+      "landfill"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0620",
+    "code": "12",
+    "name": "Experimental techniques and chemical analysis",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0620",
+    "code": "12.1",
+    "name": "Experimental design",
+    "parentCode": "12",
+    "strong": [
+      "apparatus",
+      "measuring volume",
+      "experimental design"
+    ],
+    "keywords": [
+      "burette",
+      "pipette",
+      "measuring cylinder",
+      "balance",
+      "solvent",
+      "saturated solution"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0620",
+    "code": "12.2",
+    "name": "Acid–base titrations",
+    "parentCode": "12",
+    "strong": [
+      "titration",
+      "end-point",
+      "burette"
+    ],
+    "keywords": [
+      "volumetric pipette",
+      "indicator",
+      "acid",
+      "alkali",
+      "colour change"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0620",
+    "code": "12.3",
+    "name": "Chromatography",
+    "parentCode": "12",
+    "strong": [
+      "chromatography",
+      "Rf",
+      "locating agent"
+    ],
+    "keywords": [
+      "paper chromatography",
+      "solvent",
+      "chromatogram",
+      "pure and impure",
+      "colourless substances",
+      "distance travelled"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0620",
+    "code": "12.4",
+    "name": "Separation and purification",
+    "parentCode": "12",
+    "strong": [
+      "distillation",
+      "filtration",
+      "crystallisation"
+    ],
+    "keywords": [
+      "simple distillation",
+      "fractional distillation",
+      "suitable solvent",
+      "melting point",
+      "boiling point",
+      "purity"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "0620",
+    "code": "12.5",
+    "name": "Identification of ions and gases",
+    "parentCode": "12",
+    "strong": [
+      "flame test",
+      "precipitate",
+      "test for gases"
+    ],
+    "keywords": [
+      "aqueous sodium hydroxide",
+      "aqueous ammonia",
+      "aqueous silver nitrate",
+      "limewater",
+      "damp litmus paper",
+      "ammonia",
+      "chlorine"
+    ]
+  }
+]

@@ -1,8 +1,8 @@
 #!/usr/bin/env python
 """Ingest CAIE grade thresholds into Postgres.
 
-Rows come from ciegt.pooruli.com (one request per syllabus, ~1,354 rows for our
-three subjects across ~50 sessions back to 2011). Every row is then checked
+Rows come from ciegt.pooruli.com (one request per syllabus; ~1,354 rows for the
+first three subjects across ~50 sessions back to 2011). Every row is then checked
 against the official Cambridge PDF for its session, which the run has already
 downloaded for the option table -- so verification costs no extra request.
 
@@ -57,7 +57,10 @@ if TYPE_CHECKING:
 
 logger = structlog.get_logger(__name__)
 
-DEFAULT_SUBJECTS = ("0580", "0606", "0625")
+#: The live launch set plus IGCSE Biology and Chemistry, whose boundaries load ahead of their
+#: switch-on. ciegt lists Cambridge syllabuses only: Pearson boundaries (4MA1, 4WM) come from
+#: Pearson's own PDFs through the console import (reference-imports/pearson/).
+DEFAULT_SUBJECTS = ("0580", "0606", "0610", "0620", "0625")
 _USER_AGENT = (
     "Lemely-ingest/1.0 (+https://github.com/LemelyIG/Lemely; educational grade-boundary ingestion)"
 )
