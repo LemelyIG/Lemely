@@ -262,6 +262,8 @@ def prune_bindings(cwd: Path, now: float) -> list[str]:
     main = worktree_roots(cwd)[-1]
     pruned = []
     for agent, path, initiative in binding_rows(main):
+        if not (path.is_symlink() or path.is_file()):
+            continue
         if initiative is None:
             reason = "invalid"
         elif main_state(main, initiative) is None:
@@ -892,12 +894,12 @@ def main() -> int:
                 print(json.dumps(result))
             return 0
         if args.command == "bind":
-            agent, session = pick_session(cwd, args.agent, args.session)
+            agent, session = pick_session(cwd, args.agent or args.harness, args.session)
             bind_session(cwd, args.name, agent, session)
             print(f"bound {agent} {session} to {args.name}")
             return 0
         if args.command == "unbind":
-            unbind_session(cwd, *pick_session(cwd, args.agent, args.session))
+            unbind_session(cwd, *pick_session(cwd, args.agent or args.harness, args.session))
             return 0
         if args.command == "bindings":
             for row in prune_bindings(cwd, time.time()) if args.prune else list_bindings(cwd):

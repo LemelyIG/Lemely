@@ -1003,3 +1003,29 @@ def test_opencode_plugin_forwards_its_session_and_names_its_harness():
     script = SCRIPT.parents[2] / "tests/test_recovery_opencode_plugin.mjs"
     done = subprocess.run(["node", str(script)], capture_output=True, text=True, check=False)
     assert done.returncode == 0, done.stderr
+
+
+def test_prune_skips_directories_and_keeps_going(checkout):
+    state(checkout, "one", "State one")
+    (checkout / ".superpowers/sdd/.bindings/claude/a-directory").mkdir(parents=True)
+    idle = bind(checkout, "one", "claude", "z-idle")
+    os.utime(idle, (1_000_000, 1_000_000))
+    dangling = checkout / ".superpowers/sdd/.bindings/claude/dangling"
+    dangling.symlink_to(checkout / "nowhere")
+    out = cli(checkout, "bindings", "--prune")
+    assert "z-idle" in out and "dangling" in out and "a-directory" not in out
+    assert (checkout / ".superpowers/sdd/.bindings/claude/a-directory").is_dir()
+    assert not idle.exists() and not dangling.is_symlink()
+
+
+def test_bind_and_unbind_honour_the_top_level_agent(checkout):
+    state(checkout, "one", "State one")
+    env = {"OPENCODE_SESSION_ID": "o1", "CLAUDE_CODE_SESSION_ID": "c1"}
+    cli(checkout, "--agent", "opencode", "bind", "one", extra_env=env)
+    assert (checkout / ".superpowers/sdd/.bindings/opencode/o1").is_file()
+    assert not (checkout / ".superpowers/sdd/.bindings/claude").exists()
+    cli(checkout, "--agent", "opencode", "unbind", extra_env=env)
+    assert not (checkout / ".superpowers/sdd/.bindings/opencode/o1").exists()
+    # The subcommand's own flag still wins.
+    cli(checkout, "--agent", "opencode", "bind", "one", "--agent", "claude", extra_env=env)
+    assert (checkout / ".superpowers/sdd/.bindings/claude/c1").is_file()
