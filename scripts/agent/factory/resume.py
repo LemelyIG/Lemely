@@ -35,6 +35,7 @@ MAX_RESUMES_PER_TICK = 3  # a stale burst (daemon was down) must not fan out
 STARTED_STALE = 600  # a write-ahead 'started' row older than this was interrupted
 LOCKED_RETRY = 120
 NO_ADAPTER_RETRY = 600  # live without an adapter: re-queue until adapters ship (P1.2)
+NO_RETRY = frozenset({"fresh_unsupported"})  # adapter results that need a human, not a retry
 USER_STOP_KINDS = frozenset({"agy.user_cancel", "codex.interrupt"})
 NOPROGRESS_KINDS = frozenset({"stop.noprogress", "claude.stop_noprogress"})
 # Claude user interrupts emit no spool event: resume Claude only on an explicit error/quota notice.
@@ -529,7 +530,11 @@ def _resume(
     with db.txn(conn):
         verdict = "ok" if result.ok else "failed"
         conn.execute("UPDATE resumes SET result=?, detail=? WHERE id=?", (verdict, detail, rid))
-        if not result.ok:
+        if not result.ok and result.detail in NO_RETRY:
+            blocked = s._replace(state="blocked", last_cause="needs_human", due_at=None)
+            db.save_session(conn, blocked._replace(progress_sig=sig))
+            db.add_alert(conn, now, "page", "needs_human", s.session_id)
+        elif not result.ok:
             retry = due_for("overload", now, used + 1)
             db.save_session(conn, s._replace(state="stopped", due_at=retry, progress_sig=sig))
         elif spool.valid_id(result.new_session_id):

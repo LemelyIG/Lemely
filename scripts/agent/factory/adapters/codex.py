@@ -42,11 +42,17 @@ class CodexAdapter:
         return _common.liveness(path, clients, self.clock)
 
     def resume(self, session: SessionRow, prompt_template: str) -> Result:
-        problem = _common.check(session, prompt_template)
-        if problem:
-            return Result(False, problem)
-        return _common.launch(
-            [self.binary, "exec", "resume", session.session_id, prompt_template],
-            session.cwd or "/",
-            grace=self.grace,
+        return _common.guarded(
+            self, session, prompt_template, lambda: self._go(session, prompt_template)
         )
+
+    def _go(self, session: SessionRow, prompt: str) -> Result:
+        return _common.launch(
+            [
+                self.binary, "exec", "resume",
+                "-c", "sandbox_mode=workspace-write", "-c", "approval_policy=never",
+                session.session_id, prompt,
+            ],
+            session,
+            grace=self.grace,
+        )  # fmt: skip

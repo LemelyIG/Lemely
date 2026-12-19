@@ -57,14 +57,23 @@ class AgyCliAdapter:
         if not info.exists:
             return info
         status = self._status(session)
-        return info._replace(running=info.running or status not in (None, IDLE))
+        # An unparseable row (format drift, failed query) fails closed: treated as held.
+        return info._replace(
+            running=info.running or status not in (None, IDLE), locked=info.locked or status is None
+        )
 
     def resume(self, session: SessionRow, prompt_template: str) -> Result:
-        problem = _common.check(session, prompt_template)
-        if problem:
-            return Result(False, problem)
-        return _common.launch(
-            [self.binary, "--conversation", session.session_id, "-p", prompt_template],
-            session.cwd or "/",
-            grace=self.grace,
+        return _common.guarded(
+            self, session, prompt_template, lambda: self._go(session, prompt_template)
         )
+
+    def _go(self, session: SessionRow, prompt: str) -> Result:
+        return _common.launch(
+            [
+                self.binary, "--conversation", session.session_id,
+                "--mode", "accept-edits",  # never --dangerously-skip-permissions
+                "-p", prompt,
+            ],
+            session,
+            grace=self.grace,
+        )  # fmt: skip

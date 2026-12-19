@@ -33,8 +33,10 @@ class ClaudeAdapter:
         proc_root: str = "/proc",
         clock: Callable[[], float] = time.time,
         grace: float = _common.GRACE,
+        tools: tuple[str, ...] | None = None,
     ) -> None:
         self.binary = binary
+        self.tools = tools or _common.allowed_tools()
         self.projects = (home or Path.home()) / ".claude/projects"
         self.proc_root = proc_root
         self.clock = clock
@@ -73,20 +75,27 @@ class ClaudeAdapter:
         )
 
     def resume(self, session: SessionRow, prompt_template: str) -> Result:
-        problem = _common.check(session, prompt_template)
-        if problem:
-            return Result(False, problem)
+        return _common.guarded(
+            self, session, prompt_template, lambda: self._go(session, prompt_template)
+        )
+
+    def _go(self, session: SessionRow, prompt: str) -> Result:
         entry = self._entry(session)
+        if entry is not None and entry.get("kind") == "interactive":
+            return Result(False, "locked")  # a TUI took the session since the probe
         if entry is not None and entry.get("kind") == "background":
-            short = entry.get("id")
+            short = entry.get("id")  # respawn restarts the agent: it cannot carry a prompt
             if not spool.valid_id(short):
                 return Result(False, "bad_session_id")
-            return _common.launch(
-                [self.binary, "respawn", str(short)], session.cwd or "/", grace=self.grace
-            )
+            return _common.launch([self.binary, "respawn", str(short)], session, grace=self.grace)
         return _common.launch(
-            [self.binary, "-p", "--resume", session.session_id, prompt_template],
-            session.cwd or "/",
+            [
+                self.binary, "-p", "--resume", session.session_id,
+                "--permission-mode", "acceptEdits",
+                f"--allowedTools={','.join(self.tools)}",  # '=' form: the option is variadic
+                prompt,
+            ],
+            session,
             {"CLAUDE_CODE_RESUME_INTERRUPTED_TURN": "1"},
             self.grace,
-        )
+        )  # fmt: skip
