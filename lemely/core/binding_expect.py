@@ -283,14 +283,39 @@ _BRACKETED = re.compile(r"\(([^()]*)\)")
 _NOT_WORD = re.compile(r"[^\w\s]")
 _TERM_SPLIT = re.compile(r"\s+/\s+|\s+OR\s+|\n")
 _TERM_MAX_WORDS = 3
+# A printed mark label opening a point ("M1 colourless", "MP2 ...", "B1 ..."): notation.
+_MARK_LABEL = re.compile(r"^\s*(?:MP?|[ABC])\d{1,2}\b\s*")
+# Scheme notation that is never an answer a student writes (#559 review).
+_NOTATION = frozenset(
+    {
+        "avp",
+        "ora",
+        "ecf",
+        "owtte",
+        "oe",
+        "cao",
+        "isw",
+        "and",
+        "or",
+        "not",
+        "type",
+        "allow",
+        "accept",
+        "ignore",
+        "reject",
+        "an additional",
+    }
+)
+_NOTATION_OPENERS = ("correct ", "suitable ", "any ", "an additional ")
 
 
 def _term_forms(text: str) -> set[str]:
     """``text`` folded two ways: an optional bracketed word kept, and left out.
 
-    "(hot) air" gives "hot air" and "air"; case, punctuation and spacing are folded.
+    "(hot) air" gives "hot air" and "air"; case, punctuation and spacing are folded, and
+    a leading printed mark label ("M1 ") is dropped.
     """
-    folded = text.casefold()
+    folded = _MARK_LABEL.sub("", text).casefold()
     forms = {_BRACKETED.sub(r" \1 ", folded), _BRACKETED.sub(" ", folded)}
     return {" ".join(_NOT_WORD.sub(" ", form).split()) for form in forms}
 
@@ -301,6 +326,8 @@ def _is_term(form: str) -> bool:
         0 < len(words) <= _TERM_MAX_WORDS
         and not any(ch.isdigit() for ch in form)
         and sum(ch.isalpha() for ch in form) >= 3
+        and form not in _NOTATION
+        and not form.startswith(_NOTATION_OPENERS)
     )
 
 
@@ -311,6 +338,8 @@ def expected_terms(question: Question) -> frozenset[str]:
     at most three words, with no digit and at least three letters: "naphtha", "(hot)
     air", "sodium phosphate". Longer prose, labelled lines ("from: orange") and anything
     with a value are left out: only a word or a name a student writes as it is printed.
+    A leading mark label ("M1 colourless") is dropped first; scheme notation ("AVP",
+    "ora", "correct equation") is never a term.
     """
     terms: set[str] = set()
     for point in question.answer_points:

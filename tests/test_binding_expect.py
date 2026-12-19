@@ -402,3 +402,16 @@ def test_expected_terms_are_the_short_worded_alternatives() -> None:
 def test_answer_is_term_needs_the_whole_answer(answer: str, expected: bool) -> None:
     leaf = _question([{"point": "(hot) air / oxygen"}])
     assert answer_is_term(answer, leaf) is expected
+
+
+def test_mark_labels_and_scheme_notation_are_not_in_terms() -> None:
+    leaf = _question(
+        [
+            {"point": "M1 colourless"},
+            {"point": "AVP"},
+            {"point": "ora"},
+            {"point": "correct equation"},
+        ],
+        marks=4,
+    )
+    assert expected_terms(leaf) == {"colourless"}
