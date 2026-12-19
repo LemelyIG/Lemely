@@ -9,10 +9,12 @@ from typing import Any
 import pytest
 
 from lemely.core.binding_expect import (
+    answer_is_term,
     answer_matches_only,
     answer_shape,
     expected_numeric_values,
     expected_shape,
+    expected_terms,
     matches_expected,
 )
 from lemely.core.loose_schemas import MarkScheme, Question
@@ -378,3 +380,25 @@ def test_answer_matches_only_never_raises_on_hostile_strings() -> None:
     nine = _question([{"point": "9.6", "math_mark_type": "A"}])
     for text in ["\x00", "1e999", "9.6" * 5000, "\u2212", "1,2,3,4", "٣"]:
         assert answer_matches_only(text, nine) in (True, False)
+
+
+def test_expected_terms_are_the_short_worded_alternatives() -> None:
+    leaf = _question(
+        [
+            {"point": "(hot) air / oxygen"},
+            {"point": "fuel for ships / fuel for home heating and cooking"},
+            {"point": "from: orange"},
+            {"point": "33 (cm³)"},
+        ],
+        marks=4,
+    )
+    assert expected_terms(leaf) == {"hot air", "air", "oxygen", "fuel for ships"}
+
+
+@pytest.mark.parametrize(
+    ("answer", "expected"),
+    [("Hot air.", True), ("air", True), ("oxygen", True), ("hot air and oxygen", False)],
+)
+def test_answer_is_term_needs_the_whole_answer(answer: str, expected: bool) -> None:
+    leaf = _question([{"point": "(hot) air / oxygen"}])
+    assert answer_is_term(answer, leaf) is expected
