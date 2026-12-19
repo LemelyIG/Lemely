@@ -1404,8 +1404,8 @@ class ImageModeCapTests(unittest.TestCase):
     (Tasks 21 and 22) for no filter, Flate, CCITT G4 and a sequential
     one-component JPEG. Colour of any kind keeps the colour cap, as does
     anything unproven -- ``/Indexed``, an unknown colour space, JBIG2, JPX,
-    a progressive or colour JPEG, any other filter or a filter chain, 2- or
-    4-bit grey, a 1-bit colour image -- and any image drawn through a soft
+    a progressive or colour JPEG, any other filter or a filter chain, a
+    1-bit colour image -- and any image drawn through a soft
     mask or stream mask, with the mask itself (Task 22 review)."""
 
     def _passes(self, data: bytes) -> None:
@@ -1449,7 +1449,7 @@ class ImageModeCapTests(unittest.TestCase):
 
     def test_a_hundred_megapixel_sequential_grey_jpeg_passes(self) -> None:
         """Baseline (SOF0) and extended sequential (SOF1), one component each,
-        as the first frame header within the first 64 KiB."""
+        as the first frame header within the first 256 KiB (64 KiB before #289)."""
         image_mask = b"/ImageMask true /Filter /DCTDecode"
         for name, entries, jpeg in (
             ("baseline", _GREY_DCT, _jpeg()),
@@ -1473,7 +1473,7 @@ class ImageModeCapTests(unittest.TestCase):
             ("four components", _GREY_DCT, _jpeg("CMYK")),
             ("not a JPEG", _GREY_DCT, b"\x00" * 64),
             ("cut off before its frame header", _GREY_DCT, _jpeg()[:20]),
-            ("frame header past 64 KiB", _GREY_DCT, _with_app_padding(_jpeg(), 70 * 1024)),
+            ("frame header past 256 KiB", _GREY_DCT, _with_app_padding(_jpeg(), 300 * 1024)),
             (
                 "an image mask holding a colour JPEG",
                 b"/ImageMask true /Filter /DCTDecode",
@@ -1525,7 +1525,8 @@ class ImageModeCapTests(unittest.TestCase):
             b"/Filter /JPXDecode",
             b"/ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /LZWDecode",
             b"/ColorSpace /DeviceGray /BitsPerComponent 8 /Filter [/ASCIIHexDecode /FlateDecode]",
-            b"/ColorSpace /DeviceGray /BitsPerComponent 4 /Filter /FlateDecode",
+            b"/ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /RunLengthDecode",
+            b"/ColorSpace /DeviceGray /BitsPerComponent 4 /Filter /LZWDecode",
             b"/ColorSpace /DeviceRGB /BitsPerComponent 1 /Filter /FlateDecode",
             b"/ColorSpace [/Separation /Black /DeviceGray 6 0 R] /BitsPerComponent 8",
             b"/ColorSpace /G /BitsPerComponent 8",
@@ -1534,6 +1535,18 @@ class ImageModeCapTests(unittest.TestCase):
         ):
             with self.subTest(entries=entries):
                 self._refused(_declared_image_pdf(entries, width=10_000, height=10_000))
+
+    def test_two_and_four_bit_grey_get_the_grey_cap(self) -> None:
+        """#306: measured at 159 Mpx in both workers (2026-12-12): the worst
+        path was 24% of the extraction limit for one image and 23% for 20 on
+        one page, pixel-identical to an unlimited render. Unfiltered and
+        Flate only, as for 8-bit grey; past the grey cap they are refused."""
+        for bits in (2, 4):
+            for spelled in (b"", b" /Filter /FlateDecode"):
+                entries = b"/ColorSpace /DeviceGray /BitsPerComponent %d" % bits + spelled
+                with self.subTest(bits=bits, entries=entries):
+                    self._passes(_declared_image_pdf(entries, width=12_600, height=12_600))
+                    self._refused(_declared_image_pdf(entries, width=13_000, height=13_000))
 
     def test_a_sixteen_bit_grey_image_over_eighty_megapixels_is_refused(self) -> None:
         self._refused(
@@ -1798,8 +1811,8 @@ class JpegFrameTests(unittest.TestCase):
         filled = jpeg[:at] + b"\xff" * 1_000 + jpeg[at:]
         self.assertEqual(pdf_content_walk._jpeg_frame(filled), (0xC0, 16, 16, 1))
 
-    def test_sixty_four_kib_of_fill_bytes_is_walked_at_c_speed(self) -> None:
-        """5-6 ms a call one fill byte at a time (over 0.5 s for these 100 calls)."""
+    def test_a_prefix_of_fill_bytes_is_walked_at_c_speed(self) -> None:
+        """5-6 ms a call per 64 KiB one fill byte at a time (over 2 s for these 100 calls)."""
         prefix = b"\xff\xd8" + b"\xff" * (pdf_content_walk._JPEG_HEADER_PREFIX_BYTES - 2)
         began = time.perf_counter()
         for _ in range(100):
@@ -1809,9 +1822,9 @@ class JpegFrameTests(unittest.TestCase):
     def test_the_marker_walk_gives_up_past_its_bound(self) -> None:
         """A real JPEG has a few dozen markers before its frame; past
         ``_MAX_JPEG_MARKERS`` the frame is not read (and not vouched for)."""
-        self.assertEqual(pdf_content_walk._MAX_JPEG_MARKERS, 256)
+        self.assertEqual(pdf_content_walk._MAX_JPEG_MARKERS, 1024)
         jpeg = _jpeg()
-        for restarts, found in ((200, True), (300, False)):
+        for restarts, found in ((1000, True), (1100, False)):
             padded = jpeg[:2] + b"\xff\xd0" * restarts + jpeg[2:]
             with self.subTest(restarts=restarts):
                 self.assertEqual(pdf_content_walk._jpeg_frame(padded) is not None, found)
@@ -1849,8 +1862,8 @@ class JpegFrameTests(unittest.TestCase):
             for _ in range(pages)
         )
         data = assemble_pdf(objects)
-        reader = pdf_content_walk._jpeg_prefix
-        with patch.object(pdf_content_walk, "_jpeg_prefix", wraps=reader) as read:
+        reader = pdf_content_walk._image_prefix
+        with patch.object(pdf_content_walk, "_image_prefix", wraps=reader) as read:
             check_pdf_content_bytes(data)
         reads = [call.args[1] for call in read.call_args_list]
         self.assertEqual(sorted(reads), list(range(first_image, first_page)))
@@ -1890,6 +1903,447 @@ class JpegFrameTests(unittest.TestCase):
             _jpeg_declaring(_jpeg(), width=12_600, height=12_600),
         )
         self._refused(_declared_image_pdf(_RGB + b" /SMask 6 0 R", mask, width=1_000, height=1_000))
+
+
+# ---------------------------------------------------------------------------
+# U8: fonts (#285), /DecodeParms (#287), inline images (#288), DCT and JPX
+# frames (#289), widened images per page (#290).
+# ---------------------------------------------------------------------------
+
+
+def _font_objects(
+    first: int, program: bytes, *, filters: bytes = b"/Filter /FlateDecode"
+) -> list[bytes]:
+    """A TrueType font (object ``first``), its descriptor and its program stream."""
+    return [
+        b"<< /Type /Font /Subtype /TrueType /BaseFont /Synthetic /FirstChar 65 /LastChar 65 "
+        + f"/Widths [600] /FontDescriptor {first + 1} 0 R >>".encode(),
+        b"<< /Type /FontDescriptor /FontName /Synthetic /Flags 32 /FontBBox [0 0 1000 1000] "
+        b"/ItalicAngle 0 /Ascent 800 /Descent -200 /CapHeight 700 /StemV 80 "
+        + f"/FontFile2 {first + 2} 0 R >>".encode(),
+        pdf_stream(filters, program),
+    ]
+
+
+def _zeros_flate(n_bytes: int) -> bytes:
+    return zlib.compress(b"\x00" * n_bytes, 9)
+
+
+def _fonts_page_pdf(*programs: int) -> bytes:
+    """One page using one font per entry of ``programs``, each program decoding to that size."""
+    font_map = b" ".join(f"/F{i} {5 + 3 * i} 0 R".encode() for i in range(len(programs)))
+    objects = [
+        *_CATALOG_AND_PAGES_U8,
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R "
+        b"/Resources << /Font << " + font_map + b" >> >> >>",
+        pdf_stream(b"", b"BT /F0 12 Tf (A) Tj ET"),
+    ]
+    for i, size in enumerate(programs):
+        objects.extend(_font_objects(5 + 3 * i, _zeros_flate(size)))
+    return assemble_pdf(objects)
+
+
+_CATALOG_AND_PAGES_U8 = [
+    b"<< /Type /Catalog /Pages 2 0 R >>",
+    b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+]
+
+
+def _acroform_dr_font_pdf(program_bytes: int) -> bytes:
+    """A page with no fonts; a font reachable only from the catalog's ``/AcroForm /DR``."""
+    return assemble_pdf(
+        [
+            b"<< /Type /Catalog /Pages 2 0 R "
+            b"/AcroForm << /Fields [] /NeedAppearances true "
+            b"/DR << /Font << /Helv 5 0 R >> >> >> >>",
+            b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R >>",
+            pdf_stream(b"", b"0 0 m 10 10 l S"),
+            *_font_objects(5, _zeros_flate(program_bytes)),
+        ]
+    )
+
+
+class FontDataBudgetTests(unittest.TestCase):
+    """#285: a font's program is parsed by the font engine, not drawn, so it
+    is not page content; but it is decoded, and a 697 KB file whose font
+    program inflates to 700 MiB passed upload and then aborted the
+    extraction worker. Every stream reached from a non-Type3 font now
+    counts toward a per-page font-data budget (:data:`MAX_PAGE_FONT_BYTES`),
+    measured with a bounded decode, and so do fonts only ``/AcroForm /DR``
+    names, which pdfium loads for a form under ``/NeedAppearances``."""
+
+    def _refused(self, data: bytes) -> None:
+        with self.assertRaises(ScanTooLargeError) as ctx:
+            check_scan_bytes(data)
+        self.assertEqual(ctx.exception.reason, "font_data")
+
+    def test_the_budget_is_generous(self) -> None:
+        self.assertEqual(pdf_content_walk.MAX_PAGE_FONT_BYTES, 32_000_000)
+
+    def test_a_font_program_over_the_budget_is_refused_at_upload(self) -> None:
+        self._refused(embedded_font_pdf(40_000_000))
+
+    def test_a_large_but_honest_font_program_still_passes(self) -> None:
+        check_scan_bytes(embedded_font_pdf(20_000_000))
+        check_scan_bytes(_fonts_page_pdf(9_000_000, 9_000_000))
+
+    def test_the_fonts_of_one_page_add_up(self) -> None:
+        self._refused(_fonts_page_pdf(20_000_000, 20_000_000))
+
+    def test_a_font_program_under_another_filter_is_measured_not_refused_by_name(self) -> None:
+        """Font programs are not content streams: any filter MuPDF decodes is
+        measured by decoding it, bounded, rather than refused for its name."""
+        small = _zeros_flate(1_000).hex().encode() + b">"
+        big = _zeros_flate(40_000_000).hex().encode() + b">"
+        chain = b"/Filter [/ASCIIHexDecode /FlateDecode]"
+        for label, program, refused in (("small", small, False), ("big", big, True)):
+            data = assemble_pdf(
+                [
+                    *_CATALOG_AND_PAGES_U8,
+                    b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R "
+                    b"/Resources << /Font << /F0 5 0 R >> >> >>",
+                    pdf_stream(b"", b"BT /F0 12 Tf (A) Tj ET"),
+                    *_font_objects(5, program, filters=chain),
+                ]
+            )
+            with self.subTest(label):
+                if refused:
+                    self._refused(data)
+                else:
+                    check_scan_bytes(data)
+
+    def test_a_type0_fonts_descendant_program_is_measured(self) -> None:
+        data = assemble_pdf(
+            [
+                *_CATALOG_AND_PAGES_U8,
+                b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R "
+                b"/Resources << /Font << /F0 5 0 R >> >> >>",
+                pdf_stream(b"", b"BT /F0 12 Tf <0001> Tj ET"),
+                b"<< /Type /Font /Subtype /Type0 /BaseFont /Synthetic /Encoding /Identity-H "
+                b"/DescendantFonts [6 0 R] >>",
+                b"<< /Type /Font /Subtype /CIDFontType2 /BaseFont /Synthetic "
+                b"/CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> "
+                b"/FontDescriptor 7 0 R >>",
+                b"<< /Type /FontDescriptor /FontName /Synthetic /Flags 32 "
+                b"/FontBBox [0 0 1000 1000] /ItalicAngle 0 /Ascent 800 /Descent -200 "
+                b"/CapHeight 700 /StemV 80 /FontFile2 8 0 R >>",
+                pdf_stream(b"/Filter /FlateDecode", _zeros_flate(40_000_000)),
+            ]
+        )
+        self._refused(data)
+
+    def test_a_font_only_acroform_dr_names_is_measured(self) -> None:
+        check_scan_bytes(_acroform_dr_font_pdf(1_000))
+        self._refused(_acroform_dr_font_pdf(40_000_000))
+
+    def test_the_one_page_check_measures_fonts_and_dr_too(self) -> None:
+        for data in (embedded_font_pdf(40_000_000), _acroform_dr_font_pdf(40_000_000)):
+            with (
+                self.subTest(),
+                pymupdf.open(stream=data, filetype="pdf") as doc,  # type: ignore[no-untyped-call]
+                self.assertRaises(ScanTooLargeError) as ctx,
+            ):
+                check_pdf_page_content(doc, 0)
+            self.assertEqual(ctx.exception.reason, "font_data")
+
+
+class DecodeParmsExtentTests(unittest.TestCase):
+    """#287: MuPDF sizes a CCITT or predictor line buffer by ``/DecodeParms
+    /Columns`` (and CCITT's ``/Rows``), not by the dictionary's size: a 1 x 1
+    image with ``/Columns 1073741824`` passed and cost 256 MiB to crop.
+    The size judged is ``max(Width, Columns) x max(Height, Rows)``."""
+
+    def _refused(self, data: bytes) -> None:
+        with self.assertRaises(ScanTooLargeError) as ctx:
+            check_scan_bytes(data)
+        self.assertEqual(ctx.exception.reason, "image_px")
+
+    def test_a_ccitt_image_with_huge_columns_is_refused(self) -> None:
+        self._refused(
+            _declared_image_pdf(
+                b"/ColorSpace /DeviceGray /BitsPerComponent 1 /Filter /CCITTFaxDecode "
+                b"/DecodeParms << /K -1 /Columns 1073741824 /BlackIs1 true >>",
+                width=1,
+                height=1,
+            )
+        )
+
+    def test_a_ccitt_image_with_huge_rows_is_refused(self) -> None:
+        self._refused(
+            _declared_image_pdf(
+                b"/ColorSpace /DeviceGray /BitsPerComponent 1 /Filter /CCITTFaxDecode "
+                b"/DecodeParms << /K -1 /Columns 20000 /Rows 20000 >>",
+                width=1,
+                height=1,
+            )
+        )
+
+    def test_a_flate_predictor_image_with_huge_columns_is_refused(self) -> None:
+        self._refused(
+            _declared_image_pdf(
+                _RGB + b" /DecodeParms << /Predictor 15 /Colors 3 /Columns 1073741824 >>",
+                width=1,
+                height=1,
+            )
+        )
+
+    def test_decode_parms_in_an_array_or_behind_a_reference_are_read(self) -> None:
+        self._refused(
+            _declared_image_pdf(
+                b"/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter [/FlateDecode] "
+                b"/DecodeParms [6 0 R]",
+                b"<< /Predictor 15 /Columns 1073741824 >>",
+                width=1,
+                height=1,
+            )
+        )
+        self._refused(
+            _declared_image_pdf(
+                _RGB + b" /DecodeParms << /Predictor 15 /Columns 6 0 R >>",
+                b"1073741824",
+                width=1,
+                height=1,
+            )
+        )
+
+    def test_honest_decode_parms_change_nothing(self) -> None:
+        check_scan_bytes(
+            _declared_image_pdf(
+                _RGB + b" /DecodeParms << /Predictor 15 /Colors 3 /Columns 2000 >>",
+                width=2_000,
+                height=2_000,
+            )
+        )
+
+
+def _inline_image_page(ops: bytes, *, in_form: bool = False) -> bytes:
+    if not in_form:
+        return assemble_pdf([*_CATALOG_AND_PAGES_U8, _A4_PAGE_U8 + b" >>", pdf_stream(b"", ops)])
+    return assemble_pdf(
+        [
+            *_CATALOG_AND_PAGES_U8,
+            _A4_PAGE_U8 + b" /Resources << /XObject << /Fm0 5 0 R >> >> >>",
+            pdf_stream(b"", b"/Fm0 Do"),
+            pdf_stream(b"/Type /XObject /Subtype /Form /BBox [0 0 10 10]", ops),
+        ]
+    )
+
+
+_A4_PAGE_U8 = b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R"
+
+
+def _inline(entries: bytes, data: bytes = b"\x00\x00\x00") -> bytes:
+    return b"q 10 0 0 10 0 0 cm BI " + entries + b" ID " + data + b" EI Q"
+
+
+class InlineImageTests(unittest.TestCase):
+    """#288: an inline image (``BI ... ID ... EI``) was judged only by the
+    content-size bound, never by its declared size: a 159 Mpx RGB inline
+    image of a few kilobytes aborted the extraction worker. The walk now
+    reads every inline image dictionary in the content it measures and
+    judges ``/W x /H`` (with ``/DecodeParms`` as #287) against the colour
+    cap: inline images are meant to be small, so none is widened."""
+
+    def _refused(self, data: bytes) -> None:
+        with self.assertRaises(ScanTooLargeError) as ctx:
+            check_scan_bytes(data)
+        self.assertEqual(ctx.exception.reason, "image_px")
+
+    def test_a_huge_inline_image_is_refused(self) -> None:
+        self._refused(_inline_image_page(_inline(b"/W 12600 /H 12600 /CS /RGB /BPC 8 /F /Fl")))
+
+    def test_the_long_key_names_and_real_numbers_are_read(self) -> None:
+        self._refused(
+            _inline_image_page(
+                _inline(b"/Width 12600.0 /Height 12600 /ColorSpace /DeviceRGB /BitsPerComponent 8")
+            )
+        )
+
+    def test_an_inline_image_in_a_flate_content_stream_is_refused(self) -> None:
+        ops = zlib.compress(b"0 0 m 1 1 l S\n" + _inline(b"/W 12600 /H 12600 /CS /G /BPC 8"))
+        self._refused(
+            assemble_pdf(
+                [
+                    *_CATALOG_AND_PAGES_U8,
+                    _A4_PAGE_U8 + b" >>",
+                    pdf_stream(b"/Filter /FlateDecode", ops),
+                ]
+            )
+        )
+
+    def test_an_inline_image_inside_a_form_is_refused(self) -> None:
+        self._refused(
+            _inline_image_page(_inline(b"/W 12600 /H 12600 /CS /RGB /BPC 8"), in_form=True)
+        )
+
+    def test_an_inline_image_with_huge_decode_parms_columns_is_refused(self) -> None:
+        self._refused(
+            _inline_image_page(
+                _inline(b"/W 1 /H 1 /CS /G /BPC 1 /F /CCF /DP << /K -1 /Columns 1073741824 >>")
+            )
+        )
+
+    def test_the_page_check_reads_inline_images_too(self) -> None:
+        data = _inline_image_page(_inline(b"/W 12600 /H 12600 /CS /RGB /BPC 8"))
+        with (
+            pymupdf.open(stream=data, filetype="pdf") as doc,  # type: ignore[no-untyped-call]
+            self.assertRaises(ScanTooLargeError),
+        ):
+            check_pdf_page_content(doc, 0)
+
+    def test_small_inline_images_and_lookalike_bytes_pass(self) -> None:
+        check_scan_bytes(_inline_image_page(_inline(b"/W 3 /H 1 /CS /G /BPC 8")))
+        # A string that spells BI, and bytes that are not an inline image.
+        check_scan_bytes(_inline_image_page(b"BT /F1 1 Tf (BI /W 99 ID) Tj ET 0 0 m 1 1 l S"))
+        check_scan_bytes(_inline_image_page(b"0 0 m 1 1 l S % BI junk\n"))
+
+
+def _flate_over_dct_pdf(jpeg: bytes, *, width: int = 1, height: int = 1) -> bytes:
+    return _declared_image_pdf(
+        b"/ColorSpace /DeviceGray /BitsPerComponent 8 /Filter [/FlateDecode /DCTDecode]",
+        width=width,
+        height=height,
+        data=zlib.compress(jpeg),
+    )
+
+
+def _jpx_codestream(width: int, height: int) -> bytes:
+    """A JPEG 2000 codestream's SOC and SIZ marker segments, declaring ``width x height``."""
+    siz_body = (
+        (0).to_bytes(2, "big")  # Rsiz
+        + width.to_bytes(4, "big")
+        + height.to_bytes(4, "big")
+        + (0).to_bytes(4, "big") * 2  # XOsiz, YOsiz
+        + width.to_bytes(4, "big")
+        + height.to_bytes(4, "big")  # tile size
+        + (0).to_bytes(4, "big") * 2
+        + (1).to_bytes(2, "big")  # Csiz
+        + bytes([7, 1, 1])
+    )
+    return b"\xff\x4f\xff\x51" + (len(siz_body) + 2).to_bytes(2, "big") + siz_body
+
+
+def _jp2_file(width: int, height: int) -> bytes:
+    """A JP2 file: signature, ftyp, a jp2h superbox holding ihdr, then the codestream."""
+
+    def box(kind: bytes, body: bytes) -> bytes:
+        return (len(body) + 8).to_bytes(4, "big") + kind + body
+
+    ihdr = box(
+        b"ihdr",
+        height.to_bytes(4, "big")
+        + width.to_bytes(4, "big")
+        + (1).to_bytes(2, "big")
+        + bytes([7, 7, 0, 0]),
+    )
+    return (
+        box(b"jP  ", b"\r\n\x87\n")
+        + box(b"ftyp", b"jp2 \x00\x00\x00\x00jp2 ")
+        + box(b"jp2h", ihdr)
+        + box(b"jp2c", _jpx_codestream(width, height))
+    )
+
+
+class FrameThroughFiltersTests(unittest.TestCase):
+    """#289: a JPEG's frame decides its decode size whatever the dictionary
+    says. The frame is now found through a filter chain ending in DCT, and
+    within a larger prefix (:data:`_JPEG_HEADER_PREFIX_BYTES`), and a JPX
+    image's codestream size is read the same way."""
+
+    def _refused(self, data: bytes) -> None:
+        with self.assertRaises(ScanTooLargeError) as ctx:
+            check_scan_bytes(data)
+        self.assertEqual(ctx.exception.reason, "image_px")
+
+    def test_a_large_frame_behind_flate_is_refused(self) -> None:
+        self._refused(_flate_over_dct_pdf(_jpeg_declaring(_jpeg(), width=12_600, height=12_600)))
+
+    def test_a_small_frame_behind_flate_passes(self) -> None:
+        check_scan_bytes(_flate_over_dct_pdf(_jpeg(), width=16, height=16))
+
+    def test_a_large_frame_after_more_than_64_kib_of_segments_is_refused(self) -> None:
+        """A grey frame over even the grey cap, past 200 KiB of APP segments."""
+        jpeg = _with_app_padding(_jpeg_declaring(_jpeg(), width=13_000, height=13_000), 200 * 1024)
+        self._refused(_declared_image_pdf(_GREY_DCT, width=1, height=1, data=jpeg))
+
+    def test_a_large_jpx_frame_is_refused(self) -> None:
+        for label, stream in (
+            ("codestream", _jpx_codestream(12_600, 12_600)),
+            ("jp2", _jp2_file(12_600, 12_600)),
+        ):
+            with self.subTest(label):
+                self._refused(
+                    _declared_image_pdf(
+                        b"/ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /JPXDecode",
+                        width=1,
+                        height=1,
+                        data=stream,
+                    )
+                )
+
+    def test_a_small_jpx_frame_passes(self) -> None:
+        check_scan_bytes(
+            _declared_image_pdf(
+                b"/Filter /JPXDecode", width=100, height=100, data=_jp2_file(100, 100)
+            )
+        )
+
+
+def _many_images_page(
+    entries: bytes, *, count: int, width: int, height: int, shared: bool = False
+) -> bytes:
+    """One page drawing ``count`` image objects (or one, ``shared``).
+
+    Each declares ``width x height``.
+    """
+    names = b" ".join(f"/Im{i} {5 + (0 if shared else i)} 0 R".encode() for i in range(count))
+    draws = b" ".join(f"q 595 0 0 842 0 0 cm /Im{i} Do Q".encode() for i in range(count))
+    image = pdf_stream(
+        f"/Type /XObject /Subtype /Image /Width {width} /Height {height} ".encode() + entries,
+        b"\x00",
+    )
+    return assemble_pdf(
+        [
+            *_CATALOG_AND_PAGES_U8,
+            _A4_PAGE_U8 + b" /Resources << /XObject << " + names + b" >> >> >>",
+            pdf_stream(b"", draws),
+            *([image] * (1 if shared else count)),
+        ]
+    )
+
+
+_CCITT_159 = (
+    b"/ColorSpace /DeviceGray /BitsPerComponent 1 /Filter /CCITTFaxDecode "
+    b"/DecodeParms << /K -1 /Columns 12600 /Rows 12600 >>"
+)
+
+
+class WidenedImageBudgetTests(unittest.TestCase):
+    """#290: one bilevel or grey image up to 160 Mpx passes on its own
+    (#273), but each distinct one drawn on a page adds memory: 28 CCITT
+    images of 159 Mpx failed extraction. The images admitted above the
+    colour cap now share a per-page budget (:data:`MAX_PAGE_WIDENED_PX`,
+    20 such images), so a page the colour cap alone accepts is never
+    newly refused."""
+
+    def test_twenty_widened_images_on_a_page_pass(self) -> None:
+        check_scan_bytes(_many_images_page(_CCITT_159, count=20, width=12_600, height=12_600))
+
+    def test_twenty_eight_widened_images_on_a_page_are_refused(self) -> None:
+        with self.assertRaises(ScanTooLargeError) as ctx:
+            check_scan_bytes(_many_images_page(_CCITT_159, count=28, width=12_600, height=12_600))
+        self.assertEqual(ctx.exception.reason, "image_px")
+
+    def test_one_widened_image_drawn_many_times_counts_once(self) -> None:
+        check_scan_bytes(
+            _many_images_page(_CCITT_159, count=28, width=12_600, height=12_600, shared=True)
+        )
+
+    def test_images_under_the_colour_cap_are_not_charged(self) -> None:
+        check_scan_bytes(_many_images_page(_RGB, count=30, width=6_000, height=6_000))
+        ccitt_36 = _CCITT_159.replace(b"12600", b"6000")
+        check_scan_bytes(_many_images_page(ccitt_36, count=40, width=6_000, height=6_000))
 
 
 if __name__ == "__main__":
