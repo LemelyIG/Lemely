@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$(git rev-parse --show-toplevel)/scripts/agent/hooks/spool-event\" codex PostModelRequest",
+            "command": "python3 \"$(git rev-parse --show-toplevel)/scripts/agent/hooks/spool-event\" codex PostModelRequest || true",
             "timeout": 5
           }
         ]
@@ -16,7 +16,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$(git rev-parse --show-toplevel)/scripts/agent/hooks/spool-event\" codex Interrupt",
+            "command": "python3 \"$(git rev-parse --show-toplevel)/scripts/agent/hooks/spool-event\" codex Interrupt || true",
             "timeout": 5
           }
         ]

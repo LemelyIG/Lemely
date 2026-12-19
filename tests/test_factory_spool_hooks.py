@@ -53,6 +53,16 @@ def test_hook_registrations_point_at_the_shim_and_keep_existing_entries():
     assert any(f'{HOOK}" codex' in c for c in _commands(codex["PostModelRequest"]))
     assert any(f'{HOOK}" codex' in c for c in _commands(codex["Interrupt"]))
     assert any(f'{HOOK}" agy' in c for c in _commands(agy["lemely-spool-events"]["Stop"]))
+    assert any(f'{HOOK}" claude Notification' in c for c in _commands(claude["Notification"]))
+    assert claude["Notification"][0]["matcher"] == "quota_auto_resume.*"
+
+    # Outside a git checkout `git rev-parse` is empty; the shell layer must still exit 0.
+    for entry in (
+        _commands(codex["PostModelRequest"])
+        + _commands(codex["Interrupt"])
+        + _commands(agy["lemely-spool-events"]["Stop"])
+    ):
+        assert entry.endswith(" || true"), entry
 
     # Existing entries stay in place.
     assert "recovery" in _commands(claude["SessionStart"])[0]

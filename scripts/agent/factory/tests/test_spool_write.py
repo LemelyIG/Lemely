@@ -84,6 +84,33 @@ class BuildEventTests(unittest.TestCase):
             ),
         )
 
+    def test_claude_quota_notice(self) -> None:
+        payload = {
+            "hook_event_name": "Notification",
+            "notification_type": "quota_auto_resume_scheduled",
+            "message": "Usage limit reached. Resuming at 05:00",
+            "session_id": "c-1",
+            "cwd": "/work/repo",
+        }
+        self.assertEqual(
+            sw.build_event("claude", payload, now=NOW),
+            expected(
+                "claude",
+                "claude.quota_notice",
+                "c-1",
+                error_text_excerpt="Usage limit reached. Resuming at 05:00",
+            ),
+        )
+
+    def test_claude_other_notifications_and_interrupt_emit_nothing(self) -> None:
+        for event, extra in (
+            ("Notification", {"notification_type": "idle_prompt", "message": "waiting"}),
+            ("Interrupt", {}),
+            ("Stop", {}),
+        ):
+            payload = {"hook_event_name": event, "session_id": "c-1", "cwd": "/work/repo", **extra}
+            self.assertIsNone(sw.build_event("claude", payload, now=NOW), event)
+
     def test_codex_successful_request_ignored(self) -> None:
         payload = {
             "hook_event_name": "PostModelRequest",
@@ -140,6 +167,59 @@ class BuildEventTests(unittest.TestCase):
     def test_missing_session_id_ignored(self) -> None:
         payload = {"hook_event_name": "Interrupt", "cwd": "/work/repo"}
         self.assertIsNone(sw.build_event("codex", payload, now=NOW))
+
+    def test_agy_cwd_falls_back_to_first_workspace_path(self) -> None:
+        payload = {
+            "hookEventName": "Stop",
+            "conversationId": "a-1",
+            "workspacePaths": ["/work/other", "/x"],
+            "terminationReason": "USER_CANCELED",
+        }
+        self.assertEqual(sw.build_event("agy", payload, now=NOW)["cwd"], "/work/other")
+
+    def test_agy_requires_stop_event_name(self) -> None:
+        payload = {"conversationId": "a-1", "cwd": "/work/repo", "terminationReason": "ERROR"}
+        self.assertIsNone(sw.build_event("agy", payload, now=NOW))
+
+    def test_unsafe_session_ids_are_dropped(self) -> None:
+        for bad in ("--foo", "-x", "a b", "a;b", "a/b", "", "x" * 129, "a\nb", "$(id)", "é"):
+            payload = {"hook_event_name": "Interrupt", "session_id": bad, "cwd": "/work/repo"}
+            self.assertIsNone(sw.build_event("codex", payload, now=NOW), repr(bad))
+        for good in (
+            "019a-b.c_d:e",
+            "ses_abc123",
+            "7f3c9d2e-1111-2222-3333-444455556666",
+            "x" * 128,
+        ):
+            payload = {"hook_event_name": "Interrupt", "session_id": good, "cwd": "/work/repo"}
+            self.assertEqual(sw.build_event("codex", payload, now=NOW)["session_id"], good)
+
+    def test_unsafe_cwd_is_dropped(self) -> None:
+        for bad in (
+            "relative/dir",
+            ".",
+            "~/x",
+            "/a/../b",
+            "/a//b",
+            "/a\0b",
+            "/" + "d/" * 3000,
+            7,
+            "",
+        ):
+            payload = {"hook_event_name": "Interrupt", "session_id": "x-1", "cwd": bad}
+            self.assertIsNone(sw.build_event("codex", payload, now=NOW), repr(bad))
+        payload = {"hook_event_name": "Interrupt", "session_id": "x-1", "cwd": "/work/repo/"}
+        self.assertEqual(sw.build_event("codex", payload, now=NOW)["cwd"], "/work/repo/")
+
+    def test_unsafe_root_session_id_becomes_null(self) -> None:
+        payload = {
+            "hookEventName": "Stop",
+            "conversationId": "a-child",
+            "rootConversationId": "--evil root",
+            "cwd": "/work/repo",
+            "terminationReason": "USER_CANCELED",
+        }
+        self.assertIsNone(sw.build_event("agy", payload, now=NOW)["root_session_id"])
 
     def test_unknown_agent_and_junk_payload(self) -> None:
         self.assertIsNone(sw.build_event("nope", {"session_id": "s"}, now=NOW))
@@ -233,6 +313,13 @@ class WriteTests(unittest.TestCase):
         self.addCleanup(os.chmod, self.dir, 0o700)
         self.assertIsNone(sw.write_event(expected("agy", "agy.stop_error", "a"), self.dir))
 
+    def test_symlinked_spool_dir_is_refused(self) -> None:
+        target = Path(self.tmp.name) / "elsewhere"
+        target.mkdir()
+        self.dir.symlink_to(target)
+        self.assertIsNone(sw.write_event(expected("agy", "agy.stop_error", "a"), self.dir))
+        self.assertEqual(list(target.iterdir()), [])
+
     def test_unwritable_parent_returns_none(self) -> None:
         blocker = Path(self.tmp.name) / "file"
         blocker.write_text("x")
@@ -302,6 +389,8 @@ class ShimTests(unittest.TestCase):
         self.run_shim(
             "agy",
             payload={
+                "hookEventName": "Stop",
+                "cwd": "/work/repo",
                 "conversationId": "a-9",
                 "rootConversationId": "a-9",
                 "terminationReason": "ERROR",
@@ -311,6 +400,31 @@ class ShimTests(unittest.TestCase):
         (event,) = self.spooled()
         self.assertEqual(event["kind"], "agy.stop_error")
         self.assertNotIn("me@example.com", event["error_text_excerpt"])
+
+    def test_regexes_compile_lazily(self) -> None:
+        code = (
+            "import sys; sys.path.insert(0, sys.argv[1]); import spool_write as sw;"
+            "sw.build_event('codex',"
+            " {'hook_event_name': 'Interrupt', 'session_id': 'x', 'cwd': '/w'});"
+            "print(sw._secret_patterns.cache_info().currsize)"
+        )
+        done = subprocess.run(
+            [sys.executable, "-c", code, str(FACTORY)], capture_output=True, text=True, check=True
+        )
+        self.assertEqual(done.stdout.strip(), "0")
+
+    def test_p95_latency_report(self) -> None:
+        payload = json.dumps(
+            {"hook_event_name": "Interrupt", "session_id": "x-9", "cwd": "/work/repo"}
+        )
+        samples = []
+        for _ in range(20):
+            start = time.perf_counter()
+            self.run_shim("codex", payload=payload)
+            samples.append(time.perf_counter() - start)
+        p95 = sorted(samples)[18]
+        print(f"spool-event p95 wall (incl. python start): {p95 * 1000:.0f} ms")
+        self.assertLess(p95, 0.25)  # generous: loaded CI; measured value is printed above
 
     def test_fail_open_on_bad_input(self) -> None:
         for payload in ("", "not json", "[]", "null", '{"session_id": 3}'):

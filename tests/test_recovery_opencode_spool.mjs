@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRecoveryPlugin } from '../.opencode/plugins/lemely-recovery/recovery.js';
-import { buildEvent, createSpoolHandler, excerpt, writeEvent } from '../.opencode/plugins/lemely-recovery/spool.js';
+import { buildEvent, createSpoolHandler, excerpt, startSpool, validCwd, writeEvent } from '../.opencode/plugins/lemely-recovery/spool.js';
 
 const NOW = Date.parse('2026-12-21T03:14:07Z');
 const base = {
@@ -87,19 +87,73 @@ if (process.getuid?.() !== 0) {
   chmodSync(ro, 0o700);
 }
 
-// The plugin exposes the handler as its `event` hook and still registers its context hooks.
-process.env.LEMELY_SPOOL_DIR = join(mkdtempSync(join(tmpdir(), 'spool-plugin-')), 'spool');
+// Unsafe session ids and cwds are dropped (spool is a hint, but never a source of argv or paths).
+for (const bad of ['--foo', '-x', 'a b', 'a;b', 'a/b', '', 'x'.repeat(129), '$(id)', 7, undefined]) {
+  assert.equal(buildEvent({ type: 'session.error', data: { sessionID: bad } }, { cwd: '/work/repo', errored: new Set(), now: NOW }), null, String(bad));
+}
+for (const bad of ['relative', '.', '/a/../b', '/a//b', '/a\0b', '/' + 'd/'.repeat(3000), 7, '', undefined]) {
+  assert.equal(validCwd(bad), false, String(bad));
+  assert.equal(buildEvent({ type: 'session.error', data: { sessionID: 's1' } }, { cwd: bad, errored: new Set(), now: NOW }), null, String(bad));
+}
+assert.equal(validCwd('/work/repo'), true);
+
+// A symlinked spool dir is refused.
+const target = mkdtempSync(join(tmpdir(), 'spool-target-'));
+const link = join(mkdtempSync(join(tmpdir(), 'spool-link-')), 'spool');
+symlinkSync(target, link);
+assert.equal(writeEvent(event, { directory: link, now: NOW }), null);
+assert.deepEqual(readdirSync(target), []);
+
+// OpenCode 2 shape: {type, data, location}; the event's own directory wins over the setup one.
+const v2 = buildEvent(
+  { type: 'session.error', data: { sessionID: 'ses_v2', error: { name: 'APIError', message: 'overloaded' } }, location: { directory: '/work/wt-b' } },
+  { cwd: '/work/main', errored: new Set(), now: NOW },
+);
+assert.equal(v2.cwd, '/work/wt-b');
+assert.equal(v2.error_text_excerpt, 'APIError: overloaded');
+
+// Load the plugin the way OpenCode 2 does: default export { id, setup(ctx) }, events arrive
+// through ctx.event.subscribe, scoped to the setup location. No top-level `event` hook.
 const plugin = createRecoveryPlugin({ root: '/work/repo', command: ['node', '-e', ''] });
 assert.equal(plugin.id, 'lemely-recovery');
-assert.equal(typeof plugin.event, 'function');
-await plugin.event({ event: { type: 'session.error', properties: { sessionID: 'ses_p', error: { name: 'UnknownError', data: { message: 'boom' } } } } });
-await plugin.event({ event: { type: 'session.idle', properties: { sessionID: 'ses_p' } } });
+assert.equal(plugin.event, undefined);
+const spoolRoot = mkdtempSync(join(tmpdir(), 'spool-plugin-'));
+process.env.LEMELY_SPOOL_DIR = join(spoolRoot, 'spool');
+const location = { directory: '/work/wt-a', workspaceID: 'w1' };
+const bus = [
+  { type: 'session.created', data: { sessionID: 'ses_p' }, location },
+  { type: 'session.error', data: { sessionID: 'ses_p', error: { name: 'UnknownError', data: { message: 'boom' } } }, location },
+  { type: 'session.error', data: { sessionID: 'ses_other' }, location: { directory: '/work/elsewhere', workspaceID: 'w2' } },
+  { type: 'session.idle', data: { sessionID: 'ses_p' }, location },
+  { type: 'session.idle', data: { sessionID: 'ses_p' }, location },
+];
+const hooks = {};
+let subscribed = false;
+const ctx = {
+  location,
+  session: { hook: async (name, handler) => { hooks[name] = handler; } },
+  tool: { hook: async () => {} },
+  event: {
+    subscribe(options) {
+      subscribed = true;
+      assert.ok(options.signal instanceof AbortSignal);
+      return (async function* () { yield* bus; })();
+    },
+  },
+};
+await plugin.setup(ctx);
+await new Promise((resolve) => setTimeout(resolve, 100));
+assert.ok(subscribed);
+assert.deepEqual(Object.keys(hooks).sort(), ['compaction', 'context']);
 const written = readdirSync(process.env.LEMELY_SPOOL_DIR).sort().map((f) => JSON.parse(readFileSync(join(process.env.LEMELY_SPOOL_DIR, f), 'utf8')));
 assert.deepEqual(
-  written.map((e) => [e.kind, e.session_id, e.cwd]).sort(),
+  written.map((e) => [e.kind, e.session_id, e.cwd, e.error_text_excerpt]).sort(),
   [
-    ['opencode.idle_after_error', 'ses_p', '/work/repo'],
-    ['opencode.session_error', 'ses_p', '/work/repo'],
+    ['opencode.idle_after_error', 'ses_p', '/work/wt-a', null],
+    ['opencode.session_error', 'ses_p', '/work/wt-a', 'UnknownError: boom'],
   ],
 );
-await plugin.event(undefined); // junk never throws
+
+// A host without ctx.event, or a throwing subscription, still sets up cleanly.
+assert.equal(startSpool({}), null);
+await createRecoveryPlugin({ root: '/work/repo', command: ['node', '-e', ''] }).setup({ event: { subscribe() { throw new Error('x'); } } });

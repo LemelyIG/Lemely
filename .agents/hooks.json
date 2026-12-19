@@ -12,7 +12,7 @@
     "Stop": [
       {
         "type": "command",
-        "command": "python3 \"$(git rev-parse --show-toplevel)/scripts/agent/hooks/spool-event\" agy Stop",
+        "command": "python3 \"$(git rev-parse --show-toplevel)/scripts/agent/hooks/spool-event\" agy Stop || true",
         "timeout": 5
       }
     ]

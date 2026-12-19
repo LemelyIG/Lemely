@@ -8,9 +8,11 @@ every error ends in exit 0 with no output. Stdlib only.
 from __future__ import annotations
 
 import contextlib
+import functools
 import json
 import os
 import re
+import stat
 import sys
 import time
 from pathlib import Path
@@ -23,22 +25,27 @@ EXCERPT_MAX = 512
 STDIN_MAX = 1 << 20
 REDACTED = "[redacted]"
 
-_SECRET_PATTERNS = tuple(
-    re.compile(pattern)
-    for pattern in (
-        r"(?i)\b[\w-]*(?:token|key|secret|passw(?:or)?d|auth(?:orization)?|credential)[\w-]*\s*[=:]\s*(?:bearer\s+|basic\s+)?\S+",
-        r"(?i)\b(?:bearer|basic)\s+[\w.~+/=-]{8,}",
-        r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+",
-        r"\beyJ[\w-]+\.[\w-]+\.[\w-]+",
-        r"\b(?:sk|pk|rk)-[\w-]{8,}",
-        r"\b(?:gh[pousr]_|github_pat_|xox[abprs]-|glpat-|npm_)[\w-]{8,}",
-        r"\b(?:AKIA|ASIA)[A-Z0-9]{12,}",
-        r"\bAIza[\w-]{20,}",
-        r"\b[A-Za-z0-9_-]{32,}={0,2}",
-    )
+_SECRET_SOURCES = (
+    r"(?i)\b[\w-]*(?:token|key|secret|passw(?:or)?d|auth(?:orization)?|credential)[\w-]*\s*[=:]\s*(?:bearer\s+|basic\s+)?\S+",
+    r"(?i)\b(?:bearer|basic)\s+[\w.~+/=-]{8,}",
+    r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+",
+    r"\beyJ[\w-]+\.[\w-]+\.[\w-]+",
+    r"\b(?:sk|pk|rk)-[\w-]{8,}",
+    r"\b(?:gh[pousr]_|github_pat_|xox[abprs]-|glpat-|npm_)[\w-]{8,}",
+    r"\b(?:AKIA|ASIA)[A-Z0-9]{12,}",
+    r"\bAIza[\w-]{20,}",
+    r"\b[A-Za-z0-9_-]{32,}={0,2}",
 )
+# Stricter than [A-Za-z0-9._:-]{1,128}: no leading "-" so an id can never read as a flag.
+SESSION_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}")
+CWD_MAX = 4096
 _HOME = re.compile(r"(/home|/Users)/[^/\s]+")
 _SPACE = re.compile(r"\s+")
+
+
+@functools.cache
+def _secret_patterns() -> tuple[re.Pattern[str], ...]:
+    return tuple(re.compile(source) for source in _SECRET_SOURCES)
 
 
 def excerpt(value: object) -> str | None:
@@ -46,7 +53,7 @@ def excerpt(value: object) -> str | None:
     if not isinstance(value, str) or not value.strip():
         return None
     text = _HOME.sub(lambda m: m.group(1) + "/[user]", value)
-    for pattern in _SECRET_PATTERNS:
+    for pattern in _secret_patterns():
         text = pattern.sub(REDACTED, text)
     text = _SPACE.sub(" ", text).strip()
     return text[:EXCERPT_MAX] or None
@@ -70,9 +77,14 @@ def _joined(*parts: str | None) -> str | None:
 
 
 def _claude(payload: dict[str, Any], event: str | None) -> Mapped:
+    session = _text(payload, "session_id", "sessionId")
+    if event == "Notification":
+        kind = _text(payload, "notification_type") or ""
+        if kind.startswith("quota_auto_resume"):
+            return ("claude.quota_notice", session, None, _text(payload, "message"))
+        return None
     if event != "StopFailure":
         return None
-    session = _text(payload, "session_id", "sessionId")
     error = _joined(_text(payload, "error"), _text(payload, "error_details", "error_detail"))
     return ("claude.stop_failure", session, None, error)
 
@@ -87,7 +99,7 @@ def _codex(payload: dict[str, Any], event: str | None) -> Mapped:
 
 
 def _agy(payload: dict[str, Any], event: str | None) -> Mapped:
-    if event not in (None, "Stop"):
+    if event != "Stop":
         return None
     reason = payload.get("terminationReason")
     session = _text(payload, "conversationId", "session_id") or _text(payload, "rootConversationId")
@@ -101,6 +113,25 @@ def _agy(payload: dict[str, Any], event: str | None) -> Mapped:
 
 
 _MAPPERS = {"claude": _claude, "codex": _codex, "agy": _agy}
+
+
+def valid_cwd(value: object) -> bool:
+    return (
+        isinstance(value, str)
+        and 0 < len(value) <= CWD_MAX
+        and "\0" not in value
+        and os.path.isabs(value)
+        and os.path.normpath(value) in (value, value.rstrip("/"))
+    )
+
+
+def _cwd(payload: dict[str, Any]) -> str | None:
+    """The agent's working directory: `cwd`, else the first agy `workspacePaths`, else ours."""
+    given = payload.get("cwd")
+    if given is None:
+        paths = payload.get("workspacePaths")
+        given = paths[0] if isinstance(paths, list) and paths else os.getcwd()
+    return given if valid_cwd(given) else None
 
 
 def utc_iso(now: float) -> str:
@@ -122,14 +153,17 @@ def build_event(
     if mapped is None:
         return None
     kind, session, root, error = mapped
-    if not session:
+    cwd = _cwd(payload)
+    if not isinstance(session, str) or not SESSION_ID.fullmatch(session) or cwd is None:
         return None
+    if root is not None and not SESSION_ID.fullmatch(root):
+        root = None
     return {
         "v": SCHEMA_VERSION,
         "agent": agent,
         "session_id": session,
         "root_session_id": root,
-        "cwd": _text(payload, "cwd", "workingDirectory", "workspaceRoot") or os.getcwd(),
+        "cwd": cwd,
         "ts": utc_iso(time.time() if now is None else now),
         "kind": kind,
         "error_text_excerpt": excerpt(error),
@@ -157,7 +191,10 @@ def write_event(
     tmp = directory / f".{name}.tmp"
     try:
         directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-        if directory.stat().st_mode & 0o077:
+        info = os.lstat(directory)  # refuse a symlinked or foreign-owned spool dir
+        if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid():
+            return None
+        if info.st_mode & 0o077:
             os.chmod(directory, 0o700)
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         try:
