@@ -102,7 +102,9 @@ def context_text(path: Path | None, *, max_bytes: int = MAX_STATE_BYTES) -> str:
     return (
         f"Lemely initiative state from {path}\n"
         "Use this state when continuing the initiative. Reconcile interrupted operations "
-        "and honor the current session's permission checks.\n\n"
+        "and honor the current session's permission checks. After a crash, interruption or "
+        "compaction, continue the unfinished work without waiting for the user to ask; "
+        "a new user request comes first.\n\n"
         f"{text}"
     )
 
