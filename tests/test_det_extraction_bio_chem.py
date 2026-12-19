@@ -789,13 +789,24 @@ def test_real_pdf_rendered_grids_are_not_fallback_cells() -> None:
 
 
 def test_real_pdf_an_unrenderable_grid_is_a_fallback_cell() -> None:
-    # 0610_s19_ms_31 p10 holds a grid whose layout cannot be read (it stays flattened text); the
-    # grid on p11 is rendered.
+    # 0610_s19_ms_31 p10 holds the 6(c) method/example grid; the grid on p11 is rendered. The
+    # copy on papers.xtremepape.rs draws the p10 grid so its layout cannot be read (it stays
+    # flattened text). The papacambridge copy is ruled differently (more columns, blank rows) and
+    # its p10 grid renders, one method per line; either way nothing is lost silently.
     with _pdf("0610_s19_ms_31") as pdf:
         tables = select_tables_with_emphasis(pdf, 2)
     fallback = {(t.page, rc) for t in tables for rc in t.grid_fallback_cells}
     grids = {(t.page, rc) for t in tables for rc in t.grid_cells}
-    assert (10, (7, 3)) in fallback
+    rendered = [
+        t.rows[row][col]
+        for t in tables
+        if t.page == 10
+        for row, col in t.grid_cells - t.grid_fallback_cells
+    ]
+    assert (10, (7, 3)) in fallback or any(
+        (cell or "").startswith("natural: example abstinence / monitoring body temperature")
+        for cell in rendered
+    )
     assert fallback < grids
     assert any(page == 11 for page, _ in grids - fallback)
 
@@ -1007,3 +1018,63 @@ def test_a_bare_name_like_c60_is_not_a_mark_label() -> None:
     assert det_tables._grid_kind("M1 increases") == "label"
     assert det_tables._grid_kind("C60") is None
     assert det_tables._grid_kind("B12") is None
+
+
+# --- T0.2 follow-ups ---------------------------------------------------------------------------
+
+
+def test_a_worded_grid_whose_first_row_recurs_below_has_no_heading_row() -> None:
+    # 0610_m23_ms_42 p6: enzyme | substrate | product, printed without headings.
+    out = _text_grid(
+        [
+            ["pepsin", "protein", "amino acids"],
+            ["lipase", "fats", "fatty acid"],
+            ["trypsin", "protein", "amino acids"],
+        ]
+    )
+    assert out == (
+        "pepsin: protein, amino acids\nlipase: fats, fatty acid\ntrypsin: protein, amino acids"
+    )
+
+
+def test_a_heading_that_never_recurs_below_stays_a_heading() -> None:
+    header = ["enzyme", "substrate", "product"]
+    rows = [["pepsin", "protein", "amino acids"], ["lipase", "fats", "fatty acid"]]
+    assert not det_tables._first_band_is_data(header, rows)
+
+
+def test_a_grid_with_no_printed_text_is_left_unread() -> None:
+    # 0580 draws answer diagrams as ruled grids (0580_s23_ms_13 p4): only spaces inside.
+    page = _GridPage([40.0, 120.0, 200.0], 90.0, 160.0)
+    chars = [_char(" ", 50.0, top=100.0), _char(" ", 130.0, top=100.0)]
+    assert det_tables._render_text_grid(page, (40.0, 90.0, 200.0, 160.0), chars, []) is None
+
+
+def test_word_spaces_inside_a_subscript_run_stay_in_the_formula() -> None:
+    # 5070_s21_ms_22: "C11H(11 x 2) + 2", the spaces printed at the subscripts' height.
+    spec = [(ch, "n") for ch in "fits the formula / it is C"] + [("1", "sub"), ("1", "sub")]
+    spec += [("H", "n")]
+    spec += [(ch, "sub") for ch in "(11 \u00d7 2) + 2"]
+    chars: list[dict] = []
+    x = 50.0
+    for text, kind in spec:
+        c = _char(text, x) if kind == "n" else _char(text, x, top=104.2, size=7.0)
+        if text == " " and kind == "sub":
+            c["x1"] = x + 1.9  # as printed: a 7 pt space is under 2 pt wide
+        chars.append(c)
+        x = c["x1"]
+    assert _cell_text(chars)[0] == "fits the formula / it is C11H(11 \u00d7 2) + 2"
+
+
+def test_a_thin_space_inside_a_subscript_run_is_still_dropped() -> None:
+    # 5070_s26_ms_21 kerns the subscripted "/" of "H2SO4/H3PO4" with thin spaces.
+    chars = _line([("H", "n"), ("2", "sub"), ("S", "n"), ("O", "n"), ("4", "sub")])
+    x = chars[-1]["x1"]
+    for text in ("\u2009", "/", "\u2009"):
+        chars.append({**_char(text, x, top=104.2, size=7.0), "x1": x + 1.5})
+        x += 1.5
+    for text, kind in (("H", "n"), ("3", "sub"), ("P", "n"), ("O", "n"), ("4", "sub")):
+        c = _char(text, x) if kind == "n" else _char(text, x, top=104.2, size=7.0)
+        chars.append(c)
+        x = c["x1"]
+    assert _cell_text(chars)[0] == "H2SO4/H3PO4"

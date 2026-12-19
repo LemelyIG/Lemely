@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+"""Give a linked Git worktree its own tokensave index; idempotent and never blocks.
+
+tokensave does not walk up to the main checkout, so every call in a fresh worktree fails
+until `tokensave init` has run there. Run by the session-start hook, or by hand with
+--wait. The main checkout, indexed worktrees and machines without tokensave are
+skipped, and the index is built by a detached child (about a minute) whose output goes to the log.
+"""
+
+import argparse
+import fcntl
+import os
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+INIT = ("tokensave", "init", "--no-git-hook", "--cpu-usage", "balanced")
+TIMEOUT_SECONDS = 30 * 60
+
+
+def log_path() -> Path:
+    override = os.environ.get("LEMELY_WORKTREE_SETUP_LOG")
+    if override:
+        return Path(override)
+    cache = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
+    return cache / "lemely" / "worktree-setup.log"
+
+
+def log(message: str) -> None:
+    try:
+        path = log_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a", encoding="utf-8") as handle:
+            handle.write(f"{time.strftime('%Y-%m-%dT%H:%M:%S')} {message}\n")
+    except OSError:
+        pass
+
+
+def git(cwd: Path, *args: str) -> str | None:
+    try:
+        result = subprocess.run(
+            ("git", *args), cwd=cwd, text=True, capture_output=True, check=False, timeout=30
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return result.stdout.strip() if result.returncode == 0 and result.stdout.strip() else None
+
+
+def locate(path: Path) -> tuple[Path, Path] | None:
+    """Return (worktree root, per-worktree git dir) for a linked worktree, else None."""
+    top = git(path, "rev-parse", "--show-toplevel")
+    git_dir = git(path, "rev-parse", "--path-format=absolute", "--git-dir")
+    common = git(path, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    if not (top and git_dir and common) or Path(git_dir).resolve() == Path(common).resolve():
+        return None
+    return Path(top), Path(git_dir)
+
+
+def indexed(root: Path) -> bool:
+    return (root / ".tokensave" / "tokensave.db").is_file()
+
+
+def build(root: Path, git_dir: Path) -> int:
+    """Index under an flock the kernel drops when this process dies: no stale locks or pids."""
+    marker = git_dir / "lemely-tokensave.running"
+    with (git_dir / "lemely-tokensave.lock").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            log(f"skip {root}: setup already running")
+            return 0
+        if indexed(root) and not marker.exists():
+            return 0
+        # Reached with no index, or with a marker left by an init that was killed midway.
+        shutil.rmtree(root / ".tokensave", ignore_errors=True)
+        marker.write_text(str(os.getpid()))
+        started = time.monotonic()
+        try:
+            done = subprocess.run(INIT, cwd=root, stdin=subprocess.DEVNULL, timeout=TIMEOUT_SECONDS)
+            failure = None if done.returncode == 0 else f"exit {done.returncode}"
+        except (OSError, subprocess.SubprocessError) as exc:
+            failure = repr(exc)
+        if failure:
+            shutil.rmtree(root / ".tokensave", ignore_errors=True)
+            log(f"failed {root}: tokensave init {failure}")
+        else:
+            log(f"ok {root}: indexed in {time.monotonic() - started:.0f}s")
+        marker.unlink(missing_ok=True)
+    return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("path", nargs="?", default=".", help="worktree path (default: cwd)")
+    parser.add_argument("--wait", action="store_true", help="index in the foreground")
+    parser.add_argument(
+        "--hook", action="store_true", help="called from a session-start hook: use the cwd"
+    )
+    args, _ = parser.parse_known_args()
+    if args.hook:
+        args.path = "."
+    if os.environ.get("LEMELY_WORKTREE_SETUP") == "0" or not shutil.which("tokensave"):
+        return 0
+    found = locate(Path(args.path))
+    if not found:
+        return 0
+    root, git_dir = found
+    if indexed(root) and not (git_dir / "lemely-tokensave.running").exists():
+        return 0
+    if args.wait:
+        return build(root, git_dir)
+    try:
+        out = open(log_path(), "a", encoding="utf-8")  # noqa: SIM115 (owned by the child)
+    except OSError:
+        out = subprocess.DEVNULL
+    try:
+        subprocess.Popen(
+            (sys.executable, str(Path(__file__).resolve()), "--wait", str(root)),
+            cwd=root,
+            stdin=subprocess.DEVNULL,
+            stdout=out,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+    except OSError as exc:
+        log(f"failed to start setup for {root}: {exc!r}")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except Exception as exc:  # a hook must never fail the caller
+        log(f"error: {exc!r}")
+        sys.exit(0)

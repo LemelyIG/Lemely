@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+"""Upload PR screenshots to the dedicated branch without checking it out."""
+
+import argparse
+import base64
+import json
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+from urllib.parse import quote
+
+
+def gh(*args: str, data: object = None, allow_missing: bool = False) -> Any:  # noqa: ANN401
+    result = subprocess.run(
+        ["gh", *args],
+        input=json.dumps(data) if data is not None else None,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    if result.returncode:
+        if allow_missing and "HTTP 404" in result.stderr:
+            return None
+        raise RuntimeError(result.stderr.strip() or "gh command failed")
+    return json.loads(result.stdout) if result.stdout.strip() else None
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("pr", type=int, help="pull request number")
+    parser.add_argument("png", nargs="+", type=Path, help="PNG screenshots to upload")
+    parser.add_argument("--append-body", action="store_true", help="append embeds to the PR body")
+    args = parser.parse_args()
+    if args.pr < 1:
+        parser.error("PR number must be positive")
+    if len({path.name for path in args.png}) != len(args.png):
+        parser.error("screenshot basenames must be unique")
+    images = []
+    for path in args.png:
+        content = path.read_bytes()
+        if not content.startswith(b"\x89PNG\r\n\x1a\n"):
+            parser.error(f"not a PNG: {path}")
+        images.append((path, content))
+
+    repo = gh("repo", "view", "--json", "nameWithOwner")["nameWithOwner"]
+    api = f"repos/{repo}"
+    # Verify both targets first; a 404 on the file itself then means it is new.
+    pull = gh("api", f"{api}/pulls/{args.pr}")
+    gh("api", f"{api}/branches/pr-screenshots")
+    embeds = []
+    for path, content in images:
+        name = quote(path.name, safe="")
+        remote = f"pr-{args.pr}/{name}"
+        endpoint = f"{api}/contents/{remote}"
+        old = gh("api", f"{endpoint}?ref=pr-screenshots", allow_missing=True)
+        payload = {
+            "message": f"Add screenshot for PR #{args.pr}: {path.name}",
+            "content": base64.b64encode(content).decode("ascii"),
+            "branch": "pr-screenshots",
+        }
+        if old is not None:
+            payload["sha"] = old["sha"]
+        gh("api", "--method", "PUT", endpoint, "--input", "-", data=payload)
+        alt = path.stem.replace("\\", "\\\\").replace("]", "\\]").replace("[", "\\[")
+        embeds.append(f"![{alt}](https://github.com/{repo}/blob/pr-screenshots/{remote}?raw=true)")
+    print("\n".join(embeds))
+    if args.append_body:
+        body = (
+            (pull.get("body") or "").rstrip() + "\n\n## Screenshots\n\n" + "\n".join(embeds) + "\n"
+        )
+        gh(
+            "api",
+            "--method",
+            "PATCH",
+            f"{api}/pulls/{args.pr}",
+            "--input",
+            "-",
+            data={"body": body},
+        )
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, RuntimeError, ValueError, KeyError) as exc:
+        print(f"pr-shots: {exc}", file=sys.stderr)
+        sys.exit(1)

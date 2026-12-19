@@ -176,6 +176,8 @@ ignore = ["D100", "D101", "D102", "D103", "D104", "D107"]
   "TC003",
 ]
 "tests/architecture/**" = ["S607", "S603"]
+# Agent helper scripts deliberately shell out to fixed `gh`/`git` commands.
+"scripts/agent/*" = ["S603", "S607"]
 # Fixed-argument subprocess.run (fresh-interpreter import isolation) and
 # urllib.request.urlopen against a http://127.0.0.1 URL this same test spun
 # up — both are the deliberate mechanism, not untrusted input.
