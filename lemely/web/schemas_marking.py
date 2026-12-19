@@ -8,7 +8,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
-from lemely.core.exam_codes import SessionMonthLabel
+from lemely.core.exam_codes import EXAM_SUBJECT_CODE_RE, SessionMonthLabel
 from lemely.web.schemas import ApiModel
 
 TileStateLiteral = Literal["waiting", "done", "missing", "stopped"]
@@ -87,7 +87,8 @@ class DetectResultDTO(BaseModel):
 
 
 class PaperChoiceDTO(ApiModel):
-    subjectCode: str = Field(pattern=r"^\d{4}$")
+    #: Cambridge's four digits or a Pearson code (4MA1, 4WM): the codes ``ExamMetadata`` stores.
+    subjectCode: str = Field(pattern=rf"^(?:{EXAM_SUBJECT_CODE_RE.pattern})$")
     paperNumber: int = Field(ge=1, le=9)
     variant: int = Field(ge=1, le=9)
     sessionMonth: SessionMonthLiteral

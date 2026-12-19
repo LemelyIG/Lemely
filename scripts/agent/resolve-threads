@@ -1,0 +1,133 @@
+#!/usr/bin/env python3
+"""List or resolve GitHub PR review threads (uses authenticated `gh`).
+
+Usage:
+  resolve-threads <PR#> --list
+  resolve-threads <PR#> [--reply "text"] <thread-id>...
+
+Only the thread IDs given are resolved; nothing else is touched.
+With --reply, the text is posted on each thread before it is resolved.
+Run from any checkout/worktree of the repo, or pass --repo OWNER/NAME.
+"""
+import argparse
+import json
+import subprocess
+import sys
+
+LIST_Q = """
+query($owner:String!,$name:String!,$pr:Int!,$cursor:String){
+  repository(owner:$owner,name:$name){
+    pullRequest(number:$pr){
+      reviewThreads(first:100,after:$cursor){
+        pageInfo{hasNextPage endCursor}
+        nodes{
+          id isResolved isOutdated path line originalLine
+          comments(first:1){nodes{author{login} body}}
+        }
+      }
+    }
+  }
+}"""
+
+RESOLVE_Q = """
+mutation($id:ID!){
+  resolveReviewThread(input:{threadId:$id}){thread{id isResolved}}
+}"""
+
+REPLY_Q = """
+mutation($id:ID!,$body:String!){
+  addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:$id,body:$body}){
+    comment{id}
+  }
+}"""
+
+
+def gh(args):
+    p = subprocess.run(["gh", *args], capture_output=True, text=True)
+    if p.returncode != 0:
+        sys.exit(f"gh {' '.join(args[:2])} failed: {p.stderr.strip() or p.stdout.strip()}")
+    return p.stdout
+
+
+def graphql(query, **vars):
+    args = ["api", "graphql", "-f", f"query={query}"]
+    for k, v in vars.items():
+        if v is None:
+            continue
+        args += ["-F" if isinstance(v, int) else "-f", f"{k}={v}"]
+    data = json.loads(gh(args))
+    if data.get("errors"):
+        sys.exit(f"GraphQL error: {data['errors']}")
+    return data["data"]
+
+
+def repo_parts(repo):
+    if not repo:
+        repo = gh(["repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"]).strip()
+    owner, _, name = repo.partition("/")
+    if not name:
+        sys.exit(f"bad --repo {repo!r}; expected OWNER/NAME")
+    return owner, name
+
+
+def unresolved(owner, name, pr):
+    out, cursor = [], None
+    while True:
+        d = graphql(LIST_Q, owner=owner, name=name, pr=pr, cursor=cursor)
+        pr_node = d["repository"]["pullRequest"]
+        if pr_node is None:
+            sys.exit(f"PR #{pr} not found in {owner}/{name}")
+        rt = pr_node["reviewThreads"]
+        out += [t for t in rt["nodes"] if not t["isResolved"]]
+        if not rt["pageInfo"]["hasNextPage"]:
+            return out
+        cursor = rt["pageInfo"]["endCursor"]
+
+
+def main():
+    ap = argparse.ArgumentParser(
+        description="List unresolved PR review threads, or resolve the given thread IDs.",
+        epilog="Never resolves a thread that is not named on the command line.",
+    )
+    ap.add_argument("pr", type=int, help="pull request number")
+    ap.add_argument("ids", nargs="*", help="thread IDs to resolve (PRRT_...)")
+    ap.add_argument("--list", action="store_true", help="print unresolved threads and exit")
+    ap.add_argument("--reply", metavar="TEXT", help="reply on each given thread before resolving")
+    ap.add_argument("--repo", metavar="OWNER/NAME", help="default: repo of current directory")
+    a = ap.parse_args()
+
+    owner, name = repo_parts(a.repo)
+
+    if a.list:
+        if a.ids or a.reply:
+            ap.error("--list takes no thread IDs or --reply")
+        threads = unresolved(owner, name, a.pr)
+        for t in threads:
+            c = (t["comments"]["nodes"] or [{}])[0]
+            author = (c.get("author") or {}).get("login", "ghost")
+            body = " ".join((c.get("body") or "").split())[:80]
+            line = t["line"] or t["originalLine"] or "?"
+            print(f"{t['id']}\t{t['path']}:{line}\t{author}\t{body}\t{'outdated' if t['isOutdated'] else 'current'}")
+        print(f"{len(threads)} unresolved", file=sys.stderr)
+        return
+
+    if not a.ids:
+        ap.error("give thread IDs to resolve, or use --list")
+    if a.reply is not None and not a.reply.strip():
+        ap.error("--reply text is empty")
+
+    failed = 0
+    for tid in a.ids:
+        try:
+            if a.reply:
+                graphql(REPLY_Q, id=tid, body=a.reply)
+            graphql(RESOLVE_Q, id=tid)
+            print(f"resolved {tid}")
+        except SystemExit as e:
+            failed += 1
+            print(f"FAILED {tid}: {e}", file=sys.stderr)
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+    main()

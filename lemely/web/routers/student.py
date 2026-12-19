@@ -1214,8 +1214,9 @@ def _require_markable(
 ) -> None:
     """Stop the run, with the refusal's own sentence, for a paper Lemely does not mark.
 
-    A switched-off subject, a practical test, or (when the session is named) a paper outside
-    the subject's window; the student's own attached scheme lifts the "too old" refusal only.
+    A switched-off subject, a practical test Lemely does not mark (only the IGCSE sciences'
+    Paper 5 is), or (when the session is named) a paper outside the subject's window; the
+    student's own attached scheme lifts the "too old" refusal only.
     Called before the scheme is looked up or parsed, so a refused paper costs nothing.
     """
     refusal = catalogue.marking_refusal(
@@ -1588,10 +1589,10 @@ def student_correct(
                                 message=METADATA_DETECTION_FAILED_MESSAGE,
                             )
                     owns_run()
-                    # Retired subjects are read-only, practical tests are not marked, and a paper
-                    # outside the subject's window (too old, or no public scheme yet) is refused
-                    # with its own sentence. Decided
-                    # from the scan's detected identity before anything is reserved or looked up,
+                    # Retired subjects are read-only, practical tests (but the sciences' P5) are
+                    # not marked, and a paper outside the subject's window (too old, or no public
+                    # scheme yet) is refused with its own sentence. Decided from the scan's
+                    # detected identity before anything is reserved or looked up,
                     # so a refused paper costs nothing: no hold on the subject's chain, no scheme
                     # read, no marking call.
                     #

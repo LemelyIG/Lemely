@@ -27,7 +27,9 @@ if TYPE_CHECKING:
     from sqlalchemy.orm import Session, sessionmaker
 
 TODAY = date(2026, 12, 8)
-TOO_OLD = ("May/June", 2018, cw.PAPER_TOO_OLD_MESSAGE)
+#: 0580 marks from 2016 (T0.3a), so its too-old sentence names 2016.
+TOO_OLD_SENTENCE = cw.too_old_message(cw.first_year("0580"))
+TOO_OLD = ("May/June", 2015, TOO_OLD_SENTENCE)
 TOO_NEW = ("Oct/Nov", 2026, cw.PAPER_TOO_NEW_MESSAGE)
 
 
@@ -171,7 +173,7 @@ def _attach_scheme(api: TestClient, pid: uuid.UUID) -> dict[str, object]:
     ).json()
 
 
-def test_attaching_your_own_scheme_to_a_pre_2019_paper_lifts_the_too_old_refusal(
+def test_attaching_your_own_scheme_to_a_pre_2016_paper_lifts_the_too_old_refusal(
     pg_sessionmaker: sessionmaker[Session], tmp_path: Path
 ) -> None:
     # Owner decision 147: a student's own scheme is marked against whatever year the paper is.
@@ -180,14 +182,14 @@ def test_attaching_your_own_scheme_to_a_pre_2019_paper_lifts_the_too_old_refusal
     _seed_subject(pg_sessionmaker, "0580")
     api, _student, pid = _check_client(pg_sessionmaker, tmp_path)
     assert StudentUploadRepository(pg_sessionmaker).set_metadata_if_unset(
-        pid, _meta("May/June", 2018)
+        pid, _meta("May/June", 2015)
     )
     body = _attach_scheme(api, pid)
     assert body["schemeSource"] == "own"
     assert body["refusal"] is None
 
 
-def test_choosing_a_pre_2019_paper_after_attaching_your_own_scheme_is_not_refused(
+def test_choosing_a_pre_2016_paper_after_attaching_your_own_scheme_is_not_refused(
     pg_sessionmaker: sessionmaker[Session], tmp_path: Path
 ) -> None:
     _seed_subject(pg_sessionmaker, "0580")
@@ -198,14 +200,14 @@ def test_choosing_a_pre_2019_paper_after_attaching_your_own_scheme_is_not_refuse
         "paperNumber": 4,
         "variant": 1,
         "sessionMonth": "May/June",
-        "sessionYear": 2018,
+        "sessionYear": 2015,
     }
     body = api.put(f"/api/student/uploads/{pid}/paper", json=choice).json()
     assert body["schemeSource"] == "own"
     assert body["refusal"] is None
 
 
-def test_a_pre_2019_paper_with_no_scheme_of_your_own_is_still_refused(
+def test_a_pre_2016_paper_with_no_scheme_of_your_own_is_still_refused(
     pg_sessionmaker: sessionmaker[Session], tmp_path: Path
 ) -> None:
     _seed_subject(pg_sessionmaker, "0580")
@@ -215,11 +217,11 @@ def test_a_pre_2019_paper_with_no_scheme_of_your_own_is_still_refused(
         "paperNumber": 4,
         "variant": 1,
         "sessionMonth": "May/June",
-        "sessionYear": 2017,
+        "sessionYear": 2015,
     }
     body = api.put(f"/api/student/uploads/{pid}/paper", json=choice).json()
     assert body["schemeSource"] != "own"
-    assert body["refusal"] == cw.PAPER_TOO_OLD_MESSAGE
+    assert body["refusal"] == TOO_OLD_SENTENCE
 
 
 def test_your_own_scheme_does_not_lift_the_too_new_refusal(
