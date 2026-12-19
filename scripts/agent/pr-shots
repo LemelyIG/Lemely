@@ -4,16 +4,19 @@
 import argparse
 import base64
 import json
-from pathlib import Path
 import subprocess
 import sys
+from pathlib import Path
 from urllib.parse import quote
 
 
 def gh(*args, data=None, allow_missing=False):
     result = subprocess.run(
-        ["gh", *args], input=json.dumps(data) if data is not None else None,
-        text=True, capture_output=True, check=False,
+        ["gh", *args],
+        input=json.dumps(data) if data is not None else None,
+        text=True,
+        capture_output=True,
+        check=False,
     )
     if result.returncode:
         if allow_missing and "HTTP 404" in result.stderr:
@@ -62,8 +65,18 @@ def main():
         embeds.append(f"![{alt}](https://github.com/{repo}/blob/pr-screenshots/{remote}?raw=true)")
     print("\n".join(embeds))
     if args.append_body:
-        body = (pull.get("body") or "").rstrip() + "\n\n## Screenshots\n\n" + "\n".join(embeds) + "\n"
-        gh("api", "--method", "PATCH", f"{api}/pulls/{args.pr}", "--input", "-", data={"body": body})
+        body = (
+            (pull.get("body") or "").rstrip() + "\n\n## Screenshots\n\n" + "\n".join(embeds) + "\n"
+        )
+        gh(
+            "api",
+            "--method",
+            "PATCH",
+            f"{api}/pulls/{args.pr}",
+            "--input",
+            "-",
+            data={"body": body},
+        )
 
 
 if __name__ == "__main__":

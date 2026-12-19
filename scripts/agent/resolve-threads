@@ -9,6 +9,7 @@ Only the thread IDs given are resolved; nothing else is touched.
 With --reply, the text is posted on each thread before it is resolved.
 Run from any checkout/worktree of the repo, or pass --repo OWNER/NAME.
 """
+
 import argparse
 import json
 import subprocess
@@ -107,7 +108,9 @@ def main():
             author = (c.get("author") or {}).get("login", "ghost")
             body = " ".join((c.get("body") or "").split())[:80]
             line = t["line"] or t["originalLine"] or "?"
-            print(f"{t['id']}\t{t['path']}:{line}\t{author}\t{body}\t{'outdated' if t['isOutdated'] else 'current'}")
+            print(
+                f"{t['id']}\t{t['path']}:{line}\t{author}\t{body}\t{'outdated' if t['isOutdated'] else 'current'}"
+            )
         print(f"{len(threads)} unresolved", file=sys.stderr)
         return
 
