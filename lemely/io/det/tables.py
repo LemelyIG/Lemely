@@ -432,6 +432,7 @@ def _seat_scripts(chars: list[_Char]) -> list[_Char]:
             placed.append(script)
     if not attached:
         return chars
+    _attach_script_spaces(chars, attached)
     # A superscript run is mapped as a whole: all of it has a Unicode form, or none of it does.
     texts: dict[int, str] = {}
     run: list[_Char] = []
@@ -477,6 +478,39 @@ def _seat_scripts(chars: list[_Char]) -> list[_Char]:
             }
         )
     return out
+
+
+def _attach_script_spaces(
+    chars: list[_Char], attached: dict[int, tuple[_Char, str | None]]
+) -> None:
+    """Spaces printed inside a run of subscripts move onto the base line with that run.
+
+    5070_s21_ms_22 prints "C11H(11 × 2) + 2" with the whole "(11 × 2) + 2" subscripted, its
+    spaces included. Left at the script's height, those spaces fall on a line of their own and
+    the formula reads "C11H(11×2)+2". A space counts when the scripts on both sides of it, at
+    its own height, are subscripts of the same base: a space next to body text is never moved.
+    A superscript run is left as it was, because a space would stop it mapping to Unicode. Only
+    a word space moves: 5070_s26_ms_21 sets "H2SO4/H3PO4" with thin spaces round each
+    subscripted "/", which are kerning and still read as nothing.
+    """
+    scripts = sorted((c for c in chars if id(c) in attached), key=lambda c: float(c["x0"]))
+    for space in chars:
+        if space["text"] != " " or id(space) in attached:
+            continue
+        x0, x1 = float(space["x0"]), float(space["x1"])
+        level = [c for c in scripts if abs(_centre(c) - _centre(space)) <= 1.0]
+        left = [
+            c for c in level if float(c["x1"]) <= x0 + 1.0 and x0 - float(c["x1"]) <= _SCRIPT_GAP
+        ]
+        right = [
+            c for c in level if float(c["x0"]) >= x1 - 1.0 and float(c["x0"]) - x1 <= _SCRIPT_GAP
+        ]
+        if not left or not right:
+            continue
+        before = attached[id(max(left, key=lambda c: float(c["x1"])))]
+        after = attached[id(min(right, key=lambda c: float(c["x0"])))]
+        if before[0] is after[0] and before[1] == after[1] == "sub":
+            attached[id(space)] = before
 
 
 def _cell_text(chars: list[_Char]) -> tuple[str, list[Line]]:
@@ -989,7 +1023,9 @@ def _render_text_grid(page: Any, bbox: Any, chars: list[_Char], glyphs: list[_Ch
     is left unread (None).
     """
     bounds = _column_bounds(page, bbox)
-    if len(bounds) < 3:
+    # A grid with no printed text (0580 draws answer diagrams as ruled grids: 0580_s23_ms_13 p4)
+    # has nothing to read, and its body size would be the median of nothing.
+    if len(bounds) < 3 or not glyphs:
         return None
     body = _median([float(c["size"]) for c in glyphs])
     words = sorted(
@@ -1087,8 +1123,15 @@ def _first_band_is_data(header: Sequence[str | None], rows: Sequence[Sequence[st
     "Orcinus orca | E" over "... | F" (0610_w22_ms_41 p5). An empty corner over row labels is a
     heading row, so a column of numbers or letters under it ("| 2019 | 2020") stays headings,
     unless the cells are opened by mark labels ("M1 ...").
+
+    A worded band is a row when it opens with a label of its own and one of its other cells
+    is printed again under itself: a heading never reappears as a value in its own column.
+    "pepsin | protein | amino acids / peptides" over "trypsin | protein | amino acids /
+    peptides" is the first row of a grid printed without headings (0610_m23_ms_42 p6).
     """
     if any(_GRID_MARK.search(cell or "") for cell in header):
+        return True
+    if _clean(header[0]) and _heading_repeats_below(header, rows):
         return True
     corner = not _clean(header[0]) and any(_clean(row[0]) for row in rows)
     for col, head in enumerate(header):
@@ -1097,6 +1140,19 @@ def _first_band_is_data(header: Sequence[str | None], rows: Sequence[Sequence[st
             continue
         below = [row[col] for row in rows if col < len(row) and _clean(row[col])]
         if below and all(_grid_kind(cell) == kind for cell in below):
+            return True
+    return False
+
+
+def _heading_repeats_below(
+    header: Sequence[str | None], rows: Sequence[Sequence[str | None]]
+) -> bool:
+    """True when a worded cell of the first band (past the label column) recurs under it."""
+    for col, head in enumerate(header[1:], start=1):
+        text = _clean(head).casefold()
+        if len(text) < 3 or not any(ch.isalpha() for ch in text):
+            continue
+        if any(col < len(row) and _clean(row[col]).casefold() == text for row in rows):
             return True
     return False
 
