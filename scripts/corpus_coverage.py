@@ -125,6 +125,21 @@ CAIE_SERIES: Final = SeriesRule({"m": MARCH_VARIANTS, "s": MAIN_VARIANTS, "w": M
 _PEARSON_FH: Final = (1, 2)
 _PEARSON_FH_R: Final = (1, 2, 3, 4)
 
+#: May/June 2026 added a variant 7 to the multiple-choice papers (1 and 2) of the IGCSE sciences:
+#: papacambridge has 0610, 0620 and 0625 s26 ``_ms_17`` and ``_ms_27`` (and the corpus holds
+#: 0620's), but no s26 ``_37`` to ``_67`` and no s25 ``_17`` (checked 2026-12-12). From 2026 on,
+#: so a later May/June series that drops it is excepted with evidence rather than hidden.
+_SCIENCE_MCQ_VARIANT_7: Final = tuple(
+    VariantRule(
+        "s",
+        (*MAIN_VARIANTS, 7),
+        "May/June 2026 printed a variant 7 of paper 1 and 2 (papacambridge, 2026-12-12)",
+        paper=paper,
+        from_year=2026,
+    )
+    for paper in (1, 2)
+)
+
 #: The series each subject really sits, so the grid expects no phantom component. A subject
 #: missing here sits :data:`CAIE_SERIES`. Every exception names its evidence; a gap that is
 #: only "not found yet" belongs in the exceptions file, not here.
@@ -135,7 +150,7 @@ SERIES_BY_SUBJECT: Final[dict[str, SeriesRule]] = {
     # IGCSE Chemistry: from 2023 the Oct/Nov practical test prints 52 and 53 only; paper 51 is
     # May/June's (owner, run spec T0.3c). papacambridge has 0620 w16 to w22 _51 but not w23,
     # w24 or w25 _51, which it has _52 and _53 for (checked 2026-12-12). 0610 and 0625 still
-    # print an Oct/Nov 51 (w19, w23, w24, w25 on papacambridge), so they keep the usual rule.
+    # print an Oct/Nov 51 (w19, w23, w24, w25 on papacambridge), so they keep it.
     "0620": SeriesRule(
         CAIE_SERIES.sessions,
         (
@@ -146,8 +161,11 @@ SERIES_BY_SUBJECT: Final[dict[str, SeriesRule]] = {
                 paper=5,
                 from_year=2023,
             ),
+            *_SCIENCE_MCQ_VARIANT_7,
         ),
     ),
+    "0610": SeriesRule(CAIE_SERIES.sessions, _SCIENCE_MCQ_VARIANT_7),
+    "0625": SeriesRule(CAIE_SERIES.sessions, _SCIENCE_MCQ_VARIANT_7),
     # Pearson International GCSE Mathematics A, from Pearson's grade-boundary documents
     # (reference-imports/pearson/README.md): January and June print all eight papers, R
     # included; November prints the four plain papers, except November 2020 which printed all

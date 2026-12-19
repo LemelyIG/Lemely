@@ -206,17 +206,18 @@ def test_a_subject_with_a_later_first_year_has_no_cells_before_it(
     )
     monkeypatch.setitem(coverage_window.FIRST_YEAR_BY_SUBJECT, "0606", 2023)
     coverage = _coverage(sm)
-    # The grid starts where the earliest subject's window does.
-    assert coverage.sessions[0] == "m19"
+    # The grid starts where the earliest subject's window does: 0580's, in 2016.
+    assert coverage.sessions[0] == "m16"
     assert _cell(coverage, "w22") == Cell("w22", "not_offered", 0, 0)
     assert _cell(coverage, "s23") == Cell("s23", "missing", 0, 1)
 
 
-def test_biology_and_chemistry_cells_start_in_2023_and_the_others_in_2019(
+def test_science_and_maths_cells_start_in_2016_o_level_chemistry_in_2023_others_in_2019(
     sm: sessionmaker[Session],
 ) -> None:
-    # Owner decision 149: the real defaults, no monkeypatch.
-    for code in ("0580", "0610", "5070"):
+    # The real defaults, no monkeypatch: T0.3a (2016) and owner decision 149 (5070 in 2023).
+    _syllabus(sm, 1)  # 0606, listed by the fixture
+    for code in ("0610", "5070"):
         _exec(
             sm,
             "INSERT INTO subjects (code, name, board, active) VALUES (:c, 'S', 'caie', true)",
@@ -224,12 +225,13 @@ def test_biology_and_chemistry_cells_start_in_2023_and_the_others_in_2019(
         )
         _syllabus(sm, 1, subject=code)
     coverage = _coverage(sm)
-    assert coverage.sessions[0] == "m19"
-    assert _cell(coverage, "w22", "0580") == Cell("w22", "missing", 0, 1)
-    for code in ("0610", "5070"):
-        assert _cell(coverage, "m19", code) == Cell("m19", "not_offered", 0, 0)
-        assert _cell(coverage, "w22", code) == Cell("w22", "not_offered", 0, 0)
-        assert _cell(coverage, "s23", code) == Cell("s23", "missing", 0, 1)
+    assert coverage.sessions[0] == "m16"
+    assert _cell(coverage, "s16", "0610") == Cell("s16", "missing", 0, 1)
+    assert _cell(coverage, "s18", "0606") == Cell("s18", "not_offered", 0, 0)
+    assert _cell(coverage, "s19", "0606") == Cell("s19", "missing", 0, 1)
+    assert _cell(coverage, "m19", "5070") == Cell("m19", "not_offered", 0, 0)
+    assert _cell(coverage, "w22", "5070") == Cell("w22", "not_offered", 0, 0)
+    assert _cell(coverage, "s23", "5070") == Cell("s23", "missing", 0, 1)
 
 
 def test_practical_papers_are_never_expected(sm: sessionmaker[Session]) -> None:
@@ -243,6 +245,22 @@ def test_practical_papers_are_never_expected(sm: sessionmaker[Session]) -> None:
     _paper(sm, 5, 1)  # a practical paper row the corpus holds
     _threshold(sm, 1, 1)
     assert _cell(_coverage(sm)) == Cell("s24", "loaded", 1, 1)
+
+
+def test_a_science_practical_test_is_expected_like_any_paper(sm: sessionmaker[Session]) -> None:
+    # The IGCSE sciences mark their practical test (T0.3b), so the grid expects it.
+    _exec(
+        sm,
+        "INSERT INTO subjects (code, name, board, active) VALUES ('0620', 'S', 'caie', true)",
+    )
+    _syllabus(sm, 4, subject="0620")
+    _exec(
+        sm,
+        "INSERT INTO syllabus_papers (board, subject_code, paper_number, name, duration_minutes, "
+        "total_marks, practical, source_document, source_url, syllabus_version) VALUES "
+        "('caie', '0620', 5, 'Practical Test', 75, 40, true, 'd', 'https://x.example/d', '2025')",
+    )
+    assert _cell(_coverage(sm), "s24", "0620") == Cell("s24", "missing", 0, 2)
 
 
 def test_pearson_newest_series_are_not_due_until_the_board_opens_them(
@@ -578,8 +596,9 @@ def test_january_is_a_column_only_when_a_pearson_subject_is_listed(
     assert not [s for s in _coverage(sm).sessions if s.startswith("j")]
     _pearson(sm)
     sessions = _coverage(sm).sessions
-    assert len(sessions) == 32
-    assert sessions[:4] == ["j19", "m19", "s19", "w19"]
+    # 4MA1's window starts in 2016 (T0.3a): 11 years of four columns.
+    assert len(sessions) == 44
+    assert sessions[:4] == ["j16", "m16", "s16", "w16"]
     assert sessions[-4:] == ["j26", "m26", "s26", "w26"]
     assert session_code("january", 2021) == "j21"
 

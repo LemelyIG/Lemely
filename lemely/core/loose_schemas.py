@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import re
 from enum import StrEnum
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from pydantic import (
     BaseModel,
@@ -13,10 +13,14 @@ from pydantic import (
     model_serializer,
     model_validator,
 )
-from pydantic.json_schema import SkipJsonSchema
+from pydantic.json_schema import JsonSchemaValue, SkipJsonSchema
 
 from lemely.core.paper_selection import PaperSelection
 from lemely.core.scoring_rules import ScoringRule, validate_scoring_rule
+
+if TYPE_CHECKING:
+    from pydantic import GetJsonSchemaHandler
+    from pydantic_core import CoreSchema
 
 # F1 (Gemini 3.x migration): 3.x models reject the JSON-Schema `pattern`
 # keyword outright, so the subject_code shape check moves to a plain Pydantic
@@ -81,11 +85,29 @@ class SchemeFormat(StrEnum):
     MIXED = "mixed"
 
 
+# A scheme's session as printed. ``JANUARY`` is Pearson Edexcel's January series only: its value
+# is ``SessionMonthLabel``'s ``"January"`` (``lemely.core.exam_codes``), which the stores hold as
+# ``january`` since migration 0081. Cambridge sits no January series, so MarkSchemeMetadata
+# refuses it on a four-digit Cambridge code. The JSON schema a model is sent keeps the four
+# Cambridge months (``__get_pydantic_json_schema__``): the LLM mark-scheme read is Cambridge's
+# and its prompt names those four; a Pearson scheme is written by hand, never by that read.
+# (Comments, not a docstring: pydantic would put a docstring into that schema.)
 class SessionMonth(StrEnum):
     MAY_JUNE = "May/June"
     OCT_NOV = "Oct/Nov"
     FEB_MAR = "Feb/Mar"
     SPECIMEN = "Specimen"
+    JANUARY = "January"
+
+    @classmethod
+    def __get_pydantic_json_schema__(
+        cls, core_schema: CoreSchema, handler: GetJsonSchemaHandler
+    ) -> JsonSchemaValue:
+        """Tell a model the four Cambridge months; validation takes January as well."""
+        schema = handler(core_schema)
+        schema = handler.resolve_ref_schema(schema)
+        schema["enum"] = [m.value for m in cls if m is not cls.JANUARY]
+        return schema
 
 
 class QuestionType(StrEnum):
@@ -655,6 +677,17 @@ class MarkSchemeMetadata(BaseModel):
                 f"(4MA1, 4WM), got {v!r}."
             )
         return v
+
+    @model_validator(mode="after")
+    def january_is_pearson_only(self) -> MarkSchemeMetadata:
+        if self.session_month == SessionMonth.JANUARY and _SUBJECT_CODE_RE.fullmatch(
+            self.subject_code
+        ):
+            raise ValueError(
+                "Only Pearson Edexcel sits a January series; a Cambridge mark scheme cannot "
+                "name one."
+            )
+        return self
 
     @model_validator(mode="after")
     def specimen_year_is_null(self) -> MarkSchemeMetadata:

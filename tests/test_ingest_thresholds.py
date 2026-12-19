@@ -506,8 +506,11 @@ def test_ingest_skips_admin_row_and_updates_the_rest(
 
 
 def test_ingest_default_subjects_are_launch_set() -> None:
-    """The subjects live today (0606 included); 0610/5070 are switched off until the release."""
-    assert DEFAULT_SUBJECTS == ("0580", "0606", "0625")
+    """The live subjects plus IGCSE Biology and Chemistry (loaded ahead of their switch-on).
+
+    5070 stays out until its release, and Pearson codes never appear: ciegt lists Cambridge only.
+    """
+    assert DEFAULT_SUBJECTS == ("0580", "0606", "0610", "0620", "0625")
 
 
 def test_ingest_passes_qualification(monkeypatch: pytest.MonkeyPatch) -> None:

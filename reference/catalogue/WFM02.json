@@ -1,0 +1,405 @@
+[
+  {
+    "kind": "subject",
+    "code": "WFM02",
+    "name": "IAL Further Pure Mathematics 2 (FP2)",
+    "board": "edexcel",
+    "active": false,
+    "qualificationLevel": "a_level",
+    "syllabusVersion": "2018 Issue 3",
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/International%20Advanced%20Level/Mathematics/2018/Specification-and-Sample-Assessment/international-a-level-maths-spec.pdf"
+  },
+  {
+    "kind": "paper",
+    "board": "edexcel",
+    "subjectCode": "WFM02",
+    "paperNumber": 1,
+    "name": "FP2: Further Pure Mathematics 2 (WFM02/01)",
+    "tier": null,
+    "durationMinutes": 90,
+    "totalMarks": 75,
+    "practical": false,
+    "sourceDocument": "International Advanced Level Mathematics, Further Mathematics and Pure Mathematics specification, Issue 3 (April 2019)",
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/International%20Advanced%20Level/Mathematics/2018/Specification-and-Sample-Assessment/international-a-level-maths-spec.pdf",
+    "syllabusVersion": "2018 Issue 3"
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM02",
+    "code": "1",
+    "name": "Inequalities",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM02",
+    "code": "1.1",
+    "name": "Algebraic inequalities including the modulus",
+    "parentCode": "1",
+    "strong": [
+      "inequality",
+      "inequation"
+    ],
+    "keywords": [
+      "set of values",
+      "modulus",
+      "solve",
+      "critical values"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM02",
+    "code": "2",
+    "name": "Series",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM02",
+    "code": "2.1",
+    "name": "Method of differences",
+    "parentCode": "2",
+    "strong": [
+      "method of differences",
+      "differences"
+    ],
+    "keywords": [
+      "sum",
+      "series",
+      "partial fractions",
+      "r = 1"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM02",
+    "code": "3",
+    "name": "Further complex numbers",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM02",
+    "code": "3.1",
+    "name": "Euler's relation",
+    "parentCode": "3",
+    "strong": [
+      "euler",
+      "exponential form"
+    ],
+    "keywords": [
+      "complex",
+      "modulus",
+      "argument",
+      "form"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM02",
+    "code": "3.2",
+    "name": "De Moivre's theorem",
+    "parentCode": "3",
+    "strong": [
+      "de moivre",
+      "nth roots"
+    ],
+    "keywords": [
+      "roots",
+      "cos n",
+      "sin n",
+      "complex",
+      "identity"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM02",
+    "code": "3.3",
+    "name": "Loci and regions in the Argand diagram",
+    "parentCode": "3",
+    "strong": [
+      "locus",
+      "argand diagram"
+    ],
+    "keywords": [
+      "region",
+      "arg",
+      "half line",
+      "shade"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM02",
+    "code": "3.4",
+    "name": "Transformations from the z plane to the w plane",
+    "parentCode": "3",
+    "strong": [
+      "w plane",
+      "z plane"
+    ],
+    "keywords": [
+      "transformation",
+      "maps",
+      "image",
+      "locus"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM02",
+    "code": "4",
+    "name": "First order differential equations",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM02",
+    "code": "4.1",
+    "name": "Separable first order differential equations",
+    "parentCode": "4",
+    "strong": [
+      "separable",
+      "separating the variables"
+    ],
+    "keywords": [
+      "variables",
+      "integrate",
+      "separate",
+      "ln y"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM02",
+    "code": "4.2",
+    "name": "Linear first order equations with an integrating factor",
+    "parentCode": "4",
+    "strong": [
+      "integrating factor"
+    ],
+    "keywords": [
+      "first order",
+      "linear",
+      "multiply",
+      "integrating"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM02",
+    "code": "4.3",
+    "name": "Reducible first order equations by substitution",
+    "parentCode": "4",
+    "strong": [
+      "substitution v = y",
+      "substitution z = y",
+      "substitution u = y"
+    ],
+    "keywords": [
+      "substitution",
+      "show that",
+      "transforms",
+      "substituting"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM02",
+    "code": "5",
+    "name": "Second order differential equations",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM02",
+    "code": "5.1",
+    "name": "Second order linear equations with constant coefficients",
+    "parentCode": "5",
+    "strong": [
+      "auxiliary equation",
+      "particular integral",
+      "complementary function"
+    ],
+    "keywords": [
+      "second order",
+      "d2y",
+      "d2x",
+      "constant coefficients"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM02",
+    "code": "5.2",
+    "name": "Reducible second order equations by substitution",
+    "parentCode": "5",
+    "strong": [
+      "transformation x = e",
+      "substitution x = e",
+      "du2"
+    ],
+    "keywords": [
+      "substitution",
+      "transforms",
+      "second order",
+      "equation in x"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM02",
+    "code": "6",
+    "name": "Maclaurin and Taylor series",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM02",
+    "code": "6.1",
+    "name": "Third and higher derivatives",
+    "parentCode": "6",
+    "strong": [
+      "third derivative",
+      "d3y"
+    ],
+    "keywords": [
+      "derivative",
+      "differentiate",
+      "higher",
+      "successive"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM02",
+    "code": "6.2",
+    "name": "Maclaurin series",
+    "parentCode": "6",
+    "strong": [
+      "maclaurin series",
+      "maclaurin"
+    ],
+    "keywords": [
+      "series",
+      "expansion",
+      "ascending powers",
+      "first three"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM02",
+    "code": "6.3",
+    "name": "Taylor series",
+    "parentCode": "6",
+    "strong": [
+      "taylor series",
+      "powers of (x"
+    ],
+    "keywords": [
+      "series",
+      "expansion",
+      "about x =",
+      "approximation"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM02",
+    "code": "6.4",
+    "name": "Taylor series solutions of differential equations",
+    "parentCode": "6",
+    "strong": [
+      "series solution"
+    ],
+    "keywords": [
+      "series",
+      "ascending powers",
+      "x = 0",
+      "successive derivatives"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM02",
+    "code": "7",
+    "name": "Polar coordinates",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM02",
+    "code": "7.1",
+    "name": "Polar coordinates and curves",
+    "parentCode": "7",
+    "strong": [
+      "polar coordinates",
+      "polar curve",
+      "r = a"
+    ],
+    "keywords": [
+      "pole",
+      "initial line",
+      "sketch",
+      "polar"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WFM02",
+    "code": "7.2",
+    "name": "Area enclosed by a polar curve",
+    "parentCode": "7",
+    "strong": [
+      "area enclosed by",
+      "finite region"
+    ],
+    "keywords": [
+      "area",
+      "polar",
+      "region",
+      "tangent"
+    ]
+  }
+]
