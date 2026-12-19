@@ -83,6 +83,7 @@ from tests.subscription_fixtures import (
     grants_of,
     paymob_settings,
     remote_subscription,
+    subscription_wall_clock_at_t0,  # noqa: F401  (fixture used by name)
     subscription_webhook,
 )
 from tests.team_db import add_assistant, add_class, enrol
@@ -93,6 +94,10 @@ if TYPE_CHECKING:
     from sqlalchemy.orm import Session, sessionmaker
 
 #: Half the period is left: 30 days from ``T0``.
+# Seeded periods end on 10 December 2026; see subscription_wall_clock_at_t0.
+pytestmark = pytest.mark.usefixtures("subscription_wall_clock_at_t0")
+
+
 NOW = T0 + timedelta(days=15)
 PERIOD_END = T0 + timedelta(days=30)
 _order_ids = itertools.count(770_001)

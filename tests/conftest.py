@@ -16,7 +16,9 @@ shell's exported vars (if any) still apply, exactly as in CI.
 
 from __future__ import annotations
 
+import json
 import logging
+import os
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -97,6 +99,80 @@ def pytest_configure(config: pytest.Config) -> None:
             "with -O that forces a sympy recompile per subprocess and has "
             "already broken a timeout-bounded test on this branch."
         )
+
+
+# CI splits the suite across parallel jobs with `LEMELY_TEST_SHARD=<i>/<n>`
+# (1-based, see .github/workflows/ci.yml). Each test FILE lands in exactly one
+# shard, chosen to balance the per-file run times in tests/shard_durations.json
+# (regenerate with scripts/ci_shard_durations.py), so the n shards together run
+# every test exactly once and a file's module/class fixtures are never split
+# across jobs. Unset (every local run) keeps the whole suite.
+#
+# A malformed value is refused rather than ignored: a shard that silently ran
+# everything would only be slow, but one that silently ran nothing would be a
+# green job that checked nothing.
+def _shard_from_env() -> tuple[int, int] | None:
+    raw = os.environ.get("LEMELY_TEST_SHARD")
+    if not raw:
+        return None
+    index, _, total = raw.partition("/")
+    if not (index.isdigit() and total.isdigit() and 1 <= int(index) <= int(total)):
+        raise pytest.UsageError(
+            f"LEMELY_TEST_SHARD must be '<i>/<n>' with 1 <= i <= n, got {raw!r}"
+        )
+    return int(index), int(total)
+
+
+_SHARD_DURATIONS = Path(__file__).with_name("shard_durations.json")
+# Shard 1 also runs the static gates before pytest (ruff, mypy, pyright, import-linter and the
+# review-rate gate, about 3.5 minutes of wall clock), so it starts this many summed test seconds
+# behind: it takes that much less test time than the others and all jobs finish together.
+_SHARD_ONE_HEAD_START = 430.0
+
+
+def _assign_files_to_shards(
+    files: list[str], total: int, durations: dict[str, float]
+) -> dict[str, int]:
+    """Map every file to a 0-based shard, balancing the summed ``durations``.
+
+    Longest-processing-time greedy: heaviest file first onto the lightest shard. A file
+    missing from ``durations`` (new since the file was last regenerated) weighs the mean
+    of the known ones, so new files spread out rather than pile onto one shard. The result
+    depends only on the file list and the durations, so every shard process computes the
+    same assignment and each file lands in exactly one shard. With no durations at all
+    every file weighs the same, i.e. an even file count per shard.
+    """
+    known = [durations[f] for f in files if f in durations]
+    default = sum(known) / len(known) if known else 1.0
+    weight = {f: durations.get(f, default) for f in files}
+    loads = [0.0] * total
+    loads[0] = _SHARD_ONE_HEAD_START if total > 1 else 0.0
+    assignment: dict[str, int] = {}
+    for file in sorted(files, key=lambda f: (-weight[f], f)):
+        lightest = min(range(total), key=lambda i: (loads[i], i))
+        assignment[file] = lightest
+        loads[lightest] += weight[file]
+    return assignment
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    shard = _shard_from_env()
+    if shard is None:
+        return
+    index, total = shard
+    durations: dict[str, float] = (
+        json.loads(_SHARD_DURATIONS.read_text()) if _SHARD_DURATIONS.exists() else {}
+    )
+    relative_of = {id(item): item.path.relative_to(config.rootpath).as_posix() for item in items}
+    assignment = _assign_files_to_shards(sorted(set(relative_of.values())), total, durations)
+    kept: list[pytest.Item] = []
+    dropped: list[pytest.Item] = []
+    for item in items:
+        mine = assignment[relative_of[id(item)]] == index - 1
+        (kept if mine else dropped).append(item)
+    if dropped:
+        config.hook.pytest_deselected(items=dropped)
+        items[:] = kept
 
 
 def _scheme() -> MarkScheme:
@@ -252,6 +328,41 @@ def _reset_structlog_config() -> Iterator[None]:
     """
     yield
     structlog.reset_defaults()
+
+
+#: How long one test's teardown waits for the bounded computations it abandoned.
+_ABANDONED_COMPUTATION_WAIT = 60.0
+
+
+@pytest.fixture(autouse=True)
+def _wait_out_abandoned_bounded_computations() -> Iterator[None]:
+    """No test inherits the CPU-bound work another test abandoned (#467).
+
+    ``lemely.core.equivalence._run_bounded`` gives up on a ``simplify`` or numeric
+    fallback past its timeout but leaves the daemon thread running to finish on its
+    own, and several tests in ``tests/test_equivalence.py`` abandon multi-second
+    computations on purpose. Under xdist the next test in the worker is whatever the
+    scheduler sends, not the next one in the file, so a trivial proof could start
+    behind five of those threads, lose the GIL long enough to miss its 2 s bound and
+    come back ``equal_sampled`` instead of ``equal_proven``
+    (``test_bracketed_lost_base_log_is_one_grouped_term[a/log2 (8)]``, 3.12 shard 2).
+    Waiting here for the threads a test started keeps each test's timing its own.
+    Only threads running ``_run_bounded``'s worker are waited for, so other daemon
+    threads (servers, pools) are left alone, and the wait is capped.
+    """
+    yield
+    import threading
+    import time
+
+    deadline = time.monotonic() + _ABANDONED_COMPUTATION_WAIT
+    for thread in threading.enumerate():
+        target = getattr(thread, "_target", None)
+        if (
+            thread.is_alive()
+            and getattr(target, "__module__", None) == "lemely.core.equivalence"
+            and "_run_bounded" in getattr(target, "__qualname__", "")
+        ):
+            thread.join(max(0.0, deadline - time.monotonic()))
 
 
 @pytest.fixture(scope="session", autouse=True)

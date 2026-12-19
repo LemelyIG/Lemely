@@ -697,7 +697,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "4Na + O2 → 2Na2O\nM1 species (1)",
+                  "point": "4Na + O2 → 2Na2O\nM1 species",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -715,7 +715,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 balancing (1)",
+                  "point": "M2 balancing",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -765,7 +765,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 eight crosses in second shell of both Na (1)",
+                  "point": "M1 eight crosses in second shell of both Na",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -783,7 +783,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 six dots and two crosses in second shell of O (1)",
+                  "point": "M2 six dots and two crosses in second shell of O",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -801,7 +801,7 @@
                 },
                 {
                   "id": "p3",
-                  "point": "M3 ‘+’ charge on each Na ion on correct answer line and ‘2–‘ charge on O ion on correct answer line (1)",
+                  "point": "M3 ‘+’ charge on each Na ion on correct answer line and ‘2–‘ charge on O ion on correct answer line",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1033,7 +1033,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 mol Na = 0.345 / 23 = 0.015(00) (1)",
+                  "point": "M1 mol Na = 0.345 / 23 = 0.015(00)",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1051,7 +1051,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 mol NaOH = M1 = 0.015(00) (1)",
+                  "point": "M2 mol NaOH = M1 = 0.015(00)",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1069,7 +1069,7 @@
                 },
                 {
                   "id": "p3",
-                  "point": "M3 M2 × 1000 / 50 = 0.015(00) × 20 = 0.3(00) (1)",
+                  "point": "M3 M2 × 1000 / 50 = 0.015(00) × 20 = 0.3(00)",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1105,7 +1105,7 @@
                 },
                 {
                   "id": "p5",
-                  "point": "M5 M4 × M3 = 40 x 0.3= 12.(0) (g / dm³) (1)",
+                  "point": "M5 M4 × M3 = 40 x 0.3= 12.(0) (g / dm³)",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1337,7 +1337,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "Fe³⁺(aq) + 3OH⁻(aq) → Fe(OH)3(s)\nM1 Fe(OH)3 (as only product) (1)",
+                  "point": "Fe³⁺(aq) + 3OH⁻(aq) → Fe(OH)3(s)\nM1 Fe(OH)3 (as only product)",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1355,7 +1355,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 Fe³⁺ and 3OH⁻ (as only reactants) (1)",
+                  "point": "M2 Fe³⁺ and 3OH⁻ (as only reactants)",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1373,7 +1373,7 @@
                 },
                 {
                   "id": "p3",
-                  "point": "M3 state symbols (1)",
+                  "point": "M3 state symbols",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1637,7 +1637,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 450 (°C) (1)",
+                  "point": "M1 450 (°C)",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1655,7 +1655,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 1–2 (atm) (1)",
+                  "point": "M2 1–2 (atm)",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1755,7 +1755,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 the rate of forward reaction equals (the rate of the) reverse reaction (1)",
+                  "point": "M1 the rate of forward reaction equals (the rate of the) reverse reaction",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1773,7 +1773,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 concentrations of reactants and products are constant (1)",
+                  "point": "M2 concentrations of reactants and products are constant",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2196,7 +2196,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "M1 no (more) fizzing (1)",
+              "point": "M1 no (more) fizzing",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -2214,7 +2214,7 @@
             },
             {
               "id": "p2",
-              "point": "M2 solid stops dissolving or a solid remains / is visible (in the mixture) (1)",
+              "point": "M2 solid stops dissolving or a solid remains / is visible (in the mixture)",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -2526,7 +2526,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 Mr MgSO4 = 120 (1)",
+                  "point": "M1 Mr MgSO4 = 120",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2544,7 +2544,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 mol MgSO4 = 2.40 / M1 = 2.40 / 120 = 0.02(00) (1)",
+                  "point": "M2 mol MgSO4 = 2.40 / M1 = 2.40 / 120 = 0.02(00)",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2562,7 +2562,7 @@
                 },
                 {
                   "id": "p3",
-                  "point": "M3 0.02(00) / 0.02(00) = 1\n0.140 / 0.02(00) = 7 and x = 7 (1)",
+                  "point": "M3 0.02(00) / 0.02(00) = 1\n0.140 / 0.02(00) = 7 and x = 7",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2614,7 +2614,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "2Mg(NO3)2 → 2MgO + 4NO2 + O2\nM1 NO2 + O2 (1)",
+              "point": "2Mg(NO3)2 → 2MgO + 4NO2 + O2\nM1 NO2 + O2",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -2632,7 +2632,7 @@
             },
             {
               "id": "p2",
-              "point": "M2 equation completely correct (1)",
+              "point": "M2 equation completely correct",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -3096,7 +3096,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "M1 energy needed to break bonds\n6 × C–H + C–C + Cl–Cl = 6 × 410 + 350 + 240 = 3050 (kJ / mol) (1)",
+              "point": "M1 energy needed to break bonds\n6 × C–H + C–C + Cl–Cl = 6 × 410 + 350 + 240 = 3050 (kJ / mol)",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -3114,7 +3114,7 @@
             },
             {
               "id": "p2",
-              "point": "M2 energy released in making bonds\n5 × C–H + C–C + C–Cl + H–Cl = 5 × 410 + 350 + 340 + 430 = 3170 (kJ / mol) (1)",
+              "point": "M2 energy released in making bonds\n5 × C–H + C–C + C–Cl + H–Cl = 5 × 410 + 350 + 340 + 430 = 3170 (kJ / mol)",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -3132,7 +3132,7 @@
             },
             {
               "id": "p3",
-              "point": "M3 energy change M1 – M2 = –120 (kJ / mol) (1)",
+              "point": "M3 energy change M1 – M2 = –120 (kJ / mol)",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -3364,7 +3364,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "M1 all single bonding dot and cross pairs correct (1)",
+              "point": "M1 all single bonding dot and cross pairs correct",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -3382,7 +3382,7 @@
             },
             {
               "id": "p2",
-              "point": "M2 double C=O bond dot and cross pairs are correct (1)",
+              "point": "M2 double C=O bond dot and cross pairs are correct",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -3400,7 +3400,7 @@
             },
             {
               "id": "p3",
-              "point": "M3 four non-bonding cross electrons on each O atom (1)",
+              "point": "M3 four non-bonding cross electrons on each O atom",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -3480,7 +3480,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 propyl methanoate (1)",
+                  "point": "M1 propyl methanoate",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -3498,7 +3498,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 ester linkage with all atoms and all bonds (1)",
+                  "point": "M2 ester linkage with all atoms and all bonds",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -3516,7 +3516,7 @@
                 },
                 {
                   "id": "p3",
-                  "point": "M3 correct structure of propyl methanoate (1)",
+                  "point": "M3 correct structure of propyl methanoate",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -3616,7 +3616,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 methyl propanoate (1)",
+                  "point": "M1 methyl propanoate",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -3634,7 +3634,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 butanoic acid (1)",
+                  "point": "M2 butanoic acid",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
