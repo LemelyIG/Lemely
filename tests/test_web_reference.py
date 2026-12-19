@@ -244,10 +244,19 @@ def test_papers_are_ordered_by_number_and_carry_their_tier(
     assert [(p["number"], p["tier"]) for p in physics["papers"]] == [(1, "core"), (2, "extended")]
 
 
-def test_practical_tests_are_never_offered(
-    client: TestClient, pg_sessionmaker: sessionmaker[Session]
+@pytest.mark.parametrize("marks_practical", [False, True])
+def test_a_practical_test_is_offered_only_when_it_is_marked(
+    client: TestClient,
+    pg_sessionmaker: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+    marks_practical: bool,
 ) -> None:
-    """No picker or search lists a practical test, and nothing stands in for one."""
+    """No picker or search lists a practical test, and nothing stands in for one, unless it is
+    marked like theory (Paper 5 of 0610, 0620 and 0625 is: T0.3b)."""
+    from lemely.core import practical_papers
+
+    if not marks_practical:
+        monkeypatch.setattr(practical_papers, "MARKED_PRACTICAL_PAPERS", frozenset())
     _seed_catalogue(pg_sessionmaker)
     with pg_sessionmaker.begin() as s:
         s.add(
@@ -269,8 +278,15 @@ def test_practical_tests_are_never_offered(
     _use_thresholds(client, pg_sessionmaker)
     body = client.get("/api/reference").json()
     physics = next(s for s in body["subjects"] if s["code"] == "0625")
-    assert [p["number"] for p in physics["papers"]] == [1, 2]
-    assert not any(p["practical"] for s in body["subjects"] for p in s["papers"])
+    if marks_practical:
+        assert [(p["number"], p["practical"]) for p in physics["papers"]] == [
+            (1, False),
+            (2, False),
+            (5, True),
+        ]
+    else:
+        assert [p["number"] for p in physics["papers"]] == [1, 2]
+        assert not any(p["practical"] for s in body["subjects"] for p in s["papers"])
 
 
 def test_topics_are_code_prefixed_strings_in_syllabus_order(

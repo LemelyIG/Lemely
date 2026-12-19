@@ -1,11 +1,12 @@
 """The exam series Lemely marks: a per-subject window, and what a paper outside it is told.
 
-A subject's window starts at its first session (2019 unless a subject says otherwise: Biology
-and Chemistry start in 2023 at launch, see :data:`FIRST_YEAR_BY_SUBJECT`) and
-ends at the latest series whose mark scheme has been published. Inside it, every paper must
-have its scheme, grade boundaries and paper data loaded: a gap there is a data fault, never
-something to tell the student. Outside it, a paper is refused at the point it is picked, with
-a sentence of its own, before anything is uploaded further, held or charged.
+A subject's window starts at its first session (2019 unless a subject says otherwise: the IGCSE
+sciences, IGCSE Mathematics and Pearson Mathematics A start in 2016, O Level Chemistry in 2023,
+see :data:`FIRST_YEAR_BY_SUBJECT`) and ends at the latest series whose mark scheme has been
+published. Inside it, every paper must have its scheme, grade boundaries and paper data loaded:
+a gap there is a data fault, never something to tell the student. Outside it, a paper is refused
+at the point it is picked, with a sentence of its own, before anything is uploaded further, held
+or charged.
 
 Pure: no database, no clock of its own beyond :func:`today_utc`.
 """
@@ -22,10 +23,22 @@ Verdict = Literal["in_window", "too_old", "too_new"]
 
 #: The first year every subject's window covers.
 FIRST_YEAR: Final = 2019
-#: Subjects whose window starts in another year (subject code to first year). Biology (0610) and
-#: Chemistry (5070) start in 2023 at launch; older years widen in a later release (owner
-#: decision 149). IGCSE Chemistry (0620) is named at 2019, the year its schemes now start.
-FIRST_YEAR_BY_SUBJECT: Final[dict[str, int]] = {"0610": 2023, "0620": 2019, "5070": 2023}
+#: Subjects whose window starts in another year (subject code to first year). The IGCSE
+#: sciences (0610 Biology, 0620 Chemistry, 0625 Physics), IGCSE Mathematics (0580) and the
+#: Pearson Edexcel mathematics subjects (4MA1 and its modular sibling 4WM) start in 2016 (owner,
+#: 2026-12-12 ingestion run, T0.3a). A Pearson mathematics subject added later (International
+#: Advanced Level, GCE AS/A Level) starts in 2016 too: ``tests/test_coverage_window.py`` fails
+#: until it is named here. O Level Chemistry (5070) keeps its 2023 launch start (owner decision
+#: 149); 0606 keeps the default.
+FIRST_YEAR_BY_SUBJECT: Final[dict[str, int]] = {
+    "0580": 2016,
+    "0610": 2016,
+    "0620": 2016,
+    "0625": 2016,
+    "4MA1": 2016,
+    "4WM": 2016,
+    "5070": 2023,
+}
 
 #: ``(years after the session's year, month)``: the first day a series' mark scheme is public,
 #: always the first of the month. The one source for the coverage grid's "expected" dates.

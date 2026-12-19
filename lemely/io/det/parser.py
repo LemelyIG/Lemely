@@ -474,6 +474,9 @@ _CONTINUED_LABELS: dict[str, tuple[str, ...]] = {
     # 0625_w25_qp_41 2(c)(i) [2] (arrow, then its 30 N label on the next
     # page) and 5(d) [3] (three B1 blanks, two rows labelled).
     "0625_w25_ms_41": ("2(c)(i)", "5(d)"),
+    # 0580_s26_qp_21 25(b) "Show that P, Q and D lie on a straight line" [3]: three
+    # B1 rows, the first and the last labelled.
+    "0580_s26_ms_21": ("25(b)",),
 }
 
 
