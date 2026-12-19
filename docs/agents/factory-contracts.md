@@ -82,6 +82,8 @@ Dir `~/.local/state/lemely/recovery/spool/` (dir 0700, files 0600). One JSON obj
 | OpenCode | plugin `session.idle` after error | `opencode.idle_after_error` |
 | any | stop-hook breaker hint (§6) | `stop.noprogress` |
 
+Resume eligibility (D3, never resume after a user cancel): a Claude user interrupt emits no spool event, so `factoryd` resumes a Claude session only after an explicit `claude.stop_failure` or `claude.quota_notice`. Validation at both ends: hooks write, and `factoryd` accepts, only a `session_id` matching `^[A-Za-z0-9._:-]{1,128}$` and an absolute `cwd` whose realpath is under an allowed root (default `~/Code/Lemely` and its worktrees); anything else goes to `spool/bad/`.
+
 Existing hook config files that P1.3 extends: `.claude/settings.json`, `.codex/hooks.json`, `.agents/hooks.json`, `.opencode/plugins/` (new plugin `lemely-recovery/` **(P1.3)**). Hooks are async, fail open (exit 0 on any error), finish in <50 ms, no network, no exec.
 
 ## 3. SQLite store
