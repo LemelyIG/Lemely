@@ -242,8 +242,7 @@ def test_june_2027_is_drafted_and_not_published(db: sessionmaker[Session], worke
     drafts = pending(db)
     assert len(drafts) == 84
     fields = ("subjectCode", "paperNumber", "paperVariant", "examDate", "durationMinutes", "zone")
-    # The fixtures model the subjects in KNOWN; the reviewed files also hold 0610 and
-    # 0620 (#517), which tests/test_timetable_pdf.py checks the same way.
+    # Only syllabuses with catalogue papers in ``db`` are drafted; the reviewed files hold more.
     want = sorted(
         tuple(r[f] for f in fields) for z in ZONES for r in reviewed(z) if r["subjectCode"] in KNOWN
     )

@@ -54,9 +54,8 @@ def test_watchdog_cli_concurrent_lanes_and_terminal_exit(watchdog):
     assert outputs == ["", "", ""]
     assert invoke(999, "lane", "alpha", "idle", "quiet") == ""
     assert invoke(999, "watch") == ""
-    assert (
-        invoke(1000, "watch")
-        == "nudge alpha attempt=1\nnudge beta attempt=1\nnudge gamma attempt=1\n"
+    assert invoke(1000, "watch") == (
+        "nudge alpha attempt=1\nnudge beta attempt=1\nnudge gamma attempt=1\n"
     )
     assert invoke(1001, "watch") == ""
     assert invoke(1002, "lane", "beta", "progress") == ""
@@ -65,18 +64,24 @@ def test_watchdog_cli_concurrent_lanes_and_terminal_exit(watchdog):
     assert invoke(1899, "watch") == ""
     assert invoke(1900, "watch") == "replace alpha attempt=2\n"
     assert invoke(1902, "watch") == "nudge beta attempt=1\n"
+    # The replacement gets its own stall clock from the replace event.
+    assert invoke(2799, "watch") == ""
     assert invoke(2800, "watch") == "nudge alpha attempt=2\n"
     assert invoke(2802, "watch") == "replace beta attempt=2\n"
     assert invoke(3700, "watch") == "replace alpha attempt=3\n"
     with sqlite3.connect(database) as store:
-        assert store.execute("SELECT name, terminal FROM lane ORDER BY name").fetchall() == [
-            ("alpha", None),
-            ("beta", None),
-            ("gamma", "done"),
+        assert store.execute(
+            "SELECT name, terminal, attempt FROM lane ORDER BY name"
+        ).fetchall() == [
+            ("alpha", None, 3),
+            ("beta", None, 2),
+            ("gamma", "done", 1),
         ]
-    assert (
-        invoke(3701, "lane", "alpha", "blocked", "Blocked", "--attempt", "3")
-        == "alpha blocked\nBlocked\n"
+    # Superseded attempts cannot close the lane.
+    assert invoke(3701, "lane", "alpha", "blocked", "Stale") == ""
+    assert invoke(3701, "lane", "beta", "done", "Stale", "--attempt", "1") == ""
+    assert invoke(3701, "lane", "alpha", "blocked", "Blocked", "--attempt", "3") == (
+        "alpha blocked\nBlocked\n"
     )
     assert invoke(3702, "lane", "beta", "done", "Done", "--attempt", "2") == "beta done\nDone\n"
     assert invoke(3703, "watch", "--wait") == ""

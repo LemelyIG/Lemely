@@ -162,9 +162,13 @@ BUILD/accuracy-runs/claude-c-*/**
 !BUILD/accuracy-runs/claude-c-*/FLIP.md
 !BUILD/accuracy-runs/claude-c-*/*.toml
 
-# Local agent graphs, caches and generated runs
+# Local agent graphs, caches and generated runs. BUILD/accuracy-runs/ is not ignored
+# wholesale: its reports and configs are committed, and the rules here ignore the rest.
 graphify-out/
-BUILD/accuracy-runs/*
-!BUILD/accuracy-runs/claude-c-*/
+BUILD/accuracy-runs/*/cache/
+# End-to-end runs: model replies and records stay local; only COST.md is committed.
+BUILD/accuracy-runs/*e2e*/**
+!BUILD/accuracy-runs/*e2e*/COST.md
+BUILD/accuracy-runs/*e2e*.sh
 *.dump
 .claude/worktree-archive-*.tar.gz
