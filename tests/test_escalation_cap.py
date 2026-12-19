@@ -56,6 +56,10 @@ def _corrector(cap: int | None) -> tuple[AICorrector, GeminiClient]:
             "escalation_model": _SONNET,
             "correction_borderline_enabled": False,
             "escalation_cap_per_script": cap,
+            # The replies are scripted in call order, so leaves are marked one at a time in the
+            # scheme's order. The default (6) marks them concurrently, and which leaf draws which
+            # reply is then a race (lost under xdist load: 1a drew 2a's reply).
+            "marking_concurrency": 1,
         }
     )
     client = GeminiClient(

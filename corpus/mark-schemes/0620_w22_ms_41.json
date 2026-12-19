@@ -485,7 +485,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "M1 metallic (1)",
+              "point": "M1 metallic",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -503,7 +503,7 @@
             },
             {
               "id": "p2",
-              "point": "M2 lattice of potassium ions (1)",
+              "point": "M2 lattice of potassium ions",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -521,7 +521,7 @@
             },
             {
               "id": "p3",
-              "point": "M3 sea of electrons (1)",
+              "point": "M3 sea of electrons",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -539,7 +539,7 @@
             },
             {
               "id": "p4",
-              "point": "M4 attraction between potassium ions and electrons (1)",
+              "point": "M4 attraction between potassium ions and electrons",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -726,7 +726,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 eight dots in third shell of both K (1)",
+                  "point": "M1 eight dots in third shell of both K",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -744,7 +744,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 six crosses and two dots in third shell of S (1)",
+                  "point": "M2 six crosses and two dots in third shell of S",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -762,7 +762,7 @@
                 },
                 {
                   "id": "p3",
-                  "point": "M3 ‘+’ charge on each K on correct answer line and ‘2–‘ charge on S ion on correct answer line (1)",
+                  "point": "M3 ‘+’ charge on each K on correct answer line and ‘2–‘ charge on S ion on correct answer line",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -994,7 +994,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 mol of K = 2.34 / 39 = 0.06(00) (1)",
+                  "point": "M1 mol of K = 2.34 / 39 = 0.06(00)",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1012,7 +1012,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 mol of H2 = 0.06 / 2 = 0.03(00) (1)",
+                  "point": "M2 mol of H2 = 0.06 / 2 = 0.03(00)",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1030,7 +1030,7 @@
                 },
                 {
                   "id": "p3",
-                  "point": "M3 volume of H2 = 0.03 × 24 000 = 720 cm³ (1)",
+                  "point": "M3 volume of H2 = 0.03 × 24 000 = 720 cm³",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1394,7 +1394,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "Ag⁺(aq) + Cl ⁻(aq) → AgCl(s)\nM1 AgCl (as only product) (1)",
+                  "point": "Ag⁺(aq) + Cl ⁻(aq) → AgCl(s)\nM1 AgCl (as only product)",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1412,7 +1412,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 Ag⁺ and Cl⁻ (as only reactants) (1)",
+                  "point": "M2 Ag⁺ and Cl⁻ (as only reactants)",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1430,7 +1430,7 @@
                 },
                 {
                   "id": "p3",
-                  "point": "M3 state symbols (1)",
+                  "point": "M3 state symbols",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2103,7 +2103,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "CaCO3 + 2HNO3 → Ca(NO3)2 + H2O + CO2\nM1 H2O and CO2 as product (1)",
+              "point": "CaCO3 + 2HNO3 → Ca(NO3)2 + H2O + CO2\nM1 H2O and CO2 as product",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -2121,7 +2121,7 @@
             },
             {
               "id": "p2",
-              "point": "M2 rest of equation correct (1)",
+              "point": "M2 rest of equation correct",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -2171,7 +2171,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "M1 fizzing / effervescence (1)",
+              "point": "M1 fizzing / effervescence",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -2189,7 +2189,7 @@
             },
             {
               "id": "p2",
-              "point": "M2 solid disappears / dissolves (1)",
+              "point": "M2 solid disappears / dissolves",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -2319,7 +2319,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 a solution that can contain no more solute (1)",
+                  "point": "M1 a solution that can contain no more solute",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2337,7 +2337,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 at a given temperature (1)",
+                  "point": "M2 at a given temperature",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2519,7 +2519,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 Mr Ca(NO3)2 = 164 (1)",
+                  "point": "M1 Mr Ca(NO3)2 = 164",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2537,7 +2537,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 mol Ca(NO3)2 = 2.46 / 164 = 0.015(00) (1)",
+                  "point": "M2 mol Ca(NO3)2 = 2.46 / 164 = 0.015(00)",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2555,7 +2555,7 @@
                 },
                 {
                   "id": "p3",
-                  "point": "M3 0.015(00) / 0.015(00) = 1\n0.0600 / 0.015(00) = 4 and x = 4 (1)",
+                  "point": "M3 0.015(00) / 0.015(00) = 1\n0.0600 / 0.015(00) = 4 and x = 4",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2887,7 +2887,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 horizontal line below energy level to right hand side of reactants line and labelled C2H4Br2 (1)",
+                  "point": "M1 horizontal line below energy level to right hand side of reactants line and labelled C2H4Br2",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2905,7 +2905,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 activation energy ‘hump’ with upward arrow labelled A from the reactants level (1)",
+                  "point": "M2 activation energy ‘hump’ with upward arrow labelled A from the reactants level",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2923,7 +2923,7 @@
                 },
                 {
                   "id": "p3",
-                  "point": "M3 one downward arrow starting from the energy level of the reactants and finishing at the energy level of the products (1)",
+                  "point": "M3 one downward arrow starting from the energy level of the reactants and finishing at the energy level of the products",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2973,7 +2973,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 energy needed to break bonds\n4 × C–H + C=C + Br–Br = 4 × 410 + 610 + 190 = 2440 (kJ) (1)",
+                  "point": "M1 energy needed to break bonds\n4 × C–H + C=C + Br–Br = 4 × 410 + 610 + 190 = 2440 (kJ)",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2991,7 +2991,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 energy released in making bonds\n4 × C–H + C–C + 2 × C–Br = 4 × 410 + 350 + 2 × 290 = 2570 (kJ) (1)",
+                  "point": "M2 energy released in making bonds\n4 × C–H + C–C + 2 × C–Br = 4 × 410 + 350 + 2 × 290 = 2570 (kJ)",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -3009,7 +3009,7 @@
                 },
                 {
                   "id": "p3",
-                  "point": "M3 energy change M1 – M2 = – 130 (kJ / mol) (1)",
+                  "point": "M3 energy change M1 – M2 = – 130 (kJ / mol)",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -3225,7 +3225,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "M1 all single bonding dot and cross pairs correct (1)",
+              "point": "M1 all single bonding dot and cross pairs correct",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -3243,7 +3243,7 @@
             },
             {
               "id": "p2",
-              "point": "M2 double C=O bond dot and cross pairs are correct (1)",
+              "point": "M2 double C=O bond dot and cross pairs are correct",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -3261,7 +3261,7 @@
             },
             {
               "id": "p3",
-              "point": "M3 complete diagram is correct (1)",
+              "point": "M3 complete diagram is correct",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -3311,7 +3311,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "M1 methanoic acid (1)",
+              "point": "M1 methanoic acid",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -3329,7 +3329,7 @@
             },
             {
               "id": "p2",
-              "point": "M2 structure of methanoic acid (1)",
+              "point": "M2 structure of methanoic acid",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -3347,7 +3347,7 @@
             },
             {
               "id": "p3",
-              "point": "M3 methanol (1)",
+              "point": "M3 methanol",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -3365,7 +3365,7 @@
             },
             {
               "id": "p4",
-              "point": "M4 structure of methanol (1)",
+              "point": "M4 structure of methanol",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -3445,7 +3445,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 same (molecular) formula (1)",
+                  "point": "M1 same (molecular) formula",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -3463,7 +3463,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 different structural formula (1)",
+                  "point": "M2 different structural formula",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,

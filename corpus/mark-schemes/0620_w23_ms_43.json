@@ -1011,7 +1011,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 three single bonding pairs containing one dot and one cross (1)",
+                  "point": "M1 three single bonding pairs containing one dot and one cross",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1029,7 +1029,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 two dots or two crosses on N (and no additional electrons on Hs) to complete the outer shell on N and all 3 Hs (1)",
+                  "point": "M2 two dots or two crosses on N (and no additional electrons on Hs) to complete the outer shell on N and all 3 Hs",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1079,7 +1079,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 N2 + 3H2 → 2NH3 (1)",
+                  "point": "M1 N2 + 3H2 → 2NH3",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1097,7 +1097,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 (1)",
+                  "point": "M2",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1115,7 +1115,7 @@
                 },
                 {
                   "id": "p3",
-                  "point": "M3 ⇌450 °C (1)",
+                  "point": "M3 ⇌450 °C",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1133,7 +1133,7 @@
                 },
                 {
                   "id": "p4",
-                  "point": "M4 200 atmospheres / 20 000 kPa (1)",
+                  "point": "M4 200 atmospheres / 20 000 kPa",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1151,7 +1151,7 @@
                 },
                 {
                   "id": "p5",
-                  "point": "M5 iron (1)",
+                  "point": "M5 iron",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1283,7 +1283,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 –3 (1)",
+                  "point": "M1 –3",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1301,7 +1301,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 +2 (1)",
+                  "point": "M2 +2",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1801,7 +1801,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 solid remains / solid undissolved (1)",
+                  "point": "M1 solid remains / solid undissolved",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1819,7 +1819,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 bubbling / effervescence / fizzing stops (1)",
+                  "point": "M2 bubbling / effervescence / fizzing stops",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2058,7 +2058,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 (a solution containing the) maximum amount of solute dissolved / no more solute can dissolve (1)",
+                  "point": "M1 (a solution containing the) maximum amount of solute dissolved / no more solute can dissolve",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2076,7 +2076,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 at a given temperature (1)",
+                  "point": "M2 at a given temperature",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2310,7 +2310,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 2 × 10⁻³ / 0.002 (1)",
+                  "point": "M1 2 × 10⁻³ / 0.002",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2328,7 +2328,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 0.144 (g) (1)",
+                  "point": "M2 0.144 (g)",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2346,7 +2346,7 @@
                 },
                 {
                   "id": "p3",
-                  "point": "M3 (0.144 ‣ 18 = ) 8 × 10⁻³ / 0.008 (1)",
+                  "point": "M3 (0.144 ‣ 18 = ) 8 × 10⁻³ / 0.008",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2364,7 +2364,7 @@
                 },
                 {
                   "id": "p4",
-                  "point": "M4 (0.008 ‣ 0.002 = ) 4 (1)",
+                  "point": "M4 (0.008 ‣ 0.002 = ) 4",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2478,7 +2478,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 positive ions / cations (1)",
+                  "point": "M1 positive ions / cations",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2496,7 +2496,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 sea of electrons / mobile electrons / delocalised electrons (1)",
+                  "point": "M2 sea of electrons / mobile electrons / delocalised electrons",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2514,7 +2514,7 @@
                 },
                 {
                   "id": "p3",
-                  "point": "M3 attraction between positive ions and electrons (1)",
+                  "point": "M3 attraction between positive ions and electrons",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2979,7 +2979,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "M1 atoms have different sizes (1)",
+              "point": "M1 atoms have different sizes",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -2997,7 +2997,7 @@
             },
             {
               "id": "p2",
-              "point": "M2 layers cannot slide over or past each other (1)",
+              "point": "M2 layers cannot slide over or past each other",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -3227,7 +3227,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 zinc is more reactive than iron (1)",
+                  "point": "M1 zinc is more reactive than iron",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -3245,7 +3245,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 zinc is oxidised / zinc loses electrons / zinc forms positive ions / forms zinc ions (1)",
+                  "point": "M2 zinc is oxidised / zinc loses electrons / zinc forms positive ions / forms zinc ions",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -3516,7 +3516,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 propan-1-ol (1)",
+                  "point": "M1 propan-1-ol",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -3534,7 +3534,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 methanoic acid (1)",
+                  "point": "M2 methanoic acid",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,

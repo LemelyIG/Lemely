@@ -600,7 +600,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "80(°C) (1)",
+              "point": "80(°C)",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -650,7 +650,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "horizontal line from end of graph at minute 9 to minute 11 (1)",
+              "point": "horizontal line from end of graph at minute 9 to minute 11",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -1424,7 +1424,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "4KI + 2CuSO4 → 2CuI + I2 + 2K2SO4 (2)",
+                  "point": "4KI + 2CuSO4 → 2CuI + I2 + 2K2SO4",
                   "marks": 2,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2631,7 +2631,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "CnH2n (1)",
+              "point": "CnH2n",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -2681,7 +2681,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "C5H10 (1)",
+              "point": "C5H10",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
