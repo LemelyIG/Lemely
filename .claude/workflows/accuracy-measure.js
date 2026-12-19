@@ -97,10 +97,10 @@ THIS RUN: mode=${mode}, run_label=${runLabel}, cache_bypass=${cacheBypass}${mode
 WORKSPACE for this run: ${ROOT}/BUILD/accuracy-runs/${runLabel}/ — manifest.json plus one records file per arm/repeat. BUILD/accuracy-runs/ may not exist yet; mkdir -p it. Do not write anywhere else, and NEVER git-add or commit anything from this workflow.
 
 MEASUREMENT SUBSTRATE (verified against the working tree):
-- The harness is lemely/accuracy/harness.py (load_golden_cases, measure_accuracy, save_result); the CLI entry is 'lemely measure-accuracy' at lemely/app/cli.py:984, golden corpus at tests/golden/ (one directory per case).
+- The harness is lemely/accuracy/harness.py (load_golden_cases, measure_accuracy, save_result); the CLI entry is 'lemely measure-accuracy' (measure_accuracy_cmd in lemely/app/cli.py), golden corpus at tests/golden/ (one directory per case).
 - lemely/eval/ (EvalRecord, RunManifest, the six pure analyses) is M0.1/#25 and may or may not have landed yet — check before assuming. If it exists, emit and analyse EvalRecords; if not, work from the harness's saved result JSON and SAY SO in your output — do not fake record-level data.
-- lemely.toml: model=gemini-2.5-flash (line 16), per_run_token_ceiling=2000000 (line 19), total_usd_ceiling=25.00 (line 20). Both ceilings are PRE-FLIGHT checks in the code, not hard stops: one request can overshoot.
-- Corrected GA pricing for gemini-2.5-flash: $0.30 per 1M input tokens, $2.50 per 1M output tokens (thinking tokens count as output). Until M0.2/#26 lands, the in-repo ledger understates real spend 2-4x and never counted thoughts_token_count — always re-cost from raw token counts at the corrected rates; if only ledgered USD is available, multiply it by 4 as the pessimistic bound.
+- Models and ceilings: run 'lemely doctor' for the model each task tag resolves to (the shipped default is claude-haiku-5-5 for every tag; see lemely.toml.example). The ceilings are [gemini] total_usd_ceiling (default 14.0 in lemely/runtime/config.py) and per_run_token_ceiling (unset by default; the accuracy programme uses 2000000), as resolved from env > lemely.toml > defaults. Both are PRE-FLIGHT checks in the code, not hard stops: one request can overshoot.
+- Pricing: read the rates from the price tables in code: lemely/io/llm/pricing.py (CLAUDE_PRICING) for claude-* models and lemely/io/gemini.py (_DEFAULT_PRICING, plus the date-gated gemini-3.8/3.6-flash rate: promotional through FLASH_3X_PROMO_END_DATE, 2026-12-31, doubled from 2027-01-01) for gemini-* models. Never copy a rate from prose. M0.2/#26 has landed: the in-repo ledger is computed from those tables at GA rates and bills Gemini thinking tokens (thoughts_token_count) as output, so ledgered USD is the cost; do not multiply it.
 - GEMINI_API_KEY lives in the environment only — never in lemely.toml, never committed, never echoed into any output.
 
 STATISTICAL HONESTY RULES (spec sections 5 and 10 — violating any of these makes the result NOT REPORTABLE):
@@ -122,12 +122,12 @@ const PREFLIGHT_SCHEMA = {
   additionalProperties: false,
   properties: {
     safe_to_run: { type: 'boolean', description: 'true only if every check below passed AND estimated_usd fits inside the remaining headroom' },
-    estimated_usd: { type: 'number', description: 'Estimated total cost of this run at corrected GA pricing ($0.30/1M in, $2.50/1M out, thinking counted as output), across all arms/repeats' },
+    estimated_usd: { type: 'number', description: 'Estimated total cost of this run at the rates in the code price tables (CLAUDE_PRICING / gemini _DEFAULT_PRICING, thinking counted as output), across all arms/repeats' },
     estimated_tokens_in: { type: 'number' },
     estimated_tokens_out: { type: 'number', description: 'Includes an allowance for thinking tokens' },
-    headroom_usd: { type: 'number', description: 'total_usd_ceiling (25.00) minus past spend re-costed at corrected rates (or ledgered USD x4 if raw token counts are unavailable)' },
+    headroom_usd: { type: 'number', description: 'total_usd_ceiling (as resolved; default 14.0) minus past ledgered spend' },
     token_ceiling_ok: { type: 'boolean', description: 'true if the per-arm/per-repeat estimate fits under per_run_token_ceiling=2000000' },
-    api_key_present: { type: 'boolean', description: 'GEMINI_API_KEY set in the environment (check existence only; never print it). Cross-check with: lemely doctor' },
+    api_key_present: { type: 'boolean', description: 'The key the resolved models need is set in the environment (ANTHROPIC_API_KEY for claude-* models, GEMINI_API_KEY for gemini-* models; check existence only; never print it). Cross-check with: lemely doctor' },
     corpus_repaired: { type: 'boolean', description: 'M0.0/#56 closed AND the fixture renderer round-trip assertion exists — the corpus is the repaired one, not the corrupt pre-M0.0 one' },
     preconditions_met: { type: 'boolean', description: 'Every spec-section-7 precondition for THIS mode has landed (see GROUND). aa-floor additionally requires the M0.2 cache-bypass seam to exist in code' },
     split_respected: { type: 'boolean', description: 'The planned run reads train/dev only; test split untouched' },
@@ -149,7 +149,7 @@ const SWEEP_SCHEMA = {
     n_records: { type: 'integer' },
     distinct_leaves: { type: 'integer', description: 'Distinct leaf questions covered — the unit every statistic collapses to' },
     cache_mode: { type: 'string', description: 'What the cache actually did: "bypassed", "read-write", or "no-seam-exists (pre-M0.2)"' },
-    actual_cost_usd: { type: 'number', description: 'Re-costed from raw usage token counts at $0.30/1M in + $2.50/1M out (thinking as output). NOT the ledger figure' },
+    actual_cost_usd: { type: 'number', description: 'Cost from raw usage token counts at the rates in the code price tables (thinking as output); cross-check against the ledger figure' },
     tokens_in: { type: 'number' },
     tokens_out: { type: 'number', description: 'Including thoughts_token_count where the API reports it' },
     anomalies: { type: 'array', items: { type: 'string' }, description: 'Anything that could poison the analysis: retries, truncated responses, ceiling near-misses, fixtures that failed to load, cache hits during a bypassed run' },
@@ -284,8 +284,8 @@ const preflight = await agent(`${GROUND}
 You are the PREFLIGHT check. NOTHING may be spent in this phase: no Gemini calls, no harness runs. Read-only inspection and arithmetic only.
 
 Do all of the following and fill the schema honestly:
-1. COST THE RUN. Corpus today: run 'ls ${ROOT}/tests/golden' and count case directories; measure their input sizes. Estimate tokens per correction call (input: scheme + answers + prompt overhead; output: structured marks + a thinking allowance), then multiply by the number of calls this mode implies: ${mode === 'aa-floor' ? `n=${n} full-corpus repeats` : mode === 'ablation' ? 'two arms (extract+mark and oracle+mark) over the full corpus' : 'two arms (baseline and candidate) over the full corpus' + (baselineLabel ? `, minus the baseline arm if saved records for baseline_label='${baselineLabel}' already exist under ${ROOT}/BUILD/accuracy-runs/${baselineLabel}/` : '')}. Price at $0.30/1M in, $2.50/1M out. If 'lemely estimate-cost' exists and runs without an API call, cross-check against it.
-2. CEILINGS. Read lemely.toml lines 16-20. Check the per-arm/per-repeat token estimate against per_run_token_ceiling=2000000 and the total estimate against remaining USD headroom under total_usd_ceiling=25.00 (re-cost past spend per GROUND). Remember both ceilings are pre-flight checks in the product code too — one call can overshoot, so leave margin.
+1. COST THE RUN. Corpus today: run 'ls ${ROOT}/tests/golden' and count case directories; measure their input sizes. Estimate tokens per correction call (input: scheme + answers + prompt overhead; output: structured marks + a thinking allowance), then multiply by the number of calls this mode implies: ${mode === 'aa-floor' ? `n=${n} full-corpus repeats` : mode === 'ablation' ? 'two arms (extract+mark and oracle+mark) over the full corpus' : 'two arms (baseline and candidate) over the full corpus' + (baselineLabel ? `, minus the baseline arm if saved records for baseline_label='${baselineLabel}' already exist under ${ROOT}/BUILD/accuracy-runs/${baselineLabel}/` : '')}. Price at the rates of the resolved models in the code price tables (see GROUND). If 'lemely estimate-cost' exists and runs without an API call, cross-check against it.
+2. CEILINGS. Read the resolved per_run_token_ceiling and total_usd_ceiling (see GROUND). Check the per-arm/per-repeat token estimate against per_run_token_ceiling and the total estimate against remaining USD headroom under total_usd_ceiling. Remember both ceilings are pre-flight checks in the product code too — one call can overshoot, so leave margin.
 3. API KEY. Confirm GEMINI_API_KEY is set (test -n, never print it) and 'lemely doctor' passes.
 4. CORPUS. Confirm the corpus is the repaired one: gh issue view 56 --repo LemelyIG/Lemely --json state must be CLOSED, and the fixture renderer's generation-time round-trip assertion must exist in the code (find it with tokensave_search). If #56 is open, the fixtures are the known-corrupt pre-M0.0 corpus and NO baseline-shaped run is valid: block.
 5. PRECONDITIONS for mode=${mode} per GROUND's sequencing list — check each named issue's state with gh and, where the precondition is a code seam (the M0.2 cache_mode bypass), verify the seam exists in code, not just that the issue closed.
