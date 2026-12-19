@@ -60,6 +60,17 @@
           }
         ]
       }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -S \"$(git rev-parse --show-toplevel)/scripts/agent/feedback\" capture codex",
+            "timeout": 5
+          }
+        ]
+      }
     ]
   }
 }
