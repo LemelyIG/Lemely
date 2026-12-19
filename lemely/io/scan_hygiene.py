@@ -189,6 +189,10 @@ def check_scan_hygiene(
                 f"rendered at {dpi:.0f} DPI)"
             )
 
+    # #301: what the render itself could not show (form fields it could not
+    # draw), carried on the pages, is the reviewer's to know too.
+    warnings.extend(warning for page in pages for warning in page.warnings)
+
     mismatch = expected_page_count is not None and expected_page_count != len(pages)
     if mismatch:
         warnings.append(

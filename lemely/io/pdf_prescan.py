@@ -406,8 +406,9 @@ class PrescannedPdf:
     Final review, item 5: the upload check must pre-scan before pdfium plans
     the bytes, and used to pre-scan them a second time when it went on to
     open them with MuPDF. Holding this instead of the bytes is how a caller
-    says the scan has run: :func:`open_checked_pdf` and
-    :func:`check_pdf_content_bytes` take it without scanning again.
+    says the scan has run: :func:`open_checked_pdf`,
+    :func:`check_pdf_content_bytes` and :func:`canonical_pdf_bytes` take it
+    without scanning again.
     """
 
     data: bytes

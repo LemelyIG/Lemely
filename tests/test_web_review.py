@@ -2618,10 +2618,23 @@ def test_page_indices_agree_between_the_extractor_and_the_crop_renderer(
     # rendered identically, or a `_dominant_colour` that stopped discriminating,
     # would satisfy every "page N shows mark N" assertion below while proving
     # nothing at all.
-    rendered = {
-        _dominant_colour(Image.open(io.BytesIO(page.png_bytes)).convert("RGB"))
-        for page in extractor_pages
-    }
+    #
+    # #250: it once failed with all three pages solid black. Black is none of
+    # the marks, so that is the renderer handing back an unpainted (zeroed)
+    # bitmap, not pages in the wrong order: said apart, first, so a recurrence
+    # names which of the two happened without anyone having to reproduce it.
+    # No retry: the test's value is that it fails when its instrument breaks.
+    images = [Image.open(io.BytesIO(page.png_bytes)).convert("RGB") for page in extractor_pages]
+    unpainted = [
+        page.index
+        for page, image in zip(extractor_pages, images, strict=True)
+        if image.getextrema() == ((0, 0), (0, 0), (0, 0))
+    ]
+    assert not unpainted, (
+        f"pdfium returned an all-black (unpainted) bitmap for page(s) {unpainted}: "
+        "a renderer fault, not a page-order disagreement (#250)"
+    )
+    rendered = {_dominant_colour(image) for image in images}
     assert len(rendered) == 3, rendered
 
     with pymupdf.open(pdf_path) as renderer:  # type: ignore[no-untyped-call]

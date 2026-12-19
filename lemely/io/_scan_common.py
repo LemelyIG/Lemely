@@ -508,6 +508,32 @@ def _image_sample_bits(opened: ImageFile.ImageFile) -> int:
     return 8
 
 
+#: A grey PNG's raw modes below 8 bits a sample, and that depth. Pillow
+#: scales these samples to 0-255 as it decodes them (4-bit 5 reads 85).
+_LOW_BIT_GREY_RAWMODES = {"L;2": 2, "L;4": 4}
+
+
+def _scale_low_bit_grey_key(opened: ImageFile.ImageFile) -> None:
+    """Scale a 2- or 4-bit grey PNG's ``tRNS`` key to the samples Pillow will decode (#291).
+
+    Pillow scales the samples to 0-255 at load but keeps
+    ``info["transparency"]`` as the raw sample, so the key never matched a
+    pixel and a keyed canvas (black under the key, from a drawing app) was
+    never composited onto white. The depth is read from the header's raw
+    mode, before anything is decoded; the factor, ``255 // (2**bits - 1)``,
+    is exactly the one Pillow applies (85 for 2 bits, 17 for 4). A 1-bit
+    grey PNG opens as "1", whose key Pillow already compares correctly.
+    """
+    key = opened.info.get("transparency")
+    if opened.mode != "L" or not isinstance(key, int) or not opened.tile:
+        return
+    args = opened.tile[0].args
+    raw = args if isinstance(args, str) else args[0] if args else None
+    bits = _LOW_BIT_GREY_RAWMODES.get(raw) if isinstance(raw, str) else None
+    if bits is not None:
+        opened.info["transparency"] = key * 255 // (2**bits - 1)
+
+
 def _refuse_over_cap(cap: int, mode: str, image_format: str | None) -> NoReturn:
     """Raise the too-large refusal for an image over ``cap``, worded for its kind."""
     mpx = cap // 1_000_000
@@ -552,6 +578,60 @@ def plan_image(width: int, height: int, mode: str = "RGB", image_format: str | N
         if px / (factor * factor) <= MAX_PAGE_PX:
             return factor
     return _REDUCE_FACTORS[-1]  # pragma: no cover -- 160 Mpx / 16 is already under the target
+
+
+#: #304: the one image format whose frames are a scan's pages. A scanner
+#: writes a multi-page scan as one TIFF, a frame a page. Any other format's
+#: extra frames are not pages: an MPO's second frame is a phone's depth or
+#: gain map, and an animated PNG or WebP is no scan. Those are read from
+#: their first frame only.
+MULTI_PAGE_IMAGE_FORMATS = frozenset({"TIFF"})
+
+#: An image scan whose pages, each after its planned reduce, add up to more
+#: than :data:`MAX_SCAN_TOTAL_PX` (``scan_px``).
+SCAN_PX_MESSAGE = "This scan's pages together have too many pixels to convert."
+
+
+def image_scan_page_count(opened: ImageFile.ImageFile) -> int:
+    """How many pages the image scan ``opened`` holds: a TIFF's frames, else one (#304).
+
+    Read from the header (a TIFF's chain of directories), nothing decoded.
+    """
+    if opened.format in MULTI_PAGE_IMAGE_FORMATS:
+        return int(getattr(opened, "n_frames", 1))
+    return 1
+
+
+def planned_image_px(width: int, height: int, mode: str, image_format: str | None) -> int:
+    """The pixels a ``width`` x ``height`` page has after :func:`plan_image`'s reduce."""
+    factor = plan_image(width, height, mode, image_format)
+    return -(-width // factor) * -(-height // factor)
+
+
+def check_image_scan_pages(opened: ImageFile.ImageFile) -> None:
+    """Every page of the image scan ``opened`` against the scan's limits, from the headers.
+
+    #304: the pages are :func:`image_scan_page_count`'s. Their number
+    against :data:`MAX_SCAN_PAGES` (``page_cap``), each page against its
+    mode's decode cap (:func:`plan_image`) and their pixels after the
+    planned reduce, together, against :data:`MAX_SCAN_TOTAL_PX`
+    (``scan_px``): what extraction would refuse, refused before anything
+    is decoded. ``opened`` is left on its first frame. The limits are read
+    off this module at call time, so a test lowers them in one place.
+    """
+    count = image_scan_page_count(opened)
+    if count > MAX_SCAN_PAGES:
+        raise ScanTooLargeError(_SCAN_PAGES_MESSAGE, reason="page_cap")
+    remaining = MAX_SCAN_TOTAL_PX
+    try:
+        for index in range(count):
+            opened.seek(index)
+            remaining -= planned_image_px(opened.width, opened.height, opened.mode, opened.format)
+            if remaining < 0:
+                raise ScanTooLargeError(SCAN_PX_MESSAGE, reason="scan_px")
+    finally:
+        if count > 1:
+            opened.seek(0)
 
 
 #: #256 review: the raster formats a scan image may be, by Pillow format name.
@@ -674,6 +754,7 @@ def open_scan_image(
     if not set(formats) <= set(SCAN_IMAGE_FORMATS):
         raise ValueError(f"formats {formats!r} must be a subset of {SCAN_IMAGE_FORMATS!r}")
     opened = Image.open(source, formats=formats)
+    _scale_low_bit_grey_key(opened)
     # Task 11 review: Pillow names a 16-bit colour image by its 8-bit mode
     # ("RGB", "RGBA"), so a caller judging the mode alone would allow it the
     # 8-bit ceiling. Its depth is known here, from the header, before any

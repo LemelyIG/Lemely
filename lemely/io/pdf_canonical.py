@@ -135,7 +135,7 @@ def check_pdf_content_bytes(
     )
 
 
-def canonical_pdf_bytes(data: bytes, *, max_pages: int = MAX_SCAN_PAGES) -> bytes:
+def canonical_pdf_bytes(data: bytes | PrescannedPdf, *, max_pages: int = MAX_SCAN_PAGES) -> bytes:
     """MuPDF's pages-only rewrite of ``data``: the one sanctioned source of pdfium input.
 
     Nothing may hand pdfium a PDF for rendering except through this function
@@ -198,6 +198,8 @@ def canonical_pdf_bytes(data: bytes, *, max_pages: int = MAX_SCAN_PAGES) -> byte
     ``max_pages`` is the whole-document check's page limit
     (:data:`MAX_SCAN_PAGES` unless the caller reads documents that run longer,
     as the mark-scheme reader does); nothing else about the check changes.
+    ``data`` may be a :class:`PrescannedPdf`, whose raw pre-scan has run, as
+    :func:`open_checked_pdf` takes it: the pre-scan is then not run again.
 
     Raises :class:`ScanRejectedError` (or :class:`ScanTooLargeError`) for
     anything the check refuses, and when MuPDF cannot open or rewrite the
@@ -210,8 +212,12 @@ def canonical_pdf_bytes(data: bytes, *, max_pages: int = MAX_SCAN_PAGES) -> byte
     page in is a :class:`ValueError`, extraction's contract for an empty
     PDF (MuPDF will not write one).
     """
+    # The raw pre-scan first, unless ``data`` is a PrescannedPdf (it has run:
+    # the upload check, #286, which must pre-scan once, final review item 5).
+    scanned = data if isinstance(data, PrescannedPdf) else prescan_pdf(data)
+    data = scanned.data
     try:
-        doc = open_checked_pdf(data)  # the raw pre-scan first
+        doc = open_checked_pdf(scanned)
     except ScanRejectedError:
         raise
     except Exception as exc:
