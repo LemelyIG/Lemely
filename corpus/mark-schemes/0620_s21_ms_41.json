@@ -1026,7 +1026,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "potassium hydroxide (1)",
+                  "point": "potassium hydroxide",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -3125,7 +3125,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "(Mr of CH4O = 32)\nCH4O (1)",
+              "point": "(Mr of CH4O = 32)\nCH4O",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,

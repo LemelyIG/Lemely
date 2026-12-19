@@ -2136,7 +2136,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 0.02 (1)",
+                  "point": "M1 0.02",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2154,7 +2154,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 0.72 (1)",
+                  "point": "M2 0.72",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2172,7 +2172,7 @@
                 },
                 {
                   "id": "p3",
-                  "point": "M3 M2 ÷ 18 = 0.72/18 = 0.04 (1)",
+                  "point": "M3 M2 ÷ 18 = 0.72/18 = 0.04",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2190,7 +2190,7 @@
                 },
                 {
                   "id": "p4",
-                  "point": "M4 M3 ÷ M1 = 0.04 ÷ 0.02 = 2 (1)",
+                  "point": "M4 M3 ÷ M1 = 0.04 ÷ 0.02 = 2",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
