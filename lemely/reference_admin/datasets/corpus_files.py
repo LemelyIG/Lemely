@@ -24,6 +24,7 @@ and looks every object up before its transaction (:func:`stat_objects`,
 
 from __future__ import annotations
 
+import dataclasses
 from concurrent.futures import ThreadPoolExecutor, wait
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Annotated, ClassVar, Final, Literal
@@ -44,8 +45,9 @@ from lemely.reference_admin.datasets._table import (
     json_value,
 )
 from lemely.reference_admin.datasets.boundaries import (
-    Board,  # noqa: TC001 -- pydantic needs it at runtime
-    Month,  # noqa: TC001 -- pydantic needs it at runtime
+    Board,
+    Month,
+    january_findings,
 )
 from lemely.reference_admin.datasets.exam_dates import NO_UNIQUE_KEY
 from lemely.reference_admin.errors import AdminError
@@ -245,6 +247,13 @@ class CorpusFileKind(Kind):
     def rules(self, session: Session, model: Payload, before: RowState | None) -> list[Finding]:
         assert isinstance(model, CorpusFilePayload)  # noqa: S101 -- this kind's model
         findings: list[Finding] = []
+        if model.paper is not None:
+            findings += [
+                dataclasses.replace(finding, field="paper")
+                for finding in january_findings(
+                    model.paper.board, model.paper.subject_code, model.paper.session_month
+                )
+            ]
         if model.paper is not None and model.paper.session_year is None:
             findings.append(
                 Finding("paper", "a paper with no session year has no unique key; name another")

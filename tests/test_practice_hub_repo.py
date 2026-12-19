@@ -428,10 +428,8 @@ def test_past_papers_lists_servable_or_attempted_papers_in_order(
     assert first.awarded_marks is None
 
 
-def test_past_papers_never_list_a_practical_test(
-    service: PracticeHubService, sm: sessionmaker[Session]
-) -> None:
-    """A practical test is hidden even when it has questions banked and a past attempt."""
+def _practical_test_of_0625(sm: sessionmaker[Session]) -> tuple[uuid.UUID, uuid.UUID]:
+    """0625's paper 4 and its practical test, each banked, the practical one attempted."""
     student = _user(sm)
     theory = _paper(sm, number=4, variant=1, month=SessionMonth.may_june, year=2023)
     practical = _paper(sm, number=5, variant=1, month=SessionMonth.may_june, year=2023)
@@ -454,8 +452,26 @@ def test_past_papers_never_list_a_practical_test(
                 syllabus_version="2023-2025",
             )
         )
+    return student, theory
 
-    assert [r.paper_id for r in service.past_papers(student, "0625")] == [theory]
+
+@pytest.mark.parametrize("marks_practical", [False, True])
+def test_past_papers_list_a_practical_test_only_when_it_is_marked(
+    service: PracticeHubService,
+    sm: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+    marks_practical: bool,
+) -> None:
+    """A practical test is hidden even when it has questions banked and a past attempt, unless
+    it is marked like theory (Paper 5 of 0610, 0620 and 0625 is: T0.3b)."""
+    from lemely.core import practical_papers
+
+    if not marks_practical:
+        monkeypatch.setattr(practical_papers, "MARKED_PRACTICAL_PAPERS", frozenset())
+    student, theory = _practical_test_of_0625(sm)
+    listed = {r.paper_id for r in service.past_papers(student, "0625")}
+    assert theory in listed
+    assert len(listed) == (2 if marks_practical else 1)
 
 
 def test_past_papers_never_list_a_paper_that_will_never_be_published(

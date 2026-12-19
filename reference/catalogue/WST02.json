@@ -1,0 +1,357 @@
+[
+  {
+    "kind": "subject",
+    "code": "WST02",
+    "name": "IAL Statistics 2 (S2)",
+    "board": "edexcel",
+    "active": false,
+    "qualificationLevel": "a_level",
+    "syllabusVersion": "2018 Issue 3",
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/International%20Advanced%20Level/Mathematics/2018/Specification-and-Sample-Assessment/international-a-level-maths-spec.pdf"
+  },
+  {
+    "kind": "paper",
+    "board": "edexcel",
+    "subjectCode": "WST02",
+    "paperNumber": 1,
+    "name": "S2: Statistics 2 (WST02/01)",
+    "tier": null,
+    "durationMinutes": 90,
+    "totalMarks": 75,
+    "practical": false,
+    "sourceDocument": "International Advanced Level Mathematics, Further Mathematics and Pure Mathematics specification, Issue 3 (April 2019)",
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/International%20Advanced%20Level/Mathematics/2018/Specification-and-Sample-Assessment/international-a-level-maths-spec.pdf",
+    "syllabusVersion": "2018 Issue 3"
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST02",
+    "code": "1",
+    "name": "The Binomial and Poisson distributions",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST02",
+    "code": "1.1",
+    "name": "The binomial and Poisson distributions",
+    "parentCode": "1",
+    "strong": [
+      "po(",
+      "suitable model",
+      "poisson model",
+      "binomial model"
+    ],
+    "keywords": [
+      "binomial",
+      "poisson",
+      "trials",
+      "successes"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST02",
+    "code": "1.2",
+    "name": "Mean and variance of binomial and Poisson distributions",
+    "parentCode": "1",
+    "strong": [
+      "np(1",
+      "= np"
+    ],
+    "keywords": [
+      "mean",
+      "variance",
+      "binomial",
+      "poisson"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST02",
+    "code": "1.3",
+    "name": "Poisson approximation to the binomial",
+    "parentCode": "1",
+    "strong": [
+      "poisson approximation"
+    ],
+    "keywords": [
+      "large n",
+      "small p",
+      "n is large",
+      "binomial"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST02",
+    "code": "2",
+    "name": "Continuous random variables",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST02",
+    "code": "2.1",
+    "name": "Continuous random variables",
+    "parentCode": "2",
+    "strong": [
+      "takes values in the interval",
+      "continuous variable"
+    ],
+    "keywords": [
+      "continuous",
+      "values",
+      "range",
+      "continuous random variable"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST02",
+    "code": "2.2",
+    "name": "Probability density and cumulative distribution functions",
+    "parentCode": "2",
+    "strong": [
+      "probability density function",
+      "cumulative distribution function"
+    ],
+    "keywords": [
+      "f(x)",
+      "p.d.f",
+      "c.d.f",
+      "specify"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST02",
+    "code": "2.3",
+    "name": "Relationship between density and distribution functions",
+    "parentCode": "2",
+    "strong": [
+      "differentiate f(x)",
+      "integrate f(x)"
+    ],
+    "keywords": [
+      "f(x)",
+      "density",
+      "distribution",
+      "relationship"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST02",
+    "code": "2.4",
+    "name": "Mean and variance of continuous random variables",
+    "parentCode": "2",
+    "strong": [
+      "e(x2)"
+    ],
+    "keywords": [
+      "mean",
+      "variance",
+      "expected",
+      "standard deviation"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST02",
+    "code": "2.5",
+    "name": "Mode, median and quartiles of continuous random variables",
+    "parentCode": "2",
+    "strong": [
+      "upper quartile",
+      "lower quartile",
+      "find the median",
+      "find the mode"
+    ],
+    "keywords": [
+      "median",
+      "mode",
+      "quartile",
+      "percentile"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST02",
+    "code": "3",
+    "name": "Continuous distributions",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST02",
+    "code": "3.1",
+    "name": "Continuous uniform distribution",
+    "parentCode": "3",
+    "strong": [
+      "rectangular distribution",
+      "continuous uniform"
+    ],
+    "keywords": [
+      "uniform",
+      "length",
+      "cut",
+      "pieces"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST02",
+    "code": "3.2",
+    "name": "Normal approximations with continuity correction",
+    "parentCode": "3",
+    "strong": [
+      "normal approximation",
+      "continuity correction"
+    ],
+    "keywords": [
+      "approximation",
+      "normal",
+      "continuity",
+      "approximate"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST02",
+    "code": "4",
+    "name": "Hypothesis tests",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST02",
+    "code": "4.1",
+    "name": "Population, census and sample",
+    "parentCode": "4",
+    "strong": [
+      "sampling frame",
+      "sampling unit",
+      "census"
+    ],
+    "keywords": [
+      "population",
+      "sample",
+      "advantage",
+      "disadvantage"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST02",
+    "code": "4.2",
+    "name": "Statistics and sampling distributions",
+    "parentCode": "4",
+    "strong": [
+      "sampling distribution",
+      "a statistic"
+    ],
+    "keywords": [
+      "statistic",
+      "sample",
+      "possible values",
+      "samples"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST02",
+    "code": "4.3",
+    "name": "Hypothesis tests, null and alternative hypotheses",
+    "parentCode": "4",
+    "strong": [
+      "null hypothesis",
+      "alternative hypothesis"
+    ],
+    "keywords": [
+      "hypotheses",
+      "test",
+      "significance",
+      "h0:"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST02",
+    "code": "4.4",
+    "name": "Critical regions",
+    "parentCode": "4",
+    "strong": [
+      "critical region",
+      "actual significance level"
+    ],
+    "keywords": [
+      "critical",
+      "region",
+      "significance level",
+      "reject"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST02",
+    "code": "4.5",
+    "name": "One tailed and two tailed tests",
+    "parentCode": "4",
+    "strong": [
+      "two tailed",
+      "one tailed"
+    ],
+    "keywords": [
+      "tailed",
+      "significance",
+      "test",
+      "level"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "WST02",
+    "code": "4.6",
+    "name": "Tests for a binomial proportion and a Poisson mean",
+    "parentCode": "4",
+    "strong": [
+      "test, at the",
+      "level of significance"
+    ],
+    "keywords": [
+      "binomial",
+      "poisson",
+      "parameter",
+      "claim"
+    ]
+  }
+]

@@ -103,6 +103,9 @@ def test_june_2027_matches_the_reviewed_files() -> None:
             (
                 tuple(r[f] for f in fields)
                 for r in json.loads((REVIEWED / f"zone-{zone}.json").read_text())
+                # The fixtures model the subjects in KNOWN; the reviewed files also hold
+                # 0610 and 0620, checked against the real PDFs when they were added.
+                if r["subjectCode"] in KNOWN
             ),
             key=repr,
         )
