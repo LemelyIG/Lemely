@@ -66,6 +66,11 @@ class RenderTests(RenderBase):
         self.assertIn("Nothing.", status.render_md(m))
         self.assertIn('id="status-data"', status.render_html(m))
 
+    def test_harness_menu_is_plain_buttons_and_focus_is_restored(self) -> None:
+        js = (status.TEMPLATES / "live_view.js").read_text()
+        self.assertNotIn("listbox", js.replace('aria-haspopup="true"', ""))
+        self.assertIn("refocus = 'dd'", js)
+
     @unittest.skipUnless(shutil.which("node"), "node not installed")
     def test_script_parses(self) -> None:
         r = subprocess.run(

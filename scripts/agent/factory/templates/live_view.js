@@ -215,7 +215,7 @@ function health() {
 /* ---------- page ---------- */
 function dd() {
   const names = [ALL, ...Object.values(HARN)];
-  return `<div class="dd"><button type="button" class="btn dd-b" data-act="dd" aria-haspopup="listbox" aria-expanded="${S.dd}">${esc(S.harness)}${svg('down')}</button>${S.dd ? `<div class="dd-m" role="listbox" aria-label="Harness">${names.map(h => `<button type="button" role="option" aria-selected="${h === S.harness}" data-act="harn:${esc(h)}">${esc(h)}${h === S.harness ? svg('check') : ''}</button>`).join('')}</div>` : ''}</div>`;
+  return `<div class="dd"><button type="button" class="btn dd-b" data-act="dd" aria-haspopup="true" aria-expanded="${S.dd}">${esc(S.harness)}${svg('down')}</button>${S.dd ? `<div class="dd-m" role="group" aria-label="Harness">${names.map(h => `<button type="button" aria-pressed="${h === S.harness}" data-act="harn:${esc(h)}">${esc(h)}${h === S.harness ? svg('check') : ''}</button>`).join('')}</div>` : ''}</div>`;
 }
 function stateChip() {
   const age = now() - epoch(M.generated_at);
@@ -249,10 +249,15 @@ function view() {
    <div class="vb-board">${board(ids)}</div>
    <div class="vb-foot"><section class="sec">${secH('Health')}<div class="card">${health()}</div></section><section class="sec">${secH('Activity by lane')}${f2()}</section></div></div>`;
 }
+let refocus = null;
 function render() {
+  const cur = document.activeElement && document.activeElement.closest ? document.activeElement.closest('[data-act]') : null;
+  const want = refocus || (cur ? cur.dataset.act : null);
+  refocus = null;
   document.body.dataset.theme = theme();
   V = derive(M);
   $('#page').innerHTML = view();
+  if (want) { const el = [...document.querySelectorAll('[data-act]')].find(x => x.dataset.act === want); if (el) el.focus(); }
   tickLive();
 }
 function tickLive() {
@@ -276,7 +281,7 @@ function act(v) {
   switch (c) {
     case 'toggleAgent': { const a = V.agents.find(x => x.ref === r); S.openAgent[r] = !(a && isOpen(a)); break; }
     case 'dd': S.dd = !S.dd; break;
-    case 'harn': S.harness = r; S.dd = false; break;
+    case 'harn': S.harness = r; S.dd = false; refocus = 'dd'; break;
     case 'iniF': S.iniF = r; break;
     case 'doneOpen': S.doneOpen = !S.doneOpen; break;
     case 'theme': S.theme = theme() === 'dark' ? 'light' : 'dark'; try { localStorage.setItem('factory-theme', S.theme); } catch (e) { /* ignore */ } break;
@@ -291,7 +296,7 @@ document.addEventListener('click', e => {
   if (S.dd && !(t && (t.dataset.act === 'dd' || t.dataset.act.startsWith('harn:')))) { S.dd = false; if (!t) { render(); return; } }
   if (t) { e.preventDefault(); act(t.dataset.act); }
 });
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && S.dd) { S.dd = false; render(); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && S.dd) { S.dd = false; refocus = 'dd'; render(); } });
 addEventListener('resize', () => { if (M) render(); });
 
 async function poll() {
