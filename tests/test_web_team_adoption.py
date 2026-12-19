@@ -935,12 +935,13 @@ def test_the_header_cannot_reach_another_leads_review_items(
     client = _console_app(sm, helper, tmp_path)
     headers = acting_for(lead)
     assert _review_items(client, headers) == []
-    assert client.get(f"/api/teacher/review/{foreign_ids[0]}", headers=headers).status_code == 403
+    # Another lead's item reads as an unknown id (#248): the same 404, never a 403.
+    assert client.get(f"/api/teacher/review/{foreign_ids[0]}", headers=headers).status_code == 404
     assert (
         client.post(
             f"/api/teacher/review/{foreign_ids[0]}/dismiss", json={"note": "x"}, headers=headers
         ).status_code
-        == 403
+        == 404
     )
     bulk = client.post(
         "/api/teacher/review/bulk-approve", json={"itemIds": foreign_ids}, headers=headers

@@ -796,7 +796,25 @@ def test_authz_list_never_shows_another_teachers_item(
     assert body["items"] == []
 
 
-def test_authz_get_item_out_of_scope_is_403(
+def _assert_reads_as_unknown(
+    client: TestClient, method: str, path: str, item_id: object, **kwargs: object
+) -> None:
+    """``item_id`` gets exactly the response an id naming no item anywhere gets (#248).
+
+    A real item outside the caller's scope must not answer differently from a
+    random id, or the status code (or the body) tells a teacher which ids exist
+    in other schools. Compared response against response, with each id swapped
+    for a placeholder, so this pins "indistinguishable" rather than a number.
+    """
+    unknown = uuid.uuid4()
+    denied = client.request(method, path.format(item_id=item_id), **kwargs)  # type: ignore[arg-type]
+    absent = client.request(method, path.format(item_id=unknown), **kwargs)  # type: ignore[arg-type]
+    assert denied.status_code == absent.status_code == 404, (denied.text, absent.text)
+    assert denied.headers["content-type"] == absent.headers["content-type"]
+    assert denied.text.replace(str(item_id), "<id>") == absent.text.replace(str(unknown), "<id>")
+
+
+def test_authz_get_item_out_of_scope_reads_as_unknown(
     client: TestClient,
     pg_sessionmaker: sessionmaker[Session],
     class_service: ClassService,
@@ -807,8 +825,7 @@ def test_authz_get_item_out_of_scope_is_403(
     _use_review_service(client, review_service)
     _auth_as(client, teacher_a, Role.teacher)
 
-    resp = client.get(f"/api/teacher/review/{item_id}")
-    assert resp.status_code == 403
+    _assert_reads_as_unknown(client, "GET", "/api/teacher/review/{item_id}", item_id)
 
 
 def test_authz_get_item_unknown_id_is_404(
@@ -839,7 +856,7 @@ def test_authz_get_item_malformed_id_is_422(
     assert resp.status_code == 422
 
 
-def test_authz_resolve_out_of_scope_is_403(
+def test_authz_resolve_out_of_scope_reads_as_unknown(
     client: TestClient,
     pg_sessionmaker: sessionmaker[Session],
     class_service: ClassService,
@@ -850,11 +867,12 @@ def test_authz_resolve_out_of_scope_is_403(
     _use_review_service(client, review_service)
     _auth_as(client, teacher_a, Role.teacher)
 
-    resp = client.post(f"/api/teacher/review/{item_id}/resolve", json={})
-    assert resp.status_code == 403
+    _assert_reads_as_unknown(
+        client, "POST", "/api/teacher/review/{item_id}/resolve", item_id, json={}
+    )
 
 
-def test_authz_dismiss_out_of_scope_is_403(
+def test_authz_dismiss_out_of_scope_reads_as_unknown(
     client: TestClient,
     pg_sessionmaker: sessionmaker[Session],
     class_service: ClassService,
@@ -867,8 +885,9 @@ def test_authz_dismiss_out_of_scope_is_403(
     _use_review_service(client, review_service)
     _auth_as(client, teacher_a, Role.teacher)
 
-    resp = client.post(f"/api/teacher/review/{item_id}/dismiss", json={})
-    assert resp.status_code == 403
+    _assert_reads_as_unknown(
+        client, "POST", "/api/teacher/review/{item_id}/dismiss", item_id, json={}
+    )
 
 
 def test_authz_bulk_approve_out_of_scope_is_skipped_not_approved(
@@ -879,8 +898,10 @@ def test_authz_bulk_approve_out_of_scope_is_skipped_not_approved(
 ) -> None:
     """Bulk-approve is skip-and-report (see ``ReviewService.bulk_approve``'s
     docstring), so the authz guarantee here is: teacher A's call can never
-    approve teacher B's item — it comes back ``skipped`` with reason
-    ``"forbidden"``, never in ``approved``, and B's item is untouched."""
+    approve teacher B's item — it comes back ``skipped``, never in
+    ``approved``, and B's item is untouched. The skip reason is
+    ``"not_found"``, the same one a random id gets, so the batch is no more
+    an existence oracle than the single-item routes are (#248)."""
     teacher_a = _seed_user(pg_sessionmaker, Role.teacher)
     _, _, item_id = _seed_teacher_with_flagged_item(pg_sessionmaker, class_service)
     _use_review_service(client, review_service)
@@ -890,7 +911,7 @@ def test_authz_bulk_approve_out_of_scope_is_skipped_not_approved(
     assert resp.status_code == 200
     body = resp.json()
     assert body["approved"] == []
-    assert body["skipped"] == [{"itemId": str(item_id), "reason": "forbidden"}]
+    assert body["skipped"] == [{"itemId": str(item_id), "reason": "not_found"}]
 
     with pg_sessionmaker() as session:
         item = session.get(ReviewQueueItem, item_id)
@@ -910,7 +931,7 @@ def test_authz_platform_admin_sees_none_no_super_role_bypass(
     _auth_as(client, admin, Role.platform_admin)
 
     assert client.get("/api/teacher/review").json()["items"] == []
-    assert client.get(f"/api/teacher/review/{item_id}").status_code == 403
+    _assert_reads_as_unknown(client, "GET", "/api/teacher/review/{item_id}", item_id)
 
 
 # ---------------------------------------------------------------------------
@@ -1217,11 +1238,13 @@ def test_console_items_are_scoped_to_the_uploading_teacher(
 
     _auth_as(client, other, Role.teacher)
     assert client.get("/api/teacher/review").json()["items"] == []
-    assert client.get(f"/api/teacher/review/{item_id}").status_code == 403
-    assert client.post(f"/api/teacher/review/{item_id}/resolve", json={}).status_code == 403
+    _assert_reads_as_unknown(client, "GET", "/api/teacher/review/{item_id}", item_id)
+    _assert_reads_as_unknown(
+        client, "POST", "/api/teacher/review/{item_id}/resolve", item_id, json={}
+    )
     bulk = client.post("/api/teacher/review/bulk-approve", json={"itemIds": [item_id]})
     assert bulk.json()["approved"] == []
-    assert [s["reason"] for s in bulk.json()["skipped"]] == ["forbidden"]
+    assert [s["reason"] for s in bulk.json()["skipped"]] == ["not_found"]
 
 
 def test_console_items_honour_the_queues_no_super_role_bypass(
@@ -1246,7 +1269,7 @@ def test_console_items_honour_the_queues_no_super_role_bypass(
 
     _auth_as(client, admin, Role.platform_admin)
     assert client.get("/api/teacher/review").json()["items"] == []
-    assert client.get(f"/api/teacher/review/{item_id}").status_code == 403
+    _assert_reads_as_unknown(client, "GET", "/api/teacher/review/{item_id}", item_id)
 
 
 def test_class_filter_excludes_console_items(
@@ -1475,6 +1498,10 @@ def test_crop_route_refuses_a_caller_who_cannot_see_the_student(
     assert denied.status_code == detail.status_code
     assert denied.headers["content-type"] != "image/png"
     assert not denied.content.startswith(b"\x89PNG\r\n\x1a\n")
+    # #248: and the denial is the crop route's own uniform absence, not a
+    # response of its own that tells "exists elsewhere" from "no such item".
+    _assert_reads_as_unknown(client, "GET", "/api/teacher/review/{item_id}/crop", item_id)
+    assert denied.json() == {"detail": CROP_ABSENT_DETAIL.format(item_id=item_id)}
 
     _auth_as(client, owner, Role.teacher)
     allowed = client.get(f"/api/teacher/review/{item_id}/crop")

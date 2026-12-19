@@ -11,15 +11,16 @@ import uuid
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from sqlalchemy import func, select
+from sqlalchemy import distinct, func, select
 
 from lemely.core.class_exams import QuestionCell, natural_question_key
 from lemely.db.models.attempts import QuestionResult
+from lemely.db.models.deletion import ClassPaperExclusion
 from lemely.db.models.enums import MarkerSource, ReviewStatus
 from lemely.db.models.ops import ReviewQueueItem
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Collection, Sequence
 
     from sqlalchemy.orm import Session, sessionmaker
 
@@ -109,6 +110,34 @@ class ExamCellsRepository:
             )
             for attempt, cells in out.items()
         }
+
+    def unshared_from_all(
+        self, attempt_ids: Sequence[str], class_ids: Collection[uuid.UUID]
+    ) -> frozenset[str]:
+        """The ``attempt_ids`` unshared from every one of ``class_ids`` (D9, R8).
+
+        Pass the caller's classes that roster the student, as
+        :func:`~lemely.db.review_repo.visible_rosters` gives them. An attempt
+        this returns is one whose review items
+        :meth:`~lemely.db.review_repo.ReviewService.list_queue` hides from that
+        caller, so a count that leaves these out agrees with the queue (#394).
+        No classes hides nothing: the queue shows such a caller nothing either.
+        """
+        ids = _uuids(attempt_ids)
+        classes = set(class_ids)
+        if not ids or not classes:
+            return frozenset()
+        with self._sm() as session:
+            rows = session.scalars(
+                select(ClassPaperExclusion.attempt_id)
+                .where(
+                    ClassPaperExclusion.attempt_id.in_(ids),
+                    ClassPaperExclusion.class_id.in_(classes),
+                )
+                .group_by(ClassPaperExclusion.attempt_id)
+                .having(func.count(distinct(ClassPaperExclusion.class_id)) == len(classes))
+            ).all()
+        return frozenset(str(attempt) for attempt in rows)
 
     def open_review_counts(self, attempt_ids: Sequence[str]) -> dict[str, int]:
         """``attempt_id -> open review items`` (attempts with none are absent)."""
