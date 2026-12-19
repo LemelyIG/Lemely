@@ -50,7 +50,7 @@ flowchart LR
 ### 2.6 Close
 - Update state file: done / open / decisions pending / next step.
 - Stop all lanes; inspect worktrees with `scripts/agent/worktree-janitor`, then remove selected merged worktrees with `--remove <path>`; delete stale tmp artifacts.
-- Ask the user whether and where to save any new rule (AGENTS.md if project-wide, memory if cross-project).
+- Save new rules by tier (AGENTS.md if project-wide, memory if cross-project): tier A (style, formatting, naming, communication) without asking, listed in the weekly digest and undoable; tier B (autonomy, permissions, merging or publishing, money, auth, public copy, security) only with the user's approval, batched weekly.
 - each plan phase gets a new session, and STATE.md carries the handoff.
 
 ---

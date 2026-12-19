@@ -6,7 +6,7 @@ These rules apply to every tool. See [methodology](docs/agents/METHODOLOGY.md), 
 
 - Start by reading or creating `.superpowers/sdd/<initiative>/STATE.md` from [the template](docs/agents/STATE.template.md); check git status, initiative PRs and worktrees; list applicable skills. Update state at phase changes and before compaction. Start a new session for each plan phase. Close by recording next steps, stopping lanes and using `scripts/agent/worktree-janitor` to inspect and remove selected merged worktrees safely.
 - The lead plans, briefs, judges, merges and communicates; it may implement a one-file change. Larger work goes to isolated lanes: one worktree, branch and draft PR each. Fresh one-shot lanes and fresh fix agents report only done or blocked in at most 10 lines; put details in a worktree file. Roster messages are from your own team. Record out-of-scope work in state.
-- Ask before saving a new user rule, including where to save it: project rules here or cross-project memory.
+- Saving learned rules is tiered. Tier A (style, formatting, naming, communication): save without asking, say where (project rules here or cross-project memory), and list it in the weekly digest, where the user can undo it. Tier B (autonomy, permissions, merging or publishing, money, auth, public copy, security): needs the user's approval, batched weekly unless it blocks work.
 - Push status at phase changes, whenever waiting on the user, and hourly during active work: lane, state, PR, CI, blocker. Ask blocking decisions immediately, one at a time, with lettered options and a recommendation; continue independent lanes. Answer "progress?" or task-list requests with that table, not prose. Keep the task list to open and in-progress work.
 
 ## Models and resilience
