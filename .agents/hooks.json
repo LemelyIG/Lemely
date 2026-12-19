@@ -26,7 +26,7 @@
     "PreInvocation": [
       {
         "type": "command",
-        "command": "python3 -S \"$(git rev-parse --show-toplevel)/scripts/agent/feedback\" capture agy",
+        "command": "d=$PWD; while [ -n \"$d\" ] && [ ! -f \"$d/scripts/agent/feedback\" ]; do d=${d%/*}; done; [ -n \"$d\" ] || d=$(git rev-parse --show-toplevel 2>/dev/null); python3 -S \"$d/scripts/agent/feedback\" capture agy 2>/dev/null || true",
         "timeout": 5
       }
     ]

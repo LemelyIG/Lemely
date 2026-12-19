@@ -13,6 +13,8 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import MappingProxyType
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT / "scripts/agent"))
@@ -33,14 +35,15 @@ def claude(prompt="please add tests", **extra):
     }
 
 
-def agy(text="ship it", **extra):
+def agy(text="ship it", drop=(), **extra):
     base = {
         "hookEventName": "PreInvocation",
         "conversationId": SESSION,
+        "rootConversationId": SESSION,  # a top-level conversation is its own root
         "invocationNum": 0,
         "lastUserInput": text,
     }
-    return {**base, **extra}
+    return {k: v for k, v in {**base, **extra}.items() if k not in drop}
 
 
 def _append_many(args):
@@ -90,8 +93,14 @@ class CaptureRules(Base):
         self.assertFalse(fb.capture("agy", agy(invocationNum=None), self.env))
         self.assertFalse(fb.capture("agy", agy(rootConversationId="other-root"), self.env))
         self.assertTrue(fb.capture("agy", agy(rootConversationId=SESSION), self.env))
-        self.assertTrue(fb.capture("agy", agy(rootConversationId=None), self.env))
-        self.assertEqual(len(self.events()), 2)
+        self.assertEqual(len(self.events()), 1)
+
+    def test_agy_without_a_root_id_is_never_captured(self):
+        # A missing or empty root might be a subagent brief: fail closed.
+        self.assertFalse(fb.capture("agy", agy(drop=("rootConversationId",)), self.env))
+        self.assertFalse(fb.capture("agy", agy(rootConversationId=None), self.env))
+        self.assertFalse(fb.capture("agy", agy(rootConversationId=""), self.env))
+        self.assertEqual(self.events(), [])
 
     def test_subagent_turns_never_captured(self):
         for extra in (
@@ -134,6 +143,7 @@ class CaptureRules(Base):
             "<task-notification>done</task-notification>",
             "<SYSTEM_MESSAGE>lead brief</SYSTEM_MESSAGE>",
             "<local-command-stdout>x</local-command-stdout>",
+            "This session is being continued from a previous conversation that ran out of context.",
             "   ",
             "",
             None,
@@ -221,24 +231,38 @@ class Initiative(Base):
 
 class Redaction(unittest.TestCase):
     def test_secrets_emails_and_tokens_are_masked(self):
+        # Secret-looking fixtures are assembled at run time so no scanner flags them.
+        pem = "-----BEGIN " + "PRIVATE KEY-----\nMIIEvQIBADANBg\n-----END " + "PRIVATE KEY-----"
+        jwt = ".".join(["eyJhbGciOiJIUzI1", "eyJzdWIiOiIxMjM0", "SflKxwRJSMeKKF2QT4"])
         samples = {
             "mail me at jane.doe+x@example.co.uk now": "jane.doe",
-            "use sk-abcdefghijklmnopqrstuvwx": "sk-abcdefgh",
-            "ghp_abcdefghijklmnopqrstuvwxyz0123456789": "ghp_abcdef",
+            "use sk" + "-abcdefghijklmnopqrstuvwx": "abcdefghijkl",
+            "gh" + "p_abcdefghijklmnopqrstuvwxyz0123456789": "abcdefghijkl",
             "Authorization: Bearer abc.def-ghi_jklmnop": "abc.def-ghi",
-            "password=hunter2hunter2": "hunter2",
-            "API_KEY: s3cr3tvalue": "s3cr3tvalue",
-            "aws AKIAABCDEFGHIJKLMNOP here": "AKIAABCD",
+            "password" + "=hunter2hunter2": "hunter2",
+            "API_" + "KEY: s3cr3tvalue": "s3cr3tvalue",
+            '{"api_' + 'key": "s3cr3tvalue"}': "s3cr3tvalue",
+            "the password" + " is hunter2hunter2 ok": "hunter2",
+            "my token" + " is abc123xyz": "abc123xyz",
+            "aws AKIA" + "ABCDEFGHIJKLMNOP here": "ABCDEFGHIJKLMNOP",
             "postgres://admin:pw123@db.local/x": "pw123",
-            "eyJhbGciOiJIUzI1.eyJzdWIiOiIxMjM0.SflKxwRJSMeKKF2QT4": "eyJhbGci",
+            jwt: "SflKxwRJSMeKKF2QT4",
             "key 0123456789abcdef0123456789abcdef0123 end": "0123456789abcdef0123",
-            "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBg\n-----END PRIVATE KEY-----": "MIIEvQ",
+            pem: "MIIEvQ",
             "see /home/sico/Code/Lemely/x": "sico",
+            "call me on +20 100 123 4567 please": "123 4567",
+            "my number is 01012345678": "01012345678",
+            "reach (415) 555-0132 today": "555-0132",
         }
         for text, leaked in samples.items():
+            self.assertIn(leaked, text)
             out = fb.redact(text)
             self.assertNotIn(leaked, out, text)
             self.assertNotEqual(out, text)
+
+    def test_dates_and_counts_are_not_mistaken_for_phones(self):
+        text = "on 2026-12-19 we merged 12 PRs at 22:37:02 across 1200 lines"
+        self.assertEqual(fb.redact(text), text)
 
     def test_ordinary_text_survives(self):
         text = "Please rename scripts/agent/feedback and keep PRs under 800 lines."
@@ -291,6 +315,16 @@ class FileModes(Base):
             fb.capture("claude", claude(), self.env)
         self.assertEqual(list(real.iterdir()), [])
 
+    def test_dir_that_is_not_a_directory_is_refused(self):
+        self.dir.write_text("not a dir")
+        with self.assertRaises(OSError):
+            fb.private_dir(self.dir)
+
+    def test_dir_owned_by_someone_else_is_refused(self):
+        self.dir.mkdir(mode=0o700)
+        with mock.patch("os.getuid", return_value=os.getuid() + 1), self.assertRaises(ValueError):
+            fb.private_dir(self.dir)
+
 
 class Hook(Base):
     def test_shim_captures_and_is_silent(self):
@@ -332,6 +366,66 @@ class Hook(Base):
         self.assertLess(
             time.perf_counter() - started, 0.5
         )  # process start included; loose on purpose
+
+
+class HookConfigs(Base):
+    """The registered commands must never block a prompt (Codex blocks on exit 2)."""
+
+    CONFIGS = MappingProxyType(
+        {
+            "claude": ".claude/settings.json",
+            "codex": ".codex/hooks.json",
+            "agy": ".agents/hooks.json",
+        }
+    )
+
+    def command(self, agent):
+        found = []
+
+        def walk(node):
+            if isinstance(node, dict):
+                if "scripts/agent/feedback" in str(node.get("command", "")):
+                    found.append(node["command"])
+                for value in node.values():
+                    walk(value)
+            elif isinstance(node, list):
+                for value in node:
+                    walk(value)
+
+        walk(json.loads((ROOT / self.CONFIGS[agent]).read_text()))
+        self.assertEqual(len(found), 1, agent)
+        return found[0]
+
+    def run_command(self, agent, payload, cwd, env=None):
+        return subprocess.run(
+            ["sh", "-c", self.command(agent)],
+            input=json.dumps(payload),
+            cwd=cwd,
+            env={**os.environ, **self.env, **(env or {})},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    def test_every_command_swallows_failure(self):
+        for agent in self.CONFIGS:
+            self.assertTrue(self.command(agent).endswith("2>/dev/null || true"), agent)
+
+    def test_missing_script_or_repo_still_exits_zero_silently(self):
+        for agent, payload in (("claude", claude()), ("codex", claude()), ("agy", agy())):
+            done = self.run_command(
+                agent, payload, self.tmp.name, {"CLAUDE_PROJECT_DIR": self.tmp.name}
+            )
+            self.assertEqual((done.returncode, done.stdout, done.stderr), (0, "", ""), agent)
+        self.assertEqual(self.events(), [])
+
+    def test_commands_capture_from_a_repo_subdirectory(self):
+        for agent, payload in (("claude", claude()), ("codex", claude()), ("agy", agy())):
+            done = self.run_command(
+                agent, payload, ROOT / "scripts/agent", {"CLAUDE_PROJECT_DIR": str(ROOT)}
+            )
+            self.assertEqual((done.returncode, done.stdout, done.stderr), (0, "", ""), agent)
+        self.assertEqual(len(self.events()), 3)
 
 
 class Concurrency(Base):

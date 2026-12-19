@@ -92,7 +92,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -S \"${CLAUDE_PROJECT_DIR:-.}/scripts/agent/feedback\" capture claude",
+            "command": "python3 -S \"${CLAUDE_PROJECT_DIR:-.}/scripts/agent/feedback\" capture claude 2>/dev/null || true",
             "timeout": 5,
             "async": true
           }

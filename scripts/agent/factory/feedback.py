@@ -39,6 +39,7 @@ SYNTHETIC = (
     "<system_message",
     "[request interrupted",
     "caveat: the messages below",
+    "this session is being continued from a previous conversation",
 )
 SUBAGENT_KEYS = ("agent_id", "agent_type", "parent_session_id", "parentSessionId", "parentID")
 
@@ -62,9 +63,15 @@ _RULES: tuple[tuple[re.Pattern[str], str], ...] = tuple(
         ),
         (
             r"\b([\w-]*(?:secret|token|passw(?:or)?d|api[_-]?key|authorization|credential)[\w-]*)"
-            r"\s*[:=]\s*[^\s,;]+",
+            r"[\"']?\s*(?:[:=]|\bis\b)\s*[\"']?[^\s,;\"']+[\"']?",
             r"\1=[secret]",
             re.I,
+        ),
+        # Phone numbers: international (+), North American, and Egyptian mobile.
+        (
+            r"(?<![\w.])(?:\+\d[\d\s().-]{8,}\d|\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}|0?1[0125]\d{8})(?![\w])",
+            "[phone]",
+            0,
         ),
         (r"\b[A-Fa-f0-9]{32,}\b", "[token]", 0),
         (
@@ -118,8 +125,8 @@ def extract_turn(agent: str, payload: Mapping[str, Any]) -> Turn | None:
         child, root = payload.get("conversationId"), payload.get("rootConversationId")
         if payload.get("invocationNum") != 0 or not isinstance(child, str):
             return None
-        if root not in (None, "", child):
-            return None  # subagent or swarm worker: its "user" input is a brief
+        if root != child:
+            return None  # subagent, swarm worker, or unknown: never log a possible brief
         if payload.get("hookEventName", "PreInvocation") != "PreInvocation":
             return None
         text = _text(payload.get("lastUserInput"))
@@ -153,12 +160,15 @@ def feedback_dir(env: Mapping[str, str] | None = None) -> str:
 
 
 def private_dir(directory: str | os.PathLike[str]) -> None:
-    """Create `directory` mode 0700 (parents default), refusing a symlink."""
+    """Create `directory` mode 0700 (parents default); it must be our own real directory."""
     directory = os.fspath(directory)
     if os.path.islink(directory):
         raise ValueError("feedback dir must not be a symlink")
     os.makedirs(directory, mode=0o700, exist_ok=True)
-    if stat.S_IMODE(os.stat(directory).st_mode) != 0o700:
+    info = os.lstat(directory)  # lstat after makedirs: closes the check-then-create window
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid():
+        raise ValueError("feedback dir must be a real directory owned by this user")
+    if stat.S_IMODE(info.st_mode) != 0o700:
         os.chmod(directory, 0o700)
 
 
