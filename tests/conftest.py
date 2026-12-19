@@ -127,7 +127,7 @@ _SHARD_DURATIONS = Path(__file__).with_name("shard_durations.json")
 # Shard 1 also runs the static gates before pytest (ruff, mypy, pyright, import-linter and the
 # review-rate gate, about 3.5 minutes of wall clock), so it starts this many summed test seconds
 # behind: it takes that much less test time than the others and all jobs finish together.
-_SHARD_ONE_HEAD_START = 480.0
+_SHARD_ONE_HEAD_START = 430.0
 
 
 def _assign_files_to_shards(

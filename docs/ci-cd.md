@@ -1361,17 +1361,19 @@ The `indexnow` job tells IndexNow (Bing, Yandex and others) which public URLs to
 ## The test workflow (`ci.yml`): shards and coverage
 
 `ci.yml` is separate from `deploy.yml`. **Pull requests run the full suite, with
-coverage, on 3.14 only** (12 shards + `pre-commit` + `web` + `coverage` = 15
-jobs, under the public-repo limit of 20 concurrent jobs). 3.12 and 3.13 run the
+coverage, on 3.14 only** (11 shards + one `checks` job, which runs `pre-commit` and
+the `web` gates, = 12 jobs that start together, then `coverage`; under the
+public-repo limit of 20 concurrent jobs, which every other branch's runs also
+count against, so fewer jobs start sooner). 3.12 and 3.13 run the
 full suite on pushes to `develop` and `main`, nightly (`schedule`) and on
-`workflow_dispatch`; those runs use 36 shard jobs. The suite (about 28k tests) took 80 to 135 minutes as one
+`workflow_dispatch`; those runs use 33 shard jobs. The suite (about 28k tests) took 80 to 135 minutes as one
 serial `pytest` run, so the `test` job splits it:
 
-- **12 shards per Python** (`matrix.python-version` 3.12, 3.13, 3.14;
-  `matrix.shard` 1 to 12). Each job has its own `postgres:17` service and runs
+- **11 shards per Python** (`matrix.python-version` 3.12, 3.13, 3.14;
+  `matrix.shard` 1 to 11). Each job has its own `postgres:17` service and runs
   `pytest` under xdist (`-n`) for its slice only.
 - **How a test lands in a shard.** The job sets `LEMELY_TEST_SHARD=<i>/<n>`,
-  with `n` 12. `tests/conftest.py`
+  with `n` 11. `tests/conftest.py`
   (`pytest_collection_modifyitems`) assigns files to shards by a greedy
   longest-first split of the per-file run times in `tests/shard_durations.json`
   (a file missing from it weighs the mean; with no file every file weighs the
@@ -1413,7 +1415,7 @@ serial `pytest` run, so the `test` job splits it:
 Coverage is measured on **3.14 only**. A single shard covers only its slice,
 so no shard enforces the floor:
 
-1. Each of the 12 3.14 shards runs
+1. Each of the 11 3.14 shards runs
    `pytest -o addopts="-ra -q --strict-markers" --cov=lemely --cov-report=`
    with `COVERAGE_FILE=.coverage.shard-<i>`. It writes that data file and
    uploads it as artifact `coverage-shard-<i>` (kept 1 day). `-o addopts=...`
@@ -1440,8 +1442,9 @@ so no shard enforces the floor:
 coverage and the floor, and `--fast` runs it under xdist with coverage off.
 Neither sets `LEMELY_TEST_SHARD`.
 
-**Wall clock.** The 12 shard jobs run in parallel, each about 16 summed test
-minutes. The target is under 15 minutes from the first job starting to the
+**Wall clock.** The 11 shard jobs run in parallel, each about 9 minutes of pytest
+(3 workers) plus about 2 minutes of setup. Regenerate `tests/shard_durations.json`
+from a recent run's junit artifacts when the shards drift apart. The target is under 15 minutes from the first job starting to the
 last finishing, against the serial 82/116/134 minutes (3.12/3.13/3.14) it
 replaced. Time spent queued for a runner is not part of that: the repository's
 runner pool is shared with every other branch's CI. The `coverage` job adds

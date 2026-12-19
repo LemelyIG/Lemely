@@ -38,12 +38,12 @@ jobs:
         # every push to develop/main, nightly and on demand.
         python-version: ${{ fromJSON(github.event_name == 'pull_request' && '["3.14"]' || '["3.12", "3.13", "3.14"]') }}
         # The suite (28k tests) took 80-135 minutes serially. Each Python runs
-        # it as 12 shard jobs (tests/conftest.py assigns every test file to
+        # it as 11 shard jobs (tests/conftest.py assigns every test file to
         # exactly one shard, balanced by the stored durations) with xdist inside
-        # each job: a pull request is 12 + pre-commit + web + coverage = 15
+        # each job: a pull request is 11 + checks (pre-commit and web) = 12
         # jobs, under the 20-concurrent limit. Keep this list and the shard
-        # count in LEMELY_TEST_SHARD below (12) in step.
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+        # count in LEMELY_TEST_SHARD below (11) in step.
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
     env:
       # Coverage is measured on one interpreter only: 3.14, where it is
       # cheapest (sys.monitoring). The `coverage` job below combines the
@@ -165,7 +165,7 @@ jobs:
       # data file only. Keep the replacement in step with that addopts.
       - name: Pytest
         env:
-          LEMELY_TEST_SHARD: ${{ matrix.shard }}/12
+          LEMELY_TEST_SHARD: ${{ matrix.shard }}/11
           COVERAGE_FILE: .coverage.shard-${{ matrix.shard }}
         run: |
           if [ "$MEASURE_COVERAGE" = "true" ]; then
@@ -246,7 +246,10 @@ jobs:
           coverage combine .coverage.shard-*
           coverage report --skip-covered --show-missing --fail-under=70
 
-  pre-commit:
+  # pre-commit and the web gates share one job: a job fewer to wait for a runner on a busy
+  # repository (the pull-request run must start all its jobs at once), and together they take
+  # about 8 minutes, well inside the longest test shard.
+  checks:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -265,15 +268,8 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -e ".[dev,ui,web,db]"
-      - run: pre-commit run --all-files --show-diff-on-failure
-
-  web:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: web
-    steps:
-      - uses: actions/checkout@v4
+      - name: pre-commit
+        run: pre-commit run --all-files --show-diff-on-failure
 
       - name: Set up Node
         uses: actions/setup-node@v4
@@ -284,9 +280,11 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+        working-directory: web
 
       - name: Typecheck
         run: npm run typecheck
+        working-directory: web
 
       # A8 review fix (BLOCKING): this job previously ran typecheck/lint/
       # build only — `npm test` (`"test": "vitest run"`, package.json) was
@@ -297,11 +295,13 @@ jobs:
       # it is not a substitute for the real suite.
       - name: Unit tests
         run: npm test
+        working-directory: web
 
       # `npm run lint` now also runs `check:native` (packet A8) — see
       # web/package.json's own comment on that script.
       - name: Lint (oxlint + native invariants)
         run: npm run lint
+        working-directory: web
 
       # C4 (Task 11): `npm run check:copy` (scripts/check_copy.mjs) enforces
       # the no-em-dash, copy-friendly-tone rule on user-facing strings — run
@@ -310,12 +310,14 @@ jobs:
       # step keeps it that way going forward.
       - name: Copy gate
         run: npm run check:copy
+        working-directory: web
 
       # `npm run build` runs `vite build` via the `build` script, so npm's
       # `postbuild` convention fires `check:bundle` automatically once
       # `dist/` exists (packet A8) — no separate step needed here.
       - name: Build
         run: npm run build
+        working-directory: web
 
       # B7 (Task 12): no Playwright/e2e job exists anywhere in this repo's
       # CI today — `native-feel.spec.ts` and the rest of `web/e2e/` run
@@ -326,3 +328,4 @@ jobs:
       # than waiting on an e2e job that doesn't exist.
       - name: Installability check
         run: npm run check:installable
+        working-directory: web
