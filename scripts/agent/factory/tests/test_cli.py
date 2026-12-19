@@ -81,12 +81,11 @@ class CliTest(unittest.TestCase):
         self.assertGreaterEqual(self.heartbeat()["ts"], before)
 
     def test_a_failing_tick_is_logged_and_reported_not_fatal(self):
-        with mock.patch.object(
-            cli, "tick", side_effect=sqlite3.OperationalError("database is locked")
-        ):
-            code, _, err = self.call("run", "--once")
+        boom = sqlite3.OperationalError("database is locked")
+        with mock.patch.object(cli, "tick", side_effect=boom), self.assertLogs("factoryd") as logs:
+            code, _, _ = self.call("run", "--once")
         self.assertEqual(code, 1)
-        self.assertIn("tick failed: OperationalError", err)
+        self.assertIn("tick failed: OperationalError", logs.output[0])
         self.assertEqual(self.heartbeat()["error"], "OperationalError")
 
     def test_live_needs_the_host_env(self):
