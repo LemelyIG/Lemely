@@ -1,7 +1,8 @@
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
-import { ChangePaperForm, keepSheetOnListboxEscape, sessionMonthsFor, toSubjectOptions, validYear } from "@/components/scan/ChangePaperSheet"
+import { PaperPicker, sessionMonthsFor, toSubjectOptions } from "@/components/scan/PaperPicker"
+import { validYear } from "@/lib/scan/paperChoice"
 import { CheckPaper, shortSession } from "@/components/scan/CheckPaper"
 import { ThemedSelect, typeaheadIndex } from "@/components/scan/ThemedSelect"
 import { SharedFile } from "@/components/scan/SharedFile"
@@ -184,13 +185,13 @@ describe("CheckPaper", () => {
   })
 })
 
-describe("ChangePaperForm", () => {
+describe("PaperPicker", () => {
   const subjects = [
     { code: "0580", name: "Mathematics", papers: [{ number: 2 }, { number: 4 }] },
     { code: "0625", name: "Physics", papers: [{ number: 1 }] },
   ]
-  const form = (over: Partial<Parameters<typeof ChangePaperForm>[0]> = {}): string =>
-    renderToStaticMarkup(createElement(ChangePaperForm, { subjects, initial: null, onChosen: noop, pending: false, error: null, ...over }))
+  const form = (over: Partial<Parameters<typeof PaperPicker>[0]> = {}): string =>
+    renderToStaticMarkup(createElement(PaperPicker, { subjects, initial: null, onChosen: noop, onCancel: noop, kept: { count: 9, thumbs: [] }, pending: false, error: null, ...over }))
 
   it("shows all four pickers on one screen with a single Use this paper button", () => {
     const html = form()
@@ -248,10 +249,10 @@ describe("SharedFile", () => {
   })
 })
 
-describe("ChangePaperForm controls", () => {
+describe("PaperPicker controls", () => {
   const subjects = [{ code: "0580", name: "Mathematics", papers: [{ number: 2 }, { number: 4 }] }]
   it("renders no native select", () => {
-    const html = renderToStaticMarkup(createElement(ChangePaperForm, { subjects, initial: null, onChosen: noop, pending: false, error: null }))
+    const html = renderToStaticMarkup(createElement(PaperPicker, { subjects, initial: null, onChosen: noop, onCancel: noop, kept: { count: 9, thumbs: [] }, pending: false, error: null }))
     expect(html).not.toContain("<select")
     expect(html).toContain('aria-haspopup="listbox"')
   })
@@ -275,9 +276,9 @@ describe("ThemedSelect", () => {
   })
 })
 
-describe("ChangePaperForm retry", () => {
+describe("PaperPicker retry", () => {
   const render = (onRetry?: () => void): string =>
-    renderToStaticMarkup(createElement(ChangePaperForm, { subjects: [], initial: null, onChosen: noop, pending: false, error: null, onRetry }))
+    renderToStaticMarkup(createElement(PaperPicker, { subjects: [], initial: null, onChosen: noop, onCancel: noop, kept: { count: 9, thumbs: [] }, pending: false, error: null, onRetry }))
   it("offers Try again when the subject list is missing and a retry is wired", () => {
     expect(render(noop)).toContain("Try again")
     expect(render()).not.toContain("Try again")
@@ -289,19 +290,8 @@ describe("fix round", () => {
     { code: "0580", name: "Mathematics", papers: [{ number: 2 }, { number: 4 }] },
     { code: "0625", name: "Physics", papers: [{ number: 1 }] },
   ]
-  const form = (over: Partial<Parameters<typeof ChangePaperForm>[0]> = {}): string =>
-    renderToStaticMarkup(createElement(ChangePaperForm, { subjects, initial: null, onChosen: noop, pending: false, error: null, ...over }))
-
-  it("I1: Escape inside a listbox does not dismiss the sheet", () => {
-    let prevented = false
-    const inList = { target: { closest: (q: string) => (q === '[role="listbox"]' ? {} : null) }, preventDefault: () => { prevented = true } }
-    keepSheetOnListboxEscape(inList as unknown as Event)
-    expect(prevented).toBe(true)
-    prevented = false
-    const outside = { target: { closest: () => null }, preventDefault: () => { prevented = true } }
-    keepSheetOnListboxEscape(outside as unknown as Event)
-    expect(prevented).toBe(false)
-  })
+  const form = (over: Partial<Parameters<typeof PaperPicker>[0]> = {}): string =>
+    renderToStaticMarkup(createElement(PaperPicker, { subjects, initial: null, onChosen: noop, onCancel: noop, kept: { count: 9, thumbs: [] }, pending: false, error: null, ...over }))
 
   it("I2: loading shows a busy skeleton, never the failure alert", () => {
     const html = form({ subjects: [], loading: true })
@@ -334,11 +324,10 @@ describe("fix round", () => {
     expect(typeaheadIndex(o, "z", 0)).toBe(-1)
   })
 
-  it("paper code uses the display token and the fan mirrors in RTL with unique keys", () => {
+  it("paper code uses the display token", () => {
     const html = check({ thumbs: ["x", "x", "x"] })
     expect(html).toContain("text-display-lg")
     expect(html).not.toContain("text-4xl")
-    expect(html).toContain("rtl:rotate-4")
   })
 })
 
@@ -365,10 +354,10 @@ describe("sessionMonthsFor", () => {
   const cambridge = { code: "0580", name: "Mathematics", papers: [{ number: 1 }], sessionMonths: CAMBRIDGE }
   const form = (subjects: typeof pearson[], month: PaperChoice["sessionMonth"]) =>
     renderToStaticMarkup(
-      createElement(ChangePaperForm, {
+      createElement(PaperPicker, {
         subjects,
         initial: { subjectCode: subjects[0].code, paperNumber: 1, variant: 2, sessionMonth: month, sessionYear: 2019 },
-        onChosen: noop, pending: false, error: null,
+        onChosen: noop, onCancel: noop, kept: { count: 9, thumbs: [] }, pending: false, error: null,
       }),
     )
 
@@ -392,7 +381,7 @@ describe("toSubjectOptions", () => {
     expect(option.papers).toEqual([{ number: 1 }])
   })
 
-  it("does not throw when an older server sends no sessionMonths, and the sheet falls back to Cambridge's four", () => {
+  it("does not throw when an older server sends no sessionMonths, and the picker falls back to Cambridge's four", () => {
     // A new page can meet an old API during a rolling deploy: the field is simply absent.
     const [option] = toSubjectOptions([subject] as never)
     expect(option.sessionMonths).toBeUndefined()

@@ -4,6 +4,7 @@ import {
   attachMarkScheme,
   choosePaper,
   detectPaper,
+  discardUpload,
   getBatch,
   getMarkingProgress,
   getRecentUploads,
@@ -110,6 +111,11 @@ export function useChoosePaper() {
   return useMutation<DetectResult, Error, { paperId: string; choice: PaperChoice }>({
     mutationFn: ({ paperId, choice }) => choosePaper(paperId, choice),
   })
+}
+
+/** Removes the scan a re-send replaced. A failure is not shown: the old copy is left, as it was before this existed. */
+export function useDiscardUpload() {
+  return useMutation<void, Error, string>({ mutationFn: (paperId) => discardUpload(paperId) })
 }
 
 export function useRecentUploads(): UseQueryResult<RecentUploadList, Error> {

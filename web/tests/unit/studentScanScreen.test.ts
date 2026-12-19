@@ -20,7 +20,7 @@ const quiet = vi.hoisted(() => ({ mutate: () => undefined, isPending: false, isE
 vi.mock("@/lib/markingApi", () => ({ uploadStudentScan: h.upload, fetchMarkingPdf: async () => "blob:pdf" }))
 vi.mock("@/lib/hooks/useStudentApi", () => ({ useActiveUpload: () => ({ ...quiet, data: null }) }))
 vi.mock("@/lib/hooks/useMeApi", () => ({ useProfile: () => ({ data: { emailVerified: true } }) }))
-vi.mock("@/lib/hooks/useMarkingApi", () => ({ useDetectPaper: () => quiet, useChoosePaper: () => quiet, useAttachMarkScheme: () => quiet }))
+vi.mock("@/lib/hooks/useMarkingApi", () => ({ useDetectPaper: () => quiet, useChoosePaper: () => quiet, useDiscardUpload: () => quiet, useAttachMarkScheme: () => quiet }))
 vi.mock("@/lib/hooks/useBillingApi", () => ({ useBillingSummary: () => ({ ...quiet, data: null }) }))
 vi.mock("@/lib/meteredGate", () => ({ useMeteredGate: () => ({ block: null, retry: () => undefined }) }))
 vi.mock("@/components/billing/estimate-range", () => ({ EstimateRange: () => null }))
@@ -35,7 +35,6 @@ vi.mock("@/components/ui/toast", () => ({ useToast: () => ({ toast: () => undefi
 vi.mock("@/lib/pdf/assemblePages", () => ({ assemblePagesToPdf: async () => new File(["%PDF"], "scan.pdf", { type: "application/pdf" }) }))
 vi.mock("@/lib/scan/thumbHandoff", () => ({ stashThumbs: () => undefined, revokeUnlessStashed: (url: string) => URL.revokeObjectURL(url) }))
 vi.mock("@/components/scan/UploadSheet", () => ({ UploadSheet: () => null }))
-vi.mock("@/components/scan/ChangePaperSheet", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/components/scan/ChangePaperSheet")>()), ChangePaperSheet: () => null }))
 vi.mock("@/components/scan/MarkingStates", () => ({ MarkingStates: () => null }))
 vi.mock("@/components/scan/CameraStateScreen", () => ({ CameraStateScreen: () => null }))
 vi.mock("@/components/scan/ScannerCamera", async () => {

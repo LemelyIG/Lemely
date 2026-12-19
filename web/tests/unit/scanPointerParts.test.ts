@@ -20,15 +20,15 @@ const capture = (...pages: CapturedPage[]): CaptureState => ({ pages, retakeId: 
 async function review(coarse: boolean, state: CaptureState) {
   installPointer(dom, coarse)
   const calls = { edit: vi.fn(), remove: vi.fn() }
-  const view = await mount(dom, createElement(PagesReview, { capture: state, onBack: () => undefined, onEdit: calls.edit, onRemove: calls.remove, onAddPage: () => undefined, onNext: () => undefined }))
+  const view = await mount(dom, createElement(PagesReview, { capture: state, onBack: () => undefined, onEdit: calls.edit, onRemove: calls.remove, onAddPage: () => undefined, onNext: () => undefined, onMove: () => undefined, onSort: () => undefined, onUnsort: () => undefined, onPlace: () => undefined }))
   return { view, calls }
 }
 
 describe("PagesReview way on", () => {
-  const nextButton = (view: Mounted) => find(view.container, byText("button", "Next: check paper"))!
+  const nextButton = (view: Mounted) => find(view.container, byText("button", "Looks right"))!
   it("is enabled for clean pages and disabled while a send is pending", async () => {
     installPointer(dom, true)
-    const props = { capture: capture(page("ok", null)), onBack: () => undefined, onEdit: () => undefined, onRemove: () => undefined, onAddPage: () => undefined, onNext: () => undefined }
+    const props = { capture: capture(page("ok", null)), onBack: () => undefined, onEdit: () => undefined, onRemove: () => undefined, onAddPage: () => undefined, onNext: () => undefined, onMove: () => undefined, onSort: () => undefined, onUnsort: () => undefined, onPlace: () => undefined }
     const idle = await mount(dom, createElement(PagesReview, props))
     expect(nextButton(idle).attrs.has("disabled")).toBe(false)
     await idle.unmount()

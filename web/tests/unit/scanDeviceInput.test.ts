@@ -81,7 +81,7 @@ describe("teacher home: the same rule", () => {
 describe("desktop (fine pointer): no camera anywhere", () => {
   const fix = (): string => html(createElement(FixCrop, { page, pageNo: 1, onSave: noop, onRetake: noop, onDelete: noop, onBack: noop }))
   const review = (issue: CapturedPage["issue"]): string =>
-    html(createElement(PagesReview, { capture: { ...initialCapture, pages: [{ ...page, issue, edge: issue ? "top" : null }] }, onBack: noop, onEdit: noop, onRemove: noop, onAddPage: noop, onNext: noop }))
+    html(createElement(PagesReview, { capture: { ...initialCapture, pages: [{ ...page, issue, edge: issue ? "top" : null }] }, onBack: noop, onEdit: noop, onRemove: noop, onAddPage: noop, onNext: noop, onMove: noop, onSort: noop, onUnsort: noop, onPlace: noop }))
 
   it("Fix crop offers no Retake", () => {
     pointer(false)

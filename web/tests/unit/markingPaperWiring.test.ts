@@ -40,6 +40,36 @@ describe("MarkingPaper run controls", () => {
   })
 })
 
+describe("CorrectPaper removes the copy a re-send replaced", () => {
+  const send = correct.slice(correct.indexOf("async function sendPaperOnce"), correct.indexOf("async function onPhotos"))
+  const saved = send.slice(send.indexOf('send({ type: "sent", paperId })'), send.indexOf("} catch (err)"))
+  const failed = send.slice(send.indexOf("} catch (err)"))
+
+  it("reads the first copy's id before the send clears it, and removes only that one", () => {
+    expect(send.indexOf("const replaced = replacedCopy(flow)")).toBeGreaterThan(-1)
+    expect(send.indexOf("const replaced = replacedCopy(flow)")).toBeLessThan(send.indexOf('send({ type: "send" })'))
+    expect(saved).toContain("if (replaced && replaced !== paperId) discardUpload.mutate(replaced, {")
+  })
+
+  it("removes it only once the new copy is saved: a failed or queued send keeps the first as the only scan", () => {
+    expect(failed).not.toContain("discardUpload")
+    expect(saved.indexOf("discardUpload.mutate")).toBeGreaterThan(saved.indexOf('send({ type: "sent", paperId })'))
+  })
+
+  it("logs a failed removal and shows nothing: no toast, no error state, and the new copy is not held up", () => {
+    const line = saved.slice(saved.indexOf("discardUpload.mutate"), saved.indexOf("\n", saved.indexOf("discardUpload.mutate")))
+    expect(line).toContain('onError: (error) => reportClientError({ error, kind: "rejection" })')
+    expect(line).not.toMatch(/toast|setLocal|send\(/)
+    // Fire and forget: the new copy is named (and read, if there is no kept paper) whether or not this lands.
+    expect(saved.indexOf("discardUpload.mutate")).toBeLessThan(saved.indexOf("keepPaper.mutate"))
+    expect(saved).not.toContain("await discardUpload")
+  })
+
+  it("never deletes through the marked-paper route", () => {
+    expect(correct).not.toContain("useDeletePaper")
+  })
+})
+
 describe("CorrectPaper", () => {
   it("does not bounce back to the board when it was opened fresh", () => {
     const effect = correct.slice(correct.indexOf("K34"), correct.indexOf("K20"))
@@ -56,7 +86,13 @@ describe("CorrectPaper reload guard and offline save", () => {
     expect(correct.slice(correct.indexOf("await enqueueUpload") - 40, correct.indexOf("await enqueueUpload") + 400)).toContain("catch")
   })
   it("does not detect for an unverified email, which the server refuses", () => {
-    expect(correct).toContain("if (emailVerified) detectPaper.mutate(paperId")
+    // Both ways of naming the paper (read it, or name the kept one) sit inside the verified-email check.
+    const gate = correct.indexOf("if (emailVerified) {")
+    expect(gate).toBeGreaterThan(-1)
+    const after = correct.slice(gate, gate + 700)
+    expect(after).toContain("detectPaper.mutate(paperId")
+    expect(after).toContain("keepPaper.mutate(")
+    expect(correct.slice(0, gate)).not.toContain("detectPaper.mutate(paperId")
   })
   it("holds Yes, mark it while the mark scheme upload is in flight (see confirmControl.test.ts)", () => {
     expect(correct).toContain("schemePending={attachScheme.isPending}")

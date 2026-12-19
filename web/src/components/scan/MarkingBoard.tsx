@@ -63,18 +63,32 @@ function tileColumns(count: number, base: number, min: number, max: number): num
 /**
  * The student's own pages before marking starts: one numbered tile per page, filled with that page's
  * thumbnail as soon as the browser has drawn it (`null` until then).
+ *
+ * `fresh` holds the 0-based places of pages added since the paper was first checked: a ring, a soft halo
+ * and a New tag mark them until the student confirms. `dense` is the check screen's grid, five across.
  */
-export function PageTiles({ thumbs, total }: { thumbs: (string | null)[]; total?: number }) {
+export function PageTiles({ thumbs, total, fresh, dense = false }: { thumbs: (string | null)[]; total?: number; fresh?: ReadonlySet<number>; dense?: boolean }) {
   const missing = Math.max(0, (total ?? 0) - thumbs.length)
   const all = thumbs.length + missing
+  const cols = dense ? { "--tile-cols-phone": 5, "--tile-cols": 5 } : { "--tile-cols-phone": tileColumns(all, 4, 3, 5), "--tile-cols": tileColumns(all, 7, 4, 7) }
   return (
-    <div className="grid grid-cols-[repeat(var(--tile-cols-phone),minmax(0,1fr))] gap-2.5 tablet:grid-cols-[repeat(var(--tile-cols),minmax(0,1fr))]" style={{ "--tile-cols-phone": tileColumns(all, 4, 3, 5), "--tile-cols": tileColumns(all, 7, 4, 7) } as CSSProperties} aria-hidden>
-      {thumbs.map((src, i) => (
-        <span key={i} className="relative aspect-3/4 overflow-hidden rounded-inner bg-surface-container ring-1 ring-inset ring-outline-variant/60">
-          {src ? <img src={src} alt="" className="size-full object-cover object-top" /> : null}
-          <b className={`absolute bottom-1 start-1 grid min-w-5 place-items-center rounded-chip px-1 font-mono text-2xs font-semibold leading-5 ${src ? "bg-surface/85 text-on-surface" : "text-on-surface-variant"}`}>{i + 1}</b>
-        </span>
-      ))}
+    <div className={`grid grid-cols-[repeat(var(--tile-cols-phone),minmax(0,1fr))] tablet:grid-cols-[repeat(var(--tile-cols),minmax(0,1fr))] ${dense ? "gap-2 tablet:gap-3.5" : "gap-2.5"}`} style={cols as CSSProperties} aria-hidden>
+      {thumbs.map((src, i) => {
+        const isNew = fresh?.has(i) ?? false
+        const tile = (
+          <span className={`relative block aspect-3/4 overflow-hidden rounded-inner bg-surface-container ${isNew ? "ring-[3px] ring-inset ring-primary" : "ring-1 ring-inset ring-outline-variant/60"}`}>
+            {src ? <img src={src} alt="" className="size-full object-cover object-top" /> : null}
+            <b className={`absolute bottom-1 start-1 grid min-w-5 place-items-center rounded-chip px-1 font-mono text-2xs font-semibold leading-5 ${src ? "bg-surface/85 text-on-surface" : "text-on-surface-variant"}`}>{i + 1}</b>
+            {isNew ? <span className="absolute end-1 top-1 grid h-5 place-items-center rounded-chip bg-primary px-1.5 text-xs font-bold text-on-primary">New</span> : null}
+          </span>
+        )
+        return isNew ? (
+          <span key={i} className="relative block">
+            <span className="absolute -inset-1.5 rounded-tile bg-inverse-primary/35 motion-safe:animate-[lm-pulse_2.2s_ease-in-out_infinite]" />
+            {tile}
+          </span>
+        ) : <span key={i} className="block">{tile}</span>
+      })}
       {Array.from({ length: missing }, (_, i) => (
         <span key={`missing-${i}`} className="relative aspect-3/4 rounded-inner border-2 border-dashed border-error/50 bg-error-container/30">
           <b className="absolute bottom-1 start-1 grid min-w-5 place-items-center px-1 font-mono text-2xs font-semibold leading-5 text-on-error-container">{thumbs.length + i + 1}</b>

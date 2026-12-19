@@ -19,7 +19,7 @@ const page = (id: string, issue: CapturedPage["issue"] = null): CapturedPage => 
 const review = (pages: CapturedPage[], pending?: boolean): string => {
   const capture: CaptureState = { pages, retakeId: null, flash: 0 }
   return renderToStaticMarkup(
-    createElement(PagesReview, { capture, onBack: noop, onEdit: noop, onRemove: noop, onAddPage: noop, onNext: noop, nextLabel: "Send for marking", pending }),
+    createElement(PagesReview, { capture, onBack: noop, onEdit: noop, onRemove: noop, onAddPage: noop, onNext: noop, onMove: noop, onSort: noop, onUnsort: noop, onPlace: noop, nextLabel: "Send for marking", pending }),
   )
 }
 const buttons = (html: string): string[] => [...html.matchAll(/<button\b[^>]*>/g)].map((m) => m[0])
@@ -29,7 +29,8 @@ describe("PagesReview while a send is pending", () => {
   it("leaves every control live when nothing is sending", () => {
     const tags = buttons(review([page("a"), page("b")]))
     expect(tags.length).toBeGreaterThanOrEqual(5)
-    expect(tags.filter(isDisabled)).toEqual([])
+    // Only the arrows that would move a page past the first or last place are off: nothing else is.
+    expect(tags.filter((t) => isDisabled(t) && !/data-move=/.test(t))).toEqual([])
   })
 
   it("disables back, download, each page, Add page and Send, so nothing is sent twice or changes mid-send", () => {

@@ -38,6 +38,14 @@ export function choosePaper(paperId: string, choice: PaperChoice): Promise<Detec
   })
 }
 
+/**
+ * Remove a scan the student replaced by sending the pages again. The server removes only a scan no marking run
+ * has claimed: a marked paper or one being marked is a 409, and this is never how a marked paper is deleted.
+ */
+export function discardUpload(paperId: string): Promise<void> {
+  return request<void>(`/student/uploads/${enc(paperId)}`, { method: "DELETE" })
+}
+
 /** Attach the student's own mark scheme to a scan already sent: no second upload. */
 export function attachMarkScheme(paperId: string, file: File): Promise<DetectResult> {
   const form = new FormData()
