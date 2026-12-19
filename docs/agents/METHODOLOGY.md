@@ -120,7 +120,7 @@ Written by the lead at every phase change and before any compaction.
 
 ### 4.3 Pushed status (replaces "progress?")
 - status is pushed at every phase change, whenever something waits on you, and hourly during active work.
-- Format: one table with lane, state, PR, CI and blocker.
+- Format: one table with lane, state, PR, CI and blocker. Answer "progress?", "status" or task-list requests with the same table plus one next-step line, never prose.
 - ask **immediately, one at a time**, as soon as a decision blocks work, with lettered options and a recommendation. Lanes that don't depend on the decision keep running.
 - TaskList shows only open + in-progress.
 

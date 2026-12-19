@@ -1,6 +1,6 @@
 # Agent recovery runbook
 
-Run commands from the initiative's checkout. Recovery uses the current worktree and main checkout to find `.superpowers/sdd/<initiative>/STATE.md`; keep that file current, especially before compaction. The lead reconciles Git, PRs and affected external state before repeating interrupted side effects, and honors existing approvals.
+Run commands from the initiative's checkout. Recovery uses the current worktree and main checkout to find `.superpowers/sdd/<initiative>/STATE.md`; keep that file current, especially before compaction. The lead reconciles Git, PRs and affected external state before repeating interrupted side effects, and honors existing approvals. After a crash, interruption or compaction the lead continues the unfinished work in STATE.md without waiting for the user to say "resume" or "try again"; a new user request in the same message comes first.
 
 ## Select an initiative
 
