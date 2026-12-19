@@ -12,6 +12,24 @@
       "checked_on": "2026-12-08"
     },
     {
+      "stem": "0620_s20_ms_33",
+      "reason": "Mark scheme for May/June 2020 paper 33 was never published: the June 2020 series ran no variant 33 for 0620.",
+      "checked": [
+        "pastpapers.papacambridge.com: 404; its 0620 May/June 2020 page lists no variant 33",
+        "papers.xtremepape.rs: not in the 0620 listing"
+      ],
+      "checked_on": "2026-12-12"
+    },
+    {
+      "stem": "0620_s20_qp_33",
+      "reason": "Question paper for May/June 2020 paper 33 was never published: the June 2020 series ran no variant 33 for 0620.",
+      "checked": [
+        "pastpapers.papacambridge.com: 404; its 0620 May/June 2020 page lists no variant 33",
+        "papers.xtremepape.rs: not in the 0620 listing"
+      ],
+      "checked_on": "2026-12-12"
+    },
+    {
       "stem": "0625_s20_ms_33",
       "reason": "Mark scheme for May/June 2020 paper 33 is not on any fetched source.",
       "checked": [
