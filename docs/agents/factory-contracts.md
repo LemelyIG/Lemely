@@ -221,6 +221,27 @@ Written by `factoryd status` to `~/.local/state/lemely/factory/status.json`, wit
 | `now`, `next`, `feed.text` | plain words, ≤80 chars, from tool names, lane events and STATE "Next step"; never transcript text |
 | `quota` | groups only, no account names |
 
+Optional display fields (additive, `v` stays `1`; a reader treats an absent field as "omit that element"; every text is plain words ≤80 chars, never transcript or repo text; a writer that cannot fill a field leaves it out):
+
+| Path | Field | Meaning |
+|---|---|---|
+| `initiatives[]` | `name` | display name, e.g. `Software factory` |
+| `initiatives[].phases[]` | `later` | text for a phase not started, e.g. `Starts after Phase 0` |
+| `…phases[].lanes[]` | `exit` | the lane's exit criterion, shown as a tooltip |
+| `…phases[].lanes[]` | `review` | `approved`\|`in_progress`\|`stalled` |
+| `…phases[].lanes[]` | `ci_jobs` | `{"done": 9, "total": 14}` while `ci` is `running` |
+| `…phases[].lanes[]` | `held`, `blocked_on` | `held` true when the owner held it; `blocked_on` a `waiting_on_you[].id` |
+| `agents[]` | `role` | `Lead`\|`Author`\|`Reviewer` |
+| `agents[]` | `tier` | e.g. `T2 Opus` |
+| `agents[]` | `nudged_at` | UTC ISO-8601 of the last nudge |
+| `waiting_on_you[]` | `initiative`, `lane` | ids the item belongs to |
+| `waiting_on_you[]` | `context`, `since`, `from` | one-sentence context, UTC ISO-8601 raised at, asker (e.g. `Lead · Software factory`) |
+| `waiting_on_you[].options[]` | object form | `{"k":"A","t":"Merge into develop","d":"One-line consequence.","link":false}`; a bare string stays valid |
+| `health` | `retries_24h`, `last_retry` | count and one plain sentence |
+| `health.quota[]` | `label`, `left_pct` | display name (`Claude`) and integer percent left of the tightest window |
+| `feed[]` | `kind`, `lane`, `by` | one of `merge ci-pass ci-run ci-fail review ask pr retry restart stall stop pause answer`; lane id; sender label |
+| `prs[]` | `url` | the GitHub URL |
+
 ## 8. Feedback events (P1.7)
 
 File `~/.local/share/lemely/feedback/events.jsonl` (dir 0700, file 0600), one JSON per line, appended with `O_APPEND`. Typed owner turns only: agy `PreInvocation` with `invocationNum==0` and root conversation only; Claude/Codex `UserPromptSubmit`; OpenCode `prompt`. Hooks are async, <50 ms.
