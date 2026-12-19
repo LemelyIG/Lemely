@@ -487,7 +487,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "arrangement: regular / in rows (1)",
+              "point": "arrangement: regular / in rows",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -505,7 +505,7 @@
             },
             {
               "id": "p2",
-              "point": "motion: vibrate (1)",
+              "point": "motion: vibrate",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
