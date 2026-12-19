@@ -344,6 +344,33 @@ class ResumeTest(unittest.TestCase):
         self.assertEqual(seen, [("started", "resuming", None)])
         self.assertEqual(self.scalar("SELECT result FROM resumes"), "ok")
 
+    def test_live_without_an_adapter_requeues_the_session(self):
+        self.stop()
+        record = self.process(None)[0]
+        self.assertEqual(record["reason"], "no_adapter")
+        self.assertEqual((self.session().state, self.session().due_at), ("stopped", LATER + 600))
+        self.assertEqual(self.scalar("SELECT COUNT(*) FROM resumes"), 0)
+        self.assertEqual(self.process(None, now=LATER + 599), [])
+        adapter = FakeAdapter("agy")  # adapters ship: the session is picked up again
+        self.assertEqual(self.process(adapter, now=LATER + 600)[0]["would_action"], "resume")
+
+    def test_dry_run_without_an_adapter_does_not_requeue(self):
+        self.stop()
+        self.process(None, live=False)
+        self.assertIsNone(self.session().due_at)
+
+    def test_saving_state_resuming_stamps_updated_at(self):
+        self.stop()
+        seen = []
+
+        class Spy(FakeAdapter):
+            def resume(inner, session, prompt):
+                seen.append(self.session().updated_at)
+                return super().resume(session, prompt)
+
+        self.process(Spy("agy"), now=LATER)
+        self.assertEqual(seen, [LATER])
+
     def test_crash_during_resume_neither_repeats_nor_undercounts(self):
         self.stop()
 

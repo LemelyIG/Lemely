@@ -34,6 +34,7 @@ FRESH_GAP, FRESH_TOKENS = 3600, 200_000
 MAX_RESUMES_PER_TICK = 3  # a stale burst (daemon was down) must not fan out
 STARTED_STALE = 600  # a write-ahead 'started' row older than this was interrupted
 LOCKED_RETRY = 120
+NO_ADAPTER_RETRY = 600  # live without an adapter: re-queue until adapters ship (P1.2)
 USER_STOP_KINDS = frozenset({"agy.user_cancel", "codex.interrupt"})
 NOPROGRESS_KINDS = frozenset({"stop.noprogress", "claude.stop_noprogress"})
 # Claude user interrupts emit no spool event: resume Claude only on an explicit error/quota notice.
@@ -423,7 +424,7 @@ def _decide(
     if turns >= BREAKER_TURNS:
         return Plan("block", "no_progress", "blocked", page=True), None
     if adapter is None:
-        return Plan("wait", "no_adapter", s.state), None
+        return Plan("wait", "no_adapter", s.state, now + NO_ADAPTER_RETRY), None
     info = adapter.probe(s)
     if not info.exists:
         return Plan("block", "session_missing", "blocked", result="failed"), info
@@ -475,7 +476,7 @@ def _act(
         # Dry-run decides and records but changes nothing else: no budget, breaker, state or page.
         result = "dry_run" if plan.action == "resume" else None
         page = False
-        if plan.action in ("block", "resume"):
+        if plan.action in ("block", "resume") or plan.reason == "no_adapter":
             state, due = "stopped", None
     with db.txn(conn):
         if result:
@@ -517,7 +518,9 @@ def _resume(
             (s.agent, s.session_id, plan.turns, plan.turns),
         )
         sig = plan.sig or s.progress_sig
-        db.save_session(conn, s._replace(state="resuming", due_at=None, progress_sig=sig))
+        db.save_session(
+            conn, s._replace(state="resuming", due_at=None, progress_sig=sig, updated_at=now)
+        )
     try:
         result = adapter.resume(s, prompt)
     except Exception as exc:
