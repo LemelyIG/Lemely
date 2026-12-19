@@ -1360,8 +1360,11 @@ The `indexnow` job tells IndexNow (Bing, Yandex and others) which public URLs to
 
 ## The test workflow (`ci.yml`): shards and coverage
 
-`ci.yml` is separate from `deploy.yml` and runs on every pull request and on
-pushes to `main`. The suite (about 27k tests) took 80 to 135 minutes as one
+`ci.yml` is separate from `deploy.yml`. **Pull requests run the full suite, with
+coverage, on 3.14 only** (8 shards + `pre-commit` + `web` + `coverage` = 11
+jobs, under the public-repo limit of 20 concurrent jobs). 3.12 and 3.13 run the
+full suite on pushes to `develop` and `main`, nightly (`schedule`) and on
+`workflow_dispatch`; those runs use all 16 shard jobs. The suite (about 27k tests) took 80 to 135 minutes as one
 serial `pytest` run, so the `test` job splits it:
 
 - **4 shards on 3.12 and 3.13, 8 on 3.14 = 16 jobs** (`matrix.python-version`
@@ -1370,8 +1373,12 @@ serial `pytest` run, so the `test` job splits it:
   `pytest` under xdist (`-n`) for its slice only.
 - **How a test lands in a shard.** The job sets `LEMELY_TEST_SHARD=<i>/<n>`,
   with `n` 4, or 8 on 3.14. `tests/conftest.py`
-  (`pytest_collection_modifyitems`) keeps a test when
-  `crc32(<repo-relative file path>) % n == i - 1`, so every test **file** is in
+  (`pytest_collection_modifyitems`) assigns files to shards by a greedy
+  longest-first split of the per-file run times in `tests/shard_durations.json`
+  (a file missing from it weighs the mean; with no file every file weighs the
+  same). Regenerate it from the `junit-<python>-<shard>` artifacts every test
+  job uploads: `gh run download <id> -p 'junit-3.14-*' -D /tmp/junit && python
+  scripts/ci_shard_durations.py /tmp/junit`. Every test **file** is in
   exactly one shard, a file's module and class fixtures are never split
   across jobs, and the slices together run every test once. The shard
   count is written in `ci.yml` twice: the `shard` list (with its `include`
@@ -1392,8 +1399,9 @@ serial `pytest` run, so the `test` job splits it:
   shards, which halves each job's tests, run time and coverage data. If
   3.12/3.13 start losing runners the same way, lower `XDIST_WORKERS` for them
   too, or give them the same 8 shards.
-- **Poppler** (`pdftotext`, used by the fin4 mark-scheme input tests) installs
-  with up to 3 attempts, each running `apt-get update` first, because a fresh
+- **Poppler** (`pdftotext`, used by the fin4 mark-scheme input tests) is used
+  as is if already on the runner; otherwise it installs without `apt-get
+  update` first, then falls back to up to 3 attempts that each run it, because a fresh
   runner image once failed with "Unable to locate package poppler-utils".
 
 ### Coverage and the 70% floor

@@ -16,10 +16,10 @@ shell's exported vars (if any) still apply, exactly as in CI.
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import sys
-import zlib
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -103,9 +103,10 @@ def pytest_configure(config: pytest.Config) -> None:
 
 # CI splits the suite across parallel jobs with `LEMELY_TEST_SHARD=<i>/<n>`
 # (1-based, see .github/workflows/ci.yml). Each test FILE lands in exactly one
-# shard, chosen by a stable hash of its repo-relative path, so the n shards
-# together run every test exactly once and a file's module/class fixtures are
-# never split across jobs. Unset (every local run) keeps the whole suite.
+# shard, chosen to balance the per-file run times in tests/shard_durations.json
+# (regenerate with scripts/ci_shard_durations.py), so the n shards together run
+# every test exactly once and a file's module/class fixtures are never split
+# across jobs. Unset (every local run) keeps the whole suite.
 #
 # A malformed value is refused rather than ignored: a shard that silently ran
 # everything would only be slow, but one that silently ran nothing would be a
@@ -122,16 +123,47 @@ def _shard_from_env() -> tuple[int, int] | None:
     return int(index), int(total)
 
 
+_SHARD_DURATIONS = Path(__file__).with_name("shard_durations.json")
+
+
+def _assign_files_to_shards(
+    files: list[str], total: int, durations: dict[str, float]
+) -> dict[str, int]:
+    """Map every file to a 0-based shard, balancing the summed ``durations``.
+
+    Longest-processing-time greedy: heaviest file first onto the lightest shard. A file
+    missing from ``durations`` (new since the file was last regenerated) weighs the mean
+    of the known ones, so new files spread out rather than pile onto one shard. The result
+    depends only on the file list and the durations, so every shard process computes the
+    same assignment and each file lands in exactly one shard. With no durations at all
+    every file weighs the same, i.e. an even file count per shard.
+    """
+    known = [durations[f] for f in files if f in durations]
+    default = sum(known) / len(known) if known else 1.0
+    weight = {f: durations.get(f, default) for f in files}
+    loads = [0.0] * total
+    assignment: dict[str, int] = {}
+    for file in sorted(files, key=lambda f: (-weight[f], f)):
+        lightest = min(range(total), key=lambda i: (loads[i], i))
+        assignment[file] = lightest
+        loads[lightest] += weight[file]
+    return assignment
+
+
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
     shard = _shard_from_env()
     if shard is None:
         return
     index, total = shard
+    durations: dict[str, float] = (
+        json.loads(_SHARD_DURATIONS.read_text()) if _SHARD_DURATIONS.exists() else {}
+    )
+    relative_of = {id(item): item.path.relative_to(config.rootpath).as_posix() for item in items}
+    assignment = _assign_files_to_shards(sorted(set(relative_of.values())), total, durations)
     kept: list[pytest.Item] = []
     dropped: list[pytest.Item] = []
     for item in items:
-        relative = item.path.relative_to(config.rootpath).as_posix()
-        mine = zlib.crc32(relative.encode()) % total == index - 1
+        mine = assignment[relative_of[id(item)]] == index - 1
         (kept if mine else dropped).append(item)
     if dropped:
         config.hook.pytest_deselected(items=dropped)

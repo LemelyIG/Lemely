@@ -2,12 +2,19 @@ name: ci
 
 on:
   push:
-    branches: [main]
+    branches: [main, develop]
   pull_request:
+  # The full 3.12/3.13 matrix does not run on pull requests (see the matrix
+  # below); this keeps it exercised daily, and `workflow_dispatch` runs it on demand.
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # Only a pull request's superseded run is worth cancelling; a push to develop
+  # or main keeps its result so a red commit can be found.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -25,7 +32,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.12", "3.13", "3.14"]
+        # Pull requests run the full suite, with coverage, on 3.14 only: that
+        # keeps the PR check under the 20-concurrent-job limit of a public
+        # repository and well under 15 minutes. 3.12 and 3.13 run the full suite on
+        # every push to develop/main, nightly and on demand.
+        python-version: ${{ fromJSON(github.event_name == 'pull_request' && '["3.14"]' || '["3.12", "3.13", "3.14"]') }}
         # The suite (16k+ tests) took 80-135 minutes serially. Each Python now
         # runs it as 4 shard jobs (tests/conftest.py assigns every test file to
         # exactly one shard) with xdist inside each job. 3.14 is the coverage
@@ -48,6 +59,9 @@ jobs:
       # cheapest (sys.monitoring). The `coverage` job below combines the four
       # shards and enforces the 70% floor from pyproject.toml.
       MEASURE_COVERAGE: ${{ matrix.python-version == '3.14' }}
+      # sys.monitoring core: far cheaper than the default tracer, and branch
+      # measurement is supported on 3.14 (pyproject.toml sets branch = true).
+      COVERAGE_CORE: sysmon
       # xdist workers per shard. The coverage legs run 2: with `-n auto` (4
       # workers, each with its own test DB, plus coverage) three of the four
       # 3.14 shards lost their runner mid-pytest ("runner has received a
@@ -91,6 +105,14 @@ jobs:
       # usable after `apt-get update`). Each attempt refreshes the lists first.
       - name: Install Poppler
         run: |
+          if command -v pdftotext >/dev/null; then
+            exit 0
+          fi
+          # The runner image's package lists are usually current: try the install
+          # alone first and refresh the lists only if that fails (saves the update).
+          if sudo apt-get install -y --no-install-recommends poppler-utils; then
+            exit 0
+          fi
           for attempt in 1 2 3; do
             if sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils; then
               exit 0
@@ -157,12 +179,24 @@ jobs:
           COVERAGE_FILE: .coverage.shard-${{ matrix.shard }}
         run: |
           if [ "$MEASURE_COVERAGE" = "true" ]; then
-            pytest -n "$XDIST_WORKERS" --durations=20 \
+            pytest -n "$XDIST_WORKERS" --dist worksteal --durations=20 \
+              --junitxml="junit-${{ matrix.python-version }}-${{ matrix.shard }}.xml" \
               -o addopts="-ra -q --strict-markers" \
               --cov=lemely --cov-report=
           else
-            pytest -n "$XDIST_WORKERS" --durations=20 --no-cov
+            pytest -n "$XDIST_WORKERS" --dist worksteal --durations=20 --no-cov \
+              --junitxml="junit-${{ matrix.python-version }}-${{ matrix.shard }}.xml"
           fi
+
+      # Per-test timings, to rebalance tests/shard_durations.json.
+      - name: Upload junit timings
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: junit-${{ matrix.python-version }}-${{ matrix.shard }}
+          path: junit-${{ matrix.python-version }}-${{ matrix.shard }}.xml
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Upload coverage data
         if: env.MEASURE_COVERAGE == 'true'
