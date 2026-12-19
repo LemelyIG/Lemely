@@ -205,10 +205,13 @@ _WIDENED_TOTAL_MESSAGE = (
 
 #: #288: an inline image's ``BI`` operator, as a whole token of a content stream.
 _INLINE_BI_RE = re.compile(rb"(?<![^\s\x00\[\]<>(){}/%])BI(?=[\s\x00/])")
-#: Its ``ID`` operator, which ends the inline dictionary.
-_INLINE_ID_RE = re.compile(rb"(?<![^\s\x00\]>)])ID(?=[\s\x00])")
-#: How far past ``BI`` its dictionary is looked for.
-_INLINE_DICT_WINDOW = 4096
+#: What ends or hides the inline dictionary as a content lexer reads it: a
+#: ``%`` comment, a ``(`` literal string, or the ``ID`` operator itself.
+_INLINE_DICT_STOP_RE = re.compile(rb"%|\(|(?<![^\s\x00\]>)])ID(?=[\s\x00])")
+#: The end of a ``%`` comment.
+_EOL_RE = re.compile(rb"[\r\n]")
+#: What changes a literal string's nesting: a paren or an escape.
+_STRING_STOP_RE = re.compile(rb"[()\\]")
 #: A size key of an inline dictionary, abbreviated or not, and its number.
 _INLINE_SIZE_RE = re.compile(
     rb"/(W|Width|H|Height|Columns|Rows)(?![^\s\x00/\[\]<>()%])\s*([-+]?\d*\.?\d+)"
@@ -216,16 +219,64 @@ _INLINE_SIZE_RE = re.compile(
 _INLINE_KEYS = {b"W": "w", b"Width": "w", b"H": "h", b"Height": "h", b"Columns": "c", b"Rows": "r"}
 
 
+def _string_end(content: bytes, at: int) -> int:
+    """Where the literal string opened just before ``at`` closes, or the end of ``content``."""
+    depth = 1
+    while True:
+        stop = _STRING_STOP_RE.search(content, at)
+        if stop is None:
+            return len(content)
+        char = stop.group()
+        if char == b"\\":
+            at = stop.end() + 1
+            continue
+        depth += 1 if char == b"(" else -1
+        at = stop.end()
+        if depth == 0:
+            return at
+
+
+def _inline_dict(content: bytes, at: int) -> tuple[bytes, int]:
+    """The inline dictionary starting at ``at``: (its text, where scanning resumes).
+
+    Read as a content lexer reads it, with no length limit: an ``ID``
+    inside a ``%`` comment or a literal string does not end it, and a
+    comment is whitespace (``/W %x`` then ``100000`` on the next line is
+    ``/W 100000``), so comments are dropped from the text. With no ``ID``
+    at all, the rest of ``content`` is the dictionary.
+    """
+    parts: list[bytes] = []
+    while True:
+        stop = _INLINE_DICT_STOP_RE.search(content, at)
+        if stop is None:
+            parts.append(content[at:])
+            return b" ".join(parts), len(content)
+        parts.append(content[at : stop.start()])
+        token = stop.group()
+        if token == b"%":
+            eol = _EOL_RE.search(content, stop.end())
+            at = eol.end() if eol else len(content)
+        elif token == b"(":
+            at = _string_end(content, stop.end())
+            parts.append(content[stop.start() : at])
+        else:
+            return b" ".join(parts), stop.end()
+
+
 def _check_inline_images(content: bytes, *, page_index: int) -> None:
-    """Judge each inline image (``BI ... ID``) in a content stream by its declared size (#288).
+    """Judge each inline image (``BI ... ID``) in content by its declared size (#288).
 
     An inline image is decoded at its dictionary's ``/W`` x ``/H``, widened
     by any ``/DecodeParms /Columns`` and ``/Rows`` as an image object is
     (#287), and ``get_images`` never lists one. Each is held to the colour
-    cap: its colour space and filters are not read, so none is widened. A
-    ``BI`` with no ``ID`` within :data:`_INLINE_DICT_WINDOW` bytes is not an
-    inline image a renderer would draw, and is skipped; a size that is not
-    a number counts as 0, as a renderer refuses it.
+    cap: its colour space and filters are not read, so none is widened. The
+    dictionary runs to its ``ID`` however far away (:func:`_inline_dict`),
+    and every size key in it counts, strings included: a renderer's lexer
+    has no length limit, and over-reading only refuses.
+    A size that is not a number counts as 0, as a renderer refuses it.
+    Scanning resumes just past ``ID``, not past the image data: a renderer
+    may size the data from the dictionary and run what follows, so a
+    ``BI`` inside the data is judged too.
     """
     cap = decode_pixel_cap("RGB")
     at = 0
@@ -233,13 +284,9 @@ def _check_inline_images(content: bytes, *, page_index: int) -> None:
         begin = _INLINE_BI_RE.search(content, at)
         if begin is None:
             return
-        window = content[begin.end() : begin.end() + _INLINE_DICT_WINDOW]
-        end = _INLINE_ID_RE.search(window)
-        if end is None:
-            at = begin.end()
-            continue
+        text, at = _inline_dict(content, begin.end())
         sizes = {"w": 0, "h": 0, "c": 0, "r": 0}
-        for match in _INLINE_SIZE_RE.finditer(window[: end.start()]):
+        for match in _INLINE_SIZE_RE.finditer(text):
             key = _INLINE_KEYS[match.group(1)]
             try:
                 sizes[key] = max(sizes[key], int(float(match.group(2))))
@@ -247,7 +294,8 @@ def _check_inline_images(content: bytes, *, page_index: int) -> None:
                 continue
         pixels = max(sizes["w"], sizes["c"]) * max(sizes["h"], sizes["r"])
         _refuse_over(pixels, cap, page_index=page_index)
-        at = begin.end() + end.end()
+        if at >= len(content):
+            return
 
 
 def _decoded_size_up_to(doc: pymupdf.Document, xref: int, limit: int) -> int:
@@ -377,6 +425,11 @@ class _PageWalk:
     image_seen: set[int] = field(default_factory=set)
     annot_seen: set[int] = field(default_factory=set)
     deferred: dict[int, list[int]] = field(default_factory=dict)
+    #: #288: the page's ``/Contents`` streams in order, and each one's decoded
+    #: bytes once counted. A renderer runs them as one stream, so an inline
+    #: image may start in one and end in the next (:func:`_check_page_contents`).
+    contents: tuple[int, ...] = ()
+    content_parts: dict[int, bytes] = field(default_factory=dict)
 
 
 def _key(doc: pymupdf.Document, xref: int, key: str) -> tuple[str, str]:
@@ -470,6 +523,23 @@ def _count_stream(doc: pymupdf.Document, xref: int, walk: _PageWalk) -> None:
         raise
     budget.page_total += len(content)
     _check_inline_images(content, page_index=walk.page_index)
+    if len(walk.contents) > 1 and xref in walk.contents:
+        walk.content_parts[xref] = content
+
+
+def _check_page_contents(walk: _PageWalk) -> None:
+    """Judge the inline images of the page's ``/Contents`` joined, as a renderer runs them (#288).
+
+    Each stream was judged alone too (:func:`_count_stream`), which also
+    covers it run as a form; joined, ``BI`` at the end of one and ``ID`` at
+    the start of the next are one image. The parts are within the page's
+    content budget.
+    """
+    if len(walk.contents) < 2:
+        return
+    joined = b"\n".join(walk.content_parts.get(xref, b"") for xref in walk.contents)
+    walk.content_parts.clear()
+    _check_inline_images(joined, page_index=walk.page_index)
 
 
 def _count_font_stream(doc: pymupdf.Document, xref: int, walk: _PageWalk) -> None:
@@ -1752,8 +1822,10 @@ def _check_page(
                     _MALFORMED_STRUCTURE_MESSAGE.format(page=page_index + 1), reason="malformed"
                 )
             start.append((xref, "any"))
+        walk.contents = tuple(xref for xref, _ in start)
         start.extend(ref for holder in holders for ref in _resources_refs(doc, holder))
         _walk_resource_graph(doc, start, walk)
+        _check_page_contents(walk)
         _walk_annotations(doc, page_xref, walk)
     except ScanRejectedError:
         raise

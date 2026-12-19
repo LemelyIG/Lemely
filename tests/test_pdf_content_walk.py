@@ -2192,6 +2192,36 @@ class InlineImageTests(unittest.TestCase):
         ):
             check_pdf_page_content(doc, 0)
 
+    def test_a_dictionary_padded_past_any_window_is_still_read(self) -> None:
+        """Review: a lexer has no dictionary length limit, so 8 KiB of
+        whitespace and comments between ``BI`` and ``ID`` hides nothing."""
+        padding = b" " * 4096 + b"% a comment\n" * 400
+        self._refused(_inline_image_page(_inline(b"/W 12600 /H 12600" + padding + b"/CS /RGB")))
+        self._refused(_inline_image_page(_inline(padding + b"/W 12600 /H 12600 /CS /RGB")))
+
+    def test_comments_neither_end_the_dictionary_nor_split_a_key_from_its_value(self) -> None:
+        self._refused(_inline_image_page(_inline(b"% ID \n/W 12600 /H 12600 /CS /RGB")))
+        self._refused(_inline_image_page(_inline(b"/W %x\n12600 /H % y\n 12600 /CS /RGB")))
+        self._refused(_inline_image_page(_inline(b"/Fake (a ID b) /W 12600 /H 12600 /CS /RGB")))
+
+    def test_an_inline_image_split_across_two_contents_streams_is_refused(self) -> None:
+        """Review: a renderer runs a page's ``/Contents`` array as one stream,
+        so ``BI`` ending one stream and ``ID`` starting the next are one image."""
+        data = assemble_pdf(
+            [
+                *_CATALOG_AND_PAGES_U8,
+                b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents [4 0 R 5 0 R] >>",
+                pdf_stream(b"", b"q 10 0 0 10 0 0 cm BI /W 12600 /H"),
+                pdf_stream(b"", b"12600 /CS /RGB /BPC 8 ID \x00\x00\x00 EI Q"),
+            ]
+        )
+        self._refused(data)
+        with (
+            pymupdf.open(stream=data, filetype="pdf") as doc,  # type: ignore[no-untyped-call]
+            self.assertRaises(ScanTooLargeError),
+        ):
+            check_pdf_page_content(doc, 0)
+
     def test_small_inline_images_and_lookalike_bytes_pass(self) -> None:
         check_scan_bytes(_inline_image_page(_inline(b"/W 3 /H 1 /CS /G /BPC 8")))
         # A string that spells BI, and bytes that are not an inline image.
