@@ -96,6 +96,10 @@ def run(args: argparse.Namespace) -> int:
         except Exception as exc:
             error = type(exc).__name__
             logging.getLogger("factoryd").error("tick failed: %s", error)
+        if args.admit:  # shadow admission (P1.9): writes decisions_shadow only, never raises
+            from . import admit
+
+            admit.tick(conn)
         heartbeat(live, len(decisions), error)
         print(f"tick: {len(decisions)} decision(s), {'live' if live else 'dry-run'}", flush=True)
         if args.once:
@@ -134,6 +138,7 @@ def parser() -> argparse.ArgumentParser:
     cmd = sub.add_parser("run", help="main loop")
     cmd.add_argument("--live", action="store_true", help="act (needs LEMELY_RECOVERY_HOST=1)")
     cmd.add_argument("--once", action="store_true", help="one tick, then exit")
+    cmd.add_argument("--admit", action="store_true", help="also run a shadow admission tick (P1.9)")
     cmd.set_defaults(func=run)
     sub.add_parser("ingest", help="spool to events once").set_defaults(func=ingest)
     breaker = sub.add_parser("breaker", help="circuit breaker").add_subparsers(
@@ -150,5 +155,8 @@ def parser() -> argparse.ArgumentParser:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] in LATER:  # argparse REMAINDER rejects a leading option: pass it through
+        return later(argparse.Namespace(cmd=argv[0], rest=argv[1:]))
     args = parser().parse_args(argv)
     return args.func(args)
