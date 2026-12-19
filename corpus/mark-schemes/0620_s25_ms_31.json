@@ -699,7 +699,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "test: (add nitric acid / acidify) (add aqueous) silver nitrate (1)",
+              "point": "test: (add nitric acid / acidify) (add aqueous) silver nitrate",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -717,7 +717,7 @@
             },
             {
               "id": "p2",
-              "point": "observations: white precipitate (1)",
+              "point": "observations: white precipitate",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -769,7 +769,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "electronic configuration 2,8 with no other shells added (1)",
+              "point": "electronic configuration 2,8 with no other shells added",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -787,7 +787,7 @@
             },
             {
               "id": "p2",
-              "point": "+ / +1 outside brackets (1)",
+              "point": "+ / +1 outside brackets",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -837,7 +837,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "arrangement: irregular / no (particular) arrangement (1)",
+              "point": "arrangement: irregular / no (particular) arrangement",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -855,7 +855,7 @@
             },
             {
               "id": "p2",
-              "point": "motion: sliding over each other (1)",
+              "point": "motion: sliding over each other",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -1676,7 +1676,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "fuel used in ships / fuel used in home heating systems (1)",
+                  "point": "fuel used in ships / fuel used in home heating systems",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1914,7 +1914,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "products have more uses / products are more in demand (1)",
+                  "point": "products have more uses / products are more in demand",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -3685,7 +3685,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "addition of carbon – to remove tastes / odours (1)",
+              "point": "addition of carbon – to remove tastes / odours",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -3703,7 +3703,7 @@
             },
             {
               "id": "p2",
-              "point": "chlorination – to kill microbes / germs / etc. (1)",
+              "point": "chlorination – to kill microbes / germs / etc.",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,

@@ -3654,7 +3654,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "hydrolysis (1)",
+                  "point": "hydrolysis",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,

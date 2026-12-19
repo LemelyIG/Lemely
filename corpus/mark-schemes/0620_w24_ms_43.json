@@ -1183,7 +1183,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "SnO2 + 2NaOH → Na2SnO3 + H2O (2)\nM1 Na2SnO3",
+                  "point": "SnO2 + 2NaOH → Na2SnO3 + H2O\nM1 Na2SnO3",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1719,7 +1719,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "2Sn(NO3)2•20H2O → 2SnO + 4NO2 + O2 + 40H2O (2)\nM1 2(SnO) + 4(NO2)",
+                  "point": "2Sn(NO3)2•20H2O → 2SnO + 4NO2 + O2 + 40H2O\nM1 2(SnO) + 4(NO2)",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,

@@ -1215,7 +1215,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 positive ions and negative ions (1)",
+                  "point": "M1 positive ions and negative ions",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1233,7 +1233,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 strong attraction / strong bonds (1)",
+                  "point": "M2 strong attraction / strong bonds",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2008,7 +2008,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 of an ionic compound in molten or aqueous (state) (1)",
+                  "point": "M2 of an ionic compound in molten or aqueous (state)",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -3010,7 +3010,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "2NH3 + H2SO4 →(NH4)2SO4\nM1 (NH4)2SO4 on the right (1)",
+              "point": "2NH3 + H2SO4 →(NH4)2SO4\nM1 (NH4)2SO4 on the right",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
