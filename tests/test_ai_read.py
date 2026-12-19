@@ -362,7 +362,9 @@ def test_table_rows_joined_with_a_slash_still_match_but_an_invented_value_does_n
     cell = cell_of(refusal(printed, qid="4f", marks=4, reason="other"))
     texts = ["26.8 38.4 39.1 / 0.0 12.4 12.3", "average = 26.8 (cm3)"]
     root = sm(pt(1), pt(2))
-    assert check_reply(cell, json.dumps(reply("4f", 4, texts, root, point_marks={1: 3}))).id == "4f"
+    # The slash-joined rows pass the printed-text check (V4); what stops the read is the one block
+    # total "(3)" with no mark per row (ai-read-5), a later check, so the code is not the V4 code.
+    assert rejected_code(cell, reply("4f", 4, texts, root, point_marks={1: 3})) == "block_mark"
     invented = ["26.8 38.4 39.1 / 0.0 12.4 12.5", "average = 26.8 (cm3)"]
     assert (
         rejected_code(cell, reply("4f", 4, invented, root, point_marks={1: 3}))
@@ -713,7 +715,9 @@ def test_a_penalty_signature_sees_allowed_and_per_and_ignores_the_extras_ids() -
     assert sig(penalty_node(sm(pt(2), pt(1)), 4, 3)) == base
     assert sig(penalty_node(sm(pt(1), pt(2)), 3, 4, allowed=3)) != base
     assert sig(penalty_node(sm(pt(1), pt(2)), 3, 4, per=2)) != base
-    assert sig(sm(pt(1), pt(2))) != base
+    # a flat sum drops the "-1 for each extra answer" the cell prints: refused, not a signature
+    flat = penalty_reply(sm(pt(1), pt(2)))
+    assert rejected_code(penalty_cell(), flat) == "extra_answer_rule_no_penalty"
 
 
 def test_a_penalty_node_with_a_stray_key_is_an_invalid_reply() -> None:
@@ -998,9 +1002,14 @@ def test_a_call_with_an_unknown_outcome_keeps_its_reservation(tmp_path: Path) ->
     script = _load_script()
     path = tmp_path / "ledger.jsonl"
     ledger = script.SpendLedger(path, lane="l6", max_usd=1.0)
-    # a dropped connection or a timeout: no error status came back, so the call may have been billed
+
+    # a 502 from the gateway may follow an upstream call that ran and billed, so the outcome is
+    # unknown (a timeout is booked at an allowance, see tests/test_ai_read_v5.py, section E)
+    class _Status(Exception):
+        status_code = 502
+
     down = ProviderTransientError("down")
-    down.__cause__ = TimeoutError("timed out")
+    down.__cause__ = _Status("bad gateway")
     client = script.LedgeredClient(FakeClient([down], bound=0.2), ledger)
     outcome = read_cell(client, section_cell())
     assert outcome.reason == "call_failed"

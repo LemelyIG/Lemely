@@ -1126,11 +1126,11 @@ def test_ai_read_4_text_is_pinned() -> None:
     assert prompts().prompt_sha256("ai-read-4") == AI_READ_4_SHA256
 
 
-def test_the_default_prompt_is_ai_read_4_with_its_own_sha() -> None:
+def test_ai_read_4_is_its_own_version_with_its_own_sha() -> None:
+    # ai-read-5 is the default since the holdout check (test_ai_read_v5.py); 4 stays reachable.
     prompt = prompts()
-    assert prompt.AI_READ_PROMPT_VERSION == "ai-read-4"
-    assert prompt.AI_READ_SYSTEM == prompt.AI_READ_SYSTEM_V4
-    assert prompt.prompt_sha256() == prompt.prompt_sha256("ai-read-4") != AI_READ_3_SHA256
+    assert prompt.AI_READ_SYSTEMS["ai-read-4"] == prompt.AI_READ_SYSTEM_V4
+    assert prompt.prompt_sha256("ai-read-4") != AI_READ_3_SHA256
 
 
 def test_an_unknown_prompt_version_has_no_sha() -> None:
@@ -1138,11 +1138,13 @@ def test_an_unknown_prompt_version_has_no_sha() -> None:
         prompts().prompt_sha256("ai-read-9")
 
 
-def test_a_request_is_built_from_the_default_prompt_and_can_name_the_frozen_one() -> None:
+def test_a_request_can_name_ai_read_4_and_the_frozen_ai_read_3() -> None:
     from lemely.io.ai_read import build_request
 
     prompt = prompts()
-    assert build_request(plain_cell()).system == prompt.AI_READ_SYSTEM_V4
+    assert (
+        build_request(plain_cell(), prompt_version="ai-read-4").system == prompt.AI_READ_SYSTEM_V4
+    )
     frozen = build_request(plain_cell(), prompt_version="ai-read-3")
     assert frozen.system == prompt.AI_READ_SYSTEM_V3
 
@@ -1615,12 +1617,14 @@ def _provider_failure(kind: type[Exception], cause: BaseException) -> Exception:
     return exc
 
 
-def _ledgered(tmp_path: Any, failure: BaseException) -> tuple[Any, Any, Any]:
+def _ledgered(tmp_path: Any, failure: BaseException, times: int = 1) -> tuple[Any, Any, Any]:
+    """A ledgered client whose next ``times`` calls all fail with ``failure``."""
     from tests.test_ai_read import FakeClient
 
     path = tmp_path / "ledger.jsonl"
     ledger = script().SpendLedger(path, lane="l8", max_usd=1.0)
-    return path, ledger, script().LedgeredClient(FakeClient([failure], bound=0.068), ledger)
+    client = FakeClient([failure] * times, bound=0.068)
+    return path, ledger, script().LedgeredClient(client, ledger)
 
 
 def test_a_call_the_provider_answered_with_an_error_status_is_settled_at_a_small_constant(
@@ -1709,15 +1713,17 @@ def test_a_call_stopped_before_it_was_sent_costs_nothing(tmp_path: Any) -> None:
 
 
 def test_a_timeout_or_dropped_connection_keeps_the_reservation(tmp_path: Any) -> None:
+    # Unknown outcome, charged at the bound: the cap stays hard (review of #491). A timeout is not
+    # tried again (tests/test_ai_read_v5.py, section F), so there is one reservation.
     from lemely.io.ai_read import read_cell
     from lemely.io.providers import ProviderError
 
     path, ledger, client = _ledgered(
-        tmp_path, _provider_failure(ProviderError, TimeoutError("timed out"))
+        tmp_path, _provider_failure(ProviderError, TimeoutError("timed out")), times=2
     )
     assert read_cell(client, plain_cell()).reason == "call_failed"
     assert [json.loads(line)["kind"] for line in path.read_text().splitlines()] == ["reserve"]
-    assert ledger.spent_usd == pytest.approx(0.068)  # unknown outcome: charged at the bound
+    assert ledger.spent_usd == pytest.approx(0.068)
 
 
 # --- run_ai_read.py: results are kept as they come, and a run can resume -------------------------
