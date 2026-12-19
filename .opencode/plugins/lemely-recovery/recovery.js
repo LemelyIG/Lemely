@@ -10,11 +10,18 @@ export function sessionId(event, ctx) {
   return typeof id === "string" && id ? id : undefined;
 }
 
-export function readContext(
-  root,
-  command = ["python3", "scripts/agent/recovery", "context", "--active"],
-  session,
-) {
+// `--agent opencode` makes the CLI use only OpenCode's session id, even when OpenCode
+// was started from a Claude, Codex or Antigravity shell that exports its own.
+export const DEFAULT_COMMAND = [
+  "python3",
+  "scripts/agent/recovery",
+  "--agent",
+  "opencode",
+  "context",
+  "--active",
+];
+
+export function readContext(root, command = DEFAULT_COMMAND, session) {
   const [file, ...args] = command;
   const env = session ? { ...process.env, OPENCODE_SESSION_ID: session } : process.env;
   return new Promise((resolve) => {

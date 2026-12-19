@@ -3,6 +3,7 @@
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 from datetime import UTC, datetime
@@ -253,8 +254,9 @@ def test_hooks_require_a_bound_initiative(checkout):
         {"hook_event_name": "SessionStart", "source": "startup", "session_id": "s1"}
     )
     env = {"CLAUDE_CODE_SESSION_ID": "s1"}
-    assert cli(checkout, "hook", "claude", stdin=signal) == ""
-    assert cli(checkout, "context", "--active", extra_env=env) == ""
+    assert unbound(cli(checkout, "hook", "claude", stdin=signal))
+    assert HINT in cli(checkout, "context", "--active", extra_env=env)
+    assert "This initiative is unbound" not in cli(checkout, "context", "--active", extra_env=env)
     bind(checkout, "one", "claude", "s1")
     assert "This initiative is unbound" in cli(checkout, "context", "--active", extra_env=env)
 
@@ -617,6 +619,15 @@ def session_start(session=None, **extra):
     return json.dumps(payload)
 
 
+HINT = "not bound to an initiative"
+
+
+def unbound(output):
+    """True for the one-line hint an unbound main-checkout session gets, and no state."""
+    text = injected(output)
+    return text.startswith("Lemely:") and HINT in text and "\n" not in text
+
+
 def injected(output):
     return json.loads(output)["hookSpecificOutput"]["additionalContext"] if output else ""
 
@@ -645,16 +656,16 @@ def test_unbound_session_in_the_main_checkout_gets_no_injection(checkout):
     state(checkout, "two", "State of initiative two")
     bind(checkout, "one", "claude", "lead-1")
     activate(checkout, "two")  # a legacy shared marker must never leak into another session
-    assert cli(checkout, "hook", "claude", stdin=session_start("stranger")) == ""
-    assert cli(checkout, "hook", "claude", stdin=session_start()) == ""
-    assert cli(checkout, "hook", "codex", stdin=session_start("lead-1")) == ""
+    assert unbound(cli(checkout, "hook", "claude", stdin=session_start("stranger")))
+    assert unbound(cli(checkout, "hook", "claude", stdin=session_start()))
+    assert unbound(cli(checkout, "hook", "codex", stdin=session_start("lead-1")))
     env = {"CLAUDE_CODE_SESSION_ID": "stranger"}
-    assert cli(checkout, "context", "--active", extra_env=env) == ""
+    assert "State of initiative" not in cli(checkout, "context", "--active", extra_env=env)
 
 
 def test_a_single_initiative_is_not_injected_into_an_unbound_main_session(checkout):
     state(checkout, "only", "The only initiative")
-    assert cli(checkout, "hook", "claude", stdin=session_start("s9")) == ""
+    assert unbound(cli(checkout, "hook", "claude", stdin=session_start("s9")))
 
 
 def test_binding_is_per_agent(checkout):
@@ -663,7 +674,7 @@ def test_binding_is_per_agent(checkout):
     assert "State one" in injected(
         cli(checkout, "hook", "claude", stdin=session_start("shared-id"))
     )
-    assert cli(checkout, "hook", "codex", stdin=session_start("shared-id")) == ""
+    assert unbound(cli(checkout, "hook", "codex", stdin=session_start("shared-id")))
 
 
 def test_hook_falls_back_to_the_agents_session_env(checkout):
@@ -719,7 +730,8 @@ def test_binding_beats_the_marker_in_a_linked_worktree(checkout):
 def test_main_checkout_marker_is_ignored(checkout):
     state(checkout, "one", "State one")
     activate(checkout, "one")
-    assert cli(checkout, "context", "--active") == ""
+    out = cli(checkout, "context", "--active")
+    assert HINT in out and "State one" not in out
 
 
 def test_symlinked_binding_or_directory_is_rejected(checkout, tmp_path_factory):
@@ -729,12 +741,12 @@ def test_symlinked_binding_or_directory_is_rejected(checkout, tmp_path_factory):
     link = checkout / ".superpowers/sdd/.bindings/claude/s1"
     link.parent.mkdir(parents=True)
     link.symlink_to(outside / "target")
-    assert cli(checkout, "hook", "claude", stdin=session_start("s1")) == ""
+    assert unbound(cli(checkout, "hook", "claude", stdin=session_start("s1")))
     link.unlink()
     link.parent.rmdir()
     link.parent.symlink_to(outside, target_is_directory=True)
     (outside / "s1").write_text("one\n")
-    assert cli(checkout, "hook", "claude", stdin=session_start("s1")) == ""
+    assert unbound(cli(checkout, "hook", "claude", stdin=session_start("s1")))
 
 
 def test_binding_to_a_missing_or_invalid_initiative_injects_nothing(checkout):
@@ -755,7 +767,7 @@ def test_bind_unbind_and_list_round_trip(checkout):
     cli(checkout, "unbind", extra_env=env)
     assert not (checkout / ".superpowers/sdd/.bindings/claude/s1").exists()
     assert cli(checkout, "bindings") == ""
-    assert cli(checkout, "hook", "claude", stdin=session_start("s1")) == ""
+    assert unbound(cli(checkout, "hook", "claude", stdin=session_start("s1")))
     cli(checkout, "unbind", extra_env=env)  # idempotent
 
 
@@ -801,7 +813,7 @@ def test_bind_refuses_unusable_input(checkout, args, env):
 
 def test_binding_from_a_linked_worktree_lands_in_the_main_checkout(checkout):
     lane = linked_worktree(checkout)
-    state(lane, "lane-init", "Lane state")
+    state(checkout, "lane-init", "Lane state")
     cli(lane, "bind", "lane-init", "--agent", "claude", "--session", "s1")
     assert (checkout / ".superpowers/sdd/.bindings/claude/s1").is_file()
     assert not (lane / ".superpowers/sdd/.bindings").exists()
@@ -833,3 +845,161 @@ def test_binding_use_refreshes_its_mtime(checkout):
     os.utime(path, (1_000_000, 1_000_000))
     cli(checkout, "hook", "claude", stdin=session_start("s1"))
     assert path.stat().st_mtime > 1_000_000
+
+
+# --- review round 1: harness precedence, agy subagents, hint, prune, bind safety ---
+
+
+def test_explicit_harness_wins_when_a_session_is_nested_in_another(checkout):
+    state(checkout, "one", "State of claude's initiative")
+    state(checkout, "two", "State of opencode's initiative")
+    bind(checkout, "one", "claude", "c1")
+    bind(checkout, "two", "opencode", "o1")
+    env = {"CLAUDE_CODE_SESSION_ID": "c1", "OPENCODE_SESSION_ID": "o1"}
+    # An OpenCode session started from a Claude shell sees both variables.
+    out = cli(checkout, "--agent", "opencode", "context", "--active", extra_env=env)
+    assert "opencode's initiative" in out and "claude's" not in out
+    out = cli(checkout, "--agent", "claude", "context", "--active", extra_env=env)
+    assert "claude's initiative" in out and "opencode's" not in out
+    # Only the named harness's id counts: no OpenCode id means unbound, not Claude's state.
+    only_claude = {"CLAUDE_CODE_SESSION_ID": "c1"}
+    out = cli(checkout, "--agent", "opencode", "context", "--active", extra_env=only_claude)
+    assert HINT in out and "claude's initiative" not in out
+    # The same holds for an agy shell and for other commands.
+    agy = {"ANTIGRAVITY_CONVERSATION_ID": "a1", "OPENCODE_SESSION_ID": "o1"}
+    out = cli(checkout, "--agent", "opencode", "context", "--active", extra_env=agy)
+    assert "opencode's initiative" in out
+    cli(checkout, "--agent", "opencode", "lane", "worker", "progress", extra_env=env)
+    assert (checkout / ".superpowers/sdd/two/lanes.sqlite3").is_file()
+    assert not (checkout / ".superpowers/sdd/one/lanes.sqlite3").exists()
+
+
+def test_agy_hook_records_subagents_and_bind_refuses_them(checkout):
+    state(checkout, "one", "State one")
+    child = agy_signal(conversationId="child", rootConversationId="root")
+    cli(checkout, "hook", "agy", stdin=child)
+    for args, env in (
+        (["bind", "one"], {"ANTIGRAVITY_CONVERSATION_ID": "child"}),
+        (["bind", "one", "--agent", "agy", "--session", "child"], {}),
+        (["unbind", "--agent", "agy", "--session", "child"], {}),
+    ):
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT), *args],
+            cwd=checkout,
+            env=hermetic(env),
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        assert result.returncode == 1
+        assert "subagent conversation of root" in result.stderr
+        assert "LEMELY_AGENT_INITIATIVE" in result.stderr
+    assert not (checkout / ".superpowers/sdd/.bindings/agy/child").exists()
+    cli(checkout, "bind", "one", "--agent", "agy", "--session", "root")
+    assert (checkout / ".superpowers/sdd/.bindings/agy/root").is_file()
+    # The child resolves the root's binding through its payload.
+    assert "State one" in cli(
+        checkout,
+        "--agent",
+        "agy",
+        "context",
+        "--active",
+        extra_env={"ANTIGRAVITY_CONVERSATION_ID": "root"},
+    )
+
+
+def test_unbound_main_session_gets_one_line_hint_listing_open_initiatives(checkout):
+    assert cli(checkout, "hook", "claude", stdin=session_start("s1")) == ""
+    state(checkout, "alpha", "Alpha state")
+    state(checkout, "beta", "Beta state")
+    text = injected(cli(checkout, "hook", "claude", stdin=session_start("s1")))
+    assert "recovery bind <initiative>" in text and "alpha" in text and "beta" in text
+    assert "\n" not in text and "Alpha state" not in text
+    plain = cli(checkout, "context", "--active", extra_env={"CLAUDE_CODE_SESSION_ID": "s1"})
+    assert plain.strip() == text
+
+
+def test_hint_is_valid_agy_json_and_not_repeated(checkout):
+    state(checkout, "alpha", "Alpha state")
+    first = json.loads(cli(checkout, "hook", "agy", stdin=agy_signal()))
+    message = first["injectSteps"][0]["systemMessage"]["systemMessage"]
+    assert "recovery bind" in message and "alpha" in message
+    assert cli(checkout, "hook", "agy", stdin=agy_signal()) == ""
+    bind(checkout, "alpha", "agy", "root")
+    assert "Alpha state" in cli(checkout, "hook", "agy", stdin=agy_signal())
+
+
+def test_no_hint_in_linked_worktrees_or_with_an_explicit_missing_initiative(checkout):
+    state(checkout, "alpha", "Alpha state")
+    lane = linked_worktree(checkout)
+    assert cli(lane, "hook", "claude", stdin=session_start("s1")) == ""
+    env = {"LEMELY_AGENT_INITIATIVE": "ghost"}
+    assert cli(checkout, "hook", "claude", stdin=session_start("s1"), extra_env=env) == ""
+
+
+def test_prune_removes_idle_bindings_and_those_without_state(checkout):
+    state(checkout, "one", "State one")
+    fresh = bind(checkout, "one", "claude", "fresh")
+    idle = bind(checkout, "one", "claude", "idle")
+    gone = bind(checkout, "ghost", "codex", "gone")
+    bad = bind(checkout, "../etc", "codex", "bad")
+    os.utime(idle, (1_000_000, 1_000_000))
+    old = idle.stat().st_mtime
+    listing = cli(checkout, "bindings")
+    assert "idle" in listing and idle.stat().st_mtime == old  # listing never refreshes
+    out = cli(checkout, "bindings", "--prune")
+    assert fresh.exists() and not idle.exists() and not gone.exists() and not bad.exists()
+    assert "idle" in out and "state gone" in out and "invalid" in out
+    assert "fresh" not in out
+    assert cli(checkout, "bindings", "--prune") == ""
+
+
+def test_bind_checks_symlinks_before_creating_anything(checkout, tmp_path_factory):
+    state(checkout, "one", "State one")
+    outside = tmp_path_factory.mktemp("outside")
+    root = checkout / ".superpowers/sdd/.bindings"
+    root.symlink_to(outside, target_is_directory=True)
+    result = subprocess.run(
+        [sys.executable, str(SCRIPT), "bind", "one", "--agent", "claude", "--session", "s1"],
+        cwd=checkout,
+        env=hermetic(),
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 1 and "symlink" in result.stderr
+    assert list(outside.iterdir()) == []
+    root.unlink()
+    root.mkdir()
+    (root / "claude").symlink_to(outside, target_is_directory=True)
+    result = subprocess.run(
+        [sys.executable, str(SCRIPT), "bind", "one", "--agent", "claude", "--session", "s1"],
+        cwd=checkout,
+        env=hermetic(),
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 1 and list(outside.iterdir()) == []
+
+
+def test_bind_requires_state_in_the_main_checkout(checkout):
+    lane = linked_worktree(checkout)
+    state(lane, "lane-only", "Lane state")
+    result = subprocess.run(
+        [sys.executable, str(SCRIPT), "bind", "lane-only", "--agent", "claude", "--session", "s1"],
+        cwd=lane,
+        env=hermetic(),
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 1 and "main checkout" in result.stderr
+    assert not (checkout / ".superpowers/sdd/.bindings").exists()
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+def test_opencode_plugin_forwards_its_session_and_names_its_harness():
+    script = SCRIPT.parents[2] / "tests/test_recovery_opencode_plugin.mjs"
+    done = subprocess.run(["node", str(script)], capture_output=True, text=True, check=False)
+    assert done.returncode == 0, done.stderr
