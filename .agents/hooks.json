@@ -8,6 +8,15 @@
       }
     ]
   },
+  "lemely-spool-events": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "python3 \"$(git rev-parse --show-toplevel)/scripts/agent/hooks/spool-event\" agy Stop",
+        "timeout": 5
+      }
+    ]
+  },
   "lemely-block-secrets": {
     "PreToolUse": [
       {
