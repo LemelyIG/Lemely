@@ -654,7 +654,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 (63 × 70) + (65 × 30) = 6360 (1)",
+                  "point": "M1 (63 × 70) + (65 × 30) = 6360",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -672,7 +672,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 6360 / 100 = 63.6 (1)",
+                  "point": "M2 6360 / 100 = 63.6",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -724,7 +724,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "M1 (high) density (1)",
+              "point": "M1 (high) density",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -742,7 +742,7 @@
             },
             {
               "id": "p2",
-              "point": "M2 (high) melting point (1)",
+              "point": "M2 (high) melting point",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -822,7 +822,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 water molecules (1)",
+                  "point": "M1 water molecules",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -840,7 +840,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 (the water present) in hydrated crystals (1)",
+                  "point": "M2 (the water present) in hydrated crystals",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -890,7 +890,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 pink (1)",
+                  "point": "M1 pink",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -908,7 +908,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 CoCl2 ∙6H2O (1)",
+                  "point": "M2 CoCl2 ∙6H2O",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -958,7 +958,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 white (1)",
+                  "point": "M1 white",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -976,7 +976,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 blue (1)",
+                  "point": "M2 blue",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1290,7 +1290,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 from +3 (1)",
+                  "point": "M1 from +3",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1308,7 +1308,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 to 0 (1)",
+                  "point": "M2 to 0",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1410,7 +1410,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "M1 CaCO3 → CaO + CO2 (1)",
+              "point": "M1 CaCO3 → CaO + CO2",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -1428,7 +1428,7 @@
             },
             {
               "id": "p2",
-              "point": "M2 thermal decomposition (1)",
+              "point": "M2 thermal decomposition",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -1446,7 +1446,7 @@
             },
             {
               "id": "p3",
-              "point": "M3 SiO2 + CaO → CaSiO3 (1)",
+              "point": "M3 SiO2 + CaO → CaSiO3",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -1464,7 +1464,7 @@
             },
             {
               "id": "p4",
-              "point": "M4 acid-base reaction (1)",
+              "point": "M4 acid-base reaction",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -1826,7 +1826,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 zinc more reactive (than iron) (1)",
+                  "point": "M1 zinc more reactive (than iron)",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1844,7 +1844,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 zinc corrodes / oxidises / reacts in preference to / instead of iron (1)",
+                  "point": "M2 zinc corrodes / oxidises / reacts in preference to / instead of iron",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1958,7 +1958,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 lead nitrate (1)",
+                  "point": "M1 lead nitrate",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1976,7 +1976,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 soluble chloride e.g. sodium chloride (1)",
+                  "point": "M2 soluble chloride e.g. sodium chloride",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2026,7 +2026,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "Pb²⁺(aq) + 2Cl–(aq) → PbCl2(s)\nM1 PbCl2 as only product (1)",
+                  "point": "Pb²⁺(aq) + 2Cl–(aq) → PbCl2(s)\nM1 PbCl2 as only product",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2044,7 +2044,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 Pb²⁺ + 2Cl– as only reactants (1)",
+                  "point": "M2 Pb²⁺ + 2Cl– as only reactants",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2062,7 +2062,7 @@
                 },
                 {
                   "id": "p3",
-                  "point": "M3 state symbols (1)",
+                  "point": "M3 state symbols",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2112,7 +2112,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 filter (1)",
+                  "point": "M1 filter",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2130,7 +2130,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 wash (the residue) using water (1)",
+                  "point": "M2 wash (the residue) using water",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2148,7 +2148,7 @@
                 },
                 {
                   "id": "p3",
-                  "point": "M3 dry the residue between filter papers / in a warm place (1)",
+                  "point": "M3 dry the residue between filter papers / in a warm place",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2280,7 +2280,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "2Cl– → Cl2 + 2e⁻\nM1 any negative Cl species losing electron(s) (1)",
+                  "point": "2Cl– → Cl2 + 2e⁻\nM1 any negative Cl species losing electron(s)",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2298,7 +2298,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 correct ionic half equation (1)",
+                  "point": "M2 correct ionic half equation",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2348,7 +2348,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 (damp) litmus (paper) (1)",
+                  "point": "M1 (damp) litmus (paper)",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2366,7 +2366,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 is bleached / goes white (1)",
+                  "point": "M2 is bleached / goes white",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2581,7 +2581,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 rate of reaction increases (1)",
+                  "point": "M1 rate of reaction increases",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2599,7 +2599,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 more (CCl4) particles per unit volume (1)",
+                  "point": "M2 more (CCl4) particles per unit volume",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2617,7 +2617,7 @@
                 },
                 {
                   "id": "p3",
-                  "point": "M3 frequency of collisions between (CCl4 and H2O) particles increases (1)",
+                  "point": "M3 frequency of collisions between (CCl4 and H2O) particles increases",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2667,7 +2667,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 (position of) equilibrium moves to left hand side (1)",
+                  "point": "M1 (position of) equilibrium moves to left hand side",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2685,7 +2685,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 more (gaseous) moles / molecules on right hand side (1)",
+                  "point": "M2 more (gaseous) moles / molecules on right hand side",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2821,7 +2821,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 minimum energy (1)",
+                  "point": "M1 minimum energy",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2839,7 +2839,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 that colliding particles must have to react (1)",
+                  "point": "M2 that colliding particles must have to react",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2941,7 +2941,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "energy needed to break bonds in reactants\nM1 [(4 × 340) + (4 × 460) = 3200 (kJ / mol) (1)\nenergy released when bond in carbon dioxide form",
+              "point": "energy needed to break bonds in reactants\nM1 [(4 × 340) + (4 × 460) = 3200 (kJ / mol)\nenergy released when bond in carbon dioxide form",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -2959,7 +2959,7 @@
             },
             {
               "id": "p2",
-              "point": "M2 2 × 805 = 1610 (kJ / mol) (1)\ncalculate H–Cl bond energy",
+              "point": "M2 2 × 805 = 1610 (kJ / mol)\ncalculate H–Cl bond energy",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -2977,7 +2977,7 @@
             },
             {
               "id": "p3",
-              "point": "M3 3200 – (1610 + E(4H–Cl)) = – 130\nE(4H–Cl) = 3330 – 1610 = 1720 (kJ / mol) (1)",
+              "point": "M3 3200 – (1610 + E(4H–Cl)) = – 130\nE(4H–Cl) = 3330 – 1610 = 1720 (kJ / mol)",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -2995,7 +2995,7 @@
             },
             {
               "id": "p4",
-              "point": "M4 1720 / 4 = 430 (kJ / mol) (1)",
+              "point": "M4 1720 / 4 = 430 (kJ / mol)",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -3077,7 +3077,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "M1 (same) general formula (1)",
+              "point": "M1 (same) general formula",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -3095,7 +3095,7 @@
             },
             {
               "id": "p2",
-              "point": "M2 (contain the same) functional group (1)",
+              "point": "M2 (contain the same) functional group",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -3225,7 +3225,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 alkenes (1)",
+                  "point": "M1 alkenes",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -3243,7 +3243,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 alkanes (1)",
+                  "point": "M2 alkanes",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -3261,7 +3261,7 @@
                 },
                 {
                   "id": "p3",
-                  "point": "M3 carboxylic acids (1)",
+                  "point": "M3 carboxylic acids",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -3311,7 +3311,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 propanoic acid (1)",
+                  "point": "M1 propanoic acid",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -3329,7 +3329,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 displayed formula of propanoic acid (1)",
+                  "point": "M2 displayed formula of propanoic acid",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,

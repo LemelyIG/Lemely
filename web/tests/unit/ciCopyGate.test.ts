@@ -12,14 +12,17 @@ import { describe, expect, it } from "vitest"
 const ROOT = join(import.meta.dirname, "..", "..", "..")
 const ciYml = readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8")
 
-describe("ci.yml web job", () => {
+// The web gates share the `checks` job with pre-commit (one job fewer to wait for a runner).
+describe("ci.yml checks job", () => {
   it("runs the copy gate", () => {
     expect(ciYml).toMatch(/run:\s*npm run check:copy/)
   })
 
-  it("runs the copy gate inside the web job (working-directory: web)", () => {
-    const webJobMatch = ciYml.match(/\n  web:\n[\s\S]*/)
-    expect(webJobMatch).not.toBeNull()
-    expect(webJobMatch?.[0]).toMatch(/run:\s*npm run check:copy/)
+  it("runs the copy gate inside the checks job (working-directory: web)", () => {
+    const checksJobMatch = ciYml.match(/\n  checks:\n[\s\S]*/)
+    expect(checksJobMatch).not.toBeNull()
+    expect(checksJobMatch?.[0]).toMatch(
+      /run:\s*npm run check:copy\n\s*working-directory:\s*web/,
+    )
   })
 })

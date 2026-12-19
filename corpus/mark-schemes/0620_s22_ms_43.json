@@ -1883,7 +1883,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "(1)\npropan-2-ol (1)",
+                  "point": "(1)\npropan-2-ol",
                   "marks": 2,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -3176,7 +3176,7 @@
                 },
                 {
                   "id": "e2",
-                  "point": "fully correct equation (1)",
+                  "point": "fully correct equation",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -3194,7 +3194,7 @@
                 },
                 {
                   "id": "e3",
-                  "point": "state symbols (1)",
+                  "point": "state symbols",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,

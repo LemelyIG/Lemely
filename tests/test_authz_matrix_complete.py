@@ -841,18 +841,28 @@ _ROLE_GATED = [
 ]
 
 
-@pytest.fixture
-def settings(tmp_path: Path) -> Settings:
+# The app and settings are built ONCE per module, not once per test: ``create_app()`` takes about
+# a second and each call kept a full app alive, so the ~1,600 parametrized sweeps below spent
+# 40+ minutes (and gigabytes) rebuilding the same app. Every sweep only reads the routes and sets
+# ``dependency_overrides``, so the ``app`` fixture resets those around each test instead.
+@pytest.fixture(scope="module")
+def settings(tmp_path_factory: pytest.TempPathFactory) -> Settings:
     data = Settings().model_dump()
-    data["paths"]["output_dir"] = tmp_path / "outputs"
+    data["paths"]["output_dir"] = tmp_path_factory.mktemp("authz") / "outputs"
     return Settings.model_validate(data)
 
 
+@pytest.fixture(scope="module")
+def _shared_app() -> FastAPI:
+    return create_app()
+
+
 @pytest.fixture
-def app(settings: Settings) -> FastAPI:
-    application = create_app()
-    application.dependency_overrides[get_settings] = lambda: settings
-    return application
+def app(_shared_app: FastAPI, settings: Settings) -> Iterator[FastAPI]:
+    _shared_app.dependency_overrides.clear()
+    _shared_app.dependency_overrides[get_settings] = lambda: settings
+    yield _shared_app
+    _shared_app.dependency_overrides.clear()
 
 
 # ── 1. Completeness: no route escapes the matrix ──────────────────────────────
