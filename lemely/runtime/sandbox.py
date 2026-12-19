@@ -282,7 +282,11 @@ from typing import TYPE_CHECKING, NoReturn, Protocol, cast
 
 from lemely.runtime.config import SandboxSettings, load_settings
 from lemely.runtime.errors import LemelyError
-from lemely.runtime.process_start import start_without_parent_main
+from lemely.runtime.process_start import (
+    OOM_SCORE_ADJ,
+    apply_oom_priority,
+    start_without_parent_main,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator
@@ -292,7 +296,7 @@ if TYPE_CHECKING:
 _logger = logging.getLogger(__name__)
 
 #: After a failed start, no new start is attempted for this long, as in
-#: ``lemely.core.equivalence._ParseWorker``: where a child can never start
+#: ``lemely.core.equivalence_worker._ParseWorker``: where a child can never start
 #: (from a daemonic process, say) each call would otherwise pay a spawn
 #: attempt and log a warning. :meth:`ChildWorker.shutdown` clears it.
 _START_COOLDOWN_SECONDS = 30.0
@@ -318,16 +322,13 @@ _EXTRA_TARGET_MODULES: frozenset[str] = frozenset()
 #: (:data:`_OOM_SCORE_ADJ`).
 _LIMIT_NAMES = ("RLIMIT_DATA", "RLIMIT_AS", "RLIMIT_CORE", "oom_score_adj")
 
-#: The child's ``/proc/self/oom_score_adj``: 1000, the most, so when the
+#: The child's ``/proc/self/oom_score_adj``
+#: (:data:`~lemely.runtime.process_start.OOM_SCORE_ADJ`, 1000): when the
 #: instance runs out of memory the kernel kills a worker child (that request
-#: gets a 422; the next call respawns it) before the web server. Owner
-#: decision, Task 11 re-review, when the 2 GiB budget's margin was put at
-#: ~44 MiB. At worst it is -945.0 MiB, a worst case the owner accepted on
-#: 2026-10-05 (see the module docstring): when the pressure is in the web
-#: process, a killed idle worker frees little and the web process is next.
-#: Raising one's own score needs no privilege; a kernel or container that
-#: forbids the write leaves the inherited score, and the parent warns.
-_OOM_SCORE_ADJ = 1000
+#: gets a 422; the next call respawns it) before the web server. A kernel or
+#: container that forbids the write leaves the inherited score, and the
+#: parent warns.
+_OOM_SCORE_ADJ = OOM_SCORE_ADJ
 
 #: The text MuPDF's allocator throws with when ``malloc`` fails
 #: (``fz_malloc``, ``fz_calloc``, ``fz_realloc``: ``"malloc (119076300
@@ -494,8 +495,9 @@ def _apply_limits(  # pragma: no cover - runs in the child
     """Set ``RLIMIT_DATA``, ``RLIMIT_AS``, ``RLIMIT_CORE`` (to 0) and the OOM priority, each alone.
 
     Returns the soft limits now in force and the ``oom_score_adj`` read back
-    (:func:`_apply_oom_priority`), in :data:`_LIMIT_NAMES` order, for the
-    ready message; ``None`` without a ``resource`` module. A limit that
+    (:func:`~lemely.runtime.process_start.apply_oom_priority`), in
+    :data:`_LIMIT_NAMES` order, for the ready message; ``None`` without a
+    ``resource`` module. A limit that
     cannot be set is left as it was (the parent sees the difference and
     warns), and a hard limit already below the request is kept, never raised.
     """
@@ -517,25 +519,8 @@ def _apply_limits(  # pragma: no cover - runs in the child
         except (ValueError, OSError):  # a refused limit: reported as it stands
             pass
         applied.append(resource.getrlimit(which)[0])
-    applied.append(_apply_oom_priority())
+    applied.append(apply_oom_priority())
     return tuple(applied)
-
-
-def _apply_oom_priority() -> int:  # pragma: no cover - runs in the child
-    """Write :data:`_OOM_SCORE_ADJ` to ``/proc/self/oom_score_adj``; return what it reads.
-
-    Guarded: some kernels and containers forbid the write, and a system
-    without ``/proc`` has no such file. Either way the score in force is
-    reported (0, the default, where it cannot be read).
-    """
-    path = "/proc/self/oom_score_adj"
-    with contextlib.suppress(OSError), open(path, "w", encoding="ascii") as adj:
-        adj.write(str(_OOM_SCORE_ADJ))
-    try:
-        with open(path, encoding="ascii") as adj:
-            return int(adj.read().strip())
-    except (OSError, ValueError):
-        return 0
 
 
 class _PipeClosedError(Exception):
@@ -641,7 +626,7 @@ def _child_main(  # pragma: no cover - runs in the child
 class ChildWorker:
     """One reusable, killable, rlimit-bounded child process.
 
-    Modelled on ``lemely.core.equivalence._ParseWorker``. ``spawn``, never
+    Modelled on ``lemely.core.equivalence_worker._ParseWorker``. ``spawn``, never
     ``fork``: the web server runs sync routes on threads. The child is a
     daemon, so ``multiprocessing``'s atexit hook ends it with the parent.
     Calls are serialised by a lock, and the time spent waiting for it counts

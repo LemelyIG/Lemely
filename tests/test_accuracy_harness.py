@@ -2523,6 +2523,34 @@ class CostPerPaperTests(unittest.TestCase):
         self.assertEqual(warnings[0]["case"], "p1")
         self.assertEqual(warnings[0]["task_tag"], "correction")
 
+    def test_a_tag_that_vanishes_mid_case_is_logged_not_silently_dropped(self):
+        """#282 item 3. A counter reset that clears a tag mid-case leaves it
+        out of the second sample. Iterating only the second sample's tags
+        lost that tag's spend with no log line, though the docstring
+        promises "logged rather than silently dropped"."""
+        from structlog.testing import capture_logs
+
+        from lemely.accuracy.harness import measure_accuracy
+
+        with capture_logs() as logs:
+            result = measure_accuracy(
+                [self._case("p1")],  # type: ignore[list-item]
+                gemini_client=None,
+                settings=None,
+                cost_probe=self._probe(  # type: ignore[arg-type]
+                    [{"correction": 0.50, "extraction": 0.10}, {"extraction": 0.30}]
+                ),
+            )
+
+        self.assertEqual(list(result.cost_usd_by_paper["p1"]), ["extraction"])
+        self.assertAlmostEqual(result.cost_usd_by_paper["p1"]["extraction"], 0.20)
+        warnings = [e for e in logs if e["event"] == "cost_probe_went_backwards"]
+        self.assertEqual(len(warnings), 1)
+        self.assertEqual(warnings[0]["case"], "p1")
+        self.assertEqual(warnings[0]["task_tag"], "correction")
+        self.assertEqual(warnings[0]["before"], 0.50)
+        self.assertEqual(warnings[0]["after"], 0.0)
+
     def test_a_repeated_key_adds_up_instead_of_overwriting(self):
         from lemely.accuracy.harness import measure_accuracy
 

@@ -476,10 +476,14 @@ def _cost_delta(
     The probe is a monotonically accumulating counter, so a negative delta
     means it was reset (or is not process-wide) mid-case. The attribution
     for that tag is meaningless, so it is clamped out of the result and
-    logged rather than silently dropped.
+    logged rather than silently dropped. A reset can also clear a tag, which
+    then appears in ``before`` only: it reads as ``0.0`` after, so it is
+    logged the same way (#282).
     """
     delta: dict[str, float] = {}
-    for tag, total in after.items():
+    vanished = (tag for tag in before if tag not in after)
+    for tag in [*after, *vanished]:
+        total = after.get(tag, 0.0)
         spent = total - before.get(tag, 0.0)
         if spent < 0.0:
             log.warning(

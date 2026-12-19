@@ -2972,7 +2972,9 @@ def test_parse_undecided_outcomes_are_exactly_the_ones_that_say_nothing_about_th
     from lemely.core import equivalence as eq
 
     assert (
-        frozenset({"busy", "timeout", "unavailable", "crash", "refused-ambiguous"})
+        frozenset(
+            {"busy", "timeout", "unavailable", "crash", "refused-ambiguous", "refused-malformed"}
+        )
         == eq.PARSE_UNDECIDED_OUTCOMES
     )
 
@@ -2987,6 +2989,26 @@ def test_refusals_without_a_settled_reading_have_their_own_outcome(text: str) ->
 
     assert eq.parse_expr_outcome(text) == (None, "refused-ambiguous")
     assert parse_expr_safe(text) is None
+
+
+def test_a_recall_answer_with_unmatched_brackets_still_takes_the_solver_path() -> None:
+    """#282 item 1, the gate. A malformed RECALL answer says nothing about
+    whether the item is numeric, so ``_admits_solver`` admits the solver,
+    which fails closed, instead of reading the ``None`` as prose."""
+    from lemely.core.generation import GeneratedQuestion, QuestionType
+    from lemely.io.question_gates import _admits_solver
+
+    question = GeneratedQuestion(
+        topic="logarithms",
+        difficulty="standard",
+        prompt="Evaluate the logarithm.",
+        model_answer="Model answer.",
+        mark_scheme_points=["Point 1"],
+        total_marks=1,
+        question_type=QuestionType.RECALL,
+        answer="log10((100)",
+    )
+    assert _admits_solver(question) is True
 
 
 def test_the_worker_parses_normally_once_the_lock_is_free() -> None:
@@ -3039,6 +3061,101 @@ def test_a_lock_wait_that_leaves_no_budget_returns_busy_without_killing_the_work
         assert worker.parse("3+3", timeout=5.0) == sympy.Integer(6)  # and it still serves
     finally:
         worker._lock = real_lock
+        worker.shutdown()
+
+
+def test_a_lock_wait_that_consumes_the_whole_timeout_returns_busy_and_keeps_the_worker() -> None:
+    """#282 item 5. The floor's other edge: the wrapper's ``acquire``
+    consumes ALL of the caller's timeout before it wins the real lock, so
+    no budget is left at all. Still ``"busy"``, never a ``"timeout"`` that
+    kills the healthy child."""
+    from lemely.core import equivalence as eq
+
+    class LastMomentLock:
+        """Takes the real lock only after consuming all of ``timeout``."""
+
+        def __init__(self, real: threading.Lock) -> None:
+            self.real = real
+
+        def acquire(self, blocking: bool = True, timeout: float = -1) -> bool:
+            time.sleep(max(0.0, timeout))
+            return self.real.acquire(blocking, timeout)
+
+        def release(self) -> None:
+            self.real.release()
+
+    worker = eq._ParseWorker()
+    real_lock = worker._lock
+    try:
+        assert worker.parse("1+1", timeout=5.0) == sympy.Integer(2)  # warm: a live child
+        pid_before = worker.pid()
+        assert pid_before is not None
+        worker._lock = LastMomentLock(real_lock)  # type: ignore[assignment]
+        result = worker.parse("2+2", timeout=0.2)
+        worker._lock = real_lock
+        assert result is None
+        assert worker.last_outcome == "busy"
+        assert worker.pid() == pid_before, "a healthy worker was killed for a lock wait"
+        assert not real_lock.locked(), "the busy return left the lock held"
+        assert worker.parse("3+3", timeout=5.0) == sympy.Integer(6)
+    finally:
+        worker._lock = real_lock
+        worker.shutdown()
+
+
+def test_parse_releases_the_lock_it_acquired_even_if_the_attribute_is_swapped() -> None:
+    """#282 item 5. ``parse_with_outcome`` binds ``lock = self._lock`` once
+    because ``_forget_after_fork`` replaces the attribute: the release must
+    be of the object this call acquired. Here the attribute is swapped while
+    the call holds the lock; the original is released and the replacement
+    is never touched."""
+    from lemely.core import equivalence as eq
+
+    worker = eq._ParseWorker()
+    original = worker._lock
+    replacement = threading.Lock()
+
+    class SwappingLock:
+        """Acquires the original lock, then swaps the worker's attribute."""
+
+        def acquire(self, blocking: bool = True, timeout: float = -1) -> bool:
+            acquired = original.acquire(blocking, timeout)
+            worker._lock = replacement
+            return acquired
+
+        def release(self) -> None:
+            original.release()
+
+    try:
+        worker._lock = SwappingLock()  # type: ignore[assignment]
+        assert worker.parse("2+2", timeout=5.0) == sympy.Integer(4)
+        assert worker._lock is replacement
+        assert not original.locked(), "the lock this call acquired was never released"
+        assert not replacement.locked(), "a lock this call never acquired was touched"
+    finally:
+        worker._lock = original
+        worker.shutdown()
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="oom_score_adj is Linux's")
+def test_the_kernel_kills_the_parse_worker_child_before_the_web_server() -> None:
+    """#300. Every scan worker child sets ``oom_score_adj`` to 1000, so under
+    memory pressure the kernel kills a worker child, not the web process.
+    The parse worker's child, counted in the same budget at its 512 MiB
+    ``RLIMIT_AS``, did not (it read 0), so the kernel could pick the web
+    process instead. It sets the same score; the parent keeps its own."""
+    from lemely.core import equivalence as eq
+
+    worker = eq._ParseWorker()
+    try:
+        assert worker.parse("1+1", timeout=10.0) == sympy.Integer(2)
+        child = worker.pid()
+        assert child is not None
+        with open(f"/proc/{child}/oom_score_adj", encoding="ascii") as adj:
+            assert adj.read().strip() == "1000"
+        with open("/proc/self/oom_score_adj", encoding="ascii") as adj:
+            assert int(adj.read()) < 1000
+    finally:
         worker.shutdown()
 
 
@@ -3393,6 +3510,9 @@ _ISSUE_270_TABLE: list[tuple[str, str, str, str]] = [
     ("sqrt2x10^3", "1000*sqrt(2)", "unparseable", "sqrt2x-times-ten-is-refused"),
     ("cos2x10^-3", "cos(2)/1000", "unparseable", "cos2x-times-ten-negative-is-refused"),
     ("5sin2x10^3", "5000*sin(2)", "unparseable", "coefficient-sin2x-times-ten-is-refused"),
+    # #282 item 2: `Abs` is in neither number-then-letter set, so the
+    # times-x pass took the `x` and `Abs2x10^3` was EQUAL_PROVEN to 2000.
+    ("Abs2x10^3", "2000", "unparseable", "bracketless-abs2x-times-ten-is-refused"),
     ("3.0x10^8", "300000000", "equal", "times-x-guard-standard-form-still-reads"),
     ("2x10^3 µm", "2000 μm", "equal", "times-x-guard-standard-form-with-micro-unit"),
     ("2.4 x 10^4 J", "24000 J", "equal", "times-x-guard-spaced-standard-form-with-unit"),
@@ -3461,6 +3581,7 @@ def test_issue_270_row_matches_expected_verdict(
         "log2 8x10^3",
         "log3 9x10^2",
         "log2 4 x 10^3",
+        "Abs2x10^3",
     ],
 )
 def test_issue_270_function_argument_x_before_ten_power_is_refused_ambiguous(
@@ -3513,14 +3634,22 @@ def test_bracketed_lost_base_log_is_one_grouped_term(text: str, value: str, ungr
         assert verdict.kind not in _EQUAL_KINDS, (left, right, verdict)
 
 
-@pytest.mark.parametrize("text", ["log10(100", "log10(100))", "1/log2 (8", "log10(log10(10)"])
+@pytest.mark.parametrize(
+    "text",
+    ["log10(100", "log10(100))", "1/log2 (8", "log10(log10(10)", "log10((x)", "log3(9))+1"],
+)
 def test_bracketed_lost_base_log_with_an_unmatched_bracket_is_refused(text: str) -> None:
-    """An unmatched bracket around a lost-base log is refused, never raised."""
+    """An unmatched bracket around a lost-base log is refused, never raised.
+
+    #282 item 1: the text has no reading at all, not two, so it is labelled
+    ``"refused-malformed"``, not ``"refused-ambiguous"``. The outcome stays
+    in :data:`PARSE_UNDECIDED_OUTCOMES`: ``"refused"`` or ``"error"`` there
+    would pass a numeric RECALL item as ``validity_only``."""
     from lemely.core import equivalence as eq
 
-    expr, outcome = eq.parse_expr_outcome(text)
-    assert expr is None
-    assert outcome in {"refused", "refused-ambiguous", "error"}, outcome
+    assert eq.parse_expr_outcome(text) == (None, "refused-malformed")
+    assert "refused-malformed" in eq.PARSE_UNDECIDED_OUTCOMES
+    assert parse_expr_safe(text) is None
 
 
 def test_both_micro_spellings_parse_to_one_unit_symbol() -> None:
