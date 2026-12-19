@@ -23,6 +23,10 @@ if TYPE_CHECKING:
 from . import feedback as fb
 from . import feedback_classify as cl
 
+EGRESS = (
+    "note: --live sends each pending turn's redacted text (first 1000 chars) to the local magpie "
+    "gateway, which forwards it to the upstream model provider behind group plan-first-low"
+)
 TARGET_PRECISION = 0.90
 SAMPLE_SIZE = 100
 
@@ -141,7 +145,9 @@ def classify_command(args: argparse.Namespace, classifier: cl.Classifier | None 
     events = list(cl.read_events(directory))
     if not args.live:
         print(f"dry-run: {len(events)} events in the ledger; pass --live to index and classify")
+        print(EGRESS)
         return 0
+    print(EGRESS)
     db = cl.open_db(args.db or cl.default_db())
     try:
         added = cl.sync_index(db, events)
@@ -196,7 +202,11 @@ def parser() -> argparse.ArgumentParser:
     cls = sub.add_parser(
         "classify", help="nightly: index new turns and label them (dry-run unless --live)"
     )
-    cls.add_argument("--live", action="store_true")
+    cls.add_argument(
+        "--live",
+        action="store_true",
+        help="really index and classify; sends redacted turn text upstream via magpie",
+    )
     cls.add_argument("--limit", type=int, default=200)
     cls.add_argument("--db")
     lab = sub.add_parser("label", help="build and score the owner-labelled sample")

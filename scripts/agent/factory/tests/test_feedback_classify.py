@@ -3,8 +3,9 @@
 Run: PYTHONPATH=scripts/agent python3 -m unittest factory.tests.test_feedback_classify
 """
 
-# ruff: noqa: ANN001, ANN002, ANN003, ANN201, ANN202, ANN204, E501
+# ruff: noqa: ANN001, ANN002, ANN003, ANN201, ANN202, ANN204
 import contextlib
+import io
 import json
 import os
 import sqlite3
@@ -141,7 +142,9 @@ class Index(Base):
         self.addCleanup(lambda: [os.environ.pop(k) for k in self.env])
         fake = FakeClassifier()
         args = cli.parser().parse_args(["classify", "--db", str(db_path)])
-        self.assertEqual(cli.classify_command(args, fake), 0)
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(cli.classify_command(args, fake), 0)
+        self.assertIn("upstream model provider", out.getvalue())
         self.assertEqual(fake.calls, [])
         with contextlib.closing(sqlite3.connect(db_path)) as db:
             self.assertEqual(db.execute("SELECT COUNT(*) FROM feedback_index").fetchone()[0], 0)
