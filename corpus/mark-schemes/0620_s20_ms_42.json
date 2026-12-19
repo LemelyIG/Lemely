@@ -2310,7 +2310,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "48.0\nM1 moles of oxygen = or moles of oxygen = 0.002 (1)\n24000",
+              "point": "48.0\nM1 moles of oxygen = or moles of oxygen = 0.002\n24000",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -2328,7 +2328,7 @@
             },
             {
               "id": "p2",
-              "point": "M2 moles of hydrogen peroxide = M1 × 2 or moles of hydrogen peroxide = 0.004 (1)",
+              "point": "M2 moles of hydrogen peroxide = M1 × 2 or moles of hydrogen peroxide = 0.004",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -2346,7 +2346,7 @@
             },
             {
               "id": "p3",
-              "point": "M3 concentration = M2 × 40 = 0.16 mol / dm³ (1)\nallow ECF",
+              "point": "M3 concentration = M2 × 40 = 0.16 mol / dm³\nallow ECF",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,

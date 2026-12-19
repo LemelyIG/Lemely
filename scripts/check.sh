@@ -55,8 +55,9 @@
 # --fast is deliberately NOT a weaker gate that can be mistaken for the real
 # one. It drops coverage measurement only, and it says so on every run and in
 # its own exit banner. Coverage and the 70% floor stay enforced by the default
-# mode and by CI (.github/workflows/ci.yml runs bare `pytest` on 3.12/3.13/
-# 3.14, which picks up the coverage addopts from pyproject.toml). A green
+# mode and by CI (.github/workflows/ci.yml runs the whole suite on 3.12/3.13/
+# 3.14 in shards, measures coverage on 3.14 and enforces the floor on the
+# combined data in its `coverage` job). A green
 # --fast run is never sufficient to merge; CI green is. See ACCURACY-MISSION
 # §9.
 set -uo pipefail

@@ -3195,7 +3195,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "displayed formula of 2-aminopropanoic acid (3)\nM1 displayed NH2 or displayed COOH group present",
+                  "point": "displayed formula of 2-aminopropanoic acid\nM1 displayed NH2 or displayed COOH group present",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,

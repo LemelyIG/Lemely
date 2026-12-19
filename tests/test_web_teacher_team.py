@@ -446,9 +446,14 @@ def test_an_assistant_sending_the_acting_header_gets_403_on_every_team_route(
         assert session.scalar(select(func.count()).select_from(Invite)) == 1
 
 
+# Fixed, not uuid4(): parametrize ids are built at import, and a random one would give each
+# pytest-xdist worker a different test list.
+_SOMEONE_ELSES_ID = "74cd0bf9-99a4-4681-8e4a-0b3133a008a0"
+
+
 @pytest.mark.parametrize(
     "header_value",
-    [str(uuid.uuid4()), "not-a-uuid", "", " "],
+    [_SOMEONE_ELSES_ID, "not-a-uuid", "", " "],
 )
 def test_any_acting_header_naming_someone_else_is_refused_not_just_a_real_lead(
     sm: sessionmaker[Session], header_value: str
