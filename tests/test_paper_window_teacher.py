@@ -49,7 +49,9 @@ if TYPE_CHECKING:
     from tests.storage_fakes import FakeStorageBackend
 
 TODAY = date(2026, 12, 8)
-TOO_OLD = ("May/June", 2018, cw.PAPER_TOO_OLD_MESSAGE)
+#: 0580 marks from 2016 (T0.3a), so its too-old sentence names 2016.
+TOO_OLD_SENTENCE = cw.too_old_message(cw.first_year("0580"))
+TOO_OLD = ("May/June", 2015, TOO_OLD_SENTENCE)
 TOO_NEW = ("Oct/Nov", 2026, cw.PAPER_TOO_NEW_MESSAGE)
 # Owner decision 128: 0580 May/June 2026 paper 41 (what ``_meta`` names) has no scheme anywhere.
 NO_SCHEME = ("May/June", 2026, cw.PAPER_TOO_NEW_MESSAGE)
@@ -142,7 +144,7 @@ def test_a_teacher_regrade_outside_the_window_is_refused_before_any_hold(
     assert detail["awardedMarks"] == report.correction.awarded_marks  # the earlier grade stays
 
 
-def test_a_teacher_own_scheme_is_marked_on_a_pre_2019_paper(
+def test_a_teacher_own_scheme_is_marked_on_a_pre_2016_paper(
     client: TestClient,
     paper_repo: TeacherPaperRepository,
     pg_sessionmaker: sessionmaker[Session],
@@ -150,7 +152,7 @@ def test_a_teacher_own_scheme_is_marked_on_a_pre_2019_paper(
 ) -> None:
     # Owner decision 147: the attached scheme lifts "too old" only.
     _seed_subject(pg_sessionmaker, "0580")
-    _teacher_detects(monkeypatch, client, pg_sessionmaker, _meta("May/June", 2017))
+    _teacher_detects(monkeypatch, client, pg_sessionmaker, _meta("May/June", 2015))
     resolved: list[str] = []
 
     def _resolve(*_a: object, **_k: object) -> None:
@@ -159,20 +161,20 @@ def test_a_teacher_own_scheme_is_marked_on_a_pre_2019_paper(
     monkeypatch.setattr(student, "resolve_mark_scheme", _resolve)
     row = _settle(paper_repo, _upload(client, scheme=True))
     assert resolved == ["resolve_mark_scheme"]  # the run got past the window check
-    assert row.error != cw.PAPER_TOO_OLD_MESSAGE
+    assert row.error != TOO_OLD_SENTENCE
 
 
-def test_a_teacher_pre_2019_paper_with_the_built_in_scheme_is_still_refused(
+def test_a_teacher_pre_2016_paper_with_the_built_in_scheme_is_still_refused(
     client: TestClient,
     paper_repo: TeacherPaperRepository,
     pg_sessionmaker: sessionmaker[Session],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _seed_subject(pg_sessionmaker, "0580")
-    _teacher_detects(monkeypatch, client, pg_sessionmaker, _meta("May/June", 2017))
+    _teacher_detects(monkeypatch, client, pg_sessionmaker, _meta("May/June", 2015))
     _forbid_scheme_work(monkeypatch)
     row = _settle(paper_repo, _upload(client, scheme=False))
-    assert row.error == cw.PAPER_TOO_OLD_MESSAGE
+    assert row.error == TOO_OLD_SENTENCE
 
 
 def test_a_teacher_own_scheme_does_not_lift_the_too_new_refusal(
@@ -217,7 +219,7 @@ def _regrade_with_scheme(
     return response.status_code, response.text
 
 
-def test_a_teacher_regrade_with_their_own_scheme_may_mark_a_pre_2019_paper(
+def test_a_teacher_regrade_with_their_own_scheme_may_mark_a_pre_2016_paper(
     client: TestClient,
     paper_repo: TeacherPaperRepository,
     storage_backend: FakeStorageBackend,
@@ -233,11 +235,11 @@ def test_a_teacher_regrade_with_their_own_scheme_may_mark_a_pre_2019_paper(
         pg_sessionmaker,
         monkeypatch,
         "May/June",
-        2017,
+        2015,
         own_scheme=True,
     )
     assert status == 202
-    assert cw.PAPER_TOO_OLD_MESSAGE not in text
+    assert TOO_OLD_SENTENCE not in text
 
 
 def test_a_teacher_regrade_without_their_own_scheme_is_still_refused_when_too_old(
@@ -256,11 +258,11 @@ def test_a_teacher_regrade_without_their_own_scheme_is_still_refused_when_too_ol
         pg_sessionmaker,
         monkeypatch,
         "May/June",
-        2017,
+        2015,
         own_scheme=False,
     )
     assert status == 409
-    assert cw.PAPER_TOO_OLD_MESSAGE in text
+    assert TOO_OLD_SENTENCE in text
 
 
 def test_a_teacher_regrade_own_scheme_does_not_lift_the_too_new_refusal(
