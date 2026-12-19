@@ -2,6 +2,7 @@
 import { useCallback, useId, useRef, useState, type DragEvent, type ReactNode } from "react"
 import { CheckCircle, FilePlus, WarningCircle } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
+import { matchesAccept } from "@/lib/scanAccept"
 import { cn } from "@/lib/utils"
 
 /*
@@ -151,15 +152,20 @@ export function FileDrop({
       if (locked) return
       event.preventDefault()
       setDragging(false)
-      const dropped = event.dataTransfer?.files
-      if (!dropped || dropped.length === 0) return
+      // The native picker only offers what `accept` names; a drop bypasses
+      // it, so the same list is applied here (#298 item 6). A drop with
+      // nothing accepted changes nothing, as a cancelled pick does.
+      const dropped = Array.from(event.dataTransfer?.files ?? []).filter((one) =>
+        matchesAccept(one, accept),
+      )
+      if (dropped.length === 0) return
       if (multiple) {
-        onFilesChange?.(Array.from(dropped))
+        onFilesChange?.(dropped)
       } else {
         onFileChange(dropped[0])
       }
     },
-    [locked, multiple, onFileChange, onFilesChange],
+    [accept, locked, multiple, onFileChange, onFilesChange],
   )
 
   return (
