@@ -145,13 +145,15 @@ def test_gate_catches_whole_paper_shifts_where_it_can_see() -> None:
     # before the 0620 2023+ papers 3 and 5 of ingest batch 1 (#538). Adding or dropping a scheme
     # moves it, so update it with the corpus; a silent shrink still fails.
     assert len(papers) == 632
-    # The science theory papers are mostly prose and the check sees little of them, so they are
-    # measured and pinned apart rather than folded into the numeric floor: 18 of their 28
-    # shifted papers (64.3%) were caught when they joined. The floor is that minus 2 points.
+    # The science theory papers are mostly prose, so they are measured and pinned apart rather
+    # than folded into the numeric floor. With values only, 22 of their 54 shifted papers were
+    # caught; since G7 also matches short worded answers (#559) all 54 are. The floor leaves
+    # room for two misses. These answers are the scheme's own text, so a live paper, where
+    # students paraphrase, is caught less often than this.
     numeric = [(s, a) for s, a in papers if s.metadata.subject_code not in _SCIENCE_THEORY]
     prose = [(s, a) for s, a in papers if s.metadata.subject_code in _SCIENCE_THEORY]
     assert len(numeric) == 578
     caught = sum(paper_fails(extracted_from(answers), scheme) for scheme, answers in numeric)
     assert caught / len(numeric) >= 0.961
     caught_prose = sum(paper_fails(extracted_from(answers), scheme) for scheme, answers in prose)
-    assert caught_prose / len(prose) >= 0.62
+    assert caught_prose / len(prose) >= 0.95
