@@ -65,10 +65,12 @@ def heartbeat(live: bool, decisions: int, error: str | None) -> None:
 
 
 def adapters_for_run() -> dict[str, resume.Adapter]:
-    """Real adapters arrive with P1.2 (`factory.adapters`); until then nothing can be resumed."""
+    """Real adapters (P1.2, `factory.adapters`); a missing package means nothing can be resumed."""
     try:
         return importlib.import_module("factory.adapters").build()
-    except ImportError:
+    except ModuleNotFoundError as exc:  # a broken adapter module must surface, not vanish
+        if exc.name != "factory.adapters":
+            raise
         return {}
 
 
