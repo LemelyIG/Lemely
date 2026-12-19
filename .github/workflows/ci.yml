@@ -37,37 +37,27 @@ jobs:
         # repository and well under 15 minutes. 3.12 and 3.13 run the full suite on
         # every push to develop/main, nightly and on demand.
         python-version: ${{ fromJSON(github.event_name == 'pull_request' && '["3.14"]' || '["3.12", "3.13", "3.14"]') }}
-        # The suite (16k+ tests) took 80-135 minutes serially. Each Python now
-        # runs it as 4 shard jobs (tests/conftest.py assigns every test file to
-        # exactly one shard) with xdist inside each job. 3.14 is the coverage
-        # interpreter and runs twice as many, smaller shards (5 to 8 below):
-        # even with 2 xdist workers its shards 2 and 4 still lost their runner
-        # after 66 and 78 minutes. Keep these lists and the shard count in
-        # LEMELY_TEST_SHARD below (4, or 8 on 3.14) in step.
-        shard: [1, 2, 3, 4]
-        include:
-          - python-version: "3.14"
-            shard: 5
-          - python-version: "3.14"
-            shard: 6
-          - python-version: "3.14"
-            shard: 7
-          - python-version: "3.14"
-            shard: 8
+        # The suite (28k tests) took 80-135 minutes serially. Each Python runs
+        # it as 12 shard jobs (tests/conftest.py assigns every test file to
+        # exactly one shard, balanced by the stored durations) with xdist inside
+        # each job: a pull request is 12 + pre-commit + web + coverage = 15
+        # jobs, under the 20-concurrent limit. Keep this list and the shard
+        # count in LEMELY_TEST_SHARD below (12) in step.
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     env:
       # Coverage is measured on one interpreter only: 3.14, where it is
-      # cheapest (sys.monitoring). The `coverage` job below combines the four
+      # cheapest (sys.monitoring). The `coverage` job below combines the
       # shards and enforces the 70% floor from pyproject.toml.
       MEASURE_COVERAGE: ${{ matrix.python-version == '3.14' }}
       # sys.monitoring core: far cheaper than the default tracer, and branch
       # measurement is supported on 3.14 (pyproject.toml sets branch = true).
       COVERAGE_CORE: sysmon
-      # xdist workers per shard. The coverage legs run 2: with `-n auto` (4
-      # workers, each with its own test DB, plus coverage) three of the four
-      # 3.14 shards lost their runner mid-pytest ("runner has received a
-      # shutdown signal" / "lost communication", i.e. CPU or memory
-      # starvation). 3.12 and 3.13 never did, so they keep `auto`.
-      XDIST_WORKERS: ${{ matrix.python-version == '3.14' && '2' || 'auto' }}
+      # xdist workers per shard. The coverage leg runs 3, not `auto` (4): with
+      # `auto` plus coverage three of the four 3.14 shards once lost their runner
+      # mid-pytest ("runner has received a shutdown signal" / "lost
+      # communication", i.e. CPU or memory starvation), when each shard was
+      # four times larger than today's. 3.12 and 3.13 never did, so they keep `auto`.
+      XDIST_WORKERS: ${{ matrix.python-version == '3.14' && '3' || 'auto' }}
     # Postgres on the Supabase-local port (54322) with the well-known dev
     # credentials so the DB/auth/authz/seat/device integration tests actually RUN
     # in CI instead of skipping when no server is reachable. (GoTrue is NOT run
@@ -175,7 +165,7 @@ jobs:
       # data file only. Keep the replacement in step with that addopts.
       - name: Pytest
         env:
-          LEMELY_TEST_SHARD: ${{ matrix.shard }}/${{ matrix.python-version == '3.14' && '8' || '4' }}
+          LEMELY_TEST_SHARD: ${{ matrix.shard }}/12
           COVERAGE_FILE: .coverage.shard-${{ matrix.shard }}
         run: |
           if [ "$MEASURE_COVERAGE" = "true" ]; then

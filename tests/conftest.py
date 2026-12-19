@@ -124,6 +124,10 @@ def _shard_from_env() -> tuple[int, int] | None:
 
 
 _SHARD_DURATIONS = Path(__file__).with_name("shard_durations.json")
+# Shard 1 also runs the static gates before pytest (ruff, mypy, pyright, import-linter and the
+# review-rate gate, about 3.5 minutes of wall clock), so it starts this many summed test seconds
+# behind: it takes that much less test time than the others and all jobs finish together.
+_SHARD_ONE_HEAD_START = 480.0
 
 
 def _assign_files_to_shards(
@@ -142,6 +146,7 @@ def _assign_files_to_shards(
     default = sum(known) / len(known) if known else 1.0
     weight = {f: durations.get(f, default) for f in files}
     loads = [0.0] * total
+    loads[0] = _SHARD_ONE_HEAD_START if total > 1 else 0.0
     assignment: dict[str, int] = {}
     for file in sorted(files, key=lambda f: (-weight[f], f)):
         lightest = min(range(total), key=lambda i: (loads[i], i))
