@@ -37,7 +37,14 @@ CAIRO = ZoneInfo("Africa/Cairo")
 CONFIG_PATH = Path("~/.config/lemely/factory.toml")
 PAGE_DEDUPE_SECONDS = 6 * 3600
 HEARTBEAT_MIN_INTERVAL = 60.0
-TRANSPORT_TIMEOUT = 10
+TRANSPORT_TIMEOUT = 3
+SEND_BUDGET_SECONDS = 8.0
+MAX_ATTEMPTS = 4
+BACKOFF_SECONDS = (300, 900, 3600)
+MAX_HELD_IN_DIGEST = 50
+SLACK_HOSTS = ("hooks.slack.com",)
+HEARTBEAT_HOSTS = ("hc-ping.com",)
+HEARTBEAT_SUFFIXES = (".workers.dev", ".lemelyig.com")
 QUIET_START_HOUR = 23
 QUIET_END_HOUR = 8
 DIGEST_HOUR = 8
@@ -59,6 +66,8 @@ ACTIONS = {
 ACTION_FALLBACK = "factoryd status"
 
 _ID_RE = re.compile(r"^[A-Za-z0-9._:\-]{1,128}$")
+_TOKEN_RE = re.compile(r"^[0-9]{1,20}:[A-Za-z0-9_\-]{10,80}$")
+_CHAT_RE = re.compile(r"^(-?[0-9]{1,20}|@[A-Za-z0-9_]{3,64})$")
 
 Transport = Callable[[str, str, Mapping[str, str], "bytes | None"], bool]
 
@@ -194,12 +203,17 @@ class Config:
 
 
 def load_config(path: Path | str | None = None) -> Config:
-    """Read the credentials file. Refuses anything but a 0600 regular file; never raises."""
+    """Read the credentials file.
+
+    Refuses anything but a regular file owned by the current user with mode 0600; never raises.
+    """
     p = Path(path) if path is not None else CONFIG_PATH.expanduser()
     unconfigured = Config({}, "unconfigured")
     try:
         st = os.stat(p)
         if not stat.S_ISREG(st.st_mode) or stat.S_IMODE(st.st_mode) != 0o600:
+            return unconfigured
+        if st.st_uid != os.getuid():
             return unconfigured
         with open(p, "rb") as fh:
             data = tomllib.load(fh)
@@ -218,14 +232,47 @@ def _str(section: Mapping[str, Any], key: str) -> str | None:
     return value if isinstance(value, str) and value else None
 
 
+def valid_url(url: object, hosts: Iterable[str], suffixes: Iterable[str] = ()) -> bool:
+    """True only for an https URL whose host is allowlisted (exact or by dotted suffix).
+
+    Rejects other schemes (file, ftp, http), embedded credentials and non-443 ports.
+    """
+    if not isinstance(url, str):
+        return False
+    try:
+        parts = urllib.parse.urlsplit(url)
+        host = (parts.hostname or "").lower()
+        port = parts.port
+    except ValueError:
+        return False
+    if parts.scheme != "https" or parts.username or parts.password or port not in (None, 443):
+        return False
+    return host in set(hosts) or any(host.endswith(sfx) for sfx in suffixes)
+
+
+def _safe_url(section: Mapping[str, Any], key: str, hosts: Iterable[str]) -> str | None:
+    url = _str(section, key)
+    return url if valid_url(url, hosts) else None
+
+
 # --- transport and channels -----------------------------------------------------------------
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args: object, **kwargs: object) -> None:
+        return None
+
+
 def urllib_transport(method: str, url: str, headers: Mapping[str, str], body: bytes | None) -> bool:
-    """Default transport: 10 s timeout, True on 2xx, any failure -> False (no detail leaked)."""
+    """Default transport: https only, 3 s timeout, no redirects, True on 2xx.
+
+    Any failure returns False and never carries detail (URLs can hold tokens).
+    """
     try:
+        if not url.lower().startswith("https://"):
+            return False
         req = urllib.request.Request(url, data=body, headers=dict(headers), method=method)  # noqa: S310
-        with urllib.request.urlopen(req, timeout=TRANSPORT_TIMEOUT) as resp:  # noqa: S310
+        with urllib.request.build_opener(_NoRedirect).open(req, timeout=TRANSPORT_TIMEOUT) as resp:
             return 200 <= resp.status < 300
     except Exception:
         return False
@@ -269,12 +316,12 @@ class Simplepush:
 
 
 class SlackWebhook:
-    """Digest channel."""
+    """Digest channel. The webhook URL must be https on hooks.slack.com, else unconfigured."""
 
     name = "slack"
 
     def __init__(self, creds: Mapping[str, Any], transport: Transport = urllib_transport) -> None:
-        self._url = _str(creds, "webhook_url")
+        self._url = _safe_url(creds, "webhook_url", SLACK_HOSTS)
         self._transport = transport
 
     def send(self, payload: Mapping[str, Any]) -> bool:
@@ -295,8 +342,9 @@ class Telegram:
     name = "telegram"
 
     def __init__(self, creds: Mapping[str, Any], transport: Transport = urllib_transport) -> None:
-        self._token = _str(creds, "bot_token")
-        self._chat = _str(creds, "chat_id")
+        token, chat = _str(creds, "bot_token"), _str(creds, "chat_id")
+        self._token = token if token and _TOKEN_RE.match(token) else None
+        self._chat = chat if chat and _CHAT_RE.match(chat) else None
         self._transport = transport
 
     def send(self, payload: Mapping[str, Any]) -> bool:
@@ -309,13 +357,14 @@ class Telegram:
 
 
 class PwaPushStub:
-    """Stub for the live-view PWA push.
+    """Stub for the live-view PWA push (``stub = True``).
 
-    The real sender is a Cloudflare Worker the owner wires later; until then this records the
-    payload and reports success so routing and dedupe can be exercised end to end.
+    The real sender is a Cloudflare Worker the owner wires later. Until then this records the
+    payload; ``dispatch`` logs it as ``pwa_push_stub`` with sent=0 because nothing is delivered.
     """
 
     name = "pwa_push"
+    stub = True
 
     def __init__(self) -> None:
         self.sent: list[dict[str, Any]] = []
@@ -326,17 +375,18 @@ class PwaPushStub:
 
 
 def build_channels(config: Config, transport: Transport = urllib_transport) -> list[Channel]:
-    """Channels whose credentials are present; the rest are skipped. PWA stub is always on."""
+    """Channels whose credentials are present and valid; the rest are skipped. PWA stub is on."""
     out: list[Channel] = []
     sp = _section(config.data, "simplepush")
     if _str(sp, "key"):
         out.append(Simplepush(sp, transport))
     sl = _section(config.data, "slack")
-    if _str(sl, "webhook_url"):
+    if _safe_url(sl, "webhook_url", SLACK_HOSTS):
         out.append(SlackWebhook(sl, transport))
     tg = _section(config.data, "telegram")
-    if _str(tg, "bot_token") and _str(tg, "chat_id"):
-        out.append(Telegram(tg, transport))
+    tg_ch = Telegram(tg, transport)
+    if tg_ch._token and tg_ch._chat:
+        out.append(tg_ch)
     out.append(PwaPushStub())
     return out
 
@@ -345,7 +395,11 @@ def build_channels(config: Config, transport: Transport = urllib_transport) -> l
 
 
 class Heartbeat:
-    """GET the dead-man's-switch URL at most once per 60 s; every failure is swallowed."""
+    """GET the dead-man's-switch URL at most once per 60 s; every failure is swallowed.
+
+    Call ``beat()`` from the main tick loop, never from a worker thread and never gated on
+    channel sends, so a dead loop stops the heartbeat and the off-host switch pages.
+    """
 
     def __init__(
         self,
@@ -364,38 +418,70 @@ class Heartbeat:
             if self._last is not None and now - self._last < HEARTBEAT_MIN_INTERVAL:
                 return False
             url = self._url_getter()
-            if not url:
+            if not valid_url(url, HEARTBEAT_HOSTS, HEARTBEAT_SUFFIXES):
                 return False
             self._last = now
-            return bool(self._transport("GET", url, {}, None))
+            return bool(self._transport("GET", str(url), {}, None))
         except Exception:
             return False
 
 
 def heartbeat_url_getter(loader: Callable[[], Config] = load_config) -> Callable[[], str | None]:
     def get() -> str | None:
-        return _str(loader().data, "heartbeat_url")
+        url = _str(loader().data, "heartbeat_url")
+        return url if valid_url(url, HEARTBEAT_HOSTS, HEARTBEAT_SUFFIXES) else None
 
     return get
 
 
 # --- dispatch -------------------------------------------------------------------------------
+# alerts.sent: 1 delivered, 0 not sent (dry-run, held, stub), -1 failed live attempt.
 
 
-def _already_recorded(
-    conn: sqlite3.Connection, klass: str, key: str, since: int, live: bool
-) -> bool:
-    """Dedupe lookup.
+class _Budget:
+    """Wall-clock budget for live sends in one tick; spent budget skips the rest (retried later)."""
 
-    Live runs ignore unsent rows (a failed send must be retried); dry runs count any row
-    so repeated ticks do not pile up.
+    def __init__(self, seconds: float, monotonic: Callable[[], float]) -> None:
+        self._monotonic = monotonic
+        self._deadline = monotonic() + seconds
+
+    def ok(self) -> bool:
+        return self._monotonic() < self._deadline
+
+
+def _allowed(conn: sqlite3.Connection, alert: Alert, now: int, live: bool) -> bool:
+    """Dedupe, backoff and attempt cap.
+
+    Dry runs count any row (no pile-up). Live runs are blocked by a delivered/held row, and
+    failed attempts (sent=-1) back off 5, 15, then 60 min with at most 4 attempts per 6 h.
     """
+    since = now - PAGE_DEDUPE_SECONDS if alert.klass == "page" else 0
+    if not live:
+        row = conn.execute(
+            'SELECT 1 FROM alerts WHERE "class" = ? AND dedupe_key = ? AND ts > ? LIMIT 1',
+            (alert.klass, alert.dedupe_key, since),
+        ).fetchone()
+        return row is None
     row = conn.execute(
         'SELECT 1 FROM alerts WHERE "class" = ? AND dedupe_key = ? AND ts > ? '
-        "AND (sent = 1 OR channel = 'held' OR ? = 0) LIMIT 1",
-        (klass, key, since, 1 if live else 0),
+        "AND (sent = 1 OR channel = 'held') LIMIT 1",
+        (alert.klass, alert.dedupe_key, since),
     ).fetchone()
-    return row is not None
+    if row is not None:
+        return False
+    fails = [
+        r[0]
+        for r in conn.execute(
+            'SELECT DISTINCT ts FROM alerts WHERE "class" = ? AND dedupe_key = ? AND ts > ? '
+            "AND sent = -1 ORDER BY ts",
+            (alert.klass, alert.dedupe_key, now - PAGE_DEDUPE_SECONDS),
+        )
+    ]
+    if len(fails) >= MAX_ATTEMPTS:
+        return False
+    return (
+        not fails or now - fails[-1] >= BACKOFF_SECONDS[min(len(fails), len(BACKOFF_SECONDS)) - 1]
+    )
 
 
 def _record(conn: sqlite3.Connection, alert: Alert, channel: str, now: int, sent: int) -> None:
@@ -413,7 +499,7 @@ def _safe_send(channel: Channel, payload: Mapping[str, Any]) -> bool:
         return False
 
 
-def _route(alert: Alert, by_name: Mapping[str, Channel], live: bool) -> list[Channel]:
+def _route(alert: Alert, by_name: Mapping[str, Channel]) -> list[Channel]:
     """Ordered targets. Page: Simplepush, else Telegram. Live page fallback is handled by caller."""
     if alert.klass == "page":
         first = by_name.get("simplepush") or by_name.get("telegram")
@@ -423,47 +509,64 @@ def _route(alert: Alert, by_name: Mapping[str, Channel], live: bool) -> list[Cha
     return []
 
 
+def _deliver(
+    alert: Alert,
+    conn: sqlite3.Connection,
+    channels: Sequence[Channel],
+    live: bool,
+    now: int,
+    budget: _Budget,
+) -> list[tuple[str, dict[str, Any]]]:
+    by_name = {c.name: c for c in channels}
+    targets = _route(alert, by_name)
+    out: list[tuple[str, dict[str, Any]]] = []
+    if not live:
+        if not targets:
+            _record(conn, alert, "none", now, 0)
+        for ch in targets:
+            _record(conn, alert, ch.name, now, 0)
+            out.append((ch.name, dict(alert.payload)))
+        return out
+    for ch in targets:
+        if getattr(ch, "stub", False):
+            _safe_send(ch, alert.payload)
+            _record(conn, alert, f"{ch.name}_stub", now, 0)
+            continue
+        if not budget.ok():
+            break
+        ok = _safe_send(ch, alert.payload)
+        _record(conn, alert, ch.name, now, 1 if ok else -1)
+        if ok:
+            out.append((ch.name, dict(alert.payload)))
+        elif alert.klass == "page" and ch.name == "simplepush" and "telegram" in by_name:
+            if not budget.ok():
+                break
+            tg = by_name["telegram"]
+            tg_ok = _safe_send(tg, alert.payload)
+            _record(conn, alert, tg.name, now, 1 if tg_ok else -1)
+            if tg_ok:
+                out.append((tg.name, dict(alert.payload)))
+    if all(getattr(c, "stub", False) for c in targets):
+        _record(conn, alert, "none", now, -1)
+    return out
+
+
 def dispatch_alert(
     alert: Alert,
     conn: sqlite3.Connection,
     channels: Sequence[Channel],
     live: bool,
     now: int,
+    budget: _Budget,
 ) -> list[tuple[str, dict[str, Any]]]:
-    if alert.klass == "silent":
-        return []
-    if _already_recorded(conn, alert.klass, alert.dedupe_key, _window_start(alert, now), live):
+    if alert.klass == "silent" or not _allowed(conn, alert, now, live):
         return []
     if alert.klass == "digest" and in_quiet_hours(now):
         _record(conn, alert, "held", now, 0)
         return []
-    by_name = {c.name: c for c in channels}
-    targets = _route(alert, by_name, live)
-    if not targets:
-        _record(conn, alert, "none", now, 0)
+    if live and not budget.ok():
         return []
-    out: list[tuple[str, dict[str, Any]]] = []
-    for ch in targets:
-        if not live:
-            _record(conn, alert, ch.name, now, 0)
-            out.append((ch.name, dict(alert.payload)))
-            continue
-        ok = _safe_send(ch, alert.payload)
-        _record(conn, alert, ch.name, now, 1 if ok else 0)
-        if ok:
-            out.append((ch.name, dict(alert.payload)))
-        elif alert.klass == "page" and ch.name == "simplepush" and "telegram" in by_name:
-            tg = by_name["telegram"]
-            tg_ok = _safe_send(tg, alert.payload)
-            _record(conn, alert, tg.name, now, 1 if tg_ok else 0)
-            if tg_ok:
-                out.append((tg.name, dict(alert.payload)))
-    return out
-
-
-def _window_start(alert: Alert, now: int) -> int:
-    # Pages dedupe over 6 h; digest keys embed the event ts, so any history matches.
-    return now - PAGE_DEDUPE_SECONDS if alert.klass == "page" else 0
+    return _deliver(alert, conn, channels, live, now, budget)
 
 
 def dispatch(
@@ -472,20 +575,28 @@ def dispatch(
     channels: Sequence[Channel],
     live: bool = False,
     now: int | None = None,
+    send_budget: float = SEND_BUDGET_SECONDS,
+    monotonic: Callable[[], float] = time.monotonic,
 ) -> list[tuple[str, dict[str, Any]]]:
     """Classify, dedupe, hold and route signals.
 
     Dry-run (default) records sent=0 rows and returns the would-send ``(channel, payload)``
-    list without touching any channel.
+    list without touching any channel. Live sends stop once ``send_budget`` seconds are spent;
+    skipped signals are not recorded, so the next tick retries them.
     """
     stamp = int(time.time()) if now is None else now
+    budget = _Budget(send_budget, monotonic)
     out: list[tuple[str, dict[str, Any]]] = []
     for sig in signals:
         alert = classify(sig, stamp)
         if alert is not None:
-            out.extend(dispatch_alert(alert, conn, channels, live, stamp))
+            out.extend(dispatch_alert(alert, conn, channels, live, stamp, budget))
     conn.commit()
     return out
+
+
+def cairo_date(epoch: int) -> str:
+    return datetime.fromtimestamp(epoch, CAIRO).strftime("%Y-%m-%d")
 
 
 def dispatch_payload(
@@ -494,29 +605,32 @@ def dispatch_payload(
     channels: Sequence[Channel],
     live: bool = False,
     now: int | None = None,
+    send_budget: float = SEND_BUDGET_SECONDS,
+    monotonic: Callable[[], float] = time.monotonic,
 ) -> list[tuple[str, dict[str, Any]]]:
     """Send a pre-built digest payload (e.g. the morning digest).
 
-    Not held by quiet hours: it is due only at/after 08:00. Deduped per payload ``ts``.
+    Not held by quiet hours (it is due only at/after 08:00). Deduped on the Cairo date, so a
+    caller that skips ``digest_due`` still sends at most one per day.
     """
     stamp = int(time.time()) if now is None else now
-    ts = _parse_ts(payload.get("ts"), stamp)
-    cause = str(payload.get("cause") or "morning_digest")
-    alert = Alert("digest", cause, None, ts, dict(payload), f"{cause}:-:{ts}")
-    if _already_recorded(conn, "digest", alert.dedupe_key, 0, live):
+    cause = _clean_id(payload.get("cause")) or "morning_digest"
+    alert = Alert("digest", cause, None, stamp, dict(payload), f"{cause}:-:{cairo_date(stamp)}")
+    if not _allowed(conn, alert, stamp, live):
         return []
-    by_name = {c.name: c for c in channels}
-    out: list[tuple[str, dict[str, Any]]] = []
-    targets = _route(alert, by_name, live)
-    if not targets:
-        _record(conn, alert, "none", stamp, 0)
-    for ch in targets:
-        ok = False if not live else _safe_send(ch, alert.payload)
-        _record(conn, alert, ch.name, stamp, 1 if ok else 0)
-        if ok or not live:
-            out.append((ch.name, dict(alert.payload)))
+    out = _deliver(alert, conn, channels, live, stamp, _Budget(send_budget, monotonic))
     conn.commit()
     return out
+
+
+def held_events(conn: sqlite3.Connection) -> list[dict[str, str | None]]:
+    """Digest events held overnight (cause + session id only), oldest first, capped."""
+    rows = conn.execute(
+        "SELECT cause, session_id FROM alerts WHERE channel = 'held' AND sent = 0 "
+        "ORDER BY id LIMIT ?",
+        (MAX_HELD_IN_DIGEST,),
+    )
+    return [{"cause": r[0], "session_id": r[1]} for r in rows]
 
 
 def held_count(conn: sqlite3.Connection) -> int:
@@ -525,10 +639,26 @@ def held_count(conn: sqlite3.Connection) -> int:
 
 
 def flush_held(conn: sqlite3.Connection) -> int:
-    """Mark quiet-hour held digest rows as covered by the morning digest; return how many."""
+    """Mark held digest rows as covered by a delivered morning digest; return how many."""
     cur = conn.execute("UPDATE alerts SET sent = 1 WHERE channel = 'held' AND sent = 0")
     conn.commit()
     return cur.rowcount
+
+
+def send_morning_digest(
+    status: Mapping[str, Any],
+    since_epoch: int,
+    conn: sqlite3.Connection,
+    channels: Sequence[Channel],
+    live: bool = False,
+    now: int | None = None,
+) -> list[tuple[str, dict[str, Any]]]:
+    """Build the digest (folding in held overnight events), send it, flush held on delivery."""
+    digest = build_digest(status, since_epoch, held_events(conn))
+    out = dispatch_payload(digest, conn, channels, live=live, now=now)
+    if live and out:
+        flush_held(conn)
+    return out
 
 
 # --- morning digest -------------------------------------------------------------------------
@@ -542,8 +672,23 @@ def _int(value: object) -> int:
     return value if isinstance(value, int) and not isinstance(value, bool) else 0
 
 
-def build_digest(status: Mapping[str, Any], since_epoch: int) -> dict[str, Any]:
-    """Short ids-only digest from the contract section 7 status.json structure."""
+def _counts_headline(waiting: int, prs: int, stalled: int, breakers: int, held: int) -> str:
+    return (
+        f"{waiting} waiting on you, {prs} PRs, {stalled} stalled, {breakers} breakers, "
+        f"{held} overnight events"
+    )
+
+
+def build_digest(
+    status: Mapping[str, Any],
+    since_epoch: int,
+    held: Sequence[Mapping[str, Any]] = (),
+) -> dict[str, Any]:
+    """Short ids-only digest from the contract section 7 status.json structure.
+
+    Free text from status.json (headline, titles, feed text) is never copied; the headline is
+    rebuilt from counts. ``held`` is ``held_events(conn)``: overnight cause + session ids.
+    """
     health = status.get("health") if isinstance(status.get("health"), Mapping) else {}
     ts = _parse_ts(status.get("generated_at"), int(time.time()))
     waiting = [
@@ -572,21 +717,27 @@ def build_digest(status: Mapping[str, Any], since_epoch: int) -> dict[str, Any]:
         for f in _list(status.get("feed"))
         if isinstance(f, Mapping) and _parse_ts(f.get("ts"), 0) >= since_epoch
     )
-    headline = status.get("headline")
+    held_ids = [
+        {"cause": _clean_id(h.get("cause")), "session_id": _clean_id(h.get("session_id"))}
+        for h in held
+        if isinstance(h, Mapping)
+    ][:MAX_HELD_IN_DIGEST]
+    stalled, breakers = _int(health.get("stalled_lanes")), _int(health.get("breakers_tripped"))
     return {
         "v": 1,
         "class": "digest",
         "cause": "morning_digest",
         "ts": _iso(ts),
-        "headline": headline[:120] if isinstance(headline, str) else "",
+        "headline": _counts_headline(len(waiting), len(prs), stalled, breakers, len(held_ids)),
         "waiting_on_you": waiting,
         "prs": prs,
         "health": {
-            "stalled_lanes": _int(health.get("stalled_lanes")),
-            "breakers_tripped": _int(health.get("breakers_tripped")),
+            "stalled_lanes": stalled,
+            "breakers_tripped": breakers,
             "resumes_24h": _int(health.get("resumes_24h")),
             "quota_resting": resting,
         },
         "feed_events": feed,
+        "held": held_ids,
         "action": "factoryd status",
     }

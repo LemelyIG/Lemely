@@ -208,7 +208,7 @@ class DispatchTests(unittest.TestCase):
         self.run_dispatch([signal("daemon_dead")], conn, chans, live=True)
         self.assertEqual(len(chans["telegram"].sent), 1)
         rows = conn.execute("SELECT channel, sent FROM alerts ORDER BY id").fetchall()
-        self.assertEqual(rows, [("simplepush", 0), ("telegram", 1)])
+        self.assertEqual(rows, [("simplepush", -1), ("telegram", 1)])
 
     def test_page_telegram_when_simplepush_unconfigured(self) -> None:
         conn = new_db()
@@ -220,7 +220,9 @@ class DispatchTests(unittest.TestCase):
         conn = new_db()
         out = alerts.dispatch([signal("blocked")], conn, [], live=True, now=DAY)
         self.assertEqual(out, [])
-        self.assertEqual(conn.execute("SELECT channel, sent FROM alerts").fetchall(), [("none", 0)])
+        self.assertEqual(
+            conn.execute("SELECT channel, sent FROM alerts").fetchall(), [("none", -1)]
+        )
 
     def test_digest_goes_to_slack_and_pwa(self) -> None:
         conn, chans = new_db(), self.channels()
@@ -268,7 +270,9 @@ class DispatchTests(unittest.TestCase):
         conn = new_db()
         sp = FakeChannel("simplepush", ok=False)
         alerts.dispatch([signal("blocked")], conn, [sp], live=True, now=DAY)
-        alerts.dispatch([signal("blocked")], conn, [sp], live=True, now=DAY + 60)
+        alerts.dispatch([signal("blocked")], conn, [sp], live=True, now=DAY + 299)
+        self.assertEqual(len(sp.sent), 1)  # backoff: no resend inside 5 min
+        alerts.dispatch([signal("blocked")], conn, [sp], live=True, now=DAY + 300)
         self.assertEqual(len(sp.sent), 2)
 
     def test_dry_run_rows_do_not_block_live(self) -> None:
@@ -339,19 +343,19 @@ class ChannelTests(unittest.TestCase):
 
     def test_slack_request_is_json_with_payload_text(self) -> None:
         t = FakeTransport()
-        ch = alerts.SlackWebhook({"webhook_url": "https://hooks.example.test/T/B/x"}, t)
+        ch = alerts.SlackWebhook({"webhook_url": "https://hooks.slack.com/services/T/B/x"}, t)
         self.assertTrue(ch.send(self.payload))
         _, url, headers, body = t.calls[0]
-        self.assertEqual(url, "https://hooks.example.test/T/B/x")
+        self.assertEqual(url, "https://hooks.slack.com/services/T/B/x")
         self.assertEqual(headers["Content-Type"], "application/json")
         self.assertIn("blocked", json.loads(body)["text"])
 
     def test_telegram_request(self) -> None:
         t = FakeTransport()
-        ch = alerts.Telegram({"bot_token": "TOK", "chat_id": "42"}, t)
+        ch = alerts.Telegram({"bot_token": "123:TOKENTOKEN1", "chat_id": "42"}, t)
         self.assertTrue(ch.send(self.payload))
         _, url, _, body = t.calls[0]
-        self.assertIn("api.telegram.org/botTOK/sendMessage", url)
+        self.assertIn("api.telegram.org/bot123:TOKENTOKEN1/sendMessage", url)
         self.assertIn(b"chat_id=42", body)
 
     def test_pwa_stub_records(self) -> None:
@@ -365,9 +369,9 @@ class ChannelTests(unittest.TestCase):
 
     def test_transport_exception_swallowed_without_leak(self) -> None:
         def boom(*_a):
-            raise OSError("https://hooks.example.test/secret")
+            raise OSError("https://hooks.slack.com/services/secret")
 
-        ch = alerts.SlackWebhook({"webhook_url": "https://hooks.example.test/secret"}, boom)
+        ch = alerts.SlackWebhook({"webhook_url": "https://hooks.slack.com/services/secret"}, boom)
         self.assertFalse(ch.send(self.payload))
 
     def test_names(self) -> None:
@@ -387,7 +391,7 @@ class ConfigTests(unittest.TestCase):
         return p
 
     def test_loads_0600(self) -> None:
-        p = self.write('heartbeat_url = "https://hc.example.test/x"\n[simplepush]\nkey = "K"\n')
+        p = self.write('heartbeat_url = "https://hc-ping.com/abc"\n[simplepush]\nkey = "K"\n')
         cfg = alerts.load_config(p)
         self.assertEqual(cfg.reason, None)
         self.assertEqual(cfg.data["simplepush"]["key"], "K")
@@ -413,8 +417,8 @@ class ConfigTests(unittest.TestCase):
 
     def test_build_channels_all(self) -> None:
         p = self.write(
-            '[simplepush]\nkey="K"\n[slack]\nwebhook_url="https://x.test/h"\n'
-            '[telegram]\nbot_token="T"\nchat_id="1"\n'
+            '[simplepush]\nkey="K"\n[slack]\nwebhook_url="https://hooks.slack.com/services/T/B/x"\n'
+            '[telegram]\nbot_token="123456:ABCdefGHIjkl"\nchat_id="1"\n'
         )
         names = sorted(
             c.name for c in alerts.build_channels(alerts.load_config(p), FakeTransport())
@@ -435,7 +439,7 @@ class HeartbeatTests(unittest.TestCase):
     def test_rate_limited_to_once_per_60s(self) -> None:
         now = [1000.0]
         t = FakeTransport()
-        hb = alerts.Heartbeat(lambda: "https://hc.example.test/x", t, lambda: now[0])
+        hb = alerts.Heartbeat(lambda: "https://hc-ping.com/abc", t, lambda: now[0])
         self.assertTrue(hb.beat())
         now[0] += 59
         self.assertFalse(hb.beat())
@@ -453,12 +457,12 @@ class HeartbeatTests(unittest.TestCase):
         def boom(*_a):
             raise OSError("down")
 
-        hb = alerts.Heartbeat(lambda: "https://hc.example.test/x", boom, lambda: 0.0)
+        hb = alerts.Heartbeat(lambda: "https://hc-ping.com/abc", boom, lambda: 0.0)
         self.assertFalse(hb.beat())
 
     def test_failed_attempt_still_rate_limited(self) -> None:
         t = FakeTransport(ok=False)
-        hb = alerts.Heartbeat(lambda: "https://hc.example.test/x", t, lambda: 5.0)
+        hb = alerts.Heartbeat(lambda: "https://hc-ping.com/abc", t, lambda: 5.0)
         self.assertFalse(hb.beat())
         self.assertFalse(hb.beat())
         self.assertEqual(len(t.calls), 1)
@@ -471,8 +475,8 @@ class HeartbeatTests(unittest.TestCase):
         self.assertFalse(hb.beat())
 
     def test_getter_from_config(self) -> None:
-        cfg = alerts.Config({"heartbeat_url": "https://hc.example.test/x"}, None)
-        self.assertEqual(alerts.heartbeat_url_getter(lambda: cfg)(), "https://hc.example.test/x")
+        cfg = alerts.Config({"heartbeat_url": "https://hc-ping.com/abc"}, None)
+        self.assertEqual(alerts.heartbeat_url_getter(lambda: cfg)(), "https://hc-ping.com/abc")
         self.assertIsNone(alerts.heartbeat_url_getter(lambda: alerts.Config({}, "unconfigured"))())
 
 
@@ -529,7 +533,10 @@ class DigestTests(unittest.TestCase):
         self.assertEqual(d["health"]["resumes_24h"], 3)
         self.assertEqual(d["health"]["quota_resting"], ["plan-first-opus"])
         self.assertEqual(d["feed_events"], 1)  # only the item after since
-        self.assertEqual(d["headline"], STATUS["headline"])
+        self.assertEqual(d["held"], [])
+        self.assertEqual(
+            d["headline"], "1 waiting on you, 2 PRs, 1 stalled, 2 breakers, 0 overnight events"
+        )
 
     def test_digest_drops_free_text(self) -> None:
         blob = json.dumps(alerts.build_digest(STATUS, 0))
@@ -543,9 +550,293 @@ class DigestTests(unittest.TestCase):
         self.assertEqual(d["prs"], [])
         self.assertEqual(d["feed_events"], 0)
 
-    def test_digest_headline_capped(self) -> None:
-        d = alerts.build_digest({"headline": "x" * 500}, 0)
-        self.assertLessEqual(len(d["headline"]), 120)
+    def test_headline_is_never_copied_from_status(self) -> None:
+        d = alerts.build_digest({"headline": "secret repo text " * 20}, 0)
+        self.assertNotIn("secret", json.dumps(d))
+        self.assertEqual(
+            d["headline"], "0 waiting on you, 0 PRs, 0 stalled, 0 breakers, 0 overnight events"
+        )
+
+    def test_slack_text_for_digest_has_no_status_text(self) -> None:
+        text = alerts.format_text(alerts.build_digest(STATUS, 0))
+        self.assertNotIn("initiatives working", text)
+
+
+class UrlValidationTests(unittest.TestCase):
+    def test_valid_url(self) -> None:
+        ok = alerts.valid_url("https://hooks.slack.com/services/T/B/x", alerts.SLACK_HOSTS)
+        self.assertTrue(ok)
+        for bad in (
+            "http://hooks.slack.com/services/x",
+            "file:///etc/passwd",
+            "ftp://hooks.slack.com/x",
+            "https://hooks.slack.com.evil.test/x",
+            "https://evilhooks.slack.com/x",
+            "https://user:pw@hooks.slack.com/x",
+            "https://hooks.slack.com:8443/x",
+            "hooks.slack.com/x",
+            "",
+            None,
+            42,
+        ):
+            self.assertFalse(alerts.valid_url(bad, alerts.SLACK_HOSTS), bad)
+
+    def test_suffix_allowlist(self) -> None:
+        sfx = alerts.HEARTBEAT_SUFFIXES
+        self.assertTrue(alerts.valid_url("https://x.acct.workers.dev/p", (), sfx))
+        self.assertFalse(alerts.valid_url("https://workers.dev.evil.test/p", (), sfx))
+        self.assertFalse(alerts.valid_url("https://evilworkers.dev/p", (), sfx))
+
+    def test_slack_bad_url_is_unconfigured(self) -> None:
+        for url in ("http://hooks.slack.com/x", "file:///etc/passwd", "https://evil.test/x"):
+            t = FakeTransport()
+            self.assertFalse(alerts.SlackWebhook({"webhook_url": url}, t).send({"cause": "x"}))
+            self.assertEqual(t.calls, [])
+            cfg = alerts.Config({"slack": {"webhook_url": url}}, None)
+            names = [c.name for c in alerts.build_channels(cfg, t)]
+            self.assertNotIn("slack", names)
+
+    def test_heartbeat_rejects_bad_hosts(self) -> None:
+        for url in ("http://hc-ping.com/x", "file:///etc/passwd", "https://evil.test/x"):
+            t = FakeTransport()
+            self.assertFalse(alerts.Heartbeat(lambda u=url: u, t, lambda: 0.0).beat())
+            self.assertEqual(t.calls, [])
+            cfg = alerts.Config({"heartbeat_url": url}, None)
+            self.assertIsNone(alerts.heartbeat_url_getter(lambda c=cfg: c)())
+
+    def test_heartbeat_accepts_worker_host(self) -> None:
+        t = FakeTransport()
+        hb = alerts.Heartbeat(lambda: "https://beat.acct.workers.dev/x", t, lambda: 0.0)
+        self.assertTrue(hb.beat())
+
+    def test_telegram_rejects_injected_token_or_chat(self) -> None:
+        t = FakeTransport()
+        for creds in (
+            {"bot_token": "x/../../evil?", "chat_id": "42"},
+            {"bot_token": "123:TOKENTOKEN1", "chat_id": "42&x=1"},
+        ):
+            self.assertFalse(alerts.Telegram(creds, t).send({"cause": "x"}))
+        self.assertEqual(t.calls, [])
+
+    def test_default_transport_refuses_non_https(self) -> None:
+        for url in ("http://127.0.0.1:9/x", "file:///etc/passwd", "ftp://x.test/y"):
+            self.assertFalse(alerts.urllib_transport("GET", url, {}, None))
+
+    def test_timeout_is_short(self) -> None:
+        self.assertLessEqual(alerts.TRANSPORT_TIMEOUT, 3)
+
+
+class FailureBackoffTests(unittest.TestCase):
+    def failing(self):
+        return FakeChannel("simplepush", ok=False)
+
+    def test_backoff_5_15_60_min_then_cap(self) -> None:
+        conn, sp = new_db(), self.failing()
+        # attempts at +0 (1st), +5m (2nd), +20m (3rd), +80m (4th); then capped within 6 h
+        for offset, expected in ((0, 1), (299, 1), (300, 2), (300 + 899, 2), (300 + 900, 3)):
+            alerts.dispatch([signal("blocked")], conn, [sp], live=True, now=DAY + offset)
+            self.assertEqual(len(sp.sent), expected, offset)
+        t3 = DAY + 1200
+        alerts.dispatch([signal("blocked")], conn, [sp], live=True, now=t3 + 3599)
+        self.assertEqual(len(sp.sent), 3)
+        alerts.dispatch([signal("blocked")], conn, [sp], live=True, now=t3 + 3600)
+        self.assertEqual(len(sp.sent), 4)
+        alerts.dispatch([signal("blocked")], conn, [sp], live=True, now=t3 + 3600 + 3600 * 3)
+        self.assertEqual(len(sp.sent), 4)  # capped at 4 attempts per 6 h
+
+    def test_cap_expires_after_six_hours(self) -> None:
+        conn, sp = new_db(), self.failing()
+        for offset in (0, 300, 1200, 4800):
+            alerts.dispatch([signal("blocked")], conn, [sp], live=True, now=DAY + offset)
+        self.assertEqual(len(sp.sent), 4)
+        alerts.dispatch([signal("blocked")], conn, [sp], live=True, now=DAY + 4800 + 3600)
+        self.assertEqual(len(sp.sent), 4)
+        alerts.dispatch([signal("blocked")], conn, [sp], live=True, now=DAY + 4800 + 6 * 3600)
+        self.assertEqual(len(sp.sent), 5)
+
+    def test_both_channels_down_counts_one_attempt(self) -> None:
+        conn = new_db()
+        sp, tg = FakeChannel("simplepush", ok=False), FakeChannel("telegram", ok=False)
+        alerts.dispatch([signal("blocked")], conn, [sp, tg], live=True, now=DAY)
+        alerts.dispatch([signal("blocked")], conn, [sp, tg], live=True, now=DAY + 60)
+        self.assertEqual((len(sp.sent), len(tg.sent)), (1, 1))
+
+    def test_failed_rows_are_minus_one(self) -> None:
+        conn, sp = new_db(), self.failing()
+        alerts.dispatch([signal("blocked")], conn, [sp], live=True, now=DAY)
+        self.assertEqual(conn.execute("SELECT sent FROM alerts").fetchall(), [(-1,)])
+
+
+class BudgetTests(unittest.TestCase):
+    def test_send_budget_skips_remaining_without_recording(self) -> None:
+        conn = new_db()
+        clock = [0.0]
+
+        class Slow(FakeChannel):
+            def send(self, payload) -> bool:
+                clock[0] += 5.0
+                return super().send(payload)
+
+        sp = Slow("simplepush")
+        sigs = [signal("blocked", session_id=f"s{i}") for i in range(4)]
+        out = alerts.dispatch(
+            sigs, conn, [sp], live=True, now=DAY, send_budget=8.0, monotonic=lambda: clock[0]
+        )
+        self.assertEqual(len(sp.sent), 2)  # 5 s, 10 s: budget gone after the second
+        self.assertEqual(len(out), 2)
+        self.assertEqual(conn.execute("SELECT COUNT(*) FROM alerts").fetchone(), (2,))
+        # next tick picks up the skipped ones
+        alerts.dispatch(sigs, conn, [sp], live=True, now=DAY + 60, monotonic=lambda: 0.0)
+        self.assertEqual(len(sp.sent), 4)
+
+    def test_dry_run_ignores_budget(self) -> None:
+        conn = new_db()
+        out = alerts.dispatch(
+            [signal("blocked", session_id=f"s{i}") for i in range(3)],
+            conn,
+            [FakeChannel("simplepush")],
+            send_budget=0.0,
+        )
+        self.assertEqual(len(out), 3)
+
+    def test_heartbeat_independent_of_channel_sends(self) -> None:
+        t = FakeTransport()
+        hb = alerts.Heartbeat(lambda: "https://hc-ping.com/abc", t, lambda: 0.0)
+        conn = new_db()
+        alerts.dispatch([signal("blocked")], conn, [FakeChannel("simplepush", ok=False)], live=True)
+        self.assertTrue(hb.beat())
+
+
+class MorningDigestTests(unittest.TestCase):
+    def test_held_events_folded_into_digest_then_flushed(self) -> None:
+        conn = new_db()
+        chans = [FakeChannel("slack"), FakeChannel("pwa_push")]
+        alerts.dispatch([signal("pr_merged"), signal("resume_done")], conn, chans, True, NIGHT)
+        self.assertEqual(alerts.held_count(conn), 2)
+        morning = epoch("2026-12-21T06:30:00Z")
+        out = alerts.send_morning_digest(STATUS, 0, conn, chans, live=True, now=morning)
+        self.assertEqual({c for c, _ in out}, {"slack", "pwa_push"})
+        sent = chans[0].sent[0]
+        self.assertEqual(
+            sent["held"],
+            [
+                {"cause": "pr_merged", "session_id": SID},
+                {"cause": "resume_done", "session_id": SID},
+            ],
+        )
+        self.assertIn("2 overnight events", sent["headline"])
+        self.assertEqual(alerts.held_count(conn), 0)
+
+    def test_held_not_flushed_when_delivery_fails(self) -> None:
+        conn = new_db()
+        slack = FakeChannel("slack", ok=False)
+        alerts.dispatch([signal("pr_merged")], conn, [slack], True, NIGHT)
+        alerts.send_morning_digest(STATUS, 0, conn, [slack], True, epoch("2026-12-21T06:30:00Z"))
+        self.assertEqual(alerts.held_count(conn), 1)
+
+    def test_dry_run_does_not_flush(self) -> None:
+        conn = new_db()
+        chans = [FakeChannel("slack")]
+        alerts.dispatch([signal("pr_merged")], conn, chans, True, NIGHT)
+        alerts.send_morning_digest(STATUS, 0, conn, chans, False, epoch("2026-12-21T06:30:00Z"))
+        self.assertEqual(alerts.held_count(conn), 1)
+
+    def test_held_events_ids_only_and_capped(self) -> None:
+        conn = new_db()
+        for i in range(60):
+            alerts.dispatch([signal("pr_merged", session_id=f"s{i}")], conn, [], True, NIGHT)
+        self.assertEqual(len(alerts.held_events(conn)), alerts.MAX_HELD_IN_DIGEST)
+
+    def test_dedupe_on_cairo_date_not_generated_at(self) -> None:
+        conn = new_db()
+        slack = FakeChannel("slack")
+        for minute in (0, 1, 2):
+            status = dict(STATUS, generated_at=f"2026-12-21T06:0{minute}:00Z")
+            now = epoch("2026-12-21T06:00:00Z") + minute * 60
+            alerts.send_morning_digest(status, 0, conn, [slack], True, now)
+        self.assertEqual(len(slack.sent), 1)
+        next_day = epoch("2026-12-22T06:00:00Z")
+        alerts.send_morning_digest(STATUS, 0, conn, [slack], True, next_day)
+        self.assertEqual(len(slack.sent), 2)
+
+    def test_cairo_date_uses_local_day(self) -> None:
+        # 22:30Z on the 21st is already the 22nd in Cairo (UTC+2).
+        self.assertEqual(alerts.cairo_date(epoch("2026-12-21T22:30:00Z")), "2026-12-22")
+
+
+class StubAndOwnerTests(unittest.TestCase):
+    def test_pwa_stub_row_is_not_sent(self) -> None:
+        conn = new_db()
+        slack, pwa = FakeChannel("slack"), alerts.PwaPushStub()
+        alerts.dispatch([signal("pr_merged")], conn, [slack, pwa], live=True, now=DAY)
+        rows = dict(conn.execute("SELECT channel, sent FROM alerts").fetchall())
+        self.assertEqual(rows, {"slack": 1, "pwa_push_stub": 0})
+        self.assertEqual(len(pwa.sent), 1)
+
+    def test_stub_only_digest_counts_as_failed_attempt(self) -> None:
+        conn = new_db()
+        pwa = alerts.PwaPushStub()
+        out = alerts.dispatch([signal("pr_merged")], conn, [pwa], live=True, now=DAY)
+        self.assertEqual(out, [])
+        rows = dict(conn.execute("SELECT channel, sent FROM alerts").fetchall())
+        self.assertEqual(rows, {"pwa_push_stub": 0, "none": -1})
+
+    def test_dry_run_lists_stub_would_send(self) -> None:
+        conn = new_db()
+        out = alerts.dispatch([signal("pr_merged")], conn, [alerts.PwaPushStub()], now=DAY)
+        self.assertEqual([c for c, _ in out], ["pwa_push"])
+
+    def test_config_not_owned_by_user_refused(self) -> None:
+        d = tempfile.mkdtemp()
+        self.addCleanup(lambda: __import__("shutil").rmtree(d, ignore_errors=True))
+        p = Path(d) / "factory.toml"
+        p.write_text('[simplepush]\nkey = "K"\n')
+        os.chmod(p, 0o600)
+        self.assertIsNone(alerts.load_config(p).reason)
+        real = os.getuid
+        os.getuid = lambda: real() + 1  # type: ignore[assignment]
+        self.addCleanup(lambda: setattr(os, "getuid", real))
+        self.assertEqual(alerts.load_config(p).reason, "unconfigured")
+
+    def test_transport_errors_are_not_exposed(self) -> None:
+        def boom(*_a):
+            raise OSError("https://api.telegram.org/bot123:SECRETSECRET/sendMessage")
+
+        ch = alerts.Telegram({"bot_token": "123:SECRETSECRET", "chat_id": "1"}, boom)
+        self.assertFalse(ch.send({"cause": "x"}))
+
+
+class DstTests(unittest.TestCase):
+    # Egypt DST 2026: UTC+3 from Fri 24 Apr 00:00 to Thu 29 Oct 24:00; UTC+2 otherwise.
+    def test_digest_due_summer_is_0500_utc(self) -> None:
+        self.assertFalse(alerts.digest_due(epoch("2026-06-10T04:59:59Z"), None))
+        self.assertTrue(alerts.digest_due(epoch("2026-06-10T05:00:00Z"), None))
+
+    def test_digest_due_winter_is_0600_utc(self) -> None:
+        self.assertFalse(alerts.digest_due(epoch("2026-01-10T05:59:59Z"), None))
+        self.assertTrue(alerts.digest_due(epoch("2026-01-10T06:00:00Z"), None))
+
+    def test_spring_forward_day(self) -> None:
+        # 24 Apr: 08:00 local = 05:00Z (already UTC+3).
+        self.assertFalse(
+            alerts.digest_due(epoch("2026-04-24T04:59:59Z"), epoch("2026-04-23T06:00:00Z"))
+        )
+        self.assertTrue(
+            alerts.digest_due(epoch("2026-04-24T05:00:00Z"), epoch("2026-04-23T06:00:00Z"))
+        )
+        # 23 Apr evening is still UTC+2: 21:59:59Z = 23:59:59 local.
+        self.assertTrue(alerts.in_quiet_hours(epoch("2026-04-23T21:59:59Z")))
+        self.assertFalse(alerts.in_quiet_hours(epoch("2026-04-24T05:00:00Z")))
+        self.assertTrue(alerts.in_quiet_hours(epoch("2026-04-24T04:59:59Z")))
+
+    def test_fall_back_day(self) -> None:
+        # 30 Oct is UTC+2 again: 08:00 local = 06:00Z; the 29th was UTC+3 (05:00Z).
+        last = epoch("2026-10-29T05:00:00Z")
+        self.assertFalse(alerts.digest_due(epoch("2026-10-30T05:30:00Z"), last))
+        self.assertTrue(alerts.digest_due(epoch("2026-10-30T06:00:00Z"), last))
+        # 29 Oct 23:00 local (UTC+3) = 20:00Z starts quiet hours.
+        self.assertFalse(alerts.in_quiet_hours(epoch("2026-10-29T19:59:59Z")))
+        self.assertTrue(alerts.in_quiet_hours(epoch("2026-10-29T20:00:00Z")))
 
 
 if __name__ == "__main__":
