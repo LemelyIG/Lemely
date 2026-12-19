@@ -247,6 +247,22 @@ def test_practical_papers_are_never_expected(sm: sessionmaker[Session]) -> None:
     assert _cell(_coverage(sm)) == Cell("s24", "loaded", 1, 1)
 
 
+def test_a_science_practical_test_is_expected_like_any_paper(sm: sessionmaker[Session]) -> None:
+    # The IGCSE sciences mark their practical test (T0.3b), so the grid expects it.
+    _exec(
+        sm,
+        "INSERT INTO subjects (code, name, board, active) VALUES ('0620', 'S', 'caie', true)",
+    )
+    _syllabus(sm, 4, subject="0620")
+    _exec(
+        sm,
+        "INSERT INTO syllabus_papers (board, subject_code, paper_number, name, duration_minutes, "
+        "total_marks, practical, source_document, source_url, syllabus_version) VALUES "
+        "('caie', '0620', 5, 'Practical Test', 75, 40, true, 'd', 'https://x.example/d', '2025')",
+    )
+    assert _cell(_coverage(sm), "s24", "0620") == Cell("s24", "missing", 0, 2)
+
+
 def test_pearson_newest_series_are_not_due_until_the_board_opens_them(
     sm: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
 ) -> None:

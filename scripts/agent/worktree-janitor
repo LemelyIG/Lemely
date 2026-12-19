@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+"""Inspect Git worktrees and remove explicitly selected ones."""
+
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+import datetime as dt
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+
+def run(*args, cwd=None):
+    try:
+        return subprocess.run(args, cwd=cwd, text=True, stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE, check=False)
+    except OSError as exc:
+        return subprocess.CompletedProcess(args, 127, "", str(exc))
+
+
+def worktrees():
+    result = run("git", "worktree", "list", "--porcelain", "-z")
+    if result.returncode:
+        raise RuntimeError(result.stderr.strip())
+    entries = []
+    for record in result.stdout.split("\0\0"):
+        if not record:
+            continue
+        entry = {}
+        for field in record.split("\0"):
+            key, _, value = field.partition(" ")
+            entry[key] = value or True
+        entries.append(entry)
+    return entries
+
+
+def inspect(entry):
+    path = entry["worktree"]
+    branch = str(entry.get("branch", "")).removeprefix("refs/heads/")
+    status = run("git", "status", "--porcelain", "--untracked-files=all",
+                 "--ignored=matching", cwd=path)
+    dirty = "unknown" if status.returncode else ("yes" if status.stdout else "no")
+    commit = run("git", "show", "-s", "--format=%ct", entry.get("HEAD", "HEAD"))
+    age = "unknown"
+    days = None
+    if not commit.returncode:
+        try:
+            seconds = max(0, dt.datetime.now(dt.timezone.utc).timestamp() - int(commit.stdout.strip()))
+            days = int(seconds // 86400)
+            age = f"{days}d"
+        except ValueError:
+            pass
+    state = "unknown"
+    merged_head = False
+    if branch:
+        pr = run("gh", "pr", "list", "--head", branch, "--state", "all",
+                 "--json", "state,headRefName,headRefOid")
+        if not pr.returncode:
+            try:
+                matches = [item for item in json.loads(pr.stdout) if item.get("headRefName") == branch]
+                matching_head = [item for item in matches if item.get("headRefOid") == entry.get("HEAD")]
+                data = (matching_head or matches or [None])[0]
+                state = data.get("state", "unknown").lower() if data else "none"
+                merged_head = bool(data and state == "merged" and data.get("headRefOid") == entry.get("HEAD"))
+            except (ValueError, AttributeError, TypeError):
+                pass
+    if state == "merged" and merged_head:
+        verdict = "merged"
+    elif days is not None and seconds > 14 * 86400:
+        verdict = "stale>14d"
+    else:
+        verdict = "active"
+    return branch or "(detached)", age, dirty, state, verdict, merged_head
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, epilog="Age is the HEAD commit age. Dirty includes ignored files. PR state requires gh authentication. Only explicitly named worktrees are removed; --force permits deleting their local changes.")
+    parser.add_argument("--remove", nargs="+", metavar="PATH", help="remove explicitly named worktrees")
+    parser.add_argument("--force", action="store_true", help="allow removal of dirty worktrees")
+    args = parser.parse_args()
+    pruned = run("git", "worktree", "prune")
+    if pruned.returncode:
+        print(f"worktree-janitor: {pruned.stderr.strip()}", file=sys.stderr)
+        return 1
+    try:
+        entries = worktrees()
+    except RuntimeError as exc:
+        print(f"worktree-janitor: {exc}", file=sys.stderr)
+        return 1
+    if not args.remove:
+        print("PATH\tBRANCH\tHEAD AGE\tDIRTY\tPR\tVERDICT")
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            for entry, details in zip(entries, pool.map(inspect, entries)):
+                branch, age, dirty, state, verdict, _ = details
+                print(f"{entry['worktree']}\t{branch}\t{age}\t{dirty}\t{state}\t{verdict}")
+        return 0
+    by_path = {os.path.abspath(entry["worktree"]): entry for entry in entries}
+    failed = False
+    for raw in args.remove:
+        path = os.path.abspath(raw)
+        entry = by_path.get(path)
+        if not entry:
+            print(f"{raw}: not a registered worktree", file=sys.stderr)
+            failed = True
+            continue
+        if entry is entries[0] or Path(path) == Path.cwd() or Path(path) in Path.cwd().parents:
+            print(f"{raw}: refusing to remove the main or current worktree", file=sys.stderr)
+            failed = True
+            continue
+        branch, _, dirty, _, _, merged_head = inspect(entry)
+        if dirty == "unknown" or (dirty == "yes" and not args.force):
+            print(f"{raw}: worktree status is {dirty}; refusing removal", file=sys.stderr)
+            failed = True
+            continue
+        command = ["git", "worktree", "remove"]
+        if args.force:
+            command.append("--force")
+        result = run(*command, "--", path)
+        if result.returncode:
+            print(f"{raw}: {result.stderr.strip()}", file=sys.stderr)
+            failed = True
+            continue
+        print(f"removed {path}")
+        if merged_head and branch != "(detached)":
+            # Only delete a branch that still points at the exact merged PR head.
+            current = run("git", "rev-parse", "--verify", f"refs/heads/{branch}")
+            if current.returncode or current.stdout.strip() != entry.get("HEAD"):
+                print(f"{branch}: branch moved; refusing deletion", file=sys.stderr)
+                failed = True
+                continue
+            deletion = run("git", "branch", "-D", "--", branch)
+            if deletion.returncode:
+                print(f"{branch}: branch deletion failed: {deletion.stderr.strip()}", file=sys.stderr)
+                failed = True
+            else:
+                print(f"deleted merged branch {branch}")
+    return int(failed)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
