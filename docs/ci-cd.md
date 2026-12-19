@@ -1364,6 +1364,98 @@ The `indexnow` job tells IndexNow (Bing, Yandex and others) which public URLs to
 - **Never fails the deploy.** The job is `continue-on-error` and the script always exits 0. Try it
   with `python scripts/indexnow_submit.py --dry-run [--force]`.
 
+## The test workflow (`ci.yml`): shards and coverage
+
+`ci.yml` is separate from `deploy.yml`. **Pull requests run the full suite, with
+coverage, on 3.14 only** (11 shards + one `checks` job, which runs `pre-commit` and
+the `web` gates, = 12 jobs that start together, then `coverage`; under the
+public-repo limit of 20 concurrent jobs, which every other branch's runs also
+count against, so fewer jobs start sooner). 3.12 and 3.13 run the
+full suite on pushes to `develop` and `main`, nightly (`schedule`) and on
+`workflow_dispatch`; those runs use 33 shard jobs. The suite (about 28k tests) took 80 to 135 minutes as one
+serial `pytest` run, so the `test` job splits it:
+
+- **11 shards per Python** (`matrix.python-version` 3.12, 3.13, 3.14;
+  `matrix.shard` 1 to 11). Each job has its own `postgres:17` service and runs
+  `pytest` under xdist (`-n`) for its slice only.
+- **How a test lands in a shard.** The job sets `LEMELY_TEST_SHARD=<i>/<n>`,
+  with `n` 11. `tests/conftest.py`
+  (`pytest_collection_modifyitems`) assigns files to shards by a greedy
+  longest-first split of the per-file run times in `tests/shard_durations.json`
+  (a file missing from it weighs the mean; with no file every file weighs the
+  same). Regenerate it from the `junit-<python>-<shard>` artifacts every test
+  job uploads: `gh run download <id> -p 'junit-3.14-*' -D /tmp/junit && python
+  scripts/ci_shard_durations.py /tmp/junit`. Every test **file** is in
+  exactly one shard, a file's module and class fixtures are never split
+  across jobs, and the slices together run every test once. The shard
+  count is written in `ci.yml` twice: the `shard` list (with its `include`
+  entries) and the `n` in `LEMELY_TEST_SHARD`; change both together. A
+  malformed value (`0/4`, `9/8`, `abc`, `1/4/2`) makes pytest
+  exit 4 with a usage error rather than run everything or nothing. Unset (every
+  local run) keeps the whole suite. xdist workers each create their own
+  throwaway database (`lemely_test_<random>`), so workers and shards never
+  share test data.
+- **Static gates run once per Python**, in shard 1 only: ruff (lint and
+  format), mypy, pyright, import-linter and the review-rate gate.
+- **Workers.** 3.12 and 3.13 use `-n auto`. The 3.14 legs use `-n 3`
+  (`XDIST_WORKERS` in the job env): they also run coverage, and with four
+  workers plus coverage on a 4 vCPU runner, three of the four 3.14 shards once
+  lost their runner mid-run ("runner has received a shutdown signal", "lost
+  communication"), when each shard held a quarter of the suite. Shards are
+  now a twelfth of it. If a shard loses its runner again, lower `XDIST_WORKERS`
+  for 3.14 to 2.
+- **Shard 1 starts behind.** It also runs the static gates (about 3.5 minutes),
+  so `_SHARD_ONE_HEAD_START` in `tests/conftest.py` gives it that much less
+  test time. Run times are balanced by `tests/shard_durations.json`, so one file
+  that is slow for no good reason lands a whole shard on its own: a
+  function-scoped fixture that built the whole app for each of the 1,637
+  tests in `tests/test_authz_matrix_complete.py` was 44 of the suite's 242
+  summed minutes, and now builds it once per module (12 s).
+- **Poppler** (`pdftotext`, used by the fin4 mark-scheme input tests) is used
+  as is if already on the runner; otherwise it installs without `apt-get
+  update` first, then falls back to up to 3 attempts that each run it, because a fresh
+  runner image once failed with "Unable to locate package poppler-utils".
+
+### Coverage and the 70% floor
+
+Coverage is measured on **3.14 only**. A single shard covers only its slice,
+so no shard enforces the floor:
+
+1. Each of the 11 3.14 shards runs
+   `pytest -o addopts="-ra -q --strict-markers" --cov=lemely --cov-report=`
+   with `COVERAGE_FILE=.coverage.shard-<i>`. It writes that data file and
+   uploads it as artifact `coverage-shard-<i>` (kept 1 day). `-o addopts=...`
+   is needed because pytest-cov appends report options: `--cov-report=` alone
+   leaves `--cov-report=term-missing` and `--cov-fail-under=70` from
+   `pyproject.toml`'s `addopts` in force, so each shard would build a
+   misleading partial table and fail on the floor. The replacement is the
+   `addopts` from `pyproject.toml` minus its three `--cov` options; keep them
+   in step. The other Pythons run `--no-cov`.
+2. The `coverage` job (`needs: test`, so it starts only when all the shard
+   jobs have finished) downloads the twelve data files, runs
+   `coverage combine .coverage.shard-*` and then
+   `coverage report --skip-covered --show-missing --fail-under=70`. This is the
+   only place the 70% floor is enforced in CI. A shard that fails or never
+   finishes (for example a lost runner) leaves the `coverage` job skipped, so
+   a red or skipped `coverage` check means the floor was **not** checked.
+3. `coverage` is pinned to one version, `COVERAGE_VERSION` at the top of
+   `ci.yml`, installed by both the shards and the `coverage` job so the data
+   files always combine. It matches `uv.lock`; bump them together. Combining
+   assumes the shards and the `coverage` job check the repository out at the
+   same absolute path, which holds on GitHub-hosted runners.
+
+`scripts/check.sh` (no `--fast`) still runs the whole suite serially with
+coverage and the floor, and `--fast` runs it under xdist with coverage off.
+Neither sets `LEMELY_TEST_SHARD`.
+
+**Wall clock.** The 11 shard jobs run in parallel, each about 9 minutes of pytest
+(3 workers) plus about 2 minutes of setup. Regenerate `tests/shard_durations.json`
+from a recent run's junit artifacts when the shards drift apart. The target is under 15 minutes from the first job starting to the
+last finishing, against the serial 82/116/134 minutes (3.12/3.13/3.14) it
+replaced. Time spent queued for a runner is not part of that: the repository's
+runner pool is shared with every other branch's CI. The `coverage` job adds
+about a minute after the last shard.
+
 ## Known gaps this setup doesn't close
 
 Carried over from `docs/deployment.md` §5, still true here — not

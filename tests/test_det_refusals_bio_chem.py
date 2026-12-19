@@ -416,8 +416,10 @@ def test_a_trailing_figure_label_is_kept_unless_the_subject_prints_mark_markers(
     ]
 
 
-def test_only_5070_prints_a_marker_after_each_mark() -> None:
+def test_5070_and_0620_print_a_marker_after_each_mark() -> None:
+    """0620_w23_ms_42 2b: "M1 (high) density (1)" (#559)."""
     assert get_profile("5070").strips_printed_mark_markers is True
+    assert get_profile("0620").strips_printed_mark_markers is True
     assert get_profile("0610").strips_printed_mark_markers is False
 
 

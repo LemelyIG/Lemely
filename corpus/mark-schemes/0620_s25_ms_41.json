@@ -839,7 +839,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 (41 × 10) + (39 × 90) = 3920 (1)",
+                  "point": "M1 (41 × 10) + (39 × 90) = 3920",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -959,7 +959,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "M1 Ar (1)",
+              "point": "M1 Ar",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -977,7 +977,7 @@
             },
             {
               "id": "p2",
-              "point": "M2 P³⁻ or S²⁻ or Cl – (1)",
+              "point": "M2 P³⁻ or S²⁻ or Cl –",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,

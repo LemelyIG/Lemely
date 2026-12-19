@@ -1354,7 +1354,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 anhydrous cobalt(II) chloride (1)",
+                  "point": "M1 anhydrous cobalt(II) chloride",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1372,7 +1372,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 (changes from blue to) pink (1)",
+                  "point": "M2 (changes from blue to) pink",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1390,7 +1390,7 @@
                 },
                 {
                   "id": "p3",
-                  "point": "M1 anhydrous copper(II) sulfate (1)",
+                  "point": "M1 anhydrous copper(II) sulfate",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1408,7 +1408,7 @@
                 },
                 {
                   "id": "p4",
-                  "point": "M2 (changes from white to) blue (1)",
+                  "point": "M2 (changes from white to) blue",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,

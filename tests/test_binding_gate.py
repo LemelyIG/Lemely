@@ -1355,3 +1355,19 @@ def test_g9_presence_covers_multiple_choice_and_working_only_answers() -> None:
     )
     assert presence_disagreements(working_only, nothing, scheme, [], []) == ["2"]
     assert presence_disagreements(working_only, working_only, scheme, [], []) == []
+
+
+def test_g7_sees_a_shift_of_short_worded_answers() -> None:
+    """A core theory paper names things (#559): a run of names one question late is a shift."""
+    names = ["ethene", "sodium phosphate", "ammonia", "methane", "glucose", "(hot) air"]
+    scheme = _line(names)
+    extracted = _extracted([(str(i + 2), name) for i, name in enumerate(names[:-1])])
+    paper = check_shift(extracted, scheme, DEFAULTS)[0]
+    assert not paper.passed and paper.question_ids == ["2", "3", "4", "5", "6"]
+
+
+def test_g7_worded_answers_on_their_own_questions_pass() -> None:
+    names = ["ethene", "sodium phosphate", "ammonia", "methane", "glucose", "(hot) air"]
+    scheme = _line(names)
+    answers = [(str(i + 1), name.upper()) for i, name in enumerate(names[:-1])] + [("6", "air")]
+    assert all(c.passed for c in check_shift(_extracted(answers), scheme, DEFAULTS))
