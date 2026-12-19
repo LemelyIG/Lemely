@@ -2,12 +2,10 @@
 """Give a linked Git worktree its own tokensave index; idempotent and never blocks.
 
 tokensave does not walk up to the main checkout, so every call in a fresh worktree fails
-until `tokensave init` has run there. Run by the session-start hook, or by hand with --wait. The main checkout, indexed worktrees and machines without tokensave are skipped, and the
-index is built by a detached child (about a minute) whose output goes to the log.
+until `tokensave init` has run there. Run by the session-start hook, or by hand with
+--wait. The main checkout, indexed worktrees and machines without tokensave are
+skipped, and the index is built by a detached child (about a minute) whose output goes to the log.
 """
-
-# Fixed argument lists, no shell.
-# ruff: noqa: S603, S607
 
 import argparse
 import fcntl
