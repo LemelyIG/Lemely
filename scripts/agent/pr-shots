@@ -7,10 +7,11 @@ import json
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 from urllib.parse import quote
 
 
-def gh(*args, data=None, allow_missing=False):
+def gh(*args: str, data: object = None, allow_missing: bool = False) -> Any:  # noqa: ANN401
     result = subprocess.run(
         ["gh", *args],
         input=json.dumps(data) if data is not None else None,
@@ -25,7 +26,7 @@ def gh(*args, data=None, allow_missing=False):
     return json.loads(result.stdout) if result.stdout.strip() else None
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pr", type=int, help="pull request number")
     parser.add_argument("png", nargs="+", type=Path, help="PNG screenshots to upload")
