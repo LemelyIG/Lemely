@@ -86,27 +86,34 @@ def test_the_marking_refusal_carries_the_window_and_the_older_checks_come_first(
     _subject(pg_sessionmaker, "0580")
     _subject(pg_sessionmaker, "0606", active=False)
     _subject(pg_sessionmaker, "0610")
+    _subject(pg_sessionmaker, "5070")
     with pg_sessionmaker.begin() as session:
-        session.add(
-            SyllabusPaper(
-                subject_code="0610",
-                paper_number=5,
-                name="Practical",
-                duration_minutes=60,
-                total_marks=40,
-                practical=True,
-                source_document="x",
-                source_url="x",
-                syllabus_version="x",
+        for code, number in (("0610", 5), ("0610", 6), ("5070", 3)):
+            session.add(
+                SyllabusPaper(
+                    subject_code=code,
+                    paper_number=number,
+                    name="Practical",
+                    duration_minutes=60,
+                    total_marks=40,
+                    practical=True,
+                    source_document="x",
+                    source_url="x",
+                    syllabus_version="x",
+                )
             )
-        )
     service = CatalogueService(pg_sessionmaker)
     assert service.marking_refusal("0580", 4, "May/June", 2015) == TOO_OLD_SENTENCE
     assert service.marking_refusal("0580", 4, "Oct/Nov", 2026) == cw.PAPER_TOO_NEW_MESSAGE
     assert service.marking_refusal("0580", 4, "May/June", 2023) is None
     # What PR-A already refuses keeps its sentence, even for an old paper.
     assert service.marking_refusal("0606", 1, "May/June", 2018) == INACTIVE_UPLOAD_MESSAGE
-    assert service.marking_refusal("0610", 5, "May/June", 2018) == PRACTICAL_PAPER_MESSAGE
+    assert service.marking_refusal("5070", 3, "May/June", 2018) == PRACTICAL_PAPER_MESSAGE
+    # The IGCSE sciences mark their practical test (T0.3b): only the window judges it.
+    assert service.marking_refusal("0610", 5, "May/June", 2023) is None
+    assert service.marking_refusal("0610", 5, "Oct/Nov", 2026) == cw.PAPER_TOO_NEW_MESSAGE
+    # Only Paper 5 is: another paper flagged practical (as 0625 flags Paper 6) is still refused.
+    assert service.marking_refusal("0610", 6, "May/June", 2023) == PRACTICAL_PAPER_MESSAGE
     # A paper no source has is told it is not out yet, by the paper's number and variant.
     assert service.marking_refusal("0580", 4, "May/June", 2026, 1) == cw.PAPER_TOO_NEW_MESSAGE
     assert service.marking_refusal("0580", 4, "May/June", 2026, 2) is None
