@@ -437,7 +437,7 @@
       "answer_points": [
         {
           "id": "p1",
-          "point": "M1 : Cl : 17 AND 20 (1)",
+          "point": "M1 : Cl : 17 AND 20",
           "marks": 1,
           "marks_defaulted": false,
           "math_mark_type": null,
@@ -455,7 +455,7 @@
         },
         {
           "id": "p2",
-          "point": "M2 Cu⁺: 29 AND 28 (1)",
+          "point": "M2 Cu⁺: 29 AND 28",
           "marks": 1,
           "marks_defaulted": false,
           "math_mark_type": null,
@@ -473,7 +473,7 @@
         },
         {
           "id": "p3",
-          "point": "M3 33(above) and 16(below) on left hand side of symbol (1)",
+          "point": "M3 33(above) and 16(below) on left hand side of symbol",
           "marks": 1,
           "marks_defaulted": false,
           "math_mark_type": null,
@@ -491,7 +491,7 @@
         },
         {
           "id": "p4",
-          "point": "M4 S (1)",
+          "point": "M4 S",
           "marks": 1,
           "marks_defaulted": false,
           "math_mark_type": null,
@@ -509,7 +509,7 @@
         },
         {
           "id": "p5",
-          "point": "M5 2⁻ (1)",
+          "point": "M5 2⁻",
           "marks": 1,
           "marks_defaulted": false,
           "math_mark_type": null,
@@ -772,7 +772,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 6 non–bonding electrons (either) dots or crosses on each fluorine atom to complete both octets (1)",
+                  "point": "M2 6 non–bonding electrons (either) dots or crosses on each fluorine atom to complete both octets",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -970,7 +970,7 @@
                 },
                 {
                   "id": "p3",
-                  "point": "M3 weaker attraction (between particles) in F2ORA (1)",
+                  "point": "M3 weaker attraction (between particles) in F2ORA",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1070,7 +1070,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 of an ionic compound in molten or aqueous (state) (1)",
+                  "point": "M2 of an ionic compound in molten or aqueous (state)",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1472,7 +1472,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "M1 –1 (1)",
+              "point": "M1 –1",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -1490,7 +1490,7 @@
             },
             {
               "id": "p2",
-              "point": "M2 zero (1)",
+              "point": "M2 zero",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -1920,7 +1920,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "Pb²⁺(aq) + 2Br⁻(aq) → PbBr2(s)\nM1 PbBr2 as the only product (1)",
+                  "point": "Pb²⁺(aq) + 2Br⁻(aq) → PbBr2(s)\nM1 PbBr2 as the only product",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2008,7 +2008,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "M1 acidified aqueous potassium manganate(VII) (1)",
+              "point": "M1 acidified aqueous potassium manganate(VII)",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -2026,7 +2026,7 @@
             },
             {
               "id": "p2",
-              "point": "M2 purple to colourless (1)",
+              "point": "M2 purple to colourless",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -2076,7 +2076,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "M1 2CoO + 4NO2 (1)",
+              "point": "M1 2CoO + 4NO2",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -2094,7 +2094,7 @@
             },
             {
               "id": "p2",
-              "point": "M2 8H2O (1)",
+              "point": "M2 8H2O",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -2286,7 +2286,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 0.005 / 5 ×10⁻³ (1)",
+                  "point": "M1 0.005 / 5 ×10⁻³",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2304,7 +2304,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 0.63 (1)",
+                  "point": "M2 0.63",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2322,7 +2322,7 @@
                 },
                 {
                   "id": "p3",
-                  "point": "M3 (0.63 / 18 =) 0.035 (1)",
+                  "point": "M3 (0.63 / 18 =) 0.035",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2340,7 +2340,7 @@
                 },
                 {
                   "id": "p4",
-                  "point": "M4 (0.035 ÷ 0.005 =) 7 (1)",
+                  "point": "M4 (0.035 ÷ 0.005 =) 7",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2954,7 +2954,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 zinc is more reactive than iron (1)",
+                  "point": "M1 zinc is more reactive than iron",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2972,7 +2972,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 zinc is oxidised /\nzinc loses electrons /\nzinc forms positive ions /\nzinc forms zinc ions (1)",
+                  "point": "M2 zinc is oxidised /\nzinc loses electrons /\nzinc forms positive ions /\nzinc forms zinc ions",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -3268,7 +3268,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 C 82.76 / 12: H 17.24/1 (1)\nOR evaluation i.e.\n6.90:17.24",
+                  "point": "M1 C 82.76 / 12: H 17.24/1\nOR evaluation i.e.\n6.90:17.24",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -3304,7 +3304,7 @@
                 },
                 {
                   "id": "p3",
-                  "point": "M3 C2H5 (1)",
+                  "point": "M3 C2H5",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,

@@ -385,7 +385,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "Test for carbonate ions\nM1 add dilute hydrochloric acid / nitric acid / sulfuric acid (1)",
+              "point": "Test for carbonate ions\nM1 add dilute hydrochloric acid / nitric acid / sulfuric acid",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -403,7 +403,7 @@
             },
             {
               "id": "p2",
-              "point": "M2 does not effervesce / fizz / bubble (1)",
+              "point": "M2 does not effervesce / fizz / bubble",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -421,7 +421,7 @@
             },
             {
               "id": "p3",
-              "point": "Test for calcium ions\nM1 add aqueous sodium hydroxide / aqueous sodium carbonate (1)",
+              "point": "Test for calcium ions\nM1 add aqueous sodium hydroxide / aqueous sodium carbonate",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -439,7 +439,7 @@
             },
             {
               "id": "p4",
-              "point": "M2 (white) precipitate / filter and there is a solid residue (1)",
+              "point": "M2 (white) precipitate / filter and there is a solid residue",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,

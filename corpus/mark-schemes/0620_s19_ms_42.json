@@ -447,7 +447,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 protons (are the same) / 11 protons (1)",
+                  "point": "M1 protons (are the same) / 11 protons",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -465,7 +465,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 electrons (are the same) / 11 electrons (1)",
+                  "point": "M2 electrons (are the same) / 11 electrons",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -483,7 +483,7 @@
                 },
                 {
                   "id": "p3",
-                  "point": "M3 neutrons (are different) / 11,12,13 neutrons (1)",
+                  "point": "M3 neutrons (are different) / 11,12,13 neutrons",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -533,7 +533,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "same number of protons and electrons (1)",
+                  "point": "same number of protons and electrons",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -583,7 +583,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 same number of electrons (1)",
+                  "point": "M1 same number of electrons",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -601,7 +601,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 (same number of) electrons in outer shell (1)",
+                  "point": "M2 (same number of) electrons in outer shell",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1079,7 +1079,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "P4 + 5O2 → P4O10\nM1 all formulae correct (1)",
+                  "point": "P4 + 5O2 → P4O10\nM1 all formulae correct",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1097,7 +1097,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 equation correctly balanced (1)",
+                  "point": "M2 equation correctly balanced",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1199,7 +1199,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "P4O10 + 12NaOH → 4Na3PO4 + 6H2O\nM1 Na3PO4 (1)",
+              "point": "P4O10 + 12NaOH → 4Na3PO4 + 6H2O\nM1 Na3PO4",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -1217,7 +1217,7 @@
             },
             {
               "id": "p2",
-              "point": "M2 equation completely correct (1)",
+              "point": "M2 equation completely correct",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -1267,7 +1267,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "M1 3 pairs of bonding electrons (1)",
+              "point": "M1 3 pairs of bonding electrons",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -1285,7 +1285,7 @@
             },
             {
               "id": "p2",
-              "point": "M2 only 1 lone pair on P (1)",
+              "point": "M2 only 1 lone pair on P",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -1415,7 +1415,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "2NH3 + H2SO4 → (NH4)2SO4\nM1 (NH4)2SO4 (1)",
+                  "point": "2NH3 + H2SO4 → (NH4)2SO4\nM1 (NH4)2SO4",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -1433,7 +1433,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 equation completely correct (1)",
+                  "point": "M2 equation completely correct",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2127,7 +2127,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 methanoic acid (1)",
+                  "point": "M1 methanoic acid",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2145,7 +2145,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 ethanol (1)",
+                  "point": "M2 ethanol",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2195,7 +2195,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 correct displayed ester linkage (1)",
+                  "point": "M1 correct displayed ester linkage",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2213,7 +2213,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 whole molecule fully correct (1)",
+                  "point": "M2 whole molecule fully correct",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2454,7 +2454,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "M1 no more bubbling / fizzing / effervescence (1)",
+              "point": "M1 no more bubbling / fizzing / effervescence",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -2472,7 +2472,7 @@
             },
             {
               "id": "p2",
-              "point": "M2 solid or powder stops dissolving (1)",
+              "point": "M2 solid or powder stops dissolving",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -2522,7 +2522,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "M1 (lumps have) smaller surface area OR powder has larger surface area (1)",
+              "point": "M1 (lumps have) smaller surface area OR powder has larger surface area",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -2720,7 +2720,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 containing the maximum amount of dissolved solute / no more solute can dissolve (1)",
+                  "point": "M1 containing the maximum amount of dissolved solute / no more solute can dissolve",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2738,7 +2738,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 at any given temperature (1)",
+                  "point": "M2 at any given temperature",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -2922,7 +2922,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "M1 solid (1)",
+              "point": "M1 solid",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -2940,7 +2940,7 @@
             },
             {
               "id": "p2",
-              "point": "M2 black (1)",
+              "point": "M2 black",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -3020,7 +3020,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 colourless (1)",
+                  "point": "M1 colourless",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -3038,7 +3038,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 to brown / orange / yellow (1)",
+                  "point": "M2 to brown / orange / yellow",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -3175,7 +3175,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "M1 two ticks for Cl2 / KI, Br2 / KI (1)",
+              "point": "M1 two ticks for Cl2 / KI, Br2 / KI",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -3193,7 +3193,7 @@
             },
             {
               "id": "p2",
-              "point": "M2 three crosses for Br2 / KCl, I2 / KCl and I2 / KBr (1)",
+              "point": "M2 three crosses for Br2 / KCl, I2 / KCl and I2 / KBr",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -3305,7 +3305,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 Ni / Nickel (1)",
+                  "point": "M1 Ni / Nickel",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -3323,7 +3323,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 (it) loses or donates electrons (1)",
+                  "point": "M2 (it) loses or donates electrons",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -3425,7 +3425,7 @@
           "answer_points": [
             {
               "id": "p1",
-              "point": "M1 Pb → Pb²⁺ + 2e(⁻) / (1)",
+              "point": "M1 Pb → Pb²⁺ + 2e(⁻) /",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -3443,7 +3443,7 @@
             },
             {
               "id": "p2",
-              "point": "M2 Ag⁺ + e(⁻) → Ag (1)",
+              "point": "M2 Ag⁺ + e(⁻) → Ag",
               "marks": 1,
               "marks_defaulted": false,
               "math_mark_type": null,
@@ -3691,7 +3691,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "M1 electrolyte aqueous or solution of named nickel salt (1)",
+                  "point": "M1 electrolyte aqueous or solution of named nickel salt",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -3709,7 +3709,7 @@
                 },
                 {
                   "id": "p2",
-                  "point": "M2 anode impure nickel (1)",
+                  "point": "M2 anode impure nickel",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -3727,7 +3727,7 @@
                 },
                 {
                   "id": "p3",
-                  "point": "M3 cathode pure nickel (1)",
+                  "point": "M3 cathode pure nickel",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
@@ -3777,7 +3777,7 @@
               "answer_points": [
                 {
                   "id": "p1",
-                  "point": "nickel produced at cathode under the liquid surface (1)",
+                  "point": "nickel produced at cathode under the liquid surface",
                   "marks": 1,
                   "marks_defaulted": false,
                   "math_mark_type": null,
