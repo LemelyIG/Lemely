@@ -1,0 +1,2256 @@
+[
+  {
+    "kind": "subject",
+    "code": "8FM0",
+    "name": "AS Further Mathematics",
+    "board": "edexcel",
+    "active": false,
+    "qualificationLevel": "as_level",
+    "syllabusVersion": "2017 Issue 5",
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/A%20Level/Mathematics/2017/specification-and-sample-assesment/as-l3-further-mathematics-specification.pdf"
+  },
+  {
+    "kind": "paper",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "paperNumber": 1,
+    "name": "Paper 1: Core Pure Mathematics (8FM0/01)",
+    "tier": null,
+    "durationMinutes": 100,
+    "totalMarks": 80,
+    "practical": false,
+    "sourceDocument": "GCE AS level Further Mathematics specification, Issue 5 (July 2025)",
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/A%20Level/Mathematics/2017/specification-and-sample-assesment/as-l3-further-mathematics-specification.pdf",
+    "syllabusVersion": "2017 Issue 5"
+  },
+  {
+    "kind": "paper",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "paperNumber": 21,
+    "name": "Paper 2 option: Further Pure Mathematics 1 (8FM0/21)",
+    "tier": null,
+    "durationMinutes": 50,
+    "totalMarks": 40,
+    "practical": false,
+    "sourceDocument": "GCE AS level Further Mathematics specification, Issue 5 (July 2025)",
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/A%20Level/Mathematics/2017/specification-and-sample-assesment/as-l3-further-mathematics-specification.pdf",
+    "syllabusVersion": "2017 Issue 5"
+  },
+  {
+    "kind": "paper",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "paperNumber": 22,
+    "name": "Paper 2 option: Further Pure Mathematics 2 (8FM0/22)",
+    "tier": null,
+    "durationMinutes": 50,
+    "totalMarks": 40,
+    "practical": false,
+    "sourceDocument": "GCE AS level Further Mathematics specification, Issue 5 (July 2025)",
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/A%20Level/Mathematics/2017/specification-and-sample-assesment/as-l3-further-mathematics-specification.pdf",
+    "syllabusVersion": "2017 Issue 5"
+  },
+  {
+    "kind": "paper",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "paperNumber": 23,
+    "name": "Paper 2 option: Further Statistics 1 (8FM0/23)",
+    "tier": null,
+    "durationMinutes": 50,
+    "totalMarks": 40,
+    "practical": false,
+    "sourceDocument": "GCE AS level Further Mathematics specification, Issue 5 (July 2025)",
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/A%20Level/Mathematics/2017/specification-and-sample-assesment/as-l3-further-mathematics-specification.pdf",
+    "syllabusVersion": "2017 Issue 5"
+  },
+  {
+    "kind": "paper",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "paperNumber": 24,
+    "name": "Paper 2 option: Further Statistics 2 (8FM0/24)",
+    "tier": null,
+    "durationMinutes": 50,
+    "totalMarks": 40,
+    "practical": false,
+    "sourceDocument": "GCE AS level Further Mathematics specification, Issue 5 (July 2025)",
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/A%20Level/Mathematics/2017/specification-and-sample-assesment/as-l3-further-mathematics-specification.pdf",
+    "syllabusVersion": "2017 Issue 5"
+  },
+  {
+    "kind": "paper",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "paperNumber": 25,
+    "name": "Paper 2 option: Further Mechanics 1 (8FM0/25)",
+    "tier": null,
+    "durationMinutes": 50,
+    "totalMarks": 40,
+    "practical": false,
+    "sourceDocument": "GCE AS level Further Mathematics specification, Issue 5 (July 2025)",
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/A%20Level/Mathematics/2017/specification-and-sample-assesment/as-l3-further-mathematics-specification.pdf",
+    "syllabusVersion": "2017 Issue 5"
+  },
+  {
+    "kind": "paper",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "paperNumber": 26,
+    "name": "Paper 2 option: Further Mechanics 2 (8FM0/26)",
+    "tier": null,
+    "durationMinutes": 50,
+    "totalMarks": 40,
+    "practical": false,
+    "sourceDocument": "GCE AS level Further Mathematics specification, Issue 5 (July 2025)",
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/A%20Level/Mathematics/2017/specification-and-sample-assesment/as-l3-further-mathematics-specification.pdf",
+    "syllabusVersion": "2017 Issue 5"
+  },
+  {
+    "kind": "paper",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "paperNumber": 27,
+    "name": "Paper 2 option: Decision Mathematics 1 (8FM0/27)",
+    "tier": null,
+    "durationMinutes": 50,
+    "totalMarks": 40,
+    "practical": false,
+    "sourceDocument": "GCE AS level Further Mathematics specification, Issue 5 (July 2025)",
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/A%20Level/Mathematics/2017/specification-and-sample-assesment/as-l3-further-mathematics-specification.pdf",
+    "syllabusVersion": "2017 Issue 5"
+  },
+  {
+    "kind": "paper",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "paperNumber": 28,
+    "name": "Paper 2 option: Decision Mathematics 2 (8FM0/28)",
+    "tier": null,
+    "durationMinutes": 50,
+    "totalMarks": 40,
+    "practical": false,
+    "sourceDocument": "GCE AS level Further Mathematics specification, Issue 5 (July 2025)",
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/A%20Level/Mathematics/2017/specification-and-sample-assesment/as-l3-further-mathematics-specification.pdf",
+    "syllabusVersion": "2017 Issue 5"
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "1",
+    "name": "Proof",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "1.1",
+    "name": "Proof by mathematical induction",
+    "parentCode": "1",
+    "strong": [
+      "mathematical induction",
+      "prove by induction"
+    ],
+    "keywords": [
+      "divisible by",
+      "positive integers",
+      "n = k",
+      "true for n"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "2",
+    "name": "Complex numbers",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "2.1",
+    "name": "Solving polynomial equations with real coefficients",
+    "parentCode": "2",
+    "strong": [
+      "= 0 completely",
+      "quadratic factor"
+    ],
+    "keywords": [
+      "cubic",
+      "quartic",
+      "factor",
+      "solve"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "2.2",
+    "name": "Arithmetic of complex numbers in Cartesian form",
+    "parentCode": "2",
+    "strong": [
+      "a + bi",
+      "a + ib",
+      "real and imaginary parts"
+    ],
+    "keywords": [
+      "real part",
+      "imaginary part",
+      "simplify",
+      "complex number"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "2.3",
+    "name": "Complex conjugates and conjugate pairs of roots",
+    "parentCode": "2",
+    "strong": [
+      "complex conjugate",
+      "conjugate pair"
+    ],
+    "keywords": [
+      "conjugate",
+      "non real",
+      "real coefficients",
+      "another root"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "2.4",
+    "name": "Representing complex numbers on Argand diagrams",
+    "parentCode": "2",
+    "strong": [
+      "points representing",
+      "show the points"
+    ],
+    "keywords": [
+      "argand",
+      "plot",
+      "sum of",
+      "difference"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "2.5",
+    "name": "Converting to modulus-argument form",
+    "parentCode": "2",
+    "strong": [
+      "modulus argument form"
+    ],
+    "keywords": [
+      "modulus",
+      "argument",
+      "cartesian form",
+      "radians"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "2.6",
+    "name": "Multiplying and dividing in modulus-argument form",
+    "parentCode": "2",
+    "strong": [
+      "z1z2",
+      "z1/z2"
+    ],
+    "keywords": [
+      "product",
+      "quotient",
+      "multiply",
+      "divide"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "2.7",
+    "name": "Loci and regions in the Argand diagram",
+    "parentCode": "2",
+    "strong": [
+      "locus of z",
+      "locus of points"
+    ],
+    "keywords": [
+      "region",
+      "half line",
+      "circle",
+      "shade"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "3",
+    "name": "Matrices",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "3.1",
+    "name": "Adding, subtracting and multiplying conformable matrices",
+    "parentCode": "3",
+    "strong": [
+      "conformable",
+      "matrix multiplication"
+    ],
+    "keywords": [
+      "matrices",
+      "scalar",
+      "add",
+      "multiply"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "3.2",
+    "name": "Zero and identity matrices",
+    "parentCode": "3",
+    "strong": [
+      "identity matrix",
+      "zero matrix"
+    ],
+    "keywords": [
+      "identity",
+      "zero",
+      "square"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "3.3",
+    "name": "Matrices representing linear transformations",
+    "parentCode": "3",
+    "strong": [
+      "linear transformation",
+      "rotation through",
+      "reflection in the line",
+      "stretch parallel"
+    ],
+    "keywords": [
+      "enlargement",
+      "transformation",
+      "image",
+      "anticlockwise"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "3.4",
+    "name": "Invariant points and invariant lines",
+    "parentCode": "3",
+    "strong": [
+      "invariant point",
+      "invariant line"
+    ],
+    "keywords": [
+      "invariant",
+      "maps",
+      "y = mx",
+      "through the origin"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "3.5",
+    "name": "Determinants as area and volume scale factors",
+    "parentCode": "3",
+    "strong": [
+      "determinant",
+      "area scale factor",
+      "volume scale factor"
+    ],
+    "keywords": [
+      "orientation",
+      "area",
+      "volume",
+      "scale factor"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "3.6",
+    "name": "Singular matrices and inverse matrices",
+    "parentCode": "3",
+    "strong": [
+      "singular",
+      "inverse matrix",
+      "inverse of the matrix"
+    ],
+    "keywords": [
+      "inverse",
+      "find the value of k",
+      "cofactors",
+      "minors"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "3.7",
+    "name": "Solving three simultaneous equations by inverse",
+    "parentCode": "3",
+    "strong": [
+      "simultaneous equations"
+    ],
+    "keywords": [
+      "three linear",
+      "unknowns",
+      "hence solve",
+      "three variables"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "3.8",
+    "name": "Geometric interpretation of three linear equations",
+    "parentCode": "3",
+    "strong": [
+      "sheaf",
+      "triangular prism",
+      "interpret geometrically",
+      "three planes"
+    ],
+    "keywords": [
+      "consistent",
+      "inconsistent",
+      "planes",
+      "unique solution"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "4",
+    "name": "Further algebra and functions",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "4.1",
+    "name": "Relationships between roots and coefficients",
+    "parentCode": "4",
+    "strong": [
+      "without solving",
+      "sum of the roots",
+      "product of the roots"
+    ],
+    "keywords": [
+      "roots",
+      "coefficients",
+      "value of",
+      "equation"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "4.2",
+    "name": "Polynomial equations with transformed roots",
+    "parentCode": "4",
+    "strong": [
+      "whose roots are",
+      "integer coefficients"
+    ],
+    "keywords": [
+      "new equation",
+      "substitution",
+      "transformation",
+      "cubic equation"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "4.3",
+    "name": "Standard sums of integers, squares, cubes",
+    "parentCode": "4",
+    "strong": [
+      "standard results",
+      "standard summation"
+    ],
+    "keywords": [
+      "sum",
+      "series",
+      "in terms of n",
+      "fully factorised"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "5",
+    "name": "Further calculus",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "5.1",
+    "name": "Volumes of revolution",
+    "parentCode": "5",
+    "strong": [
+      "volume of revolution",
+      "volume of the solid"
+    ],
+    "keywords": [
+      "rotated",
+      "x axis",
+      "about the",
+      "solid"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "6",
+    "name": "Further vectors",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "6.1",
+    "name": "Vector and Cartesian equations of a line",
+    "parentCode": "6",
+    "strong": [
+      "vector equation of the line",
+      "cartesian equation of the line"
+    ],
+    "keywords": [
+      "direction vector",
+      "position vector",
+      "passes through",
+      "parallel"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "6.2",
+    "name": "Vector and Cartesian equations of a plane",
+    "parentCode": "6",
+    "strong": [
+      "equation of the plane"
+    ],
+    "keywords": [
+      "normal vector",
+      "plane",
+      "contains the",
+      "cartesian form"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "6.3",
+    "name": "Scalar product and angles between lines and planes",
+    "parentCode": "6",
+    "strong": [
+      "angle between the line and the plane",
+      "angle between the planes",
+      "acute angle between",
+      "angle between the lines"
+    ],
+    "keywords": [
+      "degrees",
+      "acute",
+      "scalar product",
+      "obtuse"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "6.4",
+    "name": "Perpendicular vectors via the scalar product",
+    "parentCode": "6",
+    "strong": [
+      "are perpendicular",
+      "scalar product is zero"
+    ],
+    "keywords": [
+      "dot product",
+      "zero",
+      "orthogonal"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "6.5",
+    "name": "Intersections and perpendicular distances in 3-D",
+    "parentCode": "6",
+    "strong": [
+      "perpendicular distance",
+      "shortest distance between",
+      "intersects the plane"
+    ],
+    "keywords": [
+      "shortest",
+      "skew",
+      "intersection",
+      "distance from"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "11",
+    "name": "Further trigonometry (FP1)",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "11.1",
+    "name": "The t-formulae for half angles",
+    "parentCode": "11",
+    "strong": [
+      "t formulae"
+    ],
+    "keywords": [
+      "t = tan",
+      "in terms of t",
+      "1 + t2",
+      "half angle"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "11.2",
+    "name": "Trigonometric identities using t-formulae",
+    "parentCode": "11",
+    "strong": [
+      "t formula to prove",
+      "t formula to show"
+    ],
+    "keywords": [
+      "identity",
+      "hence prove",
+      "identities"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "11.3",
+    "name": "Trigonometric equations using t-formulae",
+    "parentCode": "11",
+    "strong": [
+      "t formula to solve",
+      "t formula to find"
+    ],
+    "keywords": [
+      "equation",
+      "interval",
+      "tan(x/2)"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "12",
+    "name": "Coordinate systems (FP1)",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "12.1",
+    "name": "Cartesian equations of parabola and rectangular hyperbola",
+    "parentCode": "12",
+    "strong": [
+      "rectangular hyperbola",
+      "parabola with equation"
+    ],
+    "keywords": [
+      "cartesian",
+      "4ax",
+      "xy = c2"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "12.2",
+    "name": "Parametric equations of parabola and rectangular hyperbola",
+    "parentCode": "12",
+    "strong": [
+      "general point",
+      "2at"
+    ],
+    "keywords": [
+      "parametric",
+      "parameter",
+      "point p"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "12.3",
+    "name": "Focus-directrix property of the parabola",
+    "parentCode": "12",
+    "strong": [
+      "directrix",
+      "focus of the parabola"
+    ],
+    "keywords": [
+      "focus",
+      "distance from",
+      "fixed point"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "12.4",
+    "name": "Tangents and normals to these curves",
+    "parentCode": "12",
+    "strong": [
+      "tangent to the parabola",
+      "tangent to the hyperbola",
+      "normal to the parabola",
+      "normal to the hyperbola"
+    ],
+    "keywords": [
+      "tangent",
+      "normal",
+      "gradient",
+      "meets the curve"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "12.5",
+    "name": "Simple loci problems for these curves",
+    "parentCode": "12",
+    "strong": [
+      "locus of the point",
+      "locus of the midpoint"
+    ],
+    "keywords": [
+      "locus",
+      "midpoint",
+      "moves",
+      "trace"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "13",
+    "name": "Further vectors (FP1)",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "13.1",
+    "name": "The vector product of two vectors",
+    "parentCode": "13",
+    "strong": [
+      "vector product",
+      "cross product"
+    ],
+    "keywords": [
+      "a x b",
+      "perpendicular to both",
+      "unit vector"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "13.2",
+    "name": "Applications of the vector product to areas",
+    "parentCode": "13",
+    "strong": [
+      "area of the triangle",
+      "area of the parallelogram"
+    ],
+    "keywords": [
+      "area",
+      "vertices",
+      "triangle",
+      "parallelogram"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "13.3",
+    "name": "The scalar triple product",
+    "parentCode": "13",
+    "strong": [
+      "scalar triple product",
+      "triple scalar product",
+      "tetrahedron",
+      "parallelepiped"
+    ],
+    "keywords": [
+      "volume",
+      "coplanar",
+      "determinant"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "14",
+    "name": "Numerical methods (FP1)",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "14.1",
+    "name": "Numerical solution of differential equations",
+    "parentCode": "14",
+    "strong": [
+      "step length",
+      "approximation formula"
+    ],
+    "keywords": [
+      "numerical",
+      "h = 0",
+      "approximate value"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "15",
+    "name": "Inequalities (FP1)",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "15.1",
+    "name": "Algebraic inequalities and inequations",
+    "parentCode": "15",
+    "strong": [
+      "solve the inequality",
+      "set of values of x for which"
+    ],
+    "keywords": [
+      "modulus",
+      "critical values",
+      "inequalit",
+      "sketch"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "21",
+    "name": "Groups (FP2)",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "21.1",
+    "name": "The axioms of a group",
+    "parentCode": "21",
+    "strong": [
+      "group axioms",
+      "forms a group",
+      "closure",
+      "binary operation"
+    ],
+    "keywords": [
+      "identity element",
+      "inverse",
+      "associative",
+      "axioms"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "21.2",
+    "name": "Examples of groups and Cayley tables",
+    "parentCode": "21",
+    "strong": [
+      "cayley table",
+      "cyclic group",
+      "generator"
+    ],
+    "keywords": [
+      "modulo",
+      "under multiplication",
+      "symmetries",
+      "table"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "21.3",
+    "name": "Order of groups, elements and subgroups",
+    "parentCode": "21",
+    "strong": [
+      "order of the element",
+      "order of an element",
+      "subgroup"
+    ],
+    "keywords": [
+      "order",
+      "proper",
+      "trivial",
+      "elements"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "21.4",
+    "name": "Lagrange's theorem for finite groups",
+    "parentCode": "21",
+    "strong": [
+      "lagrange"
+    ],
+    "keywords": [
+      "divides",
+      "order of the group",
+      "possible orders"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "22",
+    "name": "Further matrix algebra (FP2)",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "22.1",
+    "name": "Eigenvalues and eigenvectors of 2 x 2 matrices",
+    "parentCode": "22",
+    "strong": [
+      "eigenvalue",
+      "eigenvector"
+    ],
+    "keywords": [
+      "characteristic equation",
+      "corresponding",
+      "matrix",
+      "normalised"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "22.2",
+    "name": "Reduction of matrices to diagonal form",
+    "parentCode": "22",
+    "strong": [
+      "diagonal matrix",
+      "diagonalise"
+    ],
+    "keywords": [
+      "symmetric",
+      "orthogonal",
+      "such that"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "22.3",
+    "name": "Use of the Cayley-Hamilton theorem",
+    "parentCode": "22",
+    "strong": [
+      "cayley hamilton"
+    ],
+    "keywords": [
+      "characteristic polynomial",
+      "inverse",
+      "satisfies"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "23",
+    "name": "Further complex numbers (FP2)",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "23.1",
+    "name": "Further loci and regions in the Argand diagram",
+    "parentCode": "23",
+    "strong": [
+      "circle of apollonius",
+      "arg((z"
+    ],
+    "keywords": [
+      "locus",
+      "argand",
+      "arc",
+      "half line"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "24",
+    "name": "Number theory (FP2)",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "24.1",
+    "name": "Division theorem, Euclidean algorithm and congruences",
+    "parentCode": "24",
+    "strong": [
+      "euclidean algorithm",
+      "division theorem"
+    ],
+    "keywords": [
+      "highest common factor",
+      "hcf",
+      "gcd",
+      "quotient"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "24.2",
+    "name": "Bezout's identity for integers",
+    "parentCode": "24",
+    "strong": [
+      "bezout"
+    ],
+    "keywords": [
+      "integers",
+      "linear combination",
+      "express"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "24.3",
+    "name": "Modular arithmetic and properties of congruences",
+    "parentCode": "24",
+    "strong": [
+      "congruent"
+    ],
+    "keywords": [
+      "modulo",
+      "remainder when",
+      "properties"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "24.4",
+    "name": "Tests for divisibility",
+    "parentCode": "24",
+    "strong": [
+      "divisibility test",
+      "test for divisibility"
+    ],
+    "keywords": [
+      "digits",
+      "divisible",
+      "sum of the digits"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "25",
+    "name": "Further sequences and series (FP2)",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "25.1",
+    "name": "First order recurrence relations",
+    "parentCode": "25",
+    "strong": [
+      "first order recurrence"
+    ],
+    "keywords": [
+      "un+1",
+      "terms of the sequence",
+      "recurrence"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "25.2",
+    "name": "Solving recurrence relations for closed forms",
+    "parentCode": "25",
+    "strong": [
+      "closed form"
+    ],
+    "keywords": [
+      "solve the recurrence",
+      "un =",
+      "general term"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "25.3",
+    "name": "Proof by induction of closed forms",
+    "parentCode": "25",
+    "strong": [
+      "induction that u"
+    ],
+    "keywords": [
+      "induction",
+      "for all n",
+      "u1 ="
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "31",
+    "name": "Discrete probability distributions (FS1)",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "31.1",
+    "name": "Mean and variance of discrete distributions",
+    "parentCode": "31",
+    "strong": [
+      "discrete random variable",
+      "probability function"
+    ],
+    "keywords": [
+      "expected value",
+      "e(x2)",
+      "table",
+      "values of x"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "32",
+    "name": "Poisson and binomial distributions (FS1)",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "32.1",
+    "name": "Poisson distribution and its additive property",
+    "parentCode": "32",
+    "strong": [
+      "po("
+    ],
+    "keywords": [
+      "poisson",
+      "additive",
+      "independent",
+      "per hour",
+      "rate"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "32.2",
+    "name": "Mean and variance of binomial and Poisson",
+    "parentCode": "32",
+    "strong": [
+      "np(1",
+      "= np"
+    ],
+    "keywords": [
+      "binomial",
+      "equal to the variance",
+      "mean"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "32.3",
+    "name": "Poisson approximation to the binomial distribution",
+    "parentCode": "32",
+    "strong": [
+      "poisson approximation"
+    ],
+    "keywords": [
+      "large n",
+      "small p",
+      "approximate"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "32.4",
+    "name": "Hypothesis test for a Poisson mean",
+    "parentCode": "32",
+    "strong": [
+      "mean of a poisson"
+    ],
+    "keywords": [
+      "rate has increased",
+      "rate has decreased",
+      "test whether the rate",
+      "number of calls has"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "33",
+    "name": "Chi squared tests (FS1)",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "33.1",
+    "name": "Goodness of fit and contingency tables",
+    "parentCode": "33",
+    "strong": [
+      "goodness of fit",
+      "contingency table",
+      "expected frequencies"
+    ],
+    "keywords": [
+      "observed",
+      "chi squared",
+      "pooled",
+      "independent",
+      "degrees of freedom"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "41",
+    "name": "Linear regression (FS2)",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "41.1",
+    "name": "Least squares linear regression line",
+    "parentCode": "41",
+    "strong": [
+      "regression line",
+      "least squares"
+    ],
+    "keywords": [
+      "sxy",
+      "sxx",
+      "independent variable",
+      "gradient"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "41.2",
+    "name": "Residuals and the residual sum of squares",
+    "parentCode": "41",
+    "strong": [
+      "residual sum of squares",
+      "rss",
+      "residuals"
+    ],
+    "keywords": [
+      "outlier",
+      "plot",
+      "observed value",
+      "fit"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "42",
+    "name": "Continuous probability distributions (FS2)",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "42.1",
+    "name": "Continuous random variables and density functions",
+    "parentCode": "42",
+    "strong": [
+      "probability density function",
+      "continuous random variable"
+    ],
+    "keywords": [
+      "pdf",
+      "f(x)",
+      "otherwise",
+      "valid"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "42.2",
+    "name": "Relating density and cumulative distribution functions",
+    "parentCode": "42",
+    "strong": [
+      "cumulative distribution function"
+    ],
+    "keywords": [
+      "cdf",
+      "specify",
+      "differentiate",
+      "integrate"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "42.3",
+    "name": "Mean, variance, median, mode and percentiles",
+    "parentCode": "42",
+    "strong": [
+      "median of x",
+      "mode of x",
+      "upper quartile",
+      "skewness"
+    ],
+    "keywords": [
+      "percentile",
+      "e(x2)",
+      "quartile",
+      "skew"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "42.4",
+    "name": "The continuous uniform (rectangular) distribution",
+    "parentCode": "42",
+    "strong": [
+      "rectangular distribution",
+      "continuous uniform"
+    ],
+    "keywords": [
+      "uniform",
+      "cut",
+      "pieces",
+      "length"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "43",
+    "name": "Correlation (FS2)",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "43.1",
+    "name": "Product moment correlation coefficient and coding",
+    "parentCode": "43",
+    "strong": [
+      "product moment correlation",
+      "pmcc"
+    ],
+    "keywords": [
+      "coding",
+      "syy",
+      "correlation",
+      "linear relationship"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "43.2",
+    "name": "Spearman's rank correlation coefficient",
+    "parentCode": "43",
+    "strong": [
+      "spearman"
+    ],
+    "keywords": [
+      "rank",
+      "ranks",
+      "judges",
+      "ranked"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "43.3",
+    "name": "Testing whether a correlation is zero",
+    "parentCode": "43",
+    "strong": [
+      "correlation coefficient is zero",
+      "test for correlation",
+      "population correlation coefficient"
+    ],
+    "keywords": [
+      "hypothesis",
+      "significance",
+      "critical value",
+      "evidence of"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "51",
+    "name": "Momentum and impulse (FM1)",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "51.1",
+    "name": "Impulse-momentum principle and conservation of momentum",
+    "parentCode": "51",
+    "strong": [
+      "conservation of momentum",
+      "magnitude of the impulse"
+    ],
+    "keywords": [
+      "momentum",
+      "impulse",
+      "spheres",
+      "collide"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "52",
+    "name": "Work, energy and power (FM1)",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "52.1",
+    "name": "Work-energy principle, power and energy conservation",
+    "parentCode": "52",
+    "strong": [
+      "work energy principle",
+      "work done against",
+      "resistance to motion",
+      "engine"
+    ],
+    "keywords": [
+      "kinetic energy",
+      "potential energy",
+      "watts",
+      "constant speed"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "53",
+    "name": "Elastic collisions in one dimension (FM1)",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "53.1",
+    "name": "Direct impact and Newton's law of restitution",
+    "parentCode": "53",
+    "strong": [
+      "coefficient of restitution",
+      "loss of kinetic energy",
+      "loss in kinetic energy"
+    ],
+    "keywords": [
+      "directly",
+      "smooth spheres",
+      "opposite directions"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "53.2",
+    "name": "Successive direct impacts with spheres and planes",
+    "parentCode": "53",
+    "strong": [
+      "second collision",
+      "further collision",
+      "subsequent collision"
+    ],
+    "keywords": [
+      "successive",
+      "rebounds",
+      "no further",
+      "at right angles",
+      "collides with the wall",
+      "smooth vertical wall"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "61",
+    "name": "Motion in a circle (FM2)",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "61.1",
+    "name": "Angular speed and horizontal circular motion",
+    "parentCode": "61",
+    "strong": [
+      "angular speed",
+      "horizontal circle",
+      "conical pendulum"
+    ],
+    "keywords": [
+      "rad s",
+      "radial acceleration",
+      "banked",
+      "centre of the circle"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "62",
+    "name": "Centres of mass of plane figures (FM2)",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "62.1",
+    "name": "Moments and centre of mass of particles",
+    "parentCode": "62",
+    "strong": [
+      "system of particles",
+      "centre of mass of the particles"
+    ],
+    "keywords": [
+      "moment of",
+      "masses",
+      "coordinates",
+      "particles at"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "62.2",
+    "name": "Centres of mass of laminas and frameworks",
+    "parentCode": "62",
+    "strong": [
+      "uniform lamina",
+      "framework",
+      "freely suspended"
+    ],
+    "keywords": [
+      "lamina",
+      "suspended",
+      "hangs",
+      "composite"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "63",
+    "name": "Further kinematics (FM2)",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "63.1",
+    "name": "Acceleration depending on time or velocity",
+    "parentCode": "63",
+    "strong": [
+      "dv/dt",
+      "acceleration of p is"
+    ],
+    "keywords": [
+      "displacement",
+      "velocity",
+      "time t",
+      "acceleration"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "71",
+    "name": "Algorithms and graph theory (D1)",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "71.1",
+    "name": "Algorithms given by flow charts or text",
+    "parentCode": "71",
+    "strong": [
+      "flow chart",
+      "flowchart"
+    ],
+    "keywords": [
+      "trace",
+      "output",
+      "iterations",
+      "box"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "71.2",
+    "name": "Bin packing, bubble sort and quick sort",
+    "parentCode": "71",
+    "strong": [
+      "bin packing",
+      "first fit",
+      "bubble sort",
+      "quick sort"
+    ],
+    "keywords": [
+      "pivot",
+      "bins",
+      "decreasing",
+      "pass"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "71.3",
+    "name": "Eulerian and semi-Eulerian graphs",
+    "parentCode": "71",
+    "strong": [
+      "eulerian",
+      "valency",
+      "degree of each"
+    ],
+    "keywords": [
+      "odd vertices",
+      "even vertices",
+      "degree",
+      "traversable"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "72",
+    "name": "Algorithms on graphs (D1)",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "72.1",
+    "name": "Minimum spanning trees by Prim and Kruskal",
+    "parentCode": "72",
+    "strong": [
+      "minimum spanning tree",
+      "kruskal",
+      "minimum connector"
+    ],
+    "keywords": [
+      "arcs",
+      "spanning",
+      "weight",
+      "distance matrix"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "72.2",
+    "name": "Shortest paths by Dijkstra's algorithm",
+    "parentCode": "72",
+    "strong": [
+      "dijkstra",
+      "shortest path"
+    ],
+    "keywords": [
+      "working values",
+      "route",
+      "shortest",
+      "vertex"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "73",
+    "name": "Algorithms on graphs II (D1)",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "73.1",
+    "name": "Route inspection (Chinese postman) algorithm",
+    "parentCode": "73",
+    "strong": [
+      "route inspection",
+      "chinese postman"
+    ],
+    "keywords": [
+      "odd nodes",
+      "traverse",
+      "every arc",
+      "repeat"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "74",
+    "name": "Critical path analysis (D1)",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "74.1",
+    "name": "Activity networks from a precedence table",
+    "parentCode": "74",
+    "strong": [
+      "activity network",
+      "activity on arc"
+    ],
+    "keywords": [
+      "activities",
+      "dependence",
+      "dummy",
+      "network"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "74.2",
+    "name": "Completing a precedence table from a network",
+    "parentCode": "74",
+    "strong": [
+      "complete the precedence table",
+      "immediately preceding"
+    ],
+    "keywords": [
+      "precedence",
+      "depends on",
+      "table"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "74.3",
+    "name": "Critical paths, event times and critical activities",
+    "parentCode": "74",
+    "strong": [
+      "critical path",
+      "early event",
+      "late event",
+      "critical activities"
+    ],
+    "keywords": [
+      "earliest",
+      "latest",
+      "duration",
+      "event times"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "74.4",
+    "name": "Total float and Gantt (cascade) charts",
+    "parentCode": "74",
+    "strong": [
+      "total float",
+      "gantt chart",
+      "cascade chart"
+    ],
+    "keywords": [
+      "float",
+      "earliest start",
+      "latest finish"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "75",
+    "name": "Linear programming (D1)",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "75.1",
+    "name": "Formulating problems as linear programs",
+    "parentCode": "75",
+    "strong": [
+      "formulate this situation"
+    ],
+    "keywords": [
+      "constraints",
+      "maximise",
+      "minimise",
+      "decision variables",
+      "objective function"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "75.2",
+    "name": "Graphical solution of two-variable problems",
+    "parentCode": "75",
+    "strong": [
+      "feasible region",
+      "objective line",
+      "vertex method"
+    ],
+    "keywords": [
+      "graph",
+      "optimal point",
+      "integer",
+      "point testing"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "81",
+    "name": "Allocation (assignment) problems (D2)",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "81.1",
+    "name": "Hungarian algorithm for least cost allocation",
+    "parentCode": "81",
+    "strong": [
+      "hungarian algorithm",
+      "dummy row",
+      "dummy column",
+      "least cost allocation"
+    ],
+    "keywords": [
+      "allocation",
+      "cost matrix",
+      "assign",
+      "reduce"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "82",
+    "name": "Flows in networks (D2)",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "82.1",
+    "name": "Cuts and their capacities",
+    "parentCode": "82",
+    "strong": [
+      "capacity of the cut",
+      "value of the cut"
+    ],
+    "keywords": [
+      "cut",
+      "capacity",
+      "source",
+      "sink"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "82.2",
+    "name": "Labelling procedure to augment flows",
+    "parentCode": "82",
+    "strong": [
+      "labelling procedure",
+      "flow augmenting route",
+      "augment the flow"
+    ],
+    "keywords": [
+      "excess capacities",
+      "potential backflows",
+      "route",
+      "flow"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "82.3",
+    "name": "Maximum flow-minimum cut theorem",
+    "parentCode": "82",
+    "strong": [
+      "maximum flow minimum cut",
+      "max flow min cut"
+    ],
+    "keywords": [
+      "maximum flow",
+      "prove",
+      "minimum cut"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "83",
+    "name": "Game theory (D2)",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "83.1",
+    "name": "Two-person zero-sum games and pay-off matrices",
+    "parentCode": "83",
+    "strong": [
+      "zero sum",
+      "pay off matrix"
+    ],
+    "keywords": [
+      "player a",
+      "player b",
+      "game",
+      "strategy"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "83.2",
+    "name": "Play-safe strategies and stable solutions",
+    "parentCode": "83",
+    "strong": [
+      "play safe",
+      "saddle point"
+    ],
+    "keywords": [
+      "row maximin",
+      "column minimax",
+      "value of the game",
+      "stable solution"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "83.3",
+    "name": "Graphical method for optimal mixed strategies",
+    "parentCode": "83",
+    "strong": [
+      "optimal mixed strategy",
+      "mixed strategy for player"
+    ],
+    "keywords": [
+      "plays row",
+      "with probability",
+      "graph"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "84",
+    "name": "Recurrence relations (D2)",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "84.1",
+    "name": "Recurrence relations to model problems",
+    "parentCode": "84",
+    "strong": [
+      "form a recurrence relation",
+      "recurrence relation to model"
+    ],
+    "keywords": [
+      "each year",
+      "month",
+      "model"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "8FM0",
+    "code": "84.2",
+    "name": "Solving first order linear recurrence relations",
+    "parentCode": "84",
+    "strong": [
+      "non homogeneous recurrence",
+      "homogeneous recurrence relation"
+    ],
+    "keywords": [
+      "homogeneous",
+      "particular",
+      "general",
+      "first order"
+    ]
+  }
+]

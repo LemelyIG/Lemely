@@ -2,11 +2,12 @@
 
 A cell is one subject in one exam session. Its expected components are the
 ``papers`` rows of that subject and session, or, when there are none, one per
-``syllabus_papers`` number (any variant then counts). Practical tests are never expected.
+``syllabus_papers`` number (any variant then counts). Practical tests are not expected, except
+those marked like theory (:mod:`lemely.core.practical_papers`: the IGCSE sciences' Paper 5).
 
 The grade boundaries, mark schemes and question papers are judged over each subject's window
 (:mod:`lemely.core.coverage_window`: from the subject's first year, 2019 unless it says
-otherwise, to the latest published series), so a gap in 2019 to 2021 is as red as one last
+otherwise, to the latest published series), so a gap in its first years is as red as one last
 year. Exam dates keep the five-year look-back: a timetable is only useful ahead of its session.
 """
 
@@ -28,6 +29,7 @@ from lemely.core.coverage_window import (
     months_for,
     series_published,
 )
+from lemely.core.practical_papers import marks_practical_paper
 from lemely.reference_admin.errors import AdminError
 
 if TYPE_CHECKING:
@@ -219,7 +221,8 @@ def compute_coverage(
         sa.text("SELECT board::text, subject_code, paper_number, practical FROM syllabus_papers")
     ):
         syllabus[(board, subject)].add(number)
-        if is_practical:
+        # A practical test marked like theory is expected like any other paper (T0.3b).
+        if is_practical and not marks_practical_paper(subject, number):
             practical[(board, subject)].add(number)
 
     windowed = dataset in WINDOWED

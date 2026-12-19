@@ -266,6 +266,16 @@ def _open(data: bytes) -> Image.Image:
         (PDF, PNG_TYPE, PDF_TYPE, "pdf"),
         (PDF, "application/octet-stream", PDF_TYPE, "pdf"),
     ],
+    # Explicit ids: the PDF/PNG bytes embed a random document ID, so the
+    # default byte-derived ids differ per process and break xdist collection.
+    ids=[
+        "png-as-pdf",
+        "png-as-jpeg",
+        "jpeg-as-png",
+        "jpeg-as-html",
+        "pdf-as-png",
+        "pdf-as-octet-stream",
+    ],
 )
 @pytest.mark.usefixtures("in_process_sandbox")
 def test_sniffed_type_overrides_declared(

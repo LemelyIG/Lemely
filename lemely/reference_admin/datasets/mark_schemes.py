@@ -21,6 +21,7 @@ from pydantic.alias_generators import to_camel
 from lemely.core.loose_schemas import MarkScheme as SchemeModel
 from lemely.db.models.academic import MarkScheme, Paper
 from lemely.db.models.enums import SESSION_MONTH_LABELS, ExamBoard, SessionMonth
+from lemely.db.pearson_paper import is_pearson_subject
 from lemely.db.question_bank_repo import PaperIdentity, resolve_paper
 from lemely.reference_admin.datasets._table import (
     Finding,
@@ -32,8 +33,10 @@ from lemely.reference_admin.datasets._table import (
     subject_exists,
 )
 from lemely.reference_admin.datasets.boundaries import (
-    Board,  # noqa: TC001 -- pydantic needs it at runtime
-    Month,  # noqa: TC001 -- pydantic needs it at runtime
+    Board,
+    Month,
+    is_pearson_row,
+    january_findings,
 )
 from lemely.reference_admin.datasets.exam_dates import NO_UNIQUE_KEY
 from lemely.reference_admin.types import Change, Issue, JsonDict, ReferenceConflict
@@ -188,8 +191,8 @@ class MarkSchemeKind(Kind):
         assert isinstance(model, MarkSchemePayload)  # noqa: S101 -- this kind's model
         del before
         findings: list[Finding] = []
-        if model.board != ExamBoard.caie.value:
-            findings.append(Finding("board", "a mark scheme's metadata can only name caie papers"))
+        findings += board_findings(model.board, model.subject_code)
+        findings += january_findings(model.board, model.subject_code, model.session_month)
         if model.source_document is not None:
             findings.append(
                 Finding("sourceDocument", "set by the scheme pipeline; the console never writes it")
@@ -320,6 +323,23 @@ class MarkSchemeKind(Kind):
                 rows=[self.key_of(live.state.row)],
                 reason=TEACHER,
             )
+
+
+def board_findings(board: Board, subject_code: str) -> list[Finding]:
+    """A scheme's board is the one its subject code belongs to: Cambridge or Pearson Edexcel.
+
+    A scheme's metadata names only the subject code; the board follows from it, as
+    :func:`lemely.db.scheme_corpus_repo._identity_from` derives it on ingest. Any other pairing
+    (an Edexcel row for a Cambridge code, a Cambridge row for ``4MA1``, another board) is a key
+    the scheme cannot vouch for.
+    """
+    if is_pearson_row(board, subject_code):
+        return []
+    if board == ExamBoard.caie.value and not is_pearson_subject(subject_code):
+        return []
+    return [
+        Finding("board", "the board must be caie for a Cambridge code, edexcel for a Pearson one")
+    ]
 
 
 def _identity_findings(model: MarkSchemePayload, scheme: SchemeModel) -> list[Finding]:
