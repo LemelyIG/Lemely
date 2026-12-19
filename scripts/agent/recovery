@@ -12,15 +12,24 @@ import shutil
 import sqlite3
 import subprocess
 import sys
+import tempfile
 import time
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager, suppress
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-AGENTS = ("claude", "codex", "opencode", "copilot", "agy")
+AGENTS = ("claude", "codex", "opencode", "agy")
 STATE_DIR = Path(".superpowers/sdd")
+BINDINGS = ".bindings"
+# Where each harness exposes its session id to hooks and to the shell tool.
+SESSION_ENV = {
+    "claude": "CLAUDE_CODE_SESSION_ID",
+    "codex": "CODEX_THREAD_ID",
+    "opencode": "OPENCODE_SESSION_ID",
+    "agy": "ANTIGRAVITY_CONVERSATION_ID",
+}
 STALL_SECONDS = 15 * 60
 MAX_TIMED_RESUMES = 5
 CANCELED = MAX_TIMED_RESUMES + 1
@@ -33,7 +42,6 @@ PROFILE_PATHS = (
     "CLAUDE_CONFIG_DIR",
     "OPENCODE_CONFIG",
     "OPENCODE_CONFIG_DIR",
-    "COPILOT_HOME",
 )
 MAX_STATE_BYTES = 24_000
 IDENTIFIER = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}\Z")
@@ -63,11 +71,76 @@ def worktree_roots(cwd: Path) -> tuple[Path, ...]:
     return tuple(dict.fromkeys((root, main)))
 
 
-def state_path(cwd: Path, initiative: str | None, *, active: bool = False) -> Path | None:
+def session_keys(
+    agent: str | None,
+    payload: dict[str, Any],
+    env: Mapping[str, str],
+    target: str | None = None,
+) -> list[tuple[str, str]]:
+    """Binding keys for a session, best first: the explicit target, the hook payload, the env.
+
+    Without an agent every harness's env var is tried. Antigravity keys on the root
+    conversation so subagent conversations share their parent's binding.
+    """
+    keys: list[tuple[str, str]] = []
+
+    def add(name: str, session: object) -> None:
+        if (
+            isinstance(session, str)
+            and IDENTIFIER.fullmatch(session)
+            and (name, session) not in keys
+        ):
+            keys.append((name, session))
+
+    if agent and target:
+        add(agent, target)
+    for name in [agent] if agent else SESSION_ENV:
+        if agent and name == "agy":
+            add(name, payload.get("rootConversationId") or payload.get("conversationId"))
+        elif agent:
+            add(name, payload.get("session_id") or payload.get("sessionId"))
+        add(name, env.get(SESSION_ENV[name]))
+    return keys
+
+
+def binding_dir(main: Path, agent: str) -> Path:
+    return main / STATE_DIR / BINDINGS / agent
+
+
+def read_binding(main: Path, agent: str, session: str) -> str | None:
+    """The initiative a session is bound to; symlinks and malformed names read as unbound."""
+    directory = binding_dir(main, agent)
+    path = directory / session
+    try:
+        if directory.resolve() != directory or not path.is_file() or path.resolve() != path:
+            return None
+        with path.open(encoding="utf-8") as binding:
+            name = identifier(binding.read(129).strip())
+    except (OSError, ValueError):
+        return None
+    with suppress(OSError):
+        os.utime(path)  # the mtime records last use, so stale bindings can be pruned
+    return name
+
+
+def state_path(
+    cwd: Path,
+    initiative: str | None,
+    *,
+    active: bool = False,
+    sessions: Sequence[tuple[str, str]] = (),
+) -> Path | None:
     roots = worktree_roots(cwd)
     if not initiative:
+        # The main checkout is shared by every lead, so only a session binding may pick
+        # its initiative; a marker is unambiguous only inside a linked worktree.
+        for agent, session in sessions:
+            initiative = read_binding(roots[-1], agent, session)
+            if initiative:
+                break
+    if not initiative:
         marker = roots[0] / STATE_DIR / "ACTIVE"
-        if marker.is_file() and marker.resolve() == marker:
+        if len(roots) > 1 and marker.is_file() and marker.resolve() == marker:
             with marker.open(encoding="utf-8") as selection:
                 initiative = identifier(selection.read(129).strip())
         elif active:
@@ -86,6 +159,63 @@ def state_path(cwd: Path, initiative: str | None, *, active: bool = False) -> Pa
             if path.is_file() and path.resolve() == path:
                 candidates.setdefault(path.parent.name, path)
     return next(iter(candidates.values())) if len(candidates) == 1 else None
+
+
+def bind_session(cwd: Path, initiative: str, agent: str, session: str) -> Path:
+    if state_path(cwd, identifier(initiative)) is None:
+        raise ValueError(f"no STATE.md for initiative {initiative}")
+    directory = binding_dir(worktree_roots(cwd)[-1], agent)
+    directory.mkdir(parents=True, exist_ok=True)
+    if directory.resolve() != directory:
+        raise ValueError("the bindings directory must not be a symlink")
+    handle, temporary = tempfile.mkstemp(dir=directory, prefix=".bind-")
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as binding:
+            binding.write(initiative + "\n")
+        os.replace(temporary, directory / identifier(session))
+    except BaseException:
+        with suppress(OSError):
+            os.unlink(temporary)
+        raise
+    return directory / session
+
+
+def unbind_session(cwd: Path, agent: str, session: str) -> None:
+    directory = binding_dir(worktree_roots(cwd)[-1], agent)
+    if directory.is_dir() and directory.resolve() != directory:
+        raise ValueError("the bindings directory must not be a symlink")
+    (directory / identifier(session)).unlink(missing_ok=True)
+
+
+def list_bindings(cwd: Path) -> list[str]:
+    main = worktree_roots(cwd)[-1]
+    rows = []
+    for agent in AGENTS:
+        directory = binding_dir(main, agent)
+        for path in sorted(directory.glob("*")) if directory.is_dir() else ():
+            initiative = read_binding(main, agent, path.name)
+            if initiative:
+                stamp = datetime.fromtimestamp(path.stat().st_mtime, UTC).isoformat(
+                    timespec="seconds"
+                )
+                rows.append(f"{agent}\t{path.name}\t{initiative}\t{stamp}")
+    return rows
+
+
+def pick_session(agent: str | None, session: str | None) -> tuple[str, str]:
+    """The session `bind` and `unbind` act on: explicit, else the one the env exposes."""
+    if session:
+        if not agent:
+            raise ValueError("--session needs --agent")
+        return agent, identifier(session)
+    keys = session_keys(agent, {}, os.environ)
+    if len(keys) != 1:
+        raise ValueError(
+            "several harness sessions are visible; pass --agent"
+            if keys
+            else "no session id in the environment; pass --agent and --session"
+        )
+    return keys[0]
 
 
 def context_text(path: Path | None, *, max_bytes: int = MAX_STATE_BYTES) -> str:
@@ -124,28 +254,6 @@ def agy_context(path: Path, text: str, payload: dict[str, Any]) -> dict[str, Any
     return None
 
 
-def copilot_context(path: Path, event: str, payload: dict[str, Any]) -> dict[str, str] | None:
-    if event == "SessionStart":
-        return {"additionalContext": context_text(path)}
-    session = payload.get("sessionId") or payload.get("session_id")
-    if not isinstance(session, str) or not IDENTIFIER.fullmatch(session):
-        return None
-    with lane_store(path.parent) as store:
-        if event == "preCompact":
-            store.execute("INSERT OR IGNORE INTO copilot_compact VALUES (?)", (session,))
-            return None
-        pending = store.execute("DELETE FROM copilot_compact WHERE session=?", (session,)).rowcount
-    if pending:
-        # Copilot caps postToolUse context at 10 KB.
-        return {"additionalContext": context_text(path, max_bytes=8_000)}
-    return None
-
-
-def copilot_hosted() -> bool:
-    """True inside a hook launched by Copilot CLI (COPILOT_CLI is also set in its shell tool)."""
-    return os.environ.get("COPILOT_CLI") == "1" and bool(os.environ.get("COPILOT_HOOK_DIR"))
-
-
 def hook(
     agent: str,
     checkout: Path,
@@ -156,20 +264,12 @@ def hook(
     event = (
         event or payload.get("hook_event_name") or payload.get("hookEventName") or "SessionStart"
     )
-    supported = {
-        "agy": {"PreInvocation"},
-        "copilot": {"SessionStart", "preCompact", "postToolUse"},
-    }
-    if event not in supported.get(agent, {"SessionStart"}):
+    if event not in {"agy": {"PreInvocation"}}.get(agent, {"SessionStart"}):
         return None
-    if agent != "copilot" and copilot_hosted():
-        # Copilot CLI also loads .claude/settings.json hooks; its own hook already injects.
-        return None
-    path = state_path(checkout, initiative, active=True)
+    sessions = session_keys(agent, payload, os.environ)
+    path = state_path(checkout, initiative, active=True, sessions=sessions)
     if path is None:
         return None
-    if agent == "copilot":
-        return copilot_context(path, event, payload)
     text = context_text(path)
     if agent == "agy":
         return agy_context(path, text, payload)
@@ -224,7 +324,6 @@ def resume_args(agent: str, session: str, prompt: str, *, machine: bool = False)
         "claude": ["claude", "--print", "--resume", session, prompt],
         "codex": ["codex", "exec", "resume", session, prompt],
         "opencode": ["opencode", "run", "--session", session, prompt],
-        "copilot": ["copilot", "--resume", session, "--prompt", prompt],
         "agy": ["agy", "--conversation", session, "--print", prompt],
     }
     if not machine:
@@ -233,7 +332,6 @@ def resume_args(agent: str, session: str, prompt: str, *, machine: bool = False)
         "claude": ["--output-format", "stream-json", "--verbose"],
         "codex": ["--json"],
         "opencode": ["--format", "json"],
-        "copilot": ["--output-format", "json"],
         "agy": ["--output-format", "stream-json"],
     }
     index = 3 if agent == "codex" else 1
@@ -518,7 +616,6 @@ def lane_store(directory: Path) -> Iterator[sqlite3.Connection]:
         store.execute("""CREATE TABLE IF NOT EXISTS agy_context (
             session TEXT PRIMARY KEY, digest TEXT NOT NULL, steps INTEGER NOT NULL
         )""")
-        store.execute("CREATE TABLE IF NOT EXISTS copilot_compact (session TEXT PRIMARY KEY)")
         with store:
             store.execute("BEGIN IMMEDIATE")
             # Lanes replaced by older code carry an infinite nudge; they are finished, not live.
@@ -615,7 +712,7 @@ def parse_args() -> argparse.Namespace:
     commands = parser.add_subparsers(dest="command", required=True)
     context = commands.add_parser("context", help="emit the current initiative context")
     context.add_argument(
-        "--active", action="store_true", help="require a worktree marker or explicit initiative"
+        "--active", action="store_true", help="require a session binding, marker or initiative"
     )
     native = commands.add_parser("hook", help="return a native context hook response")
     native.add_argument("agent", choices=AGENTS)
@@ -632,6 +729,13 @@ def parse_args() -> argparse.Namespace:
             )
         if name == "run":
             cmd.add_argument("prompt")
+    bind = commands.add_parser("bind", help="bind this session to an initiative")
+    bind.add_argument("name", metavar="initiative")
+    unbind = commands.add_parser("unbind", help="remove this session's binding")
+    for cmd in (bind, unbind):
+        cmd.add_argument("--agent", choices=AGENTS, help="harness; default from the environment")
+        cmd.add_argument("--session", help="session id; default from the environment")
+    commands.add_parser("bindings", help="list session bindings")
     lane = commands.add_parser("lane", help="register lane progress or report a terminal event")
     lane.add_argument("name")
     lane.add_argument("event", choices=("progress", "idle", "done", "blocked"))
@@ -651,23 +755,39 @@ def main() -> int:
             if not isinstance(payload, dict):
                 raise ValueError("expected an object from the hook")
             name = args.event or payload.get("hook_event_name") or payload.get("hookEventName")
-            if name in {None, "SessionStart", "PreInvocation"} and (
-                args.agent == "copilot" or not copilot_hosted()
-            ):
+            if name in {None, "SessionStart", "PreInvocation"}:
                 start_worktree_setup(cwd)
             result = hook(args.agent, cwd, args.initiative, payload, args.event)
             if result:
                 print(json.dumps(result))
             return 0
+        if args.command == "bind":
+            agent, session = pick_session(args.agent, args.session)
+            bind_session(cwd, args.name, agent, session)
+            print(f"bound {agent} {session} to {args.name}")
+            return 0
+        if args.command == "unbind":
+            unbind_session(cwd, *pick_session(args.agent, args.session))
+            return 0
+        if args.command == "bindings":
+            for row in list_bindings(cwd):
+                print(row)
+            return 0
+        sessions = session_keys(None, {}, os.environ)
+        if hasattr(args, "agent"):
+            # The session being run, resumed or canceled may be the one that is bound.
+            sessions = [*session_keys(args.agent, {}, {}, args.session), *sessions]
         if args.command == "cancel":
             try:
-                found = state_path(cwd, args.initiative)
+                found = state_path(cwd, args.initiative, sessions=sessions)
             except (ValueError, subprocess.SubprocessError, OSError):
                 found = None
             return cancel_chain(found.parent if found else None, args.agent, args.session)
         if args.command == "context":
             start_worktree_setup(cwd)
-        path = state_path(cwd, args.initiative, active=getattr(args, "active", True))
+        path = state_path(
+            cwd, args.initiative, active=getattr(args, "active", True), sessions=sessions
+        )
         if args.command == "context":
             if path:
                 print(context_text(path))
