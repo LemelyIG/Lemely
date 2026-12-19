@@ -1,0 +1,9 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# Minimal config: everything not set here keeps the CodeRabbit defaults that were in effect
+# before this file existed (profile chill, drafts not auto-reviewed).
+reviews:
+  auto_review:
+    # The default branch (main) is always reviewed. PRs target develop, so list it explicitly;
+    # without this CodeRabbit skips them ("reviews are disabled for this base branch").
+    base_branches:
+      - develop
