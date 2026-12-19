@@ -5,8 +5,12 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
 
 SIX_HOURS = 6 * 3600
 
@@ -78,19 +82,44 @@ def db_path() -> Path:
     return state_dir() / "factory.db"
 
 
+def allowed_roots() -> list[Path]:
+    """Where a session cwd may live: the repo (and its worktrees) plus OpenCode worktrees."""
+    extra = os.environ.get("LEMELY_FACTORY_EXTRA_ROOTS")
+    extras = (
+        extra.split(os.pathsep)
+        if extra is not None
+        else [str(Path.home() / ".local/share/opencode/worktree")]
+    )
+    root = os.environ.get("LEMELY_FACTORY_ROOT") or str(Path.home() / "Code/Lemely")
+    return [Path(os.path.realpath(p)) for p in (root, *extras) if p]
+
+
+def under_roots(cwd: str) -> bool:
+    """True when the real path of `cwd` is under an allowed root (by path components)."""
+    real = Path(os.path.realpath(cwd))
+    return any(real.is_relative_to(root) for root in allowed_roots())
+
+
+@contextmanager
+def txn(conn: sqlite3.Connection) -> Iterator[None]:
+    """One write transaction on the autocommit connection: commit, or roll back on error."""
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        yield
+    except BaseException:
+        conn.execute("ROLLBACK")
+        raise
+    conn.execute("COMMIT")
+
+
 def migrate(conn: sqlite3.Connection) -> None:
     """Apply MIGRATIONS[i] for i >= user_version, one transaction each."""
     version = conn.execute("PRAGMA user_version").fetchone()[0]
     for index in range(version, len(MIGRATIONS)):
-        conn.execute("BEGIN IMMEDIATE")
-        try:
+        with txn(conn):
             for statement in MIGRATIONS[index]:
                 conn.execute(statement)
             conn.execute(f"PRAGMA user_version = {index + 1}")
-        except BaseException:
-            conn.execute("ROLLBACK")
-            raise
-        conn.execute("COMMIT")
 
 
 def connect(path: Path | None = None) -> sqlite3.Connection:

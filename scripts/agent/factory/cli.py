@@ -5,6 +5,8 @@ from __future__ import annotations
 import argparse
 import fcntl
 import importlib
+import json
+import logging
 import os
 import sys
 import time
@@ -17,6 +19,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
 TICK_SECONDS = 60
+MAX_INGEST = 200  # per tick; a stale spool burst drains over several ticks
 LATER = {"status": "P1.8", "admit": "P1.9", "dispatch": "Phase 3"}
 
 
@@ -40,8 +43,24 @@ def tick(
     if stopped():
         return []
     now = int(time.time()) if now is None else now
-    spool.ingest(conn, spool.spool_dir(), resume.apply_event, now)
+    spool.ingest(conn, spool.spool_dir(), resume.apply_event, now, limit=MAX_INGEST)
     return resume.process_due(conn, adapters, live=live, now=now)
+
+
+def heartbeat(live: bool, decisions: int, error: str | None) -> None:
+    """Liveness file for P1.8 status and the dead-man's switch: written every tick, even in STOP."""
+    path = db.state_dir() / "heartbeat.json"
+    body = {
+        "v": 1,
+        "ts": int(time.time()),
+        "dry_run": not live,
+        "decisions": decisions,
+        "error": error,
+    }
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(body), encoding="utf-8")
+    tmp.chmod(0o600)
+    os.replace(tmp, path)
 
 
 def adapters_for_run() -> dict[str, resume.Adapter]:
@@ -58,6 +77,9 @@ def run(args: argparse.Namespace) -> int:
         return 2
     live = live_allowed(args.live)
     db.state_dir().mkdir(parents=True, exist_ok=True, mode=0o700)
+    logging.basicConfig(
+        level=logging.INFO, stream=sys.stderr, format="factoryd %(levelname)s %(message)s"
+    )
     lock = open(db.state_dir() / "factoryd.lock", "w")  # noqa: SIM115 - held for the process lifetime
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -67,10 +89,17 @@ def run(args: argparse.Namespace) -> int:
     conn = db.connect()
     adapters = adapters_for_run()
     while True:
-        decisions = tick(conn, adapters, live=live)
+        decisions: list[dict] = []
+        error = None
+        try:
+            decisions = tick(conn, adapters, live=live)
+        except Exception as exc:
+            error = type(exc).__name__
+            logging.getLogger("factoryd").error("tick failed: %s", error)
+        heartbeat(live, len(decisions), error)
         print(f"tick: {len(decisions)} decision(s), {'live' if live else 'dry-run'}", flush=True)
         if args.once:
-            return 0
+            return 1 if error else 0
         time.sleep(TICK_SECONDS)
 
 

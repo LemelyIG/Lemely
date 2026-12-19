@@ -5,6 +5,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
@@ -53,6 +54,29 @@ class DbTest(unittest.TestCase):
             db.migrate(conn)
         self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], 1)
         self.assertIsNone(conn.execute("SELECT 1 FROM sqlite_master WHERE name='x'").fetchone())
+
+    def test_txn_commits_or_rolls_back_as_one(self):
+        conn = db.connect(self.path)
+        self.addCleanup(conn.close)
+        with self.assertRaises(ZeroDivisionError), db.txn(conn):
+            db.shadow(conn, "resume", {}, 1)
+            raise ZeroDivisionError
+        self.assertEqual(conn.execute("SELECT COUNT(*) FROM decisions_shadow").fetchone()[0], 0)
+        with db.txn(conn):
+            db.shadow(conn, "resume", {}, 1)
+        self.assertEqual(conn.execute("SELECT COUNT(*) FROM decisions_shadow").fetchone()[0], 1)
+
+    def test_roots_compare_path_components_and_resolve_symlinks(self):
+        base = Path(self.tmp.name)
+        (base / "repo").mkdir()
+        (base / "repo-evil").mkdir()
+        os.symlink(base / "repo-evil", base / "repo" / "link")
+        env = {"LEMELY_FACTORY_ROOT": str(base / "repo"), "LEMELY_FACTORY_EXTRA_ROOTS": ""}
+        with mock.patch.dict(os.environ, env):
+            self.assertTrue(db.under_roots(str(base / "repo" / "lane")))
+            self.assertFalse(db.under_roots(str(base / "repo-evil")))
+            self.assertFalse(db.under_roots(str(base / "repo" / "link")))  # escapes via symlink
+            self.assertFalse(db.under_roots(str(base / "repo" / ".." / "x")))
 
     def test_session_roundtrip_and_alert_dedupe(self):
         conn = db.connect(self.path)

@@ -1,10 +1,12 @@
 # ruff: noqa: ANN001, ANN003, ANN201
+import json
 import os
 import sys
 import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
@@ -34,10 +36,57 @@ class SpoolTest(unittest.TestCase):
         self.conn = db.connect(Path(tmp.name) / "f.db")
         self.addCleanup(self.conn.close)
         self.seen = []
+        patch = mock.patch.dict(
+            os.environ, {"LEMELY_FACTORY_ROOT": "/w", "LEMELY_FACTORY_EXTRA_ROOTS": ""}
+        )
+        patch.start()
+        self.addCleanup(patch.stop)
 
-    def run_ingest(self, now=None):
+    def run_ingest(self, now=None, limit=None):
         now = now or int(time.time())
-        return spool.ingest(self.conn, self.dir, lambda c, e: self.seen.append(e), now)
+        return spool.ingest(self.conn, self.dir, lambda c, e: self.seen.append(e), now, limit)
+
+    def bad_count(self):
+        return len(list((self.dir / "bad").iterdir()))
+
+    def test_ids_and_cwd_are_validated_before_anything_uses_them(self):
+        bad = [
+            {"session_id": "../../etc/passwd"},
+            {"session_id": "a b"},
+            {"session_id": "x" * 129},
+            {"session_id": ""},
+            {"root_session_id": "../x"},
+            {"cwd": "relative/dir"},
+            {"cwd": "/elsewhere"},
+            {"cwd": "/w-evil"},
+            {"cwd": "/w/../etc"},
+            {"cwd": "/w/\0x"},
+            {"cwd": "/w/" + "d" * 5000},
+        ]
+        for over in bad:
+            spool.write_spool(self.dir, record(**over))
+        spool.write_spool(self.dir, record(session_id="7f3c-A_b.c:d", cwd="/w/lane/../lane2"))
+        self.assertEqual(self.run_ingest(), 1)
+        self.assertEqual(self.bad_count(), len(bad))
+        self.assertEqual(self.seen[0]["cwd"], "/w/lane2")
+
+    def test_symlinked_and_oversized_files_go_to_bad(self):
+        self.dir.mkdir(parents=True)
+        target = self.dir.parent / "target.json"
+        target.write_text(json.dumps(record()))
+        os.symlink(target, self.dir / "1-agy-link.json")
+        (self.dir / "2-agy-big.json").write_text(
+            json.dumps(record(error_text_excerpt="x" * 70_000))
+        )
+        self.assertEqual(self.run_ingest(), 0)
+        self.assertEqual(self.bad_count(), 2)
+        self.assertTrue(target.exists())
+
+    def test_limit_caps_one_pass_and_the_rest_waits(self):
+        for n in range(5):
+            spool.write_spool(self.dir, record(session_id=f"s{n}"))
+        self.assertEqual(self.run_ingest(limit=2), 2)
+        self.assertEqual(self.run_ingest(), 3)
 
     def test_good_file_becomes_event_and_moves_to_done(self):
         path = spool.write_spool(self.dir, record(root_session_id="r"))

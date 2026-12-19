@@ -1,7 +1,9 @@
 # ruff: noqa: ANN002, ANN201
 import contextlib
 import io
+import json
 import os
+import sqlite3
 import sys
 import tempfile
 import unittest
@@ -34,6 +36,7 @@ class CliTest(unittest.TestCase):
             "LEMELY_FACTORY_STATE": str(self.root / "state"),
             "LEMELY_SPOOL_DIR": str(self.root / "spool"),
             "LEMELY_FACTORY_ROOT": "/w",
+            "LEMELY_FACTORY_EXTRA_ROOTS": "",
         }
         patch = mock.patch.dict(os.environ, env)
         patch.start()
@@ -63,6 +66,28 @@ class CliTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIs(process.call_args.kwargs["live"], False)
         self.assertIn("dry-run", out)
+
+    def heartbeat(self):
+        return json.loads((self.root / "state" / "heartbeat.json").read_text())
+
+    def test_heartbeat_is_written_every_tick_even_when_stopped(self):
+        self.call("run", "--once")
+        beat = self.heartbeat()
+        self.assertEqual((beat["dry_run"], beat["error"]), (True, None))
+        self.assertEqual((self.root / "state" / "heartbeat.json").stat().st_mode & 0o777, 0o600)
+        (self.root / "state" / "STOP").write_text("")
+        before = beat["ts"]
+        self.call("run", "--once")
+        self.assertGreaterEqual(self.heartbeat()["ts"], before)
+
+    def test_a_failing_tick_is_logged_and_reported_not_fatal(self):
+        with mock.patch.object(
+            cli, "tick", side_effect=sqlite3.OperationalError("database is locked")
+        ):
+            code, _, err = self.call("run", "--once")
+        self.assertEqual(code, 1)
+        self.assertIn("tick failed: OperationalError", err)
+        self.assertEqual(self.heartbeat()["error"], "OperationalError")
 
     def test_live_needs_the_host_env(self):
         code, _, err = self.call("run", "--live", "--once")

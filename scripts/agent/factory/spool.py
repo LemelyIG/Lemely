@@ -7,12 +7,18 @@ import os
 import re
 import secrets
 import sqlite3
+import stat
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from . import db
+from .db import under_roots
+
+ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}")
+CWD_MAX = 4096
 AGENTS = ("claude", "codex", "agy", "opencode")
 KINDS = frozenset(
     {
@@ -71,16 +77,24 @@ def parse(raw: str) -> dict[str, Any]:
         raise ValueError("schema")
     if obj.get("agent") not in AGENTS or obj.get("kind") not in KINDS:
         raise ValueError("agent or kind")
-    session_id, cwd = obj.get("session_id"), obj.get("cwd")
-    if not isinstance(session_id, str) or not session_id or not isinstance(cwd, str):
-        raise ValueError("ids")
-    ts = int(datetime.fromisoformat(str(obj["ts"])).astimezone(UTC).timestamp())
+    cwd = obj.get("cwd")
     root = obj.get("root_session_id")
+    if (
+        not valid_id(obj.get("session_id"))
+        or not (root is None or valid_id(root))
+        or not isinstance(cwd, str)
+        or len(cwd) > CWD_MAX
+        or not os.path.isabs(cwd)
+        or "\0" in cwd
+        or not under_roots(cwd)
+    ):
+        raise ValueError("ids or cwd")
+    ts = int(datetime.fromisoformat(str(obj["ts"])).astimezone(UTC).timestamp())
     return {
         "agent": obj["agent"],
-        "session_id": session_id,
-        "root_session_id": root if isinstance(root, str) else None,
-        "cwd": cwd,
+        "session_id": obj["session_id"],
+        "root_session_id": root,
+        "cwd": os.path.realpath(cwd),
         "ts": ts,
         "kind": obj["kind"],
         "excerpt": redact(obj.get("error_text_excerpt")),
@@ -88,23 +102,37 @@ def parse(raw: str) -> dict[str, Any]:
     }
 
 
-def ingest(conn: sqlite3.Connection, directory: Path, apply: Apply, now: int) -> int:
-    """Spool -> events once; `apply` folds each event into session state. Returns the count."""
+def valid_id(value: object) -> bool:
+    """Harness ids reach paths, argv and prompts: a conservative charset, no `..`."""
+    return isinstance(value, str) and bool(ID.fullmatch(value)) and ".." not in value
+
+
+def read_file(path: Path) -> str:
+    """Read one spool file without following symlinks; own regular files of bounded size only."""
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as handle:
+        info = os.fstat(handle.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_size > READ_MAX:
+            raise ValueError("file")
+        return handle.read().decode("utf-8")
+
+
+def ingest(
+    conn: sqlite3.Connection, directory: Path, apply: Apply, now: int, limit: int | None = None
+) -> int:
+    """Spool -> events once (at most `limit` files); `apply` folds each event into session state."""
     if not directory.is_dir():
         return 0
     done, bad = directory / "done", directory / "bad"
     count = 0
-    for path in sorted(directory.glob("*.json")):  # readers ignore dot-files
-        if path.name.startswith(".") or not path.is_file() or path.is_symlink():
-            continue
+    names = sorted(p for p in directory.glob("*.json") if not p.name.startswith("."))
+    for path in names[:limit]:
         try:
-            with path.open(encoding="utf-8") as handle:
-                event = parse(handle.read(READ_MAX))
+            event = parse(read_file(path))
         except (OSError, ValueError, KeyError, TypeError):
             _move(path, bad)
             continue
-        conn.execute("BEGIN IMMEDIATE")
-        try:
+        with db.txn(conn):
             cursor = conn.execute(
                 "INSERT OR IGNORE INTO events "
                 "(agent, session_id, kind, ts, excerpt, hook_version, spool_file)"
@@ -122,10 +150,6 @@ def ingest(conn: sqlite3.Connection, directory: Path, apply: Apply, now: int) ->
             if cursor.rowcount:
                 apply(conn, event)
                 count += 1
-        except BaseException:
-            conn.execute("ROLLBACK")
-            raise
-        conn.execute("COMMIT")
         _move(path, done)
     _prune(done, now)
     return count

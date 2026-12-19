@@ -4,14 +4,18 @@
 # Dry-run until you replace `run` with `run --live` (needs 7 days of clean shadow decisions, D3).
 [Unit]
 Description=Lemely factoryd (resume stopped agent sessions)
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple
 WorkingDirectory=%h/Code/Lemely
 Environment=LEMELY_RECOVERY_HOST=1
 ExecStart=/usr/bin/python3 %h/Code/Lemely/scripts/agent/factoryd run
-Restart=on-failure
+Restart=always
 RestartSec=30
+NoNewPrivileges=yes
+PrivateTmp=yes
+UMask=0077
 
 [Install]
 WantedBy=default.target
