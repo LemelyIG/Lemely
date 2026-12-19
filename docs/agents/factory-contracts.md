@@ -100,7 +100,7 @@ Existing hook config files that P1.3 extends: `.claude/settings.json`, `.codex/h
 | `decisions_shadow` | `id` PK, `ts` INT, `module` TEXT (`resume`\|`admit`), `record` TEXT (JSON, §10) | dry-run and shadow decisions |
 | `metrics_runs` | `id` PK, `ts` INT, `name` TEXT, `window_from` INT, `window_to` INT, `out_path` TEXT | P1.6 run log |
 | `feedback_index` | `event_id` TEXT PK, `ts` INT, `agent`, `session_id`, `turn_class` TEXT NULL, `classified_at` INT NULL | index over §8 file, no text |
-| `alerts` | `id` PK, `ts` INT, `class` TEXT, `cause` TEXT, `session_id`, `channel` TEXT, `dedupe_key` TEXT, `sent` INT | dedupe §9 |
+| `alerts` | `id` PK, `ts` INT, `class` TEXT, `cause` TEXT, `session_id`, `channel` TEXT, `dedupe_key` TEXT, `sent` INT | dedupe §9; `sent`: 1 delivered, 0 dry-run/held/stub, -1 failed live attempt (failed attempts count toward dedupe and the per-6 h attempt cap) |
 
 Initiative lookup reuses `scripts/agent/recovery` binding resolution (flag → `LEMELY_AGENT_INITIATIVE` → binding → `ACTIVE` → index).
 
@@ -278,7 +278,9 @@ Payload (identical across channels; ids only, never repo or prompt text):
  "lane":"P1.1","pr":580,"ts":"2026-12-21T03:20:00Z","action":"factoryd breaker reset 7f3c…"}
 ```
 
-Heartbeat: every 60 s `factoryd run` sends a GET to the off-host dead-man's-switch URL (Healthchecks.io check; Cloudflare Worker cron checks it), read from `~/.config/lemely/factory.toml` key `heartbeat_url` (0600, never in repo). Missing heartbeat pages via all paging channels from off-host. Channel credentials live only in that file.
+Heartbeat: every 60 s `factoryd run` sends a GET to the off-host dead-man's-switch URL (Healthchecks.io check; Cloudflare Worker cron checks it), read from `~/.config/lemely/factory.toml` key `heartbeat_url` (0600, never in repo). Missing heartbeat pages via all paging channels from off-host. Channel credentials live only in that file, which must be mode 0600 and owned by the user.
+
+`factory.toml` keys: top-level `heartbeat_url`; `[simplepush] key`; `[slack] webhook_url`; `[telegram] bot_token, chat_id`. Every configured URL must be `https` and its host allowlisted: `heartbeat_url` host is `hc-ping.com`, `*.workers.dev` or `*.lemelyig.com`; Slack, Telegram and Simplepush endpoints are fixed in code (`hooks.slack.com`, `api.telegram.org`, `api.simplepush.io`). Anything else is refused. Digest text is counts and ids only, never free text. Sends have a ≤3 s timeout and a per-tick budget, and the heartbeat is independent of channel sends. Transport errors are never logged with the URL or token.
 
 ## 10. Admission shadow record (P1.9)
 
