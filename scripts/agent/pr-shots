@@ -4,16 +4,20 @@
 import argparse
 import base64
 import json
-from pathlib import Path
 import subprocess
 import sys
+from pathlib import Path
+from typing import Any
 from urllib.parse import quote
 
 
-def gh(*args, data=None, allow_missing=False):
+def gh(*args: str, data: object = None, allow_missing: bool = False) -> Any:  # noqa: ANN401
     result = subprocess.run(
-        ["gh", *args], input=json.dumps(data) if data is not None else None,
-        text=True, capture_output=True, check=False,
+        ["gh", *args],
+        input=json.dumps(data) if data is not None else None,
+        text=True,
+        capture_output=True,
+        check=False,
     )
     if result.returncode:
         if allow_missing and "HTTP 404" in result.stderr:
@@ -22,7 +26,7 @@ def gh(*args, data=None, allow_missing=False):
     return json.loads(result.stdout) if result.stdout.strip() else None
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pr", type=int, help="pull request number")
     parser.add_argument("png", nargs="+", type=Path, help="PNG screenshots to upload")
@@ -62,8 +66,18 @@ def main():
         embeds.append(f"![{alt}](https://github.com/{repo}/blob/pr-screenshots/{remote}?raw=true)")
     print("\n".join(embeds))
     if args.append_body:
-        body = (pull.get("body") or "").rstrip() + "\n\n## Screenshots\n\n" + "\n".join(embeds) + "\n"
-        gh("api", "--method", "PATCH", f"{api}/pulls/{args.pr}", "--input", "-", data={"body": body})
+        body = (
+            (pull.get("body") or "").rstrip() + "\n\n## Screenshots\n\n" + "\n".join(embeds) + "\n"
+        )
+        gh(
+            "api",
+            "--method",
+            "PATCH",
+            f"{api}/pulls/{args.pr}",
+            "--input",
+            "-",
+            data={"body": body},
+        )
 
 
 if __name__ == "__main__":
