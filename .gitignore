@@ -162,8 +162,8 @@ BUILD/accuracy-runs/claude-c-*/**
 !BUILD/accuracy-runs/claude-c-*/FLIP.md
 !BUILD/accuracy-runs/claude-c-*/*.toml
 
-# Local agent graphs, caches and generated runs
+# Local agent graphs, caches and generated runs. BUILD/accuracy-runs/ is not ignored
+# wholesale: its reports and configs are committed, and the rules above ignore the rest.
 graphify-out/
-BUILD/accuracy-runs/
 *.dump
 .claude/worktree-archive-*.tar.gz

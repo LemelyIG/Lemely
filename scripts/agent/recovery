@@ -461,11 +461,12 @@ def timer_args(
     session = exact_session(agent, session)
     if reset.tzinfo is None:
         raise ValueError("quota reset needs an explicit time zone")
-    if not shutil.which(agent):
-        raise ValueError(f"{agent} is missing from PATH")
+    # Reject an expired reset before probing PATH: it is wrong on every host.
     delay = math.ceil(reset.timestamp() + 300 - now)
     if delay <= 0:
         raise ValueError("quota reset window expired; use a fresh provider reset")
+    if not shutil.which(agent):
+        raise ValueError(f"{agent} is missing from PATH")
     unit = timer_unit(agent, session, attempt)
     return [
         "systemd-run",
