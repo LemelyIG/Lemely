@@ -18,9 +18,11 @@ _MIB = 1_048_576
 
 
 def _content_stream(pdf: bytes) -> bytes:
-    found = re.search(rb"stream\r?\n(.*)\r?\nendstream", pdf, re.DOTALL)
+    found = re.search(rb"/Length (\d+) >>\nstream\n", pdf)
     assert found is not None
-    return found.group(1)
+    end = found.end() + int(found.group(1))
+    assert pdf.startswith(b"\nendstream", end)
+    return pdf[found.end() : end]
 
 
 @pytest.mark.parametrize(

@@ -294,6 +294,7 @@ export function UploadPanel({ onClose }: { onClose: () => void }) {
       <FileDrop
         label="Files to upload"
         accept={ACCEPT}
+        filterDrop={false}
         multiple
         file={null}
         onFileChange={() => {}}

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import "./support/dom-setup"
 import { createElement as h } from "react"
-import { fireEvent, render } from "@testing-library/react"
+import { fireEvent, render, screen } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 import { FileDrop } from "@/components/ui/file-drop"
 import { SCAN_ACCEPT, SCHEME_ACCEPT, matchesAccept } from "@/lib/scanAccept"
@@ -35,10 +35,17 @@ function mount(props: Partial<Parameters<typeof FileDrop>[0]>) {
 }
 
 describe("FileDrop drop and accept", () => {
-  it("ignores a dropped file the accept list leaves out", () => {
+  it("reports a rejected drop without selecting a file", () => {
     const { onFileChange, drop } = mount({ accept: SCHEME_ACCEPT })
     drop(docx)
     expect(onFileChange).not.toHaveBeenCalled()
+    expect(screen.getByRole("alert").textContent).toContain("notes.docx")
+    expect(screen.getByLabelText("Mark scheme").getAttribute("aria-describedby"))
+      .toBe(screen.getByRole("alert").parentElement?.id)
+
+    drop(pdf)
+    expect(names(onFileChange)).toEqual(["scheme.pdf"])
+    expect(screen.queryByRole("alert")).toBeNull()
   })
 
   it("takes the first accepted file of a single-file drop", () => {
@@ -51,6 +58,15 @@ describe("FileDrop drop and accept", () => {
     const { onFilesChange, drop } = mount({ accept: SCAN_ACCEPT, multiple: true })
     drop(pdf, docx, png)
     expect(names(onFilesChange)).toEqual([["scheme.pdf", "page.png"]])
+    expect(screen.getByRole("alert").textContent).toContain("notes.docx")
+  })
+
+  it("passes every dropped file to a caller that handles refusals", () => {
+    const { onFilesChange, drop } = mount({ accept: ".pdf", filterDrop: false, multiple: true })
+    drop(pdf, docx)
+    drop(docx)
+    expect(names(onFilesChange)).toEqual([["scheme.pdf", "notes.docx"], ["notes.docx"]])
+    expect(screen.queryByRole("alert")).toBeNull()
   })
 
   it("takes any file when there is no accept list", () => {
