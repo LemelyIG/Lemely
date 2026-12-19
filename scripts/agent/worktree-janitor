@@ -2,24 +2,23 @@
 """Inspect Git worktrees and remove explicitly selected ones."""
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor
 import datetime as dt
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 
-def run(*args, cwd=None):
+def run(*args: str, cwd: str | None = None) -> subprocess.CompletedProcess[str]:
     try:
-        return subprocess.run(args, cwd=cwd, text=True, stdout=subprocess.PIPE,
-                              stderr=subprocess.PIPE, check=False)
+        return subprocess.run(args, cwd=cwd, text=True, capture_output=True, check=False)
     except OSError as exc:
         return subprocess.CompletedProcess(args, 127, "", str(exc))
 
 
-def worktrees():
+def worktrees() -> list[dict[str, str | bool]]:
     result = run("git", "worktree", "list", "--porcelain", "-z")
     if result.returncode:
         raise RuntimeError(result.stderr.strip())
@@ -27,7 +26,7 @@ def worktrees():
     for record in result.stdout.split("\0\0"):
         if not record:
             continue
-        entry = {}
+        entry: dict[str, str | bool] = {}
         for field in record.split("\0"):
             key, _, value = field.partition(" ")
             entry[key] = value or True
@@ -35,18 +34,19 @@ def worktrees():
     return entries
 
 
-def inspect(entry):
+def inspect(entry: dict[str, str | bool]) -> tuple[str, str, str, str, str, bool]:
     path = entry["worktree"]
     branch = str(entry.get("branch", "")).removeprefix("refs/heads/")
-    status = run("git", "status", "--porcelain", "--untracked-files=all",
-                 "--ignored=matching", cwd=path)
+    status = run(
+        "git", "status", "--porcelain", "--untracked-files=all", "--ignored=matching", cwd=path
+    )
     dirty = "unknown" if status.returncode else ("yes" if status.stdout else "no")
     commit = run("git", "show", "-s", "--format=%ct", entry.get("HEAD", "HEAD"))
     age = "unknown"
     days = None
     if not commit.returncode:
         try:
-            seconds = max(0, dt.datetime.now(dt.timezone.utc).timestamp() - int(commit.stdout.strip()))
+            seconds = max(0, dt.datetime.now(dt.UTC).timestamp() - int(commit.stdout.strip()))
             days = int(seconds // 86400)
             age = f"{days}d"
         except ValueError:
@@ -54,15 +54,30 @@ def inspect(entry):
     state = "unknown"
     merged_head = False
     if branch:
-        pr = run("gh", "pr", "list", "--head", branch, "--state", "all",
-                 "--json", "state,headRefName,headRefOid")
+        pr = run(
+            "gh",
+            "pr",
+            "list",
+            "--head",
+            branch,
+            "--state",
+            "all",
+            "--json",
+            "state,headRefName,headRefOid",
+        )
         if not pr.returncode:
             try:
-                matches = [item for item in json.loads(pr.stdout) if item.get("headRefName") == branch]
-                matching_head = [item for item in matches if item.get("headRefOid") == entry.get("HEAD")]
+                matches = [
+                    item for item in json.loads(pr.stdout) if item.get("headRefName") == branch
+                ]
+                matching_head = [
+                    item for item in matches if item.get("headRefOid") == entry.get("HEAD")
+                ]
                 data = (matching_head or matches or [None])[0]
                 state = data.get("state", "unknown").lower() if data else "none"
-                merged_head = bool(data and state == "merged" and data.get("headRefOid") == entry.get("HEAD"))
+                merged_head = bool(
+                    data and state == "merged" and data.get("headRefOid") == entry.get("HEAD")
+                )
             except (ValueError, AttributeError, TypeError):
                 pass
     if state == "merged" and merged_head:
@@ -74,9 +89,18 @@ def inspect(entry):
     return branch or "(detached)", age, dirty, state, verdict, merged_head
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__, epilog="Age is the HEAD commit age. Dirty includes ignored files. PR state requires gh authentication. Only explicitly named worktrees are removed; --force permits deleting their local changes.")
-    parser.add_argument("--remove", nargs="+", metavar="PATH", help="remove explicitly named worktrees")
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        description=__doc__,
+        epilog=(
+            "Age is the HEAD commit age. Dirty includes ignored files. "
+            "PR state requires gh authentication. Only explicitly named worktrees are removed; "
+            "--force permits deleting their local changes."
+        ),
+    )
+    parser.add_argument(
+        "--remove", nargs="+", metavar="PATH", help="remove explicitly named worktrees"
+    )
     parser.add_argument("--force", action="store_true", help="allow removal of dirty worktrees")
     args = parser.parse_args()
     pruned = run("git", "worktree", "prune")
@@ -91,7 +115,7 @@ def main():
     if not args.remove:
         print("PATH\tBRANCH\tHEAD AGE\tDIRTY\tPR\tVERDICT")
         with ThreadPoolExecutor(max_workers=6) as pool:
-            for entry, details in zip(entries, pool.map(inspect, entries)):
+            for entry, details in zip(entries, pool.map(inspect, entries), strict=True):
                 branch, age, dirty, state, verdict, _ = details
                 print(f"{entry['worktree']}\t{branch}\t{age}\t{dirty}\t{state}\t{verdict}")
         return 0
@@ -131,7 +155,9 @@ def main():
                 continue
             deletion = run("git", "branch", "-D", "--", branch)
             if deletion.returncode:
-                print(f"{branch}: branch deletion failed: {deletion.stderr.strip()}", file=sys.stderr)
+                print(
+                    f"{branch}: branch deletion failed: {deletion.stderr.strip()}", file=sys.stderr
+                )
                 failed = True
             else:
                 print(f"deleted merged branch {branch}")
