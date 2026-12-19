@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING
 
 from lemely.core.binding import BindingCheck, BindingVerdict
 from lemely.core.binding_expect import (
+    answer_is_term,
     answer_matches_only,
     answer_shape,
     expected_shape,
@@ -604,11 +605,13 @@ def _offset_runs(
     """Runs of leaves whose answers hold the value of the leaf ``offset`` positions away.
 
     A leaf points at the offset when its answer matches, value for value, the leaf
-    that far away and it does not match its own leaf. A leaf matching its own leaf
-    breaks a run, unless its answer also matches the leaf that far away (two
-    neighbouring questions share a value), when it is compatible: it neither breaks
-    nor counts. Every other leaf is neutral. Consecutive pointing leaves in a run
-    are at most ``shift_max_gap`` positions apart.
+    that far away and it does not match its own leaf. A worded answer matches a leaf
+    when the whole of it is one of the leaf's short worded answers (``answer_is_term``:
+    "naphtha", "(hot) air"): a core theory paper has few values and many such names.
+    A leaf matching its own leaf breaks a run, unless its answer also matches the
+    leaf that far away (two neighbouring questions share a value), when it is
+    compatible: it neither breaks nor counts. Every other leaf is neutral.
+    Consecutive pointing leaves in a run are at most ``shift_max_gap`` positions apart.
     """
     runs: list[list[int]] = []
     current: list[int] | None = None
@@ -617,8 +620,10 @@ def _offset_runs(
         if text is None:
             continue
         target = i + offset
-        matches_away = 0 <= target < len(leaves) and answer_matches_only(text, leaves[target])
-        if matches_expected(text, leaf):
+        matches_away = 0 <= target < len(leaves) and (
+            answer_matches_only(text, leaves[target]) or answer_is_term(text, leaves[target])
+        )
+        if matches_expected(text, leaf) or answer_is_term(text, leaf):
             if not matches_away:
                 current = None
         elif matches_away:
