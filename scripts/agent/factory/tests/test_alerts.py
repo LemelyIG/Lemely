@@ -7,11 +7,14 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+import sys
 import tempfile
 import unittest
 from calendar import timegm
 from pathlib import Path
 from time import strptime
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from factory import alerts
 
@@ -62,8 +65,9 @@ class FakeChannel:
         return self.ok
 
 
-def new_db() -> sqlite3.Connection:
+def new_db(test: unittest.TestCase) -> sqlite3.Connection:
     conn = sqlite3.connect(":memory:")
+    test.addCleanup(conn.close)
     alerts.ensure_schema(conn)
     return conn
 
@@ -151,14 +155,14 @@ class PayloadTests(unittest.TestCase):
 
 class SchemaTests(unittest.TestCase):
     def test_columns_match_contract(self) -> None:
-        conn = new_db()
+        conn = new_db(self)
         cols = [r[1] for r in conn.execute("PRAGMA table_info(alerts)")]
         self.assertEqual(
             cols, ["id", "ts", "class", "cause", "session_id", "channel", "dedupe_key", "sent"]
         )
 
     def test_idempotent(self) -> None:
-        conn = new_db()
+        conn = new_db(self)
         alerts.ensure_schema(conn)
 
 
@@ -189,7 +193,7 @@ class DispatchTests(unittest.TestCase):
         return alerts.dispatch(sigs, conn, list(chans.values()), live=live, now=now)
 
     def test_dry_run_records_and_calls_nothing(self) -> None:
-        conn, chans = new_db(), self.channels()
+        conn, chans = new_db(self), self.channels()
         out = self.run_dispatch([signal("blocked")], conn, chans)
         self.assertEqual([(c, p["cause"]) for c, p in out], [("simplepush", "blocked")])
         self.assertTrue(all(not c.sent for c in chans.values()))
@@ -197,27 +201,27 @@ class DispatchTests(unittest.TestCase):
         self.assertEqual(rows, [("page", "blocked", SID, "simplepush", 0)])
 
     def test_live_page_uses_simplepush_only_on_success(self) -> None:
-        conn, chans = new_db(), self.channels()
+        conn, chans = new_db(self), self.channels()
         self.run_dispatch([signal("needs_human")], conn, chans, live=True)
         self.assertEqual(len(chans["simplepush"].sent), 1)
         self.assertEqual(chans["telegram"].sent, [])
         self.assertEqual(conn.execute("SELECT sent FROM alerts").fetchall(), [(1,)])
 
     def test_live_page_falls_back_to_telegram(self) -> None:
-        conn, chans = new_db(), self.channels(simplepush=False)
+        conn, chans = new_db(self), self.channels(simplepush=False)
         self.run_dispatch([signal("daemon_dead")], conn, chans, live=True)
         self.assertEqual(len(chans["telegram"].sent), 1)
         rows = conn.execute("SELECT channel, sent FROM alerts ORDER BY id").fetchall()
         self.assertEqual(rows, [("simplepush", -1), ("telegram", 1)])
 
     def test_page_telegram_when_simplepush_unconfigured(self) -> None:
-        conn = new_db()
+        conn = new_db(self)
         tg = FakeChannel("telegram")
         alerts.dispatch([signal("capacity")], conn, [tg], live=True, now=DAY)
         self.assertEqual(len(tg.sent), 1)
 
     def test_page_with_no_channels_is_recorded_unsent(self) -> None:
-        conn = new_db()
+        conn = new_db(self)
         out = alerts.dispatch([signal("blocked")], conn, [], live=True, now=DAY)
         self.assertEqual(out, [])
         self.assertEqual(
@@ -225,7 +229,7 @@ class DispatchTests(unittest.TestCase):
         )
 
     def test_digest_goes_to_slack_and_pwa(self) -> None:
-        conn, chans = new_db(), self.channels()
+        conn, chans = new_db(self), self.channels()
         self.run_dispatch([signal("pr_merged")], conn, chans, live=True)
         self.assertEqual(len(chans["slack"].sent), 1)
         self.assertEqual(len(chans["pwa_push"].sent), 1)
@@ -234,14 +238,14 @@ class DispatchTests(unittest.TestCase):
         self.assertEqual(chans["slack"].sent[0], chans["pwa_push"].sent[0])
 
     def test_silent_goes_nowhere(self) -> None:
-        conn, chans = new_db(), self.channels()
+        conn, chans = new_db(self), self.channels()
         out = self.run_dispatch([signal("tool_started")], conn, chans, live=True)
         self.assertEqual(out, [])
         self.assertEqual(conn.execute("SELECT COUNT(*) FROM alerts").fetchone(), (0,))
         self.assertTrue(all(not c.sent for c in chans.values()))
 
     def test_page_dedupe_six_hours(self) -> None:
-        conn, chans = new_db(), self.channels()
+        conn, chans = new_db(self), self.channels()
         self.run_dispatch([signal("blocked")], conn, chans, live=True, now=DAY)
         self.run_dispatch([signal("blocked")], conn, chans, live=True, now=DAY + 6 * 3600 - 1)
         self.assertEqual(len(chans["simplepush"].sent), 1)
@@ -249,7 +253,7 @@ class DispatchTests(unittest.TestCase):
         self.assertEqual(len(chans["simplepush"].sent), 2)
 
     def test_dedupe_is_per_cause_and_session(self) -> None:
-        conn, chans = new_db(), self.channels()
+        conn, chans = new_db(self), self.channels()
         sigs = [
             signal("blocked"),
             signal("blocked", session_id="other"),
@@ -260,14 +264,14 @@ class DispatchTests(unittest.TestCase):
         self.assertEqual(len(chans["simplepush"].sent), 3)
 
     def test_dry_run_dedupes_repeated_ticks(self) -> None:
-        conn, chans = new_db(), self.channels()
+        conn, chans = new_db(self), self.channels()
         a = self.run_dispatch([signal("blocked")], conn, chans)
         b = self.run_dispatch([signal("blocked")], conn, chans, now=DAY + 60)
         self.assertEqual((len(a), len(b)), (1, 0))
         self.assertEqual(conn.execute("SELECT COUNT(*) FROM alerts").fetchone(), (1,))
 
     def test_failed_live_send_is_retried(self) -> None:
-        conn = new_db()
+        conn = new_db(self)
         sp = FakeChannel("simplepush", ok=False)
         alerts.dispatch([signal("blocked")], conn, [sp], live=True, now=DAY)
         alerts.dispatch([signal("blocked")], conn, [sp], live=True, now=DAY + 299)
@@ -276,13 +280,13 @@ class DispatchTests(unittest.TestCase):
         self.assertEqual(len(sp.sent), 2)
 
     def test_dry_run_rows_do_not_block_live(self) -> None:
-        conn, chans = new_db(), self.channels()
+        conn, chans = new_db(self), self.channels()
         self.run_dispatch([signal("blocked")], conn, chans)
         self.run_dispatch([signal("blocked")], conn, chans, live=True, now=DAY + 60)
         self.assertEqual(len(chans["simplepush"].sent), 1)
 
     def test_quiet_hours_hold_digest(self) -> None:
-        conn, chans = new_db(), self.channels()
+        conn, chans = new_db(self), self.channels()
         out = self.run_dispatch([signal("pr_merged", ts=NIGHT)], conn, chans, live=True, now=NIGHT)
         self.assertEqual(out, [])
         self.assertTrue(all(not c.sent for c in chans.values()))
@@ -295,12 +299,12 @@ class DispatchTests(unittest.TestCase):
         self.assertEqual(conn.execute("SELECT COUNT(*) FROM alerts").fetchone(), (1,))
 
     def test_quiet_hours_never_hold_page(self) -> None:
-        conn, chans = new_db(), self.channels()
+        conn, chans = new_db(self), self.channels()
         self.run_dispatch([signal("blocked", ts=NIGHT)], conn, chans, live=True, now=NIGHT)
         self.assertEqual(len(chans["simplepush"].sent), 1)
 
     def test_flush_held(self) -> None:
-        conn, chans = new_db(), self.channels()
+        conn, chans = new_db(self), self.channels()
         self.run_dispatch([signal("pr_merged")], conn, chans, live=True, now=NIGHT)
         self.assertEqual(alerts.held_count(conn), 1)
         self.assertEqual(alerts.flush_held(conn), 1)
@@ -314,13 +318,13 @@ class DispatchTests(unittest.TestCase):
             def send(self, payload) -> bool:
                 raise RuntimeError("secret-url")
 
-        conn = new_db()
+        conn = new_db(self)
         tg = FakeChannel("telegram")
         alerts.dispatch([signal("blocked")], conn, [Boom(), tg], live=True, now=DAY)
         self.assertEqual(len(tg.sent), 1)
 
     def test_digest_payload_dispatch(self) -> None:
-        conn, chans = new_db(), self.channels()
+        conn, chans = new_db(self), self.channels()
         digest = alerts.build_digest(STATUS, 0)
         out = alerts.dispatch_payload(digest, conn, list(chans.values()), live=False, now=DAY)
         self.assertEqual({c for c, _ in out}, {"slack", "pwa_push"})
@@ -631,7 +635,7 @@ class FailureBackoffTests(unittest.TestCase):
         return FakeChannel("simplepush", ok=False)
 
     def test_backoff_5_15_60_min_then_cap(self) -> None:
-        conn, sp = new_db(), self.failing()
+        conn, sp = new_db(self), self.failing()
         # attempts at +0 (1st), +5m (2nd), +20m (3rd), +80m (4th); then capped within 6 h
         for offset, expected in ((0, 1), (299, 1), (300, 2), (300 + 899, 2), (300 + 900, 3)):
             alerts.dispatch([signal("blocked")], conn, [sp], live=True, now=DAY + offset)
@@ -645,7 +649,7 @@ class FailureBackoffTests(unittest.TestCase):
         self.assertEqual(len(sp.sent), 4)  # capped at 4 attempts per 6 h
 
     def test_cap_expires_after_six_hours(self) -> None:
-        conn, sp = new_db(), self.failing()
+        conn, sp = new_db(self), self.failing()
         for offset in (0, 300, 1200, 4800):
             alerts.dispatch([signal("blocked")], conn, [sp], live=True, now=DAY + offset)
         self.assertEqual(len(sp.sent), 4)
@@ -655,21 +659,21 @@ class FailureBackoffTests(unittest.TestCase):
         self.assertEqual(len(sp.sent), 5)
 
     def test_both_channels_down_counts_one_attempt(self) -> None:
-        conn = new_db()
+        conn = new_db(self)
         sp, tg = FakeChannel("simplepush", ok=False), FakeChannel("telegram", ok=False)
         alerts.dispatch([signal("blocked")], conn, [sp, tg], live=True, now=DAY)
         alerts.dispatch([signal("blocked")], conn, [sp, tg], live=True, now=DAY + 60)
         self.assertEqual((len(sp.sent), len(tg.sent)), (1, 1))
 
     def test_failed_rows_are_minus_one(self) -> None:
-        conn, sp = new_db(), self.failing()
+        conn, sp = new_db(self), self.failing()
         alerts.dispatch([signal("blocked")], conn, [sp], live=True, now=DAY)
         self.assertEqual(conn.execute("SELECT sent FROM alerts").fetchall(), [(-1,)])
 
 
 class BudgetTests(unittest.TestCase):
     def test_send_budget_skips_remaining_without_recording(self) -> None:
-        conn = new_db()
+        conn = new_db(self)
         clock = [0.0]
 
         class Slow(FakeChannel):
@@ -690,7 +694,7 @@ class BudgetTests(unittest.TestCase):
         self.assertEqual(len(sp.sent), 4)
 
     def test_dry_run_ignores_budget(self) -> None:
-        conn = new_db()
+        conn = new_db(self)
         out = alerts.dispatch(
             [signal("blocked", session_id=f"s{i}") for i in range(3)],
             conn,
@@ -702,14 +706,14 @@ class BudgetTests(unittest.TestCase):
     def test_heartbeat_independent_of_channel_sends(self) -> None:
         t = FakeTransport()
         hb = alerts.Heartbeat(lambda: "https://hc-ping.com/abc", t, lambda: 0.0)
-        conn = new_db()
+        conn = new_db(self)
         alerts.dispatch([signal("blocked")], conn, [FakeChannel("simplepush", ok=False)], live=True)
         self.assertTrue(hb.beat())
 
 
 class MorningDigestTests(unittest.TestCase):
     def test_held_events_folded_into_digest_then_flushed(self) -> None:
-        conn = new_db()
+        conn = new_db(self)
         chans = [FakeChannel("slack"), FakeChannel("pwa_push")]
         alerts.dispatch([signal("pr_merged"), signal("resume_done")], conn, chans, True, NIGHT)
         self.assertEqual(alerts.held_count(conn), 2)
@@ -728,27 +732,27 @@ class MorningDigestTests(unittest.TestCase):
         self.assertEqual(alerts.held_count(conn), 0)
 
     def test_held_not_flushed_when_delivery_fails(self) -> None:
-        conn = new_db()
+        conn = new_db(self)
         slack = FakeChannel("slack", ok=False)
         alerts.dispatch([signal("pr_merged")], conn, [slack], True, NIGHT)
         alerts.send_morning_digest(STATUS, 0, conn, [slack], True, epoch("2026-12-21T06:30:00Z"))
         self.assertEqual(alerts.held_count(conn), 1)
 
     def test_dry_run_does_not_flush(self) -> None:
-        conn = new_db()
+        conn = new_db(self)
         chans = [FakeChannel("slack")]
         alerts.dispatch([signal("pr_merged")], conn, chans, True, NIGHT)
         alerts.send_morning_digest(STATUS, 0, conn, chans, False, epoch("2026-12-21T06:30:00Z"))
         self.assertEqual(alerts.held_count(conn), 1)
 
     def test_held_events_ids_only_and_capped(self) -> None:
-        conn = new_db()
+        conn = new_db(self)
         for i in range(60):
             alerts.dispatch([signal("pr_merged", session_id=f"s{i}")], conn, [], True, NIGHT)
         self.assertEqual(len(alerts.held_events(conn)), alerts.MAX_HELD_IN_DIGEST)
 
     def test_dedupe_on_cairo_date_not_generated_at(self) -> None:
-        conn = new_db()
+        conn = new_db(self)
         slack = FakeChannel("slack")
         for minute in (0, 1, 2):
             status = dict(STATUS, generated_at=f"2026-12-21T06:0{minute}:00Z")
@@ -766,7 +770,7 @@ class MorningDigestTests(unittest.TestCase):
 
 class StubAndOwnerTests(unittest.TestCase):
     def test_pwa_stub_row_is_not_sent(self) -> None:
-        conn = new_db()
+        conn = new_db(self)
         slack, pwa = FakeChannel("slack"), alerts.PwaPushStub()
         alerts.dispatch([signal("pr_merged")], conn, [slack, pwa], live=True, now=DAY)
         rows = dict(conn.execute("SELECT channel, sent FROM alerts").fetchall())
@@ -774,7 +778,7 @@ class StubAndOwnerTests(unittest.TestCase):
         self.assertEqual(len(pwa.sent), 1)
 
     def test_stub_only_digest_counts_as_failed_attempt(self) -> None:
-        conn = new_db()
+        conn = new_db(self)
         pwa = alerts.PwaPushStub()
         out = alerts.dispatch([signal("pr_merged")], conn, [pwa], live=True, now=DAY)
         self.assertEqual(out, [])
@@ -782,7 +786,7 @@ class StubAndOwnerTests(unittest.TestCase):
         self.assertEqual(rows, {"pwa_push_stub": 0, "none": -1})
 
     def test_dry_run_lists_stub_would_send(self) -> None:
-        conn = new_db()
+        conn = new_db(self)
         out = alerts.dispatch([signal("pr_merged")], conn, [alerts.PwaPushStub()], now=DAY)
         self.assertEqual([c for c, _ in out], ["pwa_push"])
 
