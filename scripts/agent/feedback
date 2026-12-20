@@ -1,0 +1,22 @@
+#!/usr/bin/env python3
+"""Owner feedback ledger hook entry (see docs/agents/factory-contracts.md section 8).
+
+Usage: feedback capture <claude|codex|agy|opencode>   (native hook JSON on stdin; exits 0 always)
+"""
+
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+if __name__ == "__main__":
+    if sys.argv[1:2] != ["capture"] or len(sys.argv) != 3:
+        sys.exit("usage: feedback capture <claude|codex|agy|opencode>")
+    # Hook path: import only the small capture module and always exit 0.
+    try:
+        from factory import feedback
+
+        code = feedback.hook(sys.argv[2])
+    except Exception:  # fail open
+        code = 0
+    sys.exit(code)
