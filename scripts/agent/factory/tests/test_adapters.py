@@ -184,6 +184,15 @@ class CommonTest(Base):
         self.assertTrue(_common.launch(argv, s, grace=5).ok)
         self.assertFalse(_common.launch([str(self.tmp / "nope")], s).ok)
 
+    def test_launch_uses_the_checked_real_path(self):
+        alias = self.tmp / "alias"
+        alias.symlink_to(self.work, target_is_directory=True)
+        session = self.session()._replace(cwd=str(alias))
+        with mock.patch.object(_common.subprocess, "Popen") as spawn:
+            spawn.return_value.wait.return_value = 0
+            self.assertTrue(_common.launch([self.binary, "go"], session).ok)
+        self.assertEqual(spawn.call_args.kwargs["cwd"], str(self.work.resolve()))
+
     def test_reaper_records_a_late_exit_code(self):
         conn = db.connect()
         self.addCleanup(conn.close)

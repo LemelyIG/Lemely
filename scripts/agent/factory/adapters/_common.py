@@ -201,10 +201,15 @@ def launch(
     The turn is not killed on return (it can outlast any timeout): a thread reaps it and records
     the exit code on the resume row.
     """
+    if not session.cwd or not Path(session.cwd).is_absolute():
+        return Result(False, "bad_cwd")
+    cwd = os.path.realpath(session.cwd)
+    if not cwd_ok(cwd):
+        return Result(False, "bad_cwd")
     try:
         proc = subprocess.Popen(
             argv,
-            cwd=session.cwd,
+            cwd=cwd,
             env=child_env(env),
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
