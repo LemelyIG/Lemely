@@ -189,14 +189,18 @@ class AdmitTest(Hermetic):
         self.assertEqual(admit.load_groups(NOW + 10), got)  # served from cache
 
     # --- HIGH2: per-provider headroom, degrade only to a safe lower tier ---------------
-    def test_owner_breach_degrades_to_tier_with_a_safe_member(self):
-        got = self.decisions(pay(25, 90))  # claude is in every group, codex is safe
-        self.assertEqual(got[OPUS], ("degrade", "T1"))
-        self.assertEqual(got[MED], ("degrade", "T0"))
-        self.assertEqual(got[LOW], ("degrade", "T0"))  # lowest: pin to safe providers
-        low = next(r for r in self.records(pay(25, 90)) if r["group"] == LOW)
-        self.assertIn("pin to safe providers", low["reason"])
-        self.assertEqual(low["headroom_pct"], 25.0)
+    def test_owner_breach_pins_in_place_when_each_lower_tier_shares_the_breach(self):
+        records = self.records(pay(25, 90))  # Claude is in every group, Codex is safe
+        for record, tier in zip(records, ("T2", "T1", "T0"), strict=True):
+            self.assertEqual((record["decision"], record["would_tier"]), ("degrade", tier))
+            self.assertIn("pin to safe providers", record["reason"])
+            self.assertEqual(record["headroom_pct"], 25.0)
+
+    def test_owner_breach_drops_tier_when_only_lower_tier_has_safe_route(self):
+        groups = {**LIVE_GROUPS, OPUS: ("claude",)}
+        opus = self.records(pay(25, 90), groups=groups)[0]
+        self.assertEqual((opus["decision"], opus["would_tier"]), ("degrade", "T1"))
+        self.assertIn("pin to safe providers", opus["reason"])
 
     def test_degrade_prefers_a_clean_lower_tier(self):
         got = self.decisions(pay(20, 90), groups=SPLIT)
@@ -327,6 +331,7 @@ class AdmitTest(Hermetic):
         low_owner = self.records(pay(40, 90), swarm=5)
         cap = [r for r in low_owner if r["decision"] == "cap_swarm"]
         self.assertEqual(len(cap), 1)
+        self.assertEqual((cap[0]["group"], cap[0]["subject"]), ("swarm", "swarm"))
         self.assertEqual((cap[0]["swarm_cap"], cap[0]["headroom_pct"]), (3, 40.0))
         self.assertTrue(all(r["swarm_cap"] == 3 for r in low_owner))
 

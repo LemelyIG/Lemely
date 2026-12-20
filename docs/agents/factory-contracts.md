@@ -284,14 +284,17 @@ Heartbeat: every 60 s `factoryd run` sends a GET to the off-host dead-man's-swit
 
 ## 10. Admission shadow record (P1.9)
 
-One row in `decisions_shadow` (`module='admit'`) per tick (60 s) and per would-be action:
+Each 60-second shadow tick writes one row per group to `decisions_shadow` (`module='admit'`)
+with subject `tick:<group>`. A fail-open evaluation error writes `tick:error` instead. A
+would-be swarm cap adds a row with both `group` and `subject` set to `swarm`. Phase 1 emits
+only these subjects. Per-lane `lane:<id>` rows are reserved for future use.
 
 ```json
-{"v":1,"ts":"2026-12-21T02:31:00Z","group":"plan-first-opus","window":"5h",
+{"v":1,"ts":"2026-12-21T02:31:00Z","group":"swarm","window":"5h",
  "headroom_pct":41.5,"burn_pct_per_h":9.2,"reserve_pct":30,"weekly_pace_ok":true,
  "night_drain":true,"swarm_size":4,"swarm_cap":3,
- "decision":"defer|allow|degrade|cap_swarm","subject":"lane:P1.3","would_tier":"T1",
- "reason":"headroom below 50%: cap swarm at 3"}
+ "decision":"cap_swarm","subject":"swarm","would_tier":"T2",
+ "reason":"owner 5h headroom below 50%: cap swarm at 3; night drain: draft PRs only"}
 ```
 
 Policy (D9, shadow only in Phase 1): keep 30% of each 5 h window plus the weekly pace line; degrade tier before stopping; swarm ≤3 when 5 h headroom <50%; night drain 00:30–07:00 Africa/Cairo, draft PRs only; never Codex credits or paid overage. Resume decisions in dry-run use the same table with `module='resume'` and fields `{v, ts, agent, session_id, cause, would_action, template, due_at, budget_used, reason}`.

@@ -282,9 +282,9 @@ def decide(index: int, views: list[dict]) -> tuple[str, str, str]:
     """(decision, would_tier, reason) for ladder tier `index`. Degrade before stopping.
 
     A group is breached when ANY readable member provider is under the reserve (magpie may route
-    there). It degrades to the first lower tier that is clean (and on pace), then to one that
-    still has a safe member route; with none it defers. The lowest tier degrades in place
-    (pin to safe providers) before deferring.
+    there). Prefer a clean lower tier. If every lower tier still contains a breached provider,
+    prefer pinning to safe providers at the current tier, then at a lower tier. Defer when no
+    safe route remains.
     """
     ladder = POLICY["ladder"]
     view, tier = views[index], ladder[index][1]
@@ -295,12 +295,14 @@ def decide(index: int, views: list[dict]) -> tuple[str, str, str]:
     if not view["clean"]:
         why = f"{','.join(view['breached'])} under the {reserve}% reserve"
         below = range(index + 1, len(ladder))
-        for want in ("clean", "usable"):
-            for j in below:
-                if views[j][want] and views[j]["readable"]:
-                    return "degrade", ladder[j][1], f"{why}: degrade{note}"
+        for j in below:
+            if views[j]["clean"]:
+                return "degrade", ladder[j][1], f"{why}: degrade{note}"
         if view["usable"]:
             return "degrade", tier, f"{why}: pin to safe providers{note}"
+        for j in below:
+            if views[j]["usable"]:
+                return "degrade", ladder[j][1], f"{why}: degrade and pin to safe providers{note}"
         return "defer", tier, f"{why}, no safe route{note}"
     if not view["paced"]:
         for j in range(index + 1, len(ladder)):
@@ -382,6 +384,7 @@ def evaluate(
         records.append(
             {
                 **records[0],
+                "group": "swarm",
                 "headroom_pct": owner_low,
                 "decision": "cap_swarm",
                 "subject": "swarm",
