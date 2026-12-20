@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import _thread
+import dataclasses
 import io
 import json
 import os
@@ -21,7 +22,11 @@ from lemely.core.loose_schemas import MarkScheme
 from lemely.core.schemas import ExtractedAnswer, ExtractedAnswers
 from lemely.io.answer_extraction import GeminiAnswerExtractor, _calibrate_confidence
 from lemely.io.gemini import GeminiClient
-from lemely.io.rasterise import RasterisedPage
+from lemely.io.rasterise import (
+    FORMS_NOT_DRAWN_WARNING,
+    RasterisedPage,
+    rasterise_scan_to_pages,
+)
 from lemely.io.reread import DEFAULT_CONFIDENCE_THRESHOLD
 from lemely.io.second_read import REREAD_AGREEMENT_THRESHOLD
 from lemely.runtime.config import BindingSettings, PathsSettings, load_settings
@@ -1958,6 +1963,19 @@ class ScanQualityWarningPublishTests(unittest.TestCase):
         _write_content_pdf(scan)
         frames = self._run_capturing(scan)
         self.assertEqual(frames, [])
+
+    def test_a_render_warning_is_published(self) -> None:
+        """#301: a warning the render put on a page (form fields that could
+        not be drawn) reaches the run's reviewer as a scan quality warning,
+        not only a log line."""
+        scan = Path(self.tmp) / "clean.pdf"
+        _write_content_pdf(scan)
+        (page,) = rasterise_scan_to_pages(scan)
+        warned = dataclasses.replace(page, warnings=(FORMS_NOT_DRAWN_WARNING,))
+        with patch("lemely.io.answer_extraction.rasterise_scan_to_pages", return_value=[warned]):
+            frames = self._run_capturing(scan)
+        self.assertEqual(len(frames), 1)
+        self.assertIn(FORMS_NOT_DRAWN_WARNING, frames[0]["warnings"])
 
 
 class SecondReadWiringTests(unittest.TestCase):

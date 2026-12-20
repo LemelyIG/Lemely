@@ -245,6 +245,31 @@ def test_a_non_lemely_exception_is_a_sandbox_error_with_the_repr(worker: ChildWo
     assert worker.last_outcome == "error"
 
 
+def test_a_stream_lock_timeout_waits_for_the_worker_apart_from_its_timeout(
+    worker: ChildWorker,
+) -> None:
+    """#294: a stream takes ``lock_timeout`` as :meth:`call` does. Behind a
+    worker held 0.6 s, a stream with a 0.5 s timeout still runs, its wait
+    bounded on its own; without it the wait used the whole timeout (busy)."""
+    worker.call(f"{_T}.pid", timeout=10, result_type=int)  # a warm child
+    held = threading.Event()
+
+    def hold() -> None:
+        with worker._lock:
+            held.set()
+            time.sleep(0.6)
+
+    holder = threading.Thread(target=hold)
+    holder.start()
+    assert held.wait(5)
+    try:
+        items = list(worker.stream(f"{_T}.count_up", 3, timeout=0.5, item_type=int, lock_timeout=5))
+    finally:
+        holder.join(timeout=10)
+    assert items == [0, 1, 2]
+    assert worker.last_outcome == "ok"
+
+
 def test_stream_yields_items_in_order_under_one_deadline(worker: ChildWorker) -> None:
     assert list(worker.stream(f"{_T}.count_up", 5, timeout=5, item_type=int)) == [0, 1, 2, 3, 4]
     assert worker.last_outcome == "ok"
