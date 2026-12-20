@@ -488,8 +488,93 @@ class CheckScanBytesTests(unittest.TestCase):
         with self.assertRaises(ScanRejectedError):
             check_scan_bytes(pdf_with_inflated_count())
 
-    def test_an_encrypted_pdf_is_not_rejected(self) -> None:
-        check_scan_bytes(encrypted_pdf_bytes())
+    def test_an_encrypted_pdf_is_refused_at_upload(self) -> None:
+        """#292: a PDF that needs a user password cannot be checked, and
+        extraction, the preview and the crop all fail on it later. It is
+        refused here, at upload, with the same "uncheckable" answer
+        extraction gives, rather than accepted and failing afterwards."""
+        with self.assertRaises(ScanRejectedError) as caught:
+            check_scan_bytes(encrypted_pdf_bytes())
+        self.assertEqual(caught.exception.reason, "uncheckable")
+        self.assertEqual(str(caught.exception), _scan_common._UNCHECKABLE_MESSAGE)
+
+    @staticmethod
+    def _mupdf_open_failures() -> dict[str, BaseException]:
+        """What MuPDF's own document open can raise when memory runs out.
+
+        Patched in at ``mupdf.fz_open_document_with_stream_and_dir``, below
+        ``pymupdf.open``: PyMuPDF 1.28 wraps any error there in
+        ``FileDataError("Failed to open stream")``, so a test that patches
+        ``pymupdf.open`` itself never sees the wrapping (#525 review).
+        """
+        from pymupdf import mupdf
+
+        return {
+            "MemoryError": MemoryError(),
+            "malloc": mupdf.FzErrorSystem("malloc (119076300 bytes) failed"),
+        }
+
+    def test_running_out_of_memory_while_mupdf_opens_a_pdf_is_not_a_pass(self) -> None:
+        """#292: a memory failure inside MuPDF's open says nothing about the
+        file. It reaches us wrapped in PyMuPDF's ``FileDataError``, and used
+        to read as "cannot open": a file pdfium finds no pages in passed, and
+        a valid one was refused as the readers disagreeing. The failure
+        itself now propagates, so the worker reports a memory failure."""
+        from pymupdf import mupdf
+
+        for label, failure in self._mupdf_open_failures().items():
+            for name, data in (
+                ("pdfium finds no pages", b"%PDF-1.4 fake"),
+                ("a valid PDF", _pdf_bytes((595.0, 842.0))),
+            ):
+                with (
+                    self.subTest(failure=label, file=name),
+                    patch.object(
+                        mupdf, "fz_open_document_with_stream_and_dir", side_effect=failure
+                    ),
+                    self.assertRaises(type(failure)) as caught,
+                ):
+                    check_scan_bytes(data)
+                self.assertIs(caught.exception, failure)
+
+    def test_running_out_of_memory_while_pdfium_opens_a_pdf_is_not_a_pass(self) -> None:
+        """#292: the same for pdfium's open, alone and with MuPDF's."""
+        from pymupdf import mupdf
+
+        data = _pdf_bytes((595.0, 842.0))
+        pdfium_open = patch.object(pdf_canonical.pdfium, "PdfDocument", side_effect=MemoryError)
+        with pdfium_open, self.assertRaises(MemoryError):
+            check_scan_bytes(data)
+        with (
+            pdfium_open,
+            patch.object(mupdf, "fz_open_document_with_stream_and_dir", side_effect=MemoryError),
+            self.assertRaises(MemoryError),
+        ):
+            check_scan_bytes(data)
+
+    def test_mupdf_failing_to_open_for_any_other_reason_is_still_cannot_open(self) -> None:
+        """Control: an open error that is not memory keeps its old meaning."""
+        from pymupdf import mupdf
+
+        with patch.object(
+            mupdf,
+            "fz_open_document_with_stream_and_dir",
+            side_effect=mupdf.FzErrorFormat("no objects found"),
+        ):
+            check_scan_bytes(b"%PDF-1.4 fake")
+            with self.assertRaises(ScanRejectedError) as caught:
+                check_scan_bytes(_pdf_bytes((595.0, 842.0)))
+        self.assertEqual(caught.exception.reason, "reader_disagreement")
+
+    def test_running_out_of_memory_in_the_content_check_is_not_a_bad_file(self) -> None:
+        """#292: once MuPDF has opened the file, a memory failure in the
+        content check is not the file's fault: it propagates as itself, not
+        as an "uncheckable" refusal that tells the user to re-export."""
+        with (
+            patch.object(pdf_canonical, "check_pdf_content", side_effect=MemoryError),
+            self.assertRaises(MemoryError),
+        ):
+            check_scan_bytes(_pdf_bytes((595.0, 842.0)))
 
     def test_bounds_are_the_documented_values(self) -> None:
         self.assertEqual(
