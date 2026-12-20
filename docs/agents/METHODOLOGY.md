@@ -133,6 +133,7 @@ Written by the lead at every phase change and before any compaction.
 ## 5. PR / CI / merge
 
 - Commits use the conventional `type(scope):` format. Agent commits need not be signed.
+- Branches are named `lane/<issue>-<slug>`. PR bodies end with trailers `Agent: <harness>`, `Lane: <lane id>`, `Issue: #<n>` (from `.github/pull_request_template.md`) plus `Closes #N` when an issue exists; `scripts/agent/factory-metrics` reads them for traceability.
 - Code PRs stay around 800 lines or less. Corpus/data batches go in separate PRs with no size cap. A re-land after a revert names the fix it contains.
 - UI PRs embed screenshots using `scripts/agent/pr-shots <PR#> <png>... --append-body`.
 - Review threads: fix, push, then list with `scripts/agent/resolve-threads <PR#> --list`; reply and resolve only fixed IDs using `--reply <text>`. Declined threads stay open.
