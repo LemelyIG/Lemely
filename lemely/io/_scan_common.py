@@ -23,6 +23,7 @@ upload check logs beside the error class (#276, #273):
 * ``format_not_allowed``: an image format outside :data:`SCAN_IMAGE_FORMATS`.
 * ``page_content``: one page's drawing data is over its decoded-size budget.
 * ``scan_content``: the whole scan's drawing data is over its budget.
+* ``font_data``: one page's embedded font data is over its decoded-size budget.
 * ``content_encoding``: a content stream's filter cannot be size-bounded.
 * ``page_objects``: one page reaches more objects than the per-page cap.
 * ``page_tree``: the page tree is too big to read within the work bound.
@@ -300,6 +301,7 @@ REFUSAL_REASONS = frozenset(
         "crop_page_cap",
         "content_encoding",
         "encrypted_objstm",
+        "font_data",
         "format_not_allowed",
         "image_px",
         "malformed",
