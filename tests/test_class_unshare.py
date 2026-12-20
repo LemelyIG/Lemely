@@ -39,6 +39,7 @@ from lemely.db.attempt_repo import AttemptRepository
 from lemely.db.base import Base
 from lemely.db.class_exclusion_repo import ClassExclusionRepository
 from lemely.db.class_repo import ClassService
+from lemely.db.exam_cells_repo import ExamCellsRepository
 from lemely.db.history_repo import DbHistoryStore
 from lemely.db.models import ClassPaperExclusion, User
 from lemely.db.models.attempts import Attempt
@@ -55,6 +56,7 @@ from lemely.web.deps import (
     get_auth_context,
     get_class_exclusion_repository,
     get_class_service,
+    get_exam_cells_repo,
     get_history_store,
     get_review_service,
     get_self_review_service,
@@ -253,6 +255,7 @@ def world(pg_sessionmaker: sessionmaker[Session]) -> Iterator[World]:
     app.dependency_overrides[get_class_service] = lambda: class_service
     app.dependency_overrides[get_history_store] = lambda: DbHistoryStore(sm)
     app.dependency_overrides[get_class_exclusion_repository] = lambda: ClassExclusionRepository(sm)
+    app.dependency_overrides[get_exam_cells_repo] = lambda: ExamCellsRepository(sm)
     app.dependency_overrides[get_at_risk_ack_service] = lambda: AtRiskAckService(sm, class_service)
     app.dependency_overrides[get_student_profile_service] = lambda: StudentProfileService(sm)
     app.dependency_overrides[get_review_service] = lambda: ReviewService(sm, class_service)
@@ -512,6 +515,68 @@ def test_another_teachers_class_still_shows_the_item(world: World) -> None:
     world.client.post(world.unshare_path(world.latest_attempt))
 
     assert str(world.open_item) in world.queue_item_ids(other_teacher)
+
+
+# ---------------------------------------------------------------------------
+# Review counts agree with the queue (#394): an item the queue hides for this
+# teacher is not counted as "to review" on the student screens either.
+# ---------------------------------------------------------------------------
+
+
+def _review_counts(world: World, as_user: uuid.UUID) -> tuple[int, int]:
+    """``(openReviews on the student detail, answersToReview on the paper view)`` for latest."""
+    world.act_as(as_user, Role.teacher)
+    detail = world.client.get(f"/api/teacher/students/{world.student}")
+    paper = world.client.get(f"/api/teacher/students/{world.student}/papers/{world.latest_attempt}")
+    assert detail.status_code == 200, detail.text
+    assert paper.status_code == 200, paper.text
+    [row] = [a for a in detail.json()["attempts"] if a["attemptId"] == str(world.latest_attempt)]
+    return row["openReviews"], paper.json()["answersToReview"]
+
+
+def test_review_counts_drop_an_item_the_unshare_took_out_of_the_queue(world: World) -> None:
+    assert _review_counts(world, world.teacher) == (1, 1)  # counted while shared
+
+    world.act_as(world.teacher, Role.teacher)
+    assert world.client.post(world.unshare_path(world.latest_attempt)).status_code == 204
+
+    assert str(world.open_item) not in world.queue_item_ids(world.teacher)
+    assert _review_counts(world, world.teacher) == (0, 0)
+
+
+def test_review_counts_return_with_the_reshare(world: World) -> None:
+    world.act_as(world.teacher, Role.teacher)
+    world.client.post(world.unshare_path(world.latest_attempt))
+    world.act_as(world.teacher, Role.teacher)
+    world.client.delete(world.unshare_path(world.latest_attempt))
+
+    assert _review_counts(world, world.teacher) == (1, 1)
+
+
+def test_review_counts_follow_the_queues_every_class_rule(world: World) -> None:
+    """R8 as the queue applies it: still shared via another of the teacher's classes, it counts."""
+    class_b = world.enrol_in_new_class(world.teacher, world.student, "Physics 10B")
+    world.act_as(world.teacher, Role.teacher)
+    world.client.post(world.unshare_path(world.latest_attempt))
+
+    assert str(world.open_item) in world.queue_item_ids(world.teacher)
+    assert _review_counts(world, world.teacher) == (1, 1)
+
+    world.act_as(world.teacher, Role.teacher)
+    world.client.post(world.unshare_path(world.latest_attempt, class_id=class_b))
+    assert str(world.open_item) not in world.queue_item_ids(world.teacher)
+    assert _review_counts(world, world.teacher) == (0, 0)
+
+
+def test_review_counts_are_per_teacher(world: World) -> None:
+    """One teacher's unshare leaves another teacher's counts, like their queue, alone."""
+    other_teacher = world.seed_user(Role.teacher)
+    world.enrol_in_new_class(other_teacher, world.student, "Chemistry 10A")
+    world.act_as(world.teacher, Role.teacher)
+    world.client.post(world.unshare_path(world.latest_attempt))
+
+    assert str(world.open_item) in world.queue_item_ids(other_teacher)
+    assert _review_counts(world, other_teacher) == (1, 1)
 
 
 # ---------------------------------------------------------------------------

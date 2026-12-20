@@ -31,9 +31,11 @@ via ``ClassService`` and is therefore empty-scoped on the attempt half
 (D1.6/D1.10); the console half excludes it explicitly, because
 ``teacher_paper_visible`` *does* grant it every paper and inheriting that here
 would widen this endpoint rather than fix it. Every out-of-scope access on
-either source raises the same :class:`ReviewOwnershipError` (403) carrying no
-data, exactly like :class:`~lemely.db.class_repo.ClassOwnershipError`, so
-neither half is an existence oracle for the other's rows.
+either source raises the same :class:`ReviewOwnershipError` carrying no data,
+so neither half is an existence oracle for the other's rows. Nor is the queue
+as a whole one for other schools' rows (#248): that error carries the wording
+of :class:`ReviewNotFoundError` and the routes answer both with the same 404,
+so an item the caller may not see reads exactly like an id naming no item.
 
 Attempt-backed corrections stay on ``QuestionResult`` (migration
 ``0005_review_overrides``). Console papers have no ``QuestionResult``; their
@@ -86,8 +88,8 @@ by construction, not by convention.
 "trivially fine" items (T-07) is exactly the case where one stale/out-of-scope
 id should not sink the other nineteen a teacher correctly selected; each id is
 independently checked and either accepted or reported with why it was
-skipped (``not_found`` / ``forbidden`` / ``already_closed``) — see
-:meth:`ReviewService.bulk_approve`.
+skipped (``not_found`` / ``already_closed``; an id outside the caller's scope
+is ``not_found`` too, #248) — see :meth:`ReviewService.bulk_approve`.
 """
 
 from __future__ import annotations
@@ -141,6 +143,14 @@ if TYPE_CHECKING:
 
 log = structlog.get_logger(__name__)
 
+UNKNOWN_ITEM_DETAIL = "Unknown review item: {item_id}"
+"""The wording of every "no item you can see" answer outside the crop routes.
+
+:class:`ReviewNotFoundError` and :class:`ReviewOwnershipError` both carry it, so
+a real item outside the caller's scope reads exactly like an id that names no
+item anywhere (#248). The id is the caller's own input, so it says nothing back.
+"""
+
 CROP_ABSENT_DETAIL = "No scan crop for review item {item_id}"
 """The one wording every "there is no crop here" answer uses.
 
@@ -162,7 +172,13 @@ class ReviewNotFoundError(ReviewError):
 
 
 class ReviewOwnershipError(ReviewError):
-    """The caller may not access the target review item (→ 403)."""
+    """The caller may not access the target review item (→ 404, #248).
+
+    Kept as its own type so the service and its tests can tell the two cases
+    apart. Its message is :data:`UNKNOWN_ITEM_DETAIL` (or, on the crop routes,
+    :data:`CROP_ABSENT_DETAIL`), the same as :class:`ReviewNotFoundError`'s, and
+    the routes answer both with the same 404, so the caller cannot.
+    """
 
 
 class ReviewAlreadyClosedError(ReviewError):
@@ -432,7 +448,7 @@ class BulkApproveSkip:
     """One id the bulk-approve call declined to touch, and why."""
 
     item_id: uuid.UUID
-    reason: str  # "not_found" | "forbidden" | "already_closed"
+    reason: str  # "not_found" (also: outside the caller's scope, #248) | "already_closed"
 
 
 @dataclass(frozen=True, slots=True)
@@ -679,7 +695,7 @@ class ReviewService:
         Raises:
             ReviewNotFoundError: No item exists with ``item_id`` (404).
             ReviewOwnershipError: The item exists but its attempt's owner is
-                not one of the caller's visible students (403).
+                not one of the caller's visible students (the same 404, #248).
         """
         visible = self._visible_class_map(caller_id, caller_role)
         with self._sessionmaker() as session:
@@ -796,12 +812,14 @@ class ReviewService:
                 caller may see, and are deliberately indistinguishable to the
                 caller — same type, same message: a 404 that varied by reason
                 would let a caller learn which of their students have scans
-                on file. It does not hide that an id names a real item: an
-                existing item outside the caller's scope is the 403 below,
-                as on :meth:`get_item` (triage F9; see #248). The
-                distinguishable reason is logged server-side.
+                on file. The distinguishable reason is logged server-side.
             ReviewOwnershipError: the item exists but its attempt's owner is not
-                one of the caller's visible students (403).
+                one of the caller's visible students. It carries the same
+                :data:`CROP_ABSENT_DETAIL` message and the route answers it
+                with the same 404, so an item outside the caller's scope
+                cannot be told from one that does not exist (triage F9,
+                #248). It is still checked before any of the absences above,
+                so an out-of-scope caller learns nothing about scans either.
             ReviewValidationError: the five columns do not form a usable box
                 (422). Unreachable while
                 ``ck_question_results_source_box_positive_area`` and its
@@ -820,6 +838,9 @@ class ReviewService:
             except ReviewNotFoundError:
                 log.info("review_crop_absent", item_id=str(item_uuid), reason="no_such_item")
                 raise ReviewNotFoundError(absent) from None
+            except ReviewOwnershipError:
+                log.info("review_crop_absent", item_id=str(item_uuid), reason="not_visible")
+                raise ReviewOwnershipError(absent) from None
             if paper is not None:
                 question = _console_question(_console_report(paper), item.question_id)
                 if question is None or question.source_box is None or not paper.storage_path:
@@ -897,7 +918,7 @@ class ReviewService:
 
         Raises:
             ReviewNotFoundError: No item exists with ``item_id`` (404).
-            ReviewOwnershipError: The caller may not access this item (403).
+            ReviewOwnershipError: The caller may not access this item (404, #248).
             ReviewAlreadyClosedError: The item is not ``open`` (409).
             ReviewValidationError: ``override_marks`` was supplied but the item
                 has no underlying question result — including every
@@ -1016,7 +1037,7 @@ class ReviewService:
 
         Raises:
             ReviewNotFoundError: No item exists with ``item_id`` (404).
-            ReviewOwnershipError: The caller may not access this item (403).
+            ReviewOwnershipError: The caller may not access this item (404, #248).
             ReviewAlreadyClosedError: The item is not ``open`` (409).
             ReviewValidationError: The item's reason is not an integrity flag (422).
         """
@@ -1064,7 +1085,9 @@ class ReviewService:
 
         Skip-and-report, not all-or-nothing (see module docstring): each id is
         independently either approved or reported skipped with
-        ``"not_found"`` / ``"forbidden"`` / ``"already_closed"``. Never applies
+        ``"not_found"`` / ``"already_closed"``. An id the caller may not see is
+        ``"not_found"``, the reason a random id gets, so the batch is no more an
+        existence oracle than the single-item routes are (#248). Never applies
         a marks override — bulk-approve is T-07's "trivially fine ones" action
         only.
         """
@@ -1087,11 +1110,8 @@ class ReviewService:
                     item, _attempt, _qr, _paper = self._find_any_item(
                         session, item_uuid, visible, caller_id=caller_id, caller_role=caller_role
                     )
-                except ReviewNotFoundError:
+                except (ReviewNotFoundError, ReviewOwnershipError):
                     skipped.append(BulkApproveSkip(item_id=item_uuid, reason="not_found"))
-                    continue
-                except ReviewOwnershipError:
-                    skipped.append(BulkApproveSkip(item_id=item_uuid, reason="forbidden"))
                     continue
                 if item.status != ReviewStatus.open:
                     skipped.append(BulkApproveSkip(item_id=item_uuid, reason="already_closed"))
@@ -1181,22 +1201,25 @@ class ReviewService:
         the ``platform_admin`` grant this queue does not honour — see
         :meth:`list_queue`. Both failures raise the same
         :class:`ReviewOwnershipError` carrying no data, so neither is an
-        existence oracle for the other's rows.
+        existence oracle for the other's rows; and it carries
+        :data:`UNKNOWN_ITEM_DETAIL`, the not-found wording, so neither is one
+        for whether the item exists at all (#248).
 
         Raises:
             ReviewNotFoundError: No item exists with ``item_id`` (404).
-            ReviewOwnershipError: The caller may not access it (403).
+            ReviewOwnershipError: The caller may not access it (the same 404).
         """
         item_uuid = _as_uuid(item_id)
+        unknown = UNKNOWN_ITEM_DETAIL.format(item_id=item_uuid)
         item = session.get(ReviewQueueItem, item_uuid)
         if item is None:
-            raise ReviewNotFoundError(f"Unknown review item: {item_uuid}")
+            raise ReviewNotFoundError(unknown)
         if item.teacher_paper_id is not None:
             if caller_id is None or caller_role is None:
-                raise ReviewOwnershipError(f"Caller may not access review item {item_uuid}")
+                raise ReviewOwnershipError(unknown)
             role = _as_role(caller_role)
             if role is Role.platform_admin:
-                raise ReviewOwnershipError(f"Caller may not access review item {item_uuid}")
+                raise ReviewOwnershipError(unknown)
             # ``for_update`` locks the paper row: the lock a teacher's delete
             # takes before it withdraws this paper's items. If the delete
             # commits first, this re-read sees the paper gone and the close is
@@ -1211,7 +1234,7 @@ class ReviewService:
                 )
             paper = session.scalars(stmt).one_or_none()
             if paper is None:
-                raise ReviewOwnershipError(f"Caller may not access review item {item_uuid}")
+                raise ReviewOwnershipError(unknown)
             if for_update:
                 # The item was read before the lock; its status must be the
                 # one committed by whoever held the paper before us. A
@@ -1223,7 +1246,7 @@ class ReviewService:
                     .execution_options(populate_existing=True)
                 ).one_or_none()
                 if fresh is None:
-                    raise ReviewNotFoundError(f"Unknown review item: {item_uuid}")
+                    raise ReviewNotFoundError(unknown)
                 item = fresh
             return item, None, None, paper
         # ``for_update`` takes the same attempt-then-question lock, in the same
@@ -1235,7 +1258,7 @@ class ReviewService:
         # its own questions permanently, since nothing recomputes again.
         attempt = session.get(Attempt, item.attempt_id, with_for_update=for_update)
         if attempt is None or attempt.user_id not in visible:
-            raise ReviewOwnershipError(f"Caller may not access review item {item_uuid}")
+            raise ReviewOwnershipError(unknown)
         qr = (
             session.get(QuestionResult, item.question_result_id, with_for_update=for_update)
             if item.question_result_id

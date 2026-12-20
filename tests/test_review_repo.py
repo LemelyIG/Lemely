@@ -1773,7 +1773,8 @@ def test_bulk_approve_is_skip_and_report(
 
     assert result.approved == [item_in_scope.id]
     skipped_by_id = {skip.item_id: skip.reason for skip in result.skipped}
-    assert skipped_by_id[item_out_of_scope.id] == "forbidden"
+    # Out of scope reads as unknown (#248): the reason must not reveal the item exists.
+    assert skipped_by_id[item_out_of_scope.id] == "not_found"
     assert skipped_by_id[unknown_id] == "not_found"
     assert skipped_by_id[item_already_closed.id] == "already_closed"
 

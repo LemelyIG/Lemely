@@ -20,11 +20,12 @@ from lemely.db.class_exclusion_repo import ClassExclusionRepository
 from lemely.db.class_repo import ClassService
 from lemely.db.exam_cells_repo import ExamCellsRepository
 from lemely.db.history_repo import DbHistoryStore
-from lemely.db.models import User
+from lemely.db.models import School, SchoolMembership, User
 from lemely.db.models.attempts import Attempt, QuestionResult
 from lemely.db.models.enums import (
     ConfidenceBand,
     MarkerSource,
+    MembershipRole,
     ReviewReason,
     ReviewStatus,
     Role,
@@ -368,6 +369,82 @@ def test_student_paper_view(client: TestClient, sm, classes) -> None:
     assert client.get(f"/api/teacher/students/{a}/papers/{attempt}").status_code == 403
     _as(client, teacher)
     assert client.get(f"/api/teacher/students/{uuid.uuid4()}/papers/{attempt}").status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# Tenancy gaps (#395). Each denial is paired with an allowed call on the same
+# fixture, so a route that refused everyone could not pass on its own.
+# ---------------------------------------------------------------------------
+
+
+def test_question_answers_refuse_a_teacher_who_does_not_own_the_class(
+    client: TestClient, sm, classes
+) -> None:
+    teacher, class_id, (a,) = _class_with(sm, classes, 1)
+    _paper(sm, a, [4, 1, 2], grade="C", review_q=2)
+    path = f"/api/classes/{class_id}/analytics/exams/{KEY}/questions/2"
+    _as(client, teacher)
+    assert client.get(path).status_code == 200
+    _as(client, _user(sm, Role.teacher))
+    resp = client.get(path)
+    assert resp.status_code == 403
+    assert "answers" not in resp.json()
+
+
+def _school(sm: sessionmaker[Session], *, admin: uuid.UUID, teacher: uuid.UUID) -> uuid.UUID:
+    school_id = uuid.uuid4()
+    with sm.begin() as s:
+        s.add(School(id=school_id, name=f"School {school_id.hex[:6]}", seat_quota=5))
+        s.flush()
+        s.add_all(
+            [
+                SchoolMembership(
+                    school_id=school_id, user_id=admin, membership_role=MembershipRole.school_admin
+                ),
+                SchoolMembership(
+                    school_id=school_id, user_id=teacher, membership_role=MembershipRole.teacher
+                ),
+            ]
+        )
+    return school_id
+
+
+def test_a_school_admin_from_another_school_is_refused(client: TestClient, sm, classes) -> None:
+    teacher = _user(sm, Role.teacher)
+    own_admin = _user(sm, Role.school_admin)
+    school = _school(sm, admin=own_admin, teacher=teacher)
+    cls = classes.create_class(teacher, "10B", school_id=school)
+    assert cls.join_code is not None
+    student = _user(sm, Role.student, "Student 0")
+    classes.join_by_code(student, cls.join_code)
+    attempt = _paper(sm, student, [4, 1, 2], grade="C", review_q=2)
+    foreign_admin = _user(sm, Role.school_admin)
+    _school(sm, admin=foreign_admin, teacher=_user(sm, Role.teacher))
+
+    base = f"/api/classes/{cls.class_id}/analytics/exams"
+    class_paths = [base, f"{base}/{KEY}", f"{base}/{KEY}/marks.csv", f"{base}/{KEY}/questions/2"]
+    paper_path = f"/api/teacher/students/{student}/papers/{attempt}"
+
+    _as(client, own_admin, Role.school_admin)
+    for path in [*class_paths, paper_path]:
+        assert client.get(path).status_code == 200, path
+
+    _as(client, foreign_admin, Role.school_admin)
+    for path in [*class_paths, paper_path]:
+        assert client.get(path).status_code == 403, path
+
+
+def test_student_paper_is_404_for_another_students_attempt(client: TestClient, sm, classes) -> None:
+    """Both students are the caller's: only the pairing is wrong, so the route must check it."""
+    teacher, _class_id, (a, b) = _class_with(sm, classes, 2)
+    attempt_a = _paper(sm, a, [4, 4, 4], grade="A*")
+    attempt_b = _paper(sm, b, [1, 0, 2], grade="E", review_q=2)
+    _as(client, teacher)
+    assert client.get(f"/api/teacher/students/{b}/papers/{attempt_b}").status_code == 200
+    assert client.get(f"/api/teacher/students/{a}/papers/{attempt_a}").status_code == 200
+    resp = client.get(f"/api/teacher/students/{a}/papers/{attempt_b}")
+    assert resp.status_code == 404
+    assert "questions" not in resp.json()
 
 
 def test_marks_csv_non_latin_class_name(client: TestClient, sm, classes) -> None:
