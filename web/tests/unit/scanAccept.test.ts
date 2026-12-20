@@ -32,12 +32,44 @@ const schemeInputs = new Set(["scheme-file", "library-scheme-file"])
 const readScreen = (parts: readonly string[]) =>
   readFileSync(join(import.meta.dirname, "..", "..", ...parts), "utf8")
 
+/**
+ * The opening tag that starts at `start`: up to the first `>` outside a `{...}`
+ * expression and outside quotes (#298 item 7). Stopping at the first `>` of
+ * any kind cut a tag short at an arrow function or a quoted `>`, and every
+ * attribute after it went unread.
+ */
+const openingTag = (source: string, start: number) => {
+  let depth = 0
+  let quote: string | null = null
+  for (let at = start; at < source.length; at += 1) {
+    const char = source[at]
+    if (quote) {
+      if (char === "\\") at += 1
+      else if (char === quote) quote = null
+    } else if (char === '"' || char === "'" || char === "`") quote = char
+    else if (char === "{") depth += 1
+    else if (char === "}") depth -= 1
+    else if (char === ">" && depth === 0) return source.slice(start, at + 1)
+  }
+  return source.slice(start)
+}
+
 /** Each `<input` / `<FileDrop` opening tag's `id` and `accept` expression. */
 const pickers = (source: string) =>
-  [...source.matchAll(/<(?:input|FileDrop)\b[^>]*?>/gs)].map((tag) => ({
-    id: /\bid="([^"]+)"/.exec(tag[0])?.[1],
-    accept: /\baccept=\{?([^\s>}]+)\}?/.exec(tag[0])?.[1],
-  }))
+  [...source.matchAll(/<(?:input|FileDrop)\b/g)].map((found) => {
+    const tag = openingTag(source, found.index)
+    return {
+      id: /\bid="([^"]+)"/.exec(tag)?.[1],
+      accept: /\baccept=\{?([^\s>}]+)\}?/.exec(tag)?.[1],
+    }
+  })
+
+describe("pickers", () => {
+  it("reads a tag whose attributes hold a `>` before its accept", () => {
+    const source = `<input id="scheme-file" onChange={(event) => pick(event)} title="a > b" accept={SCHEME_ACCEPT} />`
+    expect(pickers(source)).toEqual([{ id: "scheme-file", accept: "SCHEME_ACCEPT" }])
+  })
+})
 
 describe("SCAN_ACCEPT", () => {
   it("names PDF and the five allowlisted image types, and nothing else", () => {

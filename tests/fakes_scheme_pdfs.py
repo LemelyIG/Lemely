@@ -15,6 +15,8 @@ import pymupdf
 
 from tests.pdf_fakes import assemble_pdf, pdf_stream
 
+_MIB = 1_048_576
+
 _A4 = (595, 842)
 #: x of the table's four rules: question, answer and marks columns.
 _COLUMNS = (40, 120, 470, 555)
@@ -119,24 +121,37 @@ def whitespace_bomb_pdf(inflated_bytes: int) -> bytes:
     The reviewer's ``plumber_bomb.py`` shape (final review R3, I3): pdfminer
     holds the whole inflated stream, and more, while it parses the page. At
     200 MiB the file is about 204 KB and an in-process parse grew by 416
-    MiB; at 1 GiB about 1 MB, and the parse needs about 2.1 GiB. Compressed
-    in 1 MiB chunks, so building it never holds the inflated data.
+    MiB; at 1 GiB about 1 MB, and the parse needs about 2.1 GiB. The
+    inflated size is rounded up to whole MiB.
+
+    Built without compressing a GiB (#298 item 9): each MiB is compressed
+    after a full flush, which resets the compressor, so every MiB after the
+    first compresses to the same bytes. One copy is made and repeated, then
+    the stream is closed by hand with an empty final block and the Adler-32
+    of the whole inflated data. At 1 GiB this takes about 0.3 s, where
+    compressing every MiB took about 2.7 s.
     """
-    chunk = b" " * 1_048_576
+    chunk = b" " * _MIB
+    chunks = -(-inflated_bytes // _MIB)
     compressor = zlib.compressobj(9)
-    parts: list[bytes] = []
-    done = 0
-    while done < inflated_bytes:
-        parts.append(compressor.compress(chunk))
-        done += len(chunk)
-    parts.append(compressor.flush())
+    if chunks == 0:
+        body = compressor.flush()
+    else:
+        first = compressor.compress(chunk) + compressor.flush(zlib.Z_FULL_FLUSH)
+        repeat = compressor.compress(chunk) + compressor.flush(zlib.Z_FULL_FLUSH)
+        checksum = 1
+        for _ in range(chunks):
+            checksum = zlib.adler32(chunk, checksum)
+        # After a full flush the stream is byte-aligned: 0x03 0x00 is an empty
+        # final block with fixed codes, and the zlib trailer is the Adler-32.
+        body = first + repeat * (chunks - 1) + b"\x03\x00" + checksum.to_bytes(4, "big")
     return assemble_pdf(
         [
             b"<< /Type /Catalog /Pages 2 0 R >>",
             b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
             b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R "
             b"/Resources << >> >>",
-            pdf_stream(b"/Filter /FlateDecode", b"".join(parts)),
+            pdf_stream(b"/Filter /FlateDecode", body),
         ]
     )
 

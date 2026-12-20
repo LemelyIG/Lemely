@@ -315,6 +315,25 @@ class SeparatorRefusalTests(unittest.TestCase):
             self.assertEqual(str(caught.exception), _OBJECT_STREAM_SEPARATOR_MESSAGE)
             self.assertEqual(caught.exception.reason, "objstm_separator")
 
+    def test_corrupt_data_led_by_a_separator_byte_is_labelled_separator_too(self) -> None:
+        """#298 item 10: the label reads only the bytes after ``stream``.
+
+        Corrupt data that follows the keyword with no end-of-line and opens
+        with a tab, NUL or form feed is counted as ``objstm_separator``, so
+        that log is an upper bound on honest separator files. After an
+        end-of-line the same corrupt data is ``objstm_unreadable``.
+        """
+        for sep, reason in (
+            (b"\x00\x00", "objstm_separator"),
+            (b"\t\t", "objstm_separator"),
+            (b"\n", "objstm_unreadable"),
+        ):
+            with self.subTest(sep=sep), self.assertRaises(ScanRejectedError) as caught:
+                check_object_stream_bytes(
+                    shared_container_broken_xref_pdf(10, stream_separator=sep, corrupt_header=True)
+                )
+            self.assertEqual(caught.exception.reason, reason)
+
     def test_separators_that_a_reader_start_accepts_still_pass(self) -> None:
         for sep in (b"\t", b"\t\n", b"\x00", b"\x0c", b"\t\r\n", b" \n"):
             with self.subTest(sep=sep):

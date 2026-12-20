@@ -93,6 +93,10 @@ def _stream_data_starts(data: bytes, pos: int) -> list[int]:
     separator the three agree; where they do not, each is measured and the
     largest counts. The run of spaces is skipped by one regex match, so a
     long run costs C speed, not a Python step per byte.
+
+    A start whose span does not inflate says only that the data was not
+    found there; whether an unusual separator or corrupt data is to blame is
+    for :func:`_separator_after_stream`, which cannot always tell (#298 item 10).
     """
     starts = set()
     strict = pos
@@ -134,6 +138,13 @@ def _separator_after_stream(data: bytes, pos: int, starts: list[int]) -> bool:
     A lone tab, NUL or form feed is the byte MuPDF consumes, and a tab then an
     end-of-line ends at the end-of-line start, so neither counts. Both scans
     are regex runs, C-speed however long the run of spaces or whitespace.
+
+    It looks only at the bytes after ``stream``, not at what follows them, so
+    a container whose corrupt data comes straight after the keyword, with no
+    end-of-line, and opens with a tab, NUL or form feed is reported here too.
+    ``objstm_separator`` therefore counts some files that are only corrupt
+    as well as the honest ones #273 is watching for; read its count as an
+    upper bound (#298 item 10).
     """
     first = _SPACES_RE.match(data, pos).end()  # type: ignore[union-attr]
     if first >= len(data) or data[first] not in _SEPARATOR_BYTES:
@@ -312,7 +323,10 @@ def check_object_stream_bytes(data: bytes) -> None:
     :data:`_OBJECT_STREAM_SEPARATOR_MESSAGE` (``objstm_separator``): MuPDF and
     pdfium open such a file, so the message names the cause. Accepting it is
     deferred until the ``objstm_separator`` log shows real uploads; a container
-    that inflates from some start still passes, so this adds no refusal.
+    that inflates from some start still passes, so this adds no refusal. That
+    log is an upper bound: corrupt data that follows ``stream`` with no
+    end-of-line and opens with a tab, NUL or form feed is labelled
+    ``objstm_separator`` as well, not ``objstm_unreadable``.
 
     Past :data:`MAX_PRESCAN_TOKENS` tokens the file is refused as too
     complex to check (:data:`_STRUCTURE_TOO_COMPLEX_MESSAGE`).
