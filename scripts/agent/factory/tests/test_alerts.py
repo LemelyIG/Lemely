@@ -7,11 +7,14 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+import sys
 import tempfile
 import unittest
 from calendar import timegm
 from pathlib import Path
 from time import strptime
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from factory import alerts
 
