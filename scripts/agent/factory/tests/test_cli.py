@@ -53,11 +53,22 @@ class CliTest(unittest.TestCase):
         spool.write_spool(self.root / "spool", RECORD)
         self.assertEqual(self.call("ingest"), (0, "ingested 1\n", ""))
         conn = db.connect()
+        self.addCleanup(conn.close)
         self.assertEqual(conn.execute("SELECT COUNT(*) FROM events").fetchone()[0], 1)
         self.assertEqual(
             conn.execute("SELECT state, last_cause FROM sessions").fetchone()[:],
             ("stopped", "overload"),
         )
+
+    def test_commands_close_their_connections(self):
+        for argv in (("ingest",), ("run", "--once"), ("breaker", "reset", "missing")):
+            with self.subTest(argv=argv):
+                conn = db.connect()
+                self.addCleanup(conn.close)
+                with mock.patch.object(cli.db, "connect", return_value=conn):
+                    self.call(*argv)
+                with self.assertRaisesRegex(sqlite3.ProgrammingError, "closed database"):
+                    conn.execute("SELECT 1")
 
     def test_run_once_is_dry_run_by_default(self):
         spool.write_spool(self.root / "spool", RECORD)
@@ -101,11 +112,13 @@ class CliTest(unittest.TestCase):
         (self.root / "state").mkdir()
         (self.root / "state" / "STOP").write_text("")
         self.assertEqual(self.call("run", "--once")[0], 0)
-        self.assertEqual(db.connect().execute("SELECT COUNT(*) FROM events").fetchone()[0], 0)
+        with contextlib.closing(db.connect()) as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM events").fetchone()[0], 0)
         self.assertEqual(len(list((self.root / "spool").glob("*.json"))), 1)
 
     def test_breaker_reset(self):
         conn = db.connect()
+        self.addCleanup(conn.close)
         db.save_session(
             conn,
             db.SessionRow("s1", "agy", None, "/w", None, "blocked", "blocked", None, None, None, 1),

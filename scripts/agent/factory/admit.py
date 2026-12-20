@@ -24,6 +24,7 @@ import subprocess
 import time
 import tomllib
 import urllib.request
+from contextlib import closing
 from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -514,10 +515,10 @@ def main(args: argparse.Namespace) -> int:
             return 0
         print(json.dumps(calibrate(quotas, usage, opts.window), indent=2))
         return 0
-    conn = db.connect()
-    while True:
-        records = tick(conn)
-        print(f"admit: {len(records)} shadow record(s)", flush=True)
-        if not opts.loop:
-            return 0
-        time.sleep(60)
+    with closing(db.connect()) as conn:
+        while True:
+            records = tick(conn)
+            print(f"admit: {len(records)} shadow record(s)", flush=True)
+            if not opts.loop:
+                return 0
+            time.sleep(60)

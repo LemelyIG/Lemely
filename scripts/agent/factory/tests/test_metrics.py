@@ -213,6 +213,7 @@ class Cli(unittest.TestCase):
             con.close()
             self.assertEqual(m.main(argv), 0)
             con = sqlite3.connect(db)
+            self.addCleanup(con.close)
             self.assertEqual(con.execute("select count(*) from metrics_runs").fetchone()[0], 1)
 
 
