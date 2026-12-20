@@ -257,9 +257,11 @@ File `~/.local/share/lemely/feedback/events.jsonl` (dir 0700, file 0600), one JS
 | `initiative` | str\|null | binding resolution |
 | `turn_index` | int | harness turn number |
 | `text` | str | the owner's typed turn, redacted (secrets/emails/tokens masked), ≤4,000 chars. Local and private; never copied into repo, DB, status or alerts |
-| `turn_class` | null | filled by the nightly T0 classifier: `approval`\|`correction`\|`preference`\|`question`\|`new_task`\|`nudge`\|`other` |
+| `turn_class` | null | always `null` in `events.jsonl` (append-only); the nightly T0 classifier writes the class (`approval`\|`correction`\|`preference`\|`question`\|`new_task`\|`nudge`\|`other`) to `feedback_index` only |
 
 `feedback_index` (§3) mirrors ids and class only.
+
+Egress: the classifier is dry-run by default and sends nothing. With `--live` (owner-approved 2026-12-20) it sends the first 1,000 chars of the redacted `text` of each unclassified turn to the local magpie gateway (group `plan-first-low`), which forwards it to that group's model provider. Nothing else leaves the machine, and the CLI prints an egress notice before sending.
 
 ## 9. Alerts (P1.8)
 
