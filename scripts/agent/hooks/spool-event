@@ -1,0 +1,17 @@
+#!/usr/bin/env python3
+"""Thin shim for Claude, Codex and agy recovery hooks: append one spool event, fail open.
+
+Usage: spool-event <claude|codex|agy> [native-event-name]  (payload JSON on stdin)
+"""
+
+import os
+import sys
+
+try:
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "factory"))
+    from spool_write import main
+
+    code = main(sys.argv)
+except Exception:
+    code = 0
+sys.exit(code)

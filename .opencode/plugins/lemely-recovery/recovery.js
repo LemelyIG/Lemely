@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { startSpool } from "./spool.js";
 
 const TIMEOUT_MS = 5000;
 const MAX_BUFFER = 1024 * 1024;
@@ -51,6 +52,8 @@ export function createRecoveryPlugin({ root, command }) {
     id: "lemely-recovery",
     async setup(ctx) {
       context = ctx;
+      // Write-only recovery spool: session.error and idle-after-error (spool.js).
+      startSpool(ctx);
       const hook = ctx?.session?.hook;
       if (typeof hook !== "function") return;
       await hook.call(ctx.session, "context", inject);
