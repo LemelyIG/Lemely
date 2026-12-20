@@ -12,10 +12,11 @@ The rules each number pins (the module docstring of ``admin_margin_repo`` states
 
 from __future__ import annotations
 
+import re
 import uuid
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
 import sqlalchemy as sa
@@ -674,36 +675,71 @@ def test_every_job_window_query_states_the_partial_index_predicate() -> None:
         assert "actual_cost_usd IS NOT NULL" in query, name
 
 
+def _job_window_plan(sm: sessionmaker[Session], query: str) -> dict[str, Any]:
+    with sm.begin() as session:
+        session.execute(sa.text("SET LOCAL enable_seqscan = off"))
+        return session.execute(
+            sa.text(f"EXPLAIN (FORMAT JSON) {query}"), {"start": NOV_1, "end": DEC_1}
+        ).scalar_one()[0]["Plan"]
+
+
+def _plan_nodes(plan: dict[str, Any]) -> Iterator[dict[str, Any]]:
+    yield plan
+    for child in plan.get("Plans", ()):
+        yield from _plan_nodes(child)
+
+
+def _has_bounded_cost_scan(plan: dict[str, Any]) -> bool:
+    for scan in _plan_nodes(plan):
+        if scan.get("Relation Name") != "usage_jobs":
+            continue
+        indexes = [scan]
+        if scan.get("Node Type") == "Bitmap Heap Scan":
+            # Only consider indexes required by the heap scan. A BitmapOr can admit
+            # rows from a separate path with no date bounds.
+            indexes = list(scan.get("Plans", ()))
+        while indexes:
+            index = indexes.pop()
+            if index.get("Node Type") == "BitmapAnd":
+                indexes.extend(index["Plans"])
+            if index.get("Node Type") not in {"Bitmap Index Scan", "Index Scan", "Index Only Scan"}:
+                continue
+            bounds = index.get("Index Cond", "")
+            if not (
+                re.search(r"\bcreated_at\s*>=", bounds) and re.search(r"\bcreated_at\s*<\s", bounds)
+            ):
+                continue
+            if index.get("Index Name") == "ix_admin_usage_jobs_created_at":
+                return True  # The partial index already excludes jobs without a cost.
+            if re.search(r"\bactual_cost_usd IS NOT NULL\b", scan.get("Filter", "")):
+                return True
+    return False
+
+
 @pytest.mark.parametrize("name", sorted(JOB_WINDOW_QUERIES))
-def test_each_job_window_query_plans_on_the_partial_created_at_index(
+def test_each_job_window_query_uses_a_bounded_index_scan(
     sm: sessionmaker[Session], name: str
 ) -> None:
-    """With seq scans priced out, the planner takes the index only if the predicate implies it."""
-    with sm.begin() as session:
-        session.execute(sa.text("SET LOCAL enable_seqscan = off"))
-        plan = "\n".join(
-            str(row[0])
-            for row in session.execute(
-                sa.text(f"EXPLAIN {JOB_WINDOW_QUERIES[name]}"), {"start": NOV_1, "end": DEC_1}
-            )
-        )
-    assert "ix_admin_usage_jobs_created_at" in plan, plan
+    plan = _job_window_plan(sm, JOB_WINDOW_QUERIES[name])
+    assert _has_bounded_cost_scan(plan), plan
 
 
-def test_the_explain_pin_goes_red_without_the_predicate(sm: sessionmaker[Session]) -> None:
-    """The pin is not vacuous: the same query minus the predicate does not plan on the index."""
+@pytest.mark.parametrize(
+    "clause",
+    [
+        "j.created_at >= :start AND ",
+        " AND j.created_at < :end",
+        " AND j.actual_cost_usd IS NOT NULL",
+    ],
+)
+def test_the_explain_check_rejects_missing_bounds_or_cost_filter(
+    sm: sessionmaker[Session], clause: str
+) -> None:
     original = JOB_WINDOW_QUERIES["cost_by_action"]
-    stripped = original.replace(" AND j.actual_cost_usd IS NOT NULL", "")
+    stripped = original.replace(clause, "")
     assert stripped != original
-    with sm.begin() as session:
-        session.execute(sa.text("SET LOCAL enable_seqscan = off"))
-        plan = "\n".join(
-            str(row[0])
-            for row in session.execute(
-                sa.text(f"EXPLAIN {stripped}"), {"start": NOV_1, "end": DEC_1}
-            )
-        )
-    assert "ix_admin_usage_jobs_created_at" not in plan, plan
+    plan = _job_window_plan(sm, stripped)
+    assert not _has_bounded_cost_scan(plan), plan
 
 
 # -- review fixes (P07-T10 review: I2, M2, M3, M4, M5, M6, M8) ------------------------------
