@@ -10,6 +10,7 @@ import logging
 import os
 import sys
 import time
+from contextlib import closing
 from typing import TYPE_CHECKING
 
 from . import db, resume, spool
@@ -80,42 +81,44 @@ def run(args: argparse.Namespace) -> int:
     logging.basicConfig(
         level=logging.INFO, stream=sys.stderr, format="factoryd %(levelname)s %(message)s"
     )
-    lock = open(db.state_dir() / "factoryd.lock", "w")  # noqa: SIM115 - held for the process lifetime
-    try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
-        print("another factoryd is running", file=sys.stderr)
-        return 1
-    conn = db.connect()
-    adapters = adapters_for_run()
-    while True:
-        decisions: list[dict] = []
-        error = None
+    with (db.state_dir() / "factoryd.lock").open("w") as lock:
         try:
-            decisions = tick(conn, adapters, live=live)
-        except Exception as exc:
-            error = type(exc).__name__
-            logging.getLogger("factoryd").error("tick failed: %s", error)
-        if args.admit:  # shadow admission (P1.9): writes decisions_shadow only, never raises
-            from . import admit
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            print("another factoryd is running", file=sys.stderr)
+            return 1
+        with closing(db.connect()) as conn:
+            adapters = adapters_for_run()
+            while True:
+                decisions: list[dict] = []
+                error = None
+                try:
+                    decisions = tick(conn, adapters, live=live)
+                except Exception as exc:
+                    error = type(exc).__name__
+                    logging.getLogger("factoryd").error("tick failed: %s", error)
+                if args.admit:  # shadow admission writes decisions_shadow only
+                    from . import admit
 
-            admit.tick(conn)
-        heartbeat(live, len(decisions), error)
-        print(f"tick: {len(decisions)} decision(s), {'live' if live else 'dry-run'}", flush=True)
-        if args.once:
-            return 1 if error else 0
-        time.sleep(TICK_SECONDS)
+                    admit.tick(conn)
+                heartbeat(live, len(decisions), error)
+                mode = "live" if live else "dry-run"
+                print(f"tick: {len(decisions)} decision(s), {mode}", flush=True)
+                if args.once:
+                    return 1 if error else 0
+                time.sleep(TICK_SECONDS)
 
 
 def ingest(_: argparse.Namespace) -> int:
-    conn = db.connect()
-    count = spool.ingest(conn, spool.spool_dir(), resume.apply_event, int(time.time()))
+    with closing(db.connect()) as conn:
+        count = spool.ingest(conn, spool.spool_dir(), resume.apply_event, int(time.time()))
     print(f"ingested {count}")
     return 0
 
 
 def breaker_reset(args: argparse.Namespace) -> int:
-    cleared = resume.reset_breaker(db.connect(), args.session_id, int(time.time()))
+    with closing(db.connect()) as conn:
+        cleared = resume.reset_breaker(conn, args.session_id, int(time.time()))
     print(f"cleared {cleared}")
     return 0 if cleared else 1
 
