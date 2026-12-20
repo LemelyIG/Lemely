@@ -521,3 +521,15 @@ def avatar_check_probe(data: bytes, image_format: str, naive: bool = False) -> d
         "reason": reason,
         "rss_growth": _vm_hwm_bytes() - before,
     }
+
+
+def slow_iter_scan_pages(scan_path: object, dpi: float, pause: float = 1.0) -> Iterator[object]:
+    """``iter_scan_pages(scan_path, dpi)`` after ``pause`` seconds: a render that takes time.
+
+    Stands in for the extraction target in #294's test, so the render needs
+    more than what a counted lock wait leaves of its timeout.
+    """
+    from lemely.io.rasterise import iter_scan_pages
+
+    time.sleep(pause)
+    yield from iter_scan_pages(scan_path, dpi)  # type: ignore[arg-type]

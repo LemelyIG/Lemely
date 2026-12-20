@@ -103,11 +103,15 @@ _TEAM_MARK = require_team_permission(TeamPermission.MARK, *_STAFF_ROLES)
 
 
 def _raise_for(exc: ReviewError) -> NoReturn:
-    """Map a :class:`ReviewError` subclass to the matching :class:`HTTPException`."""
-    if isinstance(exc, ReviewNotFoundError):
+    """Map a :class:`ReviewError` subclass to the matching :class:`HTTPException`.
+
+    An item outside the caller's scope is the same 404, with the same body, as
+    an id that names no item (#248): a 403 for one and a 404 for the other let
+    a teacher learn by status code which ids exist in other schools. The
+    service gives both errors the same message; this gives them the same code.
+    """
+    if isinstance(exc, ReviewNotFoundError | ReviewOwnershipError):
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    if isinstance(exc, ReviewOwnershipError):
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
     if isinstance(exc, ReviewAlreadyClosedError):
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     if isinstance(exc, ReviewValidationError):
@@ -366,9 +370,9 @@ def get_review_item(
 ) -> ReviewItemDetailDTO:
     """T-08: full detail for one review item.
 
-    An item outside the caller's scope is a 403; an id that maps to no item
-    anywhere is a 404; a malformed (non-UUID) id is a clean 422 — the same
-    split ``teacher_student_detail`` documents at length.
+    An item outside the caller's scope and an id that maps to no item
+    anywhere are the same 404 with the same body (#248); a malformed
+    (non-UUID) id is a clean 422.
     """
     auth = actor.auth
     try:
@@ -566,18 +570,17 @@ def get_review_item_crop(
     ownership itself, and must not learn to: an image endpoint that resolves
     its own is where IDOR gets written, because it reads as "just serve bytes".
 
-    An item outside the caller's scope is a 403, exactly as on
-    :func:`get_review_item` (``ReviewOwnershipError`` through ``_raise_for``);
-    the two routes must never disagree about the same caller and item, and
+    Every "there is no image here" — an item outside the caller's scope, no
+    such item, no upload or scan, no box, or a stored object that has
+    expired — answers with the same 404 and the same body, so the response
+    cannot be used to learn which ids exist in other schools, which of the
+    caller's students have scans on file, or why a crop is missing (triage F9,
+    #248). The distinguishable reason is logged server-side instead.
+    Ownership is checked before any of those absences is evaluated, so an
+    out-of-scope caller learns nothing about scans at all. The denial status
+    matches :func:`get_review_item`'s, and
     ``test_crop_route_refuses_a_caller_who_cannot_see_the_student`` pins that
-    by comparison. For an item the caller MAY see, every "there is no image
-    here" — no such item, no upload or scan, no box, or a stored
-    object that has expired — answers with the same 404 and the same body, so
-    the response cannot be used to learn which of the caller's students have
-    scans on file or why a crop is missing. The distinguishable reason is
-    logged server-side instead. Ownership is checked before any of those
-    absences is evaluated, so an out-of-scope caller learns nothing about
-    scans at all (triage F9; the broader 403-vs-404 question is #248).
+    by comparison.
     """
     return _render_item_scan(
         item_id,
@@ -634,7 +637,7 @@ def bulk_approve_review_items(
     A malformed (non-UUID) id anywhere in ``itemIds`` is a clean 422, never a
     500 — checked up front, before any item is touched. See
     ``ReviewService.bulk_approve``'s docstring for why the *scope* check
-    (not_found/forbidden/already_closed) is skip-and-report rather than
+    (not_found/already_closed) is skip-and-report rather than
     all-or-nothing; malformed input is a different failure mode and is
     rejected wholesale.
     """

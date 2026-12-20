@@ -35,6 +35,8 @@ from typing import TYPE_CHECKING, cast
 import pypdfium2 as pdfium
 import structlog
 
+from lemely.io import _scan_common
+from lemely.io._scan_common import SCAN_PX_MESSAGE
 from lemely.io.scan_limits import (
     EXTRACTION_DPI,
     GREY_CEILING_MODES,
@@ -42,7 +44,9 @@ from lemely.io.scan_limits import (
     ScanRejectedError,
     ScanTooLargeError,
     canonical_pdf_bytes,
+    check_image_scan_pages,
     check_pdf_content_bytes,
+    image_scan_page_count,
     looks_like_pdf,
     open_scan_image,
     plan_image,
@@ -98,6 +102,15 @@ class ScanRenderFailedError(LemelyError):
         super().__init__(RENDER_FAILED_MESSAGE)
 
 
+#: #301: pdfium refused to initialise a PDF's forms, so the pages were drawn
+#: without their form fields' values. The teacher's MuPDF preview shows them,
+#: so the marker saw less than the teacher: said to the run's reviewer.
+FORMS_NOT_DRAWN_WARNING = (
+    "form fields not drawn: this PDF's form fields could not be read, so any answers "
+    "typed into them were not seen by the marker"
+)
+
+
 @dataclass(frozen=True)
 class RasterisedPage:
     """One rendered page.
@@ -115,6 +128,11 @@ class RasterisedPage:
     height: int
     png_bytes: bytes
     dpi: float = EXTRACTION_DPI
+    #: What the render could not show of the scan, for the run's reviewer:
+    #: published with the hygiene gate's findings (``SCAN_QUALITY_WARNING``)
+    #: by :func:`~lemely.io.scan_hygiene.check_scan_hygiene`. A whole
+    #: document's finding is carried by its first rendered page (#301).
+    warnings: tuple[str, ...] = ()
 
 
 def _iter_pdf_pages(pdf_path: Path, *, dpi: float) -> Iterator[RasterisedPage]:
@@ -147,10 +165,15 @@ def _iter_canonical_pages(canonical: bytes, *, dpi: float) -> Iterator[Rasterise
         # extraction worker (#260) with the rest of the render. pdfium can
         # refuse the form environment; the scan is then rendered without its
         # field values rather than not at all, and the refusal is logged.
+        # pypdfium2 initialises nothing for a document without forms, so a
+        # refusal means the PDF has them.
+        # #301: and the run's reviewer is told, on the first page sent.
+        warnings: tuple[str, ...] = ()
         try:
             pdf.init_forms()
         except pdfium.PdfiumError as exc:
             log.warning("scan_forms_not_drawn", error=str(exc))
+            warnings = (FORMS_NOT_DRAWN_WARNING,)
         # Planning reads the page count and page sizes only (no page is
         # loaded), so the page cap applies before the content walk below
         # visits every page (final review M1).
@@ -182,7 +205,8 @@ def _iter_canonical_pages(canonical: bytes, *, dpi: float) -> Iterator[Rasterise
                     bitmap.close()
             finally:
                 page.close()
-            rasterised = _png_page(pil_image, index=plan.index, dpi=plan.dpi)
+            rasterised = _png_page(pil_image, index=plan.index, dpi=plan.dpi, warnings=warnings)
+            warnings = ()
             # Dropped before the yield: a suspended generator would otherwise
             # keep this page's full-size RGB copy alive through the next render.
             del pil_image
@@ -195,12 +219,23 @@ def _iter_canonical_pages(canonical: bytes, *, dpi: float) -> Iterator[Rasterise
         pdf.close()
 
 
-def _png_page(image: PILImage, *, index: int, dpi: float = EXTRACTION_DPI) -> RasterisedPage:
+def _png_page(
+    image: PILImage,
+    *,
+    index: int,
+    dpi: float = EXTRACTION_DPI,
+    warnings: tuple[str, ...] = (),
+) -> RasterisedPage:
     """``image`` encoded as PNG, as the :class:`RasterisedPage` at ``index``."""
     buf = io.BytesIO()
     image.save(buf, format="PNG")
     return RasterisedPage(
-        index=index, width=image.width, height=image.height, png_bytes=buf.getvalue(), dpi=dpi
+        index=index,
+        width=image.width,
+        height=image.height,
+        png_bytes=buf.getvalue(),
+        dpi=dpi,
+        warnings=warnings,
     )
 
 
@@ -530,72 +565,105 @@ def single_channel_or_rgb(
     return _onto_white(opaque, image, in_place=in_place)
 
 
-def _rasterise_single_image(image_path: Path) -> list[RasterisedPage]:
-    """Wrap a plain (non-PDF) scan upload as a single-page result.
+def upright_image_frame(data: bytes, index: int, remaining_px: int) -> tuple[PILImage, int]:
+    """Page ``index`` of the image scan ``data``, upright and in RGB, and the pixels it was charged.
 
-    A raw ``image/*`` upload is already a raster image — it is loaded and
-    re-encoded as PNG so :class:`RasterisedPage` always carries the same
-    format regardless of scan type. Spec 2026-09-26 §6: an image within the
-    band is reduced to fit ``MAX_PAGE_PX`` — a JPEG (which includes MPO)
-    through Pillow's native reduced-scale decode first, anything else by an
-    integer ``reduce`` after decoding — and one beyond ``decode_pixel_cap`` for
-    its mode (40 Mpx colour, 160 Mpx bilevel/greyscale, #256) is refused from
-    its header, before any pixel is decoded. The EXIF orientation flag is
-    applied (#255), so the page, and every source_box read from it, is
-    upright. The reduce happens before the RGB conversion (#256), so a large
-    bilevel or greyscale scan is never expanded to three channels at full
-    size.
+    A raw ``image/*`` upload is already a raster image: each of its pages is
+    loaded and later re-encoded as PNG, so :class:`RasterisedPage` always
+    carries the same format regardless of scan type. Spec 2026-09-26 §6: a
+    page within the band is reduced to fit ``MAX_PAGE_PX`` -- a JPEG (which
+    includes MPO) through Pillow's native reduced-scale decode first,
+    anything else by an integer ``reduce`` after decoding -- and one beyond
+    ``decode_pixel_cap`` for its mode (40 Mpx colour, 160 Mpx
+    bilevel/greyscale, #256) is refused from its header, before any pixel is
+    decoded. The EXIF orientation flag is applied (#255), so the page, and
+    every source_box read from it, is upright. The reduce happens before the
+    RGB conversion (#256), so a large bilevel or greyscale scan is never
+    expanded to three channels at full size.
+
+    A page is a frame (#304): ``index`` names one of
+    :func:`~lemely.io.scan_limits.image_scan_page_count`'s. Each is opened
+    afresh, so a frame's decode and its in-place transpose never touch
+    another frame. Before any pixel is decoded, the frame's pixels after its
+    planned reduce must fit ``remaining_px`` (the scan's budget, ``scan_px``).
+    Extraction and the stored scan's PDF download both decode through here.
     """
-    from PIL import Image, ImageOps, JpegImagePlugin
+    from PIL import ImageOps, JpegImagePlugin
 
-    try:
-        # #256 review: allowlisted formats only (no plugin decodes in the open).
-        # #275: from a file object, never by name. Opened by name, Pillow
-        # memory-maps an uncompressed single-strip image, and for a TIFF whose
-        # orientation tag is 5-8 it maps the stored rows into the already
-        # swapped (upright) size: the page came back scrambled. A file object
-        # takes the ordinary decode, which turns a TIFF upright at load.
-        with image_path.open("rb") as handle, open_scan_image(handle) as opened:
-            # The format too: a WebP has its own, lower cap (#256 review round 2).
-            image_format = opened.format
-            factor = plan_image(opened.width, opened.height, opened.mode, image_format)
-            if factor > 1 and isinstance(opened, JpegImagePlugin.JpegImageFile):
-                opened.draft(None, (opened.width // factor, opened.height // factor))
-            # #255: a phone stores a portrait photo as a landscape sensor frame
-            # plus an EXIF orientation flag. Apply it, so the model reads the
-            # page upright and every `source_box` from here on is in the
-            # upright frame -- the crop route (`scan_render.crop_image_scan`)
-            # transposes the same way before cutting. `draft()` above has
-            # already picked the reduced decode, so this transposes at most
-            # the reduced size; `in_place` avoids a second full-size copy when
-            # there is no flag.
-            ImageOps.exif_transpose(opened, in_place=True)
-            # #256: into a mode `reduce` takes ("L" or "RGB") WITHOUT expanding
-            # a one-channel scan to RGB at full size; the RGB conversion waits
-            # until after the reduce below. The transpose above is untouched:
-            # pixel caps are areas, which a transpose does not change.
-            # `in_place`: nothing reads `opened` afterwards.
-            pil_image = single_channel_or_rgb(opened, in_place=True)
-            # Decoded here, while the file is open: an "L" or "RGB" image
-            # comes back as `opened` itself, and the reduce below runs after
-            # the `with` has closed the file. `exif_transpose` happens to load
-            # it already (measured, Pillow 12.2, with or without a flag); this
-            # keeps that from being load-bearing.
-            pil_image.load()
-    except Image.DecompressionBombError as exc:
-        raise ScanTooLargeError(
-            "image declares too many pixels to decode", reason="image_px"
-        ) from exc
+    # #256 review: allowlisted formats only (no plugin decodes in the open).
+    # #275: from bytes, never by name. Opened by name, Pillow memory-maps an
+    # uncompressed single-strip image, and for a TIFF whose orientation tag
+    # is 5-8 it maps the stored rows into the already swapped (upright)
+    # size: the page came back scrambled. A file object takes the ordinary
+    # decode, which turns a TIFF upright at load.
+    with open_scan_image(data) as opened:
+        opened.seek(index)
+        # The format too: a WebP has its own, lower cap (#256 review round 2).
+        image_format = opened.format
+        factor = plan_image(opened.width, opened.height, opened.mode, image_format)
+        planned = -(-opened.width // factor) * -(-opened.height // factor)
+        if planned > remaining_px:
+            raise ScanTooLargeError(SCAN_PX_MESSAGE, reason="scan_px")
+        if factor > 1 and index == 0 and isinstance(opened, JpegImagePlugin.JpegImageFile):
+            opened.draft(None, (opened.width // factor, opened.height // factor))
+        # #255: a phone stores a portrait photo as a landscape sensor frame
+        # plus an EXIF orientation flag. Apply it, so the model reads the
+        # page upright and every `source_box` from here on is in the
+        # upright frame -- the crop route (`scan_render.crop_image_scan`)
+        # transposes the same way before cutting. `draft()` above has
+        # already picked the reduced decode, so this transposes at most
+        # the reduced size; `in_place` avoids a second full-size copy when
+        # there is no flag.
+        ImageOps.exif_transpose(opened, in_place=True)
+        # #256: into a mode `reduce` takes ("L" or "RGB") WITHOUT expanding
+        # a one-channel scan to RGB at full size; the RGB conversion waits
+        # until after the reduce below. The transpose above is untouched:
+        # pixel caps are areas, which a transpose does not change.
+        # `in_place`: nothing reads `opened` afterwards.
+        page = single_channel_or_rgb(opened, in_place=True)
+        # Decoded here, while the file is open: an "L" or "RGB" image
+        # comes back as `opened` itself, and the reduce below runs after
+        # the `with` has closed the file.
+        page.load()
     # Re-planned against the post-open dimensions: a JPEG's `.draft()` above picks
     # the nearest supported DCT scale, not exactly `factor`, so the image may still
     # need an extra integer `.reduce()` here to land under MAX_PAGE_PX. Against the
     # converted mode, whose ceiling is never lower than the header's, and the
     # header's format (a converted copy has none of its own).
-    factor = plan_image(pil_image.width, pil_image.height, pil_image.mode, image_format)
+    factor = plan_image(page.width, page.height, page.mode, image_format)
     if factor > 1:
-        pil_image = pil_image.reduce(factor)
-    pil_image = pil_image.convert("RGB") if pil_image.mode != "RGB" else pil_image
-    return [_png_page(pil_image, index=0)]
+        page = page.reduce(factor)
+    return (page.convert("RGB") if page.mode != "RGB" else page), planned
+
+
+def _iter_image_pages(image_path: Path) -> Iterator[RasterisedPage]:
+    """The pages of a plain (non-PDF) scan upload: one, or a multi-page TIFF's every frame.
+
+    #304: a scanner writes a multi-page scan as one TIFF, and only its first
+    frame was read, so a student's later pages scored nothing. Every page
+    the format holds (:func:`~lemely.io.scan_limits.image_scan_page_count`)
+    is checked from the headers first, as the upload check does
+    (:func:`~lemely.io.scan_limits.check_image_scan_pages`: the page cap,
+    each page's decode cap and their pixels together), then decoded one at
+    a time (:func:`upright_image_frame`) and sent before the next is read.
+    """
+    from PIL import Image
+
+    data = image_path.read_bytes()
+    try:
+        with open_scan_image(data) as opened:
+            check_image_scan_pages(opened)
+            count = image_scan_page_count(opened)
+        remaining_px = _scan_common.MAX_SCAN_TOTAL_PX
+        for index in range(count):
+            page, charged = upright_image_frame(data, index, remaining_px)
+            remaining_px -= charged
+            yield _png_page(page, index=index)
+            del page
+    except Image.DecompressionBombError as exc:
+        raise ScanTooLargeError(
+            "image declares too many pixels to decode", reason="image_px"
+        ) from exc
 
 
 #: The child-side function :func:`rasterise_scan_to_pages` streams from the
@@ -617,18 +685,20 @@ def iter_scan_pages(
     pass for a shorter scan. ``max_pages`` stops after that many pages, before the
     rest are rendered; None renders them all.
     """
-    if not _looks_like_pdf(scan_path):
-        yield from _rasterise_single_image(scan_path)
-        return
-    try:
-        canonical = canonical_pdf_bytes(scan_path.read_bytes())
-    except ValueError:  # "the PDF has no pages"
-        return
+    pages: Iterator[RasterisedPage]
+    if _looks_like_pdf(scan_path):
+        try:
+            canonical = canonical_pdf_bytes(scan_path.read_bytes())
+        except ValueError:  # "the PDF has no pages"
+            return
+        pages = _iter_canonical_pages(canonical, dpi=dpi)
+    else:
+        pages = _iter_image_pages(scan_path)
     if max_pages is None:
-        yield from _iter_canonical_pages(canonical, dpi=dpi)
+        yield from pages
         return
-    # Closed on exit so the document is released as soon as the last wanted page is out.
-    rendering = cast("Generator[RasterisedPage]", _iter_canonical_pages(canonical, dpi=dpi))
+    # Closed on exit so the scan is released as soon as the last wanted page is out.
+    rendering = cast("Generator[RasterisedPage]", pages)
     with contextlib.closing(rendering):
         yield from itertools.islice(rendering, max_pages)
 
@@ -640,25 +710,34 @@ def rasterise_scan_to_pages(
 
     Dispatches on the file's actual content (not its extension or a caller's
     claimed content type): a PDF is rendered page-by-page as
-    :func:`rasterise_pdf_to_pages` renders it; anything else is treated as a
-    single already-rasterised image (``image/*`` uploads are accepted
-    alongside PDFs — see ``lemely.web.routers.teacher``) and wrapped as one
-    :class:`RasterisedPage`.
+    :func:`rasterise_pdf_to_pages` renders it; anything else is treated as an
+    already-rasterised image (``image/*`` uploads are accepted alongside PDFs
+    -- see ``lemely.web.routers.teacher``) and each of its pages, one, or a
+    multi-page TIFF's every frame (#304), wrapped as a :class:`RasterisedPage`.
 
     #260: the decoding runs in :data:`~lemely.runtime.sandbox.EXTRACTION_WORKER`,
     a child bounded in memory and killed past
     ``sandbox_settings().extraction_timeout_seconds``. The child streams the
     pages (:func:`iter_scan_pages`) and lets go of each once it is sent, so
     besides the page it is rendering it holds at most the one being sent;
-    this process collects them all. A scan refusal arrives as itself. Any
-    other worker failure is logged (``scan_render_failed``, with its
+    this process collects them all. A busy worker (an upload check or a
+    scheme parse holds it) is waited for, for up to
+    ``extraction_timeout_seconds``, and the render then gets its own
+    ``extraction_timeout_seconds`` from the moment it has the worker (#294):
+    a busy worker is not a bad scan. A scan refusal arrives as itself. Any
+    other worker failure, a worker still busy at the end of the wait
+    included, is logged (``scan_render_failed``, with its
     ``reason`` and text) and raised as :class:`ScanRenderFailedError`, whose
     message is the fixed :data:`RENDER_FAILED_MESSAGE`: both grading flows
     show the error's text to the user. Raises :class:`ValueError` when the
     scan produced no pages. ``max_pages`` renders only the first that many pages of
-    a PDF (the rest are never decoded); None renders all.
+    a scan (the rest are never decoded); None renders all.
     """
     # `stream` is a generator function, so its result has `close()`.
+    # #294: the wait for the worker is bounded apart from the render (as
+    # `scheme_parse.WorkerSchemeParser` bounds its own), so an upload check or
+    # a scheme parse holding the worker never takes the render's time.
+    render_seconds = sandbox.sandbox_settings().extraction_timeout_seconds
     stream = cast(
         "Generator[RasterisedPage]",
         sandbox.EXTRACTION_WORKER.stream(
@@ -666,8 +745,9 @@ def rasterise_scan_to_pages(
             scan_path,
             dpi,
             *(() if max_pages is None else (max_pages,)),
-            timeout=sandbox.sandbox_settings().extraction_timeout_seconds,
+            timeout=render_seconds,
             item_type=RasterisedPage,
+            lock_timeout=render_seconds,
         ),
     )
     # Closed on every exit: an abandoned stream holds the worker until it is

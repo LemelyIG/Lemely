@@ -1200,7 +1200,9 @@ class SandboxSettings(BaseModel):
     ``lemely.runtime.sandbox`` docstring). The two data limits are part of
     the 2 GiB budget's worst case, which does not fit and which the owner
     accepted on 2026-10-05 (``docs/ci-cd.md``, "Memory budget"). The
-    timeouts bound one call, including any wait for a busy worker.
+    timeouts bound one call, including any wait for a busy worker, except
+    where a caller bounds that wait apart (``lock_timeout``: a scheme parse
+    on the grading path and a marking run's scan render, #294).
     ``scheme_parse_timeout_seconds`` cuts a user mark-scheme parse short, on
     both paths (memory limits do not bound pdfplumber's CPU time).
     ``enabled=False`` runs every target in the calling process, for tests

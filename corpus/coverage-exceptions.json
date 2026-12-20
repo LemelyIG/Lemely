@@ -12,6 +12,42 @@
       "checked_on": "2026-12-08"
     },
     {
+      "stem": "0620_s20_ms_33",
+      "reason": "Mark scheme for May/June 2020 paper 33 was not found on the checked sources.",
+      "checked": [
+        "pastpapers.papacambridge.com: 404; its 0620 May/June 2020 page lists no variant 33",
+        "papers.xtremepape.rs: not in the 0620 listing"
+      ],
+      "checked_on": "2026-12-12"
+    },
+    {
+      "stem": "0620_s20_qp_33",
+      "reason": "Question paper for May/June 2020 paper 33 was not found on the checked sources.",
+      "checked": [
+        "pastpapers.papacambridge.com: 404; its 0620 May/June 2020 page lists no variant 33",
+        "papers.xtremepape.rs: not in the 0620 listing"
+      ],
+      "checked_on": "2026-12-12"
+    },
+    {
+      "stem": "0620_s26_qp_17",
+      "reason": "Question paper for May/June 2026 paper 17 could not be retrieved from the checked sources.",
+      "checked": [
+        "pastpapers.papacambridge.com: 404 for 0620_s26_qp_17.pdf",
+        "papers.xtremepape.rs: 403 for 0620_s26_qp_17.pdf"
+      ],
+      "checked_on": "2026-12-19"
+    },
+    {
+      "stem": "0620_s26_qp_27",
+      "reason": "Question paper for May/June 2026 paper 27 could not be retrieved from the checked sources.",
+      "checked": [
+        "pastpapers.papacambridge.com: 404 for 0620_s26_qp_27.pdf",
+        "papers.xtremepape.rs: source access returned 403 during the paper 17 check"
+      ],
+      "checked_on": "2026-12-19"
+    },
+    {
       "stem": "0625_s20_ms_33",
       "reason": "Mark scheme for May/June 2020 paper 33 is not on any fetched source.",
       "checked": [
@@ -70,6 +106,19 @@
       "evidence": "https://www.cambridgeinternational.org/news/news-details/view/update-from-cambridge-international-on-may-june-2020-exams-20200323",
       "checked": [
         "pastpapers.papacambridge.com 0625_s20_gt.pdf: 404"
+      ],
+      "checked_on": "2026-12-12"
+    },
+    {
+      "subjectCode": "0580",
+      "series": "s20",
+      "sessionYear": 2020,
+      "sessionMonth": "may_june",
+      "status": "NOT_PUBLISHED",
+      "reason": "Cambridge cancelled the May/June 2020 exams (COVID-19) and awarded grades without sitting them, so no grade-threshold document exists for June 2020.",
+      "evidence": "https://www.cambridgeinternational.org/news/news-details/view/update-from-cambridge-international-on-may-june-2020-exams-20200323",
+      "checked": [
+        "pastpapers.papacambridge.com 0580_s20_gt.pdf: 404"
       ],
       "checked_on": "2026-12-12"
     }

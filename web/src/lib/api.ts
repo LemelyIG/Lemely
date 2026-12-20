@@ -90,8 +90,8 @@ export class ApiError extends Error {
    * live countdown `RouteErrorScreen`/`PortalErrorFallback` show for
    * `too-many-requests` comes from here. `undefined` when the response
    * carried no such header, or a fourth argument was never passed (every
-   * `ApiError` constructed outside `request()`/`streamActivity()`, and every
-   * test in this codebase that builds one by hand).
+   * `ApiError` constructed outside `request()`, `streamActivity()` and the
+   * binary GETs, and every test in this codebase that builds one by hand).
    */
   retryAfter?: number
   /**
@@ -484,8 +484,11 @@ async function fetchBlobResponse(
   }
   if (!res.ok) {
     const parsed = parseErrorBody(res.status, res.statusText, await res.clone().text().catch(() => ""))
+    // A busy 503's `Retry-After` is carried as `request()` carries it, so a caller that retries
+    // (`useScanPreview`, #293) waits as long as the server asked.
+    const retryAfter = parseRetryAfter(res.headers.get("Retry-After"), new Date())
     reportRefusal(bound, res.status, parsed.detail, parsed.body)
-    throw failure(res.status, parsed, undefined, lead)
+    throw failure(res.status, parsed, retryAfter ?? undefined, lead)
   }
   return res
 }

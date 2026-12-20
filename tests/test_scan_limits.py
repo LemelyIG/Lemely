@@ -19,6 +19,7 @@ import os
 import subprocess
 import symtable
 import sys
+import tempfile
 import textwrap
 import unittest
 import warnings
@@ -36,6 +37,7 @@ import lemely.io.pdf_content_walk as pdf_content_walk
 import lemely.io.pdf_prescan as pdf_prescan
 import lemely.io.scan_limits as scan_limits
 from lemely.io.scan_limits import (
+    EXTRACTION_DPI,
     MAX_DECODE_PX,
     MAX_DECODE_PX_GREY,
     MAX_DECODE_PX_WEBP,
@@ -56,6 +58,7 @@ from lemely.io.scan_limits import (
 from tests.pdf_fakes import (
     bilevel_png,
     declared_image,
+    duplicated_page_box_pdf,
     encrypted_pdf_bytes,
     ico_wrapping,
     pdf_with_inflated_count,
@@ -349,6 +352,114 @@ class ScanTotalPixelTests(unittest.TestCase):
         check_scan_bytes(_pdf_bytes(*([(1439.0, 1439.0)] * MAX_SCAN_PAGES)))
 
 
+def _tiff_pages(*sizes: tuple[int, int]) -> bytes:
+    """A multi-page TIFF, a white RGB frame of each size."""
+    frames = [Image.new("RGB", size, (255, 255, 255)) for size in sizes]
+    buf = io.BytesIO()
+    frames[0].save(buf, format="TIFF", save_all=True, append_images=frames[1:])
+    return buf.getvalue()
+
+
+class MultiPageTiffUploadTests(unittest.TestCase):
+    """#304: every page of a multi-page TIFF is extracted, so the upload
+    sizes every page, as it sizes a PDF's, and nothing it accepts is first
+    refused at render. All from the headers: no frame is decoded."""
+
+    def _check(self, data: bytes) -> None:
+        from PIL import TiffImagePlugin
+
+        with patch.object(
+            TiffImagePlugin.TiffImageFile, "load", side_effect=AssertionError("decoded")
+        ):
+            check_scan_bytes(data)
+
+    def test_a_later_page_over_its_decode_cap_is_refused(self) -> None:
+        with patch.object(_scan_common, "MAX_DECODE_PX", 40 * 60):
+            self._check(_tiff_pages((40, 60), (40, 60)))
+            with self.assertRaises(ScanTooLargeError) as caught:
+                self._check(_tiff_pages((40, 60), (41, 60)))
+        self.assertEqual(caught.exception.reason, "image_px")
+
+    def test_more_pages_than_the_cap_are_refused(self) -> None:
+        self._check(_tiff_pages(*[(4, 4)] * MAX_SCAN_PAGES))
+        with self.assertRaises(ScanTooLargeError) as caught:
+            self._check(_tiff_pages(*[(4, 4)] * (MAX_SCAN_PAGES + 1)))
+        self.assertEqual(caught.exception.reason, "page_cap")
+
+    def test_pages_whose_pixels_together_are_over_the_budget_are_refused(self) -> None:
+        with patch.object(_scan_common, "MAX_SCAN_TOTAL_PX", 2 * 40 * 60):
+            self._check(_tiff_pages((40, 60), (40, 60)))
+            with self.assertRaises(ScanTooLargeError) as caught:
+                self._check(_tiff_pages((40, 60), (40, 60), (1, 1)))
+        self.assertEqual(caught.exception.reason, "scan_px")
+
+    def test_only_a_tiffs_frames_are_pages(self) -> None:
+        """An MPO's second frame (a phone's depth or gain map) is no page."""
+        frames = [Image.new("RGB", (40, 60)), Image.new("RGB", (40, 60))]
+        buf = io.BytesIO()
+        frames[0].save(buf, format="MPO", save_all=True, append_images=frames[1:])
+        with Image.open(io.BytesIO(buf.getvalue())) as opened:
+            self.assertEqual(scan_limits.image_scan_page_count(opened), 1)
+        with Image.open(io.BytesIO(_tiff_pages((4, 4), (4, 4), (4, 4)))) as opened:
+            self.assertEqual(scan_limits.image_scan_page_count(opened), 3)
+
+
+class UploadPlansWhatExtractionRendersTests(unittest.TestCase):
+    """#286: a page object defined twice is sized by MuPDF from the first
+    definition and by pdfium, on the raw bytes, from the last. Extraction
+    renders MuPDF's rewrite, so the upload sized a page nothing renders:
+    it accepted a scan extraction then refused, and refused one extraction
+    would render. The upload and extraction must agree, both ways."""
+
+    HUGE = b"[0 0 14400 14400]"
+    A4 = b"[0 0 595 842]"
+
+    def _extracted(self, data: bytes) -> int:
+        from lemely.io.rasterise import iter_scan_pages
+
+        with tempfile.TemporaryDirectory() as scratch:
+            path = Path(scratch) / "scan.pdf"
+            path.write_bytes(data)
+            return len(list(iter_scan_pages(path, EXTRACTION_DPI)))
+
+    def test_a_page_mupdf_sizes_too_large_is_refused_at_upload(self) -> None:
+        data = duplicated_page_box_pdf(self.HUGE, self.A4)
+        with self.assertRaises(ScanTooLargeError) as extraction:
+            self._extracted(data)
+        with self.assertRaises(ScanTooLargeError) as upload:
+            check_scan_bytes(data)
+        self.assertEqual(upload.exception.reason, extraction.exception.reason)
+
+    def test_a_page_only_raw_pdfium_sizes_too_large_is_accepted(self) -> None:
+        data = duplicated_page_box_pdf(self.A4, self.HUGE)
+        self.assertEqual(self._extracted(data), 1)
+        check_scan_bytes(data)
+
+    def test_a_pdf_with_its_trailer_cut_off_is_accepted_and_rendered(self) -> None:
+        """#286 review: an upload cut off before its trailer (an interrupted
+        phone upload) is one pdfium cannot open from the raw bytes and MuPDF
+        repairs. Pdfium not opening the raw bytes is no page count, not a
+        count of 0, so it is no disagreement with MuPDF's one page: the
+        upload accepts it, as it did before, and extraction renders it."""
+        whole = _pdf_bytes((595.0, 842.0))
+        data = whole[: whole.rfind(b"trailer")]
+        with self.assertRaises(pdfium.PdfiumError):
+            pdfium.PdfDocument(data)
+        check_scan_bytes(data)
+        self.assertEqual(self._extracted(data), 1)
+
+    def test_pdfium_running_out_of_memory_is_not_read_as_cannot_open(self) -> None:
+        """#292: a failed allocation while pdfium counts the pages says nothing
+        about the file, so it is raised rather than read as "pdfium cannot
+        open it", which would skip the readers' page-count comparison."""
+        data = _pdf_bytes((595.0, 842.0))  # before the patch: it writes with pdfium
+        with (
+            patch.object(scan_limits.pdfium, "PdfDocument", side_effect=MemoryError),
+            self.assertRaises(MemoryError),
+        ):
+            check_scan_bytes(data)
+
+
 class CheckScanBytesTests(unittest.TestCase):
     def test_a4_pdf_passes(self) -> None:
         check_scan_bytes(_pdf_bytes((595.0, 842.0)))
@@ -488,8 +599,93 @@ class CheckScanBytesTests(unittest.TestCase):
         with self.assertRaises(ScanRejectedError):
             check_scan_bytes(pdf_with_inflated_count())
 
-    def test_an_encrypted_pdf_is_not_rejected(self) -> None:
-        check_scan_bytes(encrypted_pdf_bytes())
+    def test_an_encrypted_pdf_is_refused_at_upload(self) -> None:
+        """#292: a PDF that needs a user password cannot be checked, and
+        extraction, the preview and the crop all fail on it later. It is
+        refused here, at upload, with the same "uncheckable" answer
+        extraction gives, rather than accepted and failing afterwards."""
+        with self.assertRaises(ScanRejectedError) as caught:
+            check_scan_bytes(encrypted_pdf_bytes())
+        self.assertEqual(caught.exception.reason, "uncheckable")
+        self.assertEqual(str(caught.exception), _scan_common._UNCHECKABLE_MESSAGE)
+
+    @staticmethod
+    def _mupdf_open_failures() -> dict[str, BaseException]:
+        """What MuPDF's own document open can raise when memory runs out.
+
+        Patched in at ``mupdf.fz_open_document_with_stream_and_dir``, below
+        ``pymupdf.open``: PyMuPDF 1.28 wraps any error there in
+        ``FileDataError("Failed to open stream")``, so a test that patches
+        ``pymupdf.open`` itself never sees the wrapping (#525 review).
+        """
+        from pymupdf import mupdf
+
+        return {
+            "MemoryError": MemoryError(),
+            "malloc": mupdf.FzErrorSystem("malloc (119076300 bytes) failed"),
+        }
+
+    def test_running_out_of_memory_while_mupdf_opens_a_pdf_is_not_a_pass(self) -> None:
+        """#292: a memory failure inside MuPDF's open says nothing about the
+        file. It reaches us wrapped in PyMuPDF's ``FileDataError``, and used
+        to read as "cannot open": a file pdfium finds no pages in passed, and
+        a valid one was refused as the readers disagreeing. The failure
+        itself now propagates, so the worker reports a memory failure."""
+        from pymupdf import mupdf
+
+        for label, failure in self._mupdf_open_failures().items():
+            for name, data in (
+                ("pdfium finds no pages", b"%PDF-1.4 fake"),
+                ("a valid PDF", _pdf_bytes((595.0, 842.0))),
+            ):
+                with (
+                    self.subTest(failure=label, file=name),
+                    patch.object(
+                        mupdf, "fz_open_document_with_stream_and_dir", side_effect=failure
+                    ),
+                    self.assertRaises(type(failure)) as caught,
+                ):
+                    check_scan_bytes(data)
+                self.assertIs(caught.exception, failure)
+
+    def test_running_out_of_memory_while_pdfium_opens_a_pdf_is_not_a_pass(self) -> None:
+        """#292: the same for pdfium's open, alone and with MuPDF's."""
+        from pymupdf import mupdf
+
+        data = _pdf_bytes((595.0, 842.0))
+        pdfium_open = patch.object(pdf_canonical.pdfium, "PdfDocument", side_effect=MemoryError)
+        with pdfium_open, self.assertRaises(MemoryError):
+            check_scan_bytes(data)
+        with (
+            pdfium_open,
+            patch.object(mupdf, "fz_open_document_with_stream_and_dir", side_effect=MemoryError),
+            self.assertRaises(MemoryError),
+        ):
+            check_scan_bytes(data)
+
+    def test_mupdf_failing_to_open_for_any_other_reason_is_still_cannot_open(self) -> None:
+        """Control: an open error that is not memory keeps its old meaning."""
+        from pymupdf import mupdf
+
+        with patch.object(
+            mupdf,
+            "fz_open_document_with_stream_and_dir",
+            side_effect=mupdf.FzErrorFormat("no objects found"),
+        ):
+            check_scan_bytes(b"%PDF-1.4 fake")
+            with self.assertRaises(ScanRejectedError) as caught:
+                check_scan_bytes(_pdf_bytes((595.0, 842.0)))
+        self.assertEqual(caught.exception.reason, "reader_disagreement")
+
+    def test_running_out_of_memory_in_the_content_check_is_not_a_bad_file(self) -> None:
+        """#292: once MuPDF has opened the file, a memory failure in the
+        content check is not the file's fault: it propagates as itself, not
+        as an "uncheckable" refusal that tells the user to re-export."""
+        with (
+            patch.object(pdf_canonical, "check_pdf_content", side_effect=MemoryError),
+            self.assertRaises(MemoryError),
+        ):
+            check_scan_bytes(_pdf_bytes((595.0, 842.0)))
 
     def test_bounds_are_the_documented_values(self) -> None:
         self.assertEqual(

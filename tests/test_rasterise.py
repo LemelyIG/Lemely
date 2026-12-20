@@ -9,6 +9,8 @@ import os
 import pickle
 import sys
 import tempfile
+import threading
+import time
 import unittest
 import weakref
 from pathlib import Path
@@ -910,6 +912,46 @@ def test_a_refusal_in_the_worker_reaches_extraction_intact(tmp_path: Path) -> No
 
 
 @pytest.mark.usefixtures("sandboxed")
+def test_a_busy_worker_is_waited_for_not_a_failed_scan(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#294: a worker held by another call (an upload check, a scheme parse)
+    for most of the render's own timeout is waited for, the wait bounded
+    apart from the render, so the render still gets its whole timeout. It was a failed scan
+    (``ScanRenderFailedError`` from ``SandboxBusy``), shown to the student
+    and the teacher as a bad scan."""
+    monkeypatch.setattr(
+        sandbox,
+        "sandbox_settings",
+        lambda: sandbox.SandboxSettings(enabled=True, extraction_timeout_seconds=2.0),
+    )
+    # A render of 1 s and more: the 0.5 s a counted wait leaves would cut it.
+    monkeypatch.setattr(
+        rasterise_module, "SCAN_PAGES_TARGET", "tests.sandbox_targets.slow_iter_scan_pages"
+    )
+    path = tmp_path / "scan.pdf"
+    _write_pdf(path, pages=1)
+    worker = sandbox.EXTRACTION_WORKER
+    assert worker.call("tests.sandbox_targets.pid", timeout=60, result_type=int)  # started
+    held = threading.Event()
+
+    def hold() -> None:
+        with worker._lock:
+            held.set()
+            time.sleep(1.5)
+
+    holder = threading.Thread(target=hold)
+    holder.start()
+    assert held.wait(5)
+    try:
+        pages = rasterise_scan_to_pages(path)
+    finally:
+        holder.join(timeout=10)
+    assert len(pages) == 1
+    assert worker.last_outcome == "ok"
+
+
+@pytest.mark.usefixtures("sandboxed")
 def test_an_empty_pdf_still_raises_value_error_through_the_worker(tmp_path: Path) -> None:
     """A PDF neither reader finds a page in is extraction's ``ValueError``,
     as in-process: the child streams no pages and the caller raises."""
@@ -1416,6 +1458,17 @@ def test_forms_that_fail_to_initialise_are_logged_and_the_page_still_renders(
     assert [entry["event"] for entry in logs if entry["event"] == "scan_forms_not_drawn"] == [
         "scan_forms_not_drawn"
     ]
+    # #301: and the run's reviewer is told, not only the logs: the page
+    # carries the warning the extraction publishes (SCAN_QUALITY_WARNING).
+    assert pages[0].warnings == (rasterise_module.FORMS_NOT_DRAWN_WARNING,)
+
+
+@pytest.mark.usefixtures("in_process_sandbox")
+def test_a_pdf_whose_forms_initialise_carries_no_warning(tmp_path: Path) -> None:
+    path = tmp_path / "scan.pdf"
+    path.write_bytes(filled_text_field_pdf("42"))
+    (page,) = rasterise_pdf_to_pages(path)
+    assert page.warnings == ()
 
 
 if __name__ == "__main__":

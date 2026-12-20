@@ -2,6 +2,7 @@
 import { useCallback, useId, useRef, useState, type DragEvent, type ReactNode } from "react"
 import { CheckCircle, FilePlus, WarningCircle } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
+import { matchesAccept } from "@/lib/scanAccept"
 import { cn } from "@/lib/utils"
 
 /*
@@ -49,6 +50,8 @@ export interface FileDropProps {
   labelNote?: string
   /** `accept` for the underlying input, e.g. `SCAN_ACCEPT` from `@/lib/scanAccept`. */
   accept?: string
+  /** Disable drop filtering when the caller reports its own per-file refusals. */
+  filterDrop?: boolean
   /** The currently chosen file, or null. This component is controlled. */
   file: File | null
   onFileChange: (file: File | null) => void
@@ -100,6 +103,7 @@ export function FileDrop({
   label,
   labelNote,
   accept,
+  filterDrop = true,
   file,
   onFileChange,
   multiple = false,
@@ -118,9 +122,10 @@ export function FileDrop({
   const describedById = `${inputId}-description`
   const inputRef = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
+  const [rejectedDrop, setRejectedDrop] = useState<string[]>([])
 
   const locked = disabled || busy
-  const hasError = Boolean(error)
+  const hasError = Boolean(error) || rejectedDrop.length > 0
   const glyph = size === "compact" ? 20 : 24
 
   /*
@@ -151,15 +156,21 @@ export function FileDrop({
       if (locked) return
       event.preventDefault()
       setDragging(false)
-      const dropped = event.dataTransfer?.files
-      if (!dropped || dropped.length === 0) return
+      const dropped: File[] = []
+      const rejected: string[] = []
+      for (const file of Array.from(event.dataTransfer?.files ?? [])) {
+        if (!filterDrop || matchesAccept(file, accept)) dropped.push(file)
+        else rejected.push(file.name)
+      }
+      setRejectedDrop(rejected)
+      if (dropped.length === 0) return
       if (multiple) {
-        onFilesChange?.(Array.from(dropped))
+        onFilesChange?.(dropped)
       } else {
         onFileChange(dropped[0])
       }
     },
-    [locked, multiple, onFileChange, onFilesChange],
+    [accept, filterDrop, locked, multiple, onFileChange, onFilesChange],
   )
 
   return (
@@ -204,10 +215,11 @@ export function FileDrop({
           accept={accept}
           multiple={multiple}
           disabled={locked}
-          aria-describedby={hint || error ? describedById : undefined}
+          aria-describedby={hint || hasError ? describedById : undefined}
           aria-invalid={hasError || undefined}
           className="peer sr-only"
           onChange={(event) => {
+            setRejectedDrop([])
             const chosen = event.target.files
             if (multiple) {
               onFilesChange?.(chosen ? Array.from(chosen) : [])
@@ -275,6 +287,7 @@ export function FileDrop({
               variant="ghost"
               size="sm"
               onClick={() => {
+                setRejectedDrop([])
                 onFileChange(null)
                 // The native input keeps its own value, so re-picking the same
                 // file after clearing would fire no `change` event at all.
@@ -287,9 +300,14 @@ export function FileDrop({
         ) : null}
       </div>
 
-      {error ? (
+      {hasError ? (
         <p id={describedById} className="text-body-sm text-error">
           {error}
+          {rejectedDrop.length > 0 ? (
+            <span role="alert" className="block break-words">
+              Unsupported file type: {rejectedDrop.join(", ")}
+            </span>
+          ) : null}
         </p>
       ) : hint ? (
         <p id={describedById} className="text-body-sm text-on-surface-variant">
