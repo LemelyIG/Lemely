@@ -23,6 +23,8 @@ sidecar = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(sidecar)
 
 SID = "6a2b7451-7b04-4a0e-ad70-d1962f0e951a"
+CHILD = "0c1d2e3f-4a5b-4c6d-8e9f-a0b1c2d3e4f5"
+CHILD2 = "1d2e3f40-5b6c-4d7e-9fa0-b1c2d3e4f506"
 NEW = "9f8e7d6c-5b4a-4321-8fed-cba987654321"
 
 FAKE = r"""#!{py}
@@ -342,6 +344,103 @@ class SidecarTest(unittest.TestCase):
         with mock.patch.dict(os.environ, {"LEMELY_FACTORY_STATE": str(self.state / "none")}):
             self.assertEqual(sidecar.tick(now=self.now), [])
         self.assertFalse((self.state / "none").exists())
+
+    # --- swarm revive -----------------------------------------------------------------------
+
+    def member(self, sid, state="stopped", **summary: object):
+        self.session(sid=sid, state=state, root=SID)
+        self.summary(sid, parent=SID, **summary)
+
+    def swarm_rows(self):
+        rows = self.conn.execute(
+            "SELECT session_id, cause, template, result, detail FROM resumes "
+            "WHERE session_id<>? ORDER BY id",
+            (SID,),
+        ).fetchall()
+        return [tuple(r) for r in rows]
+
+    def test_swarm_revive_queues_stopped_members_then_sends(self):
+        self.session()
+        self.summary(SID)
+        self.member(CHILD)
+        self.member(CHILD2, state="user_stopped")
+        self.request()
+        self.tick()
+        sends = [c for c in self.calls() if c[0] == "send-message"]
+        self.assertEqual([c[3] for c in sends], [SID])
+        self.assertEqual(self.swarm_rows(), [(CHILD, "swarm_revive", "continue_turn", None, None)])
+        self.tick()
+        sends = [c for c in self.calls() if c[0] == "send-message"]
+        self.assertEqual(
+            sends[-1],
+            ["send-message", "--as-user", "--", CHILD, sidecar.TEMPLATES["continue_turn"]],
+        )
+        self.assertEqual(self.swarm_rows()[0][3:], ("ok", "ok"))
+
+    def test_swarm_members_get_the_same_safeguards(self):
+        cases = [
+            ("running", {"status": sidecar.RUNNING, "busy": 1}, None, ("not_live", "running")),
+            ("killed", {"killed": 1}, None, ("failed", "killed")),
+            ("no summary", None, None, ("not_live", "unknown")),
+            ("user cancel", {}, "agy.user_cancel", ("failed", "user_stop")),
+        ]
+        for name, summ, kind, expected in cases:
+            with self.subTest(name):
+                self.conn.execute("DELETE FROM resumes")
+                self.conn.execute("DELETE FROM sessions")
+                self._summaries()
+                for f in self.spool.glob("*.json"):
+                    f.unlink()
+                self.session()
+                self.summary(SID)
+                self.session(sid=CHILD, state="stopped", root=SID)
+                if summ is not None:
+                    self.summary(CHILD, parent=SID, **summ)
+                if kind:
+                    event = {"session_id": CHILD, "kind": kind, "ts": "2026-12-21T10:00:00+00:00"}
+                    (self.spool / "c.json").write_text(json.dumps(event))
+                self.request()
+                self.tick()
+                (self.fake_dir / "calls.jsonl").unlink(missing_ok=True)
+                self.tick()
+                self.assertEqual(self.swarm_rows()[0][3:], expected)
+                sends = [c for c in self.calls() if c[0] == "send-message"]
+                self.assertEqual(sends, [])
+
+    def test_swarm_revive_dedupes_and_respects_budget(self):
+        self.session()
+        self.summary(SID)
+        self.member(CHILD)
+        self.member(CHILD2)
+        with db.txn(self.conn):
+            self.conn.execute(
+                "INSERT INTO resumes (agent, session_id, due_at) VALUES ('agy',?,?)",
+                (CHILD, self.now + 600),
+            )
+            for _ in range(sidecar.RESUME_BUDGET):
+                self.conn.execute(
+                    "INSERT INTO resumes (agent, session_id, started_at, result) "
+                    "VALUES ('agy',?,?,'ok')",
+                    (CHILD2, self.now - 60),
+                )
+        self.request()
+        self.tick()
+        open_rows = [r for r in self.swarm_rows() if r[3] is None]
+        self.assertEqual([r[0] for r in open_rows], [CHILD])
+
+    def test_swarm_sends_count_toward_the_per_tick_cap(self):
+        self.session()
+        self.summary(SID)
+        kids = [f"{i:08d}-aaaa-4bbb-8ccc-eeeeeeeeeeee" for i in range(sidecar.SWARM_MAX)]
+        for kid in kids:
+            self.member(kid)
+        self.request()
+        self.tick()
+        self.assertEqual(len([r for r in self.swarm_rows() if r[3] is None]), sidecar.SWARM_MAX)
+        (self.fake_dir / "calls.jsonl").unlink(missing_ok=True)
+        self.tick()
+        sends = [c for c in self.calls() if c[0] == "send-message"]
+        self.assertEqual(len(sends), sidecar.MAX_PER_TICK)
 
     def test_log_lines_carry_no_ids_or_prompt(self):
         self.session()

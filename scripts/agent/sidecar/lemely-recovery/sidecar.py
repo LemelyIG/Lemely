@@ -34,6 +34,9 @@ POLL = 30  # seconds between ticks; scheduling itself is due_at in SQLite
 TIMEOUT: float = 60  # every agentapi call (contract 5)
 MAX_PER_TICK = 3  # same fan-out cap as factoryd
 EXPIRE = 6 * 3600  # a request this far past due (app was off) is closed, not replayed
+SWARM_MAX = 5  # members revived per root (swarm max 6 lanes including the root)
+RESUME_BUDGET = 5  # resumes per session per rolling 24 h (contract 4)
+DAY = 24 * 3600
 STALE = 600  # a claim with no result after this long was interrupted (factoryd STARTED_STALE)
 FRESH_MODEL = "group/plan-first-med"  # explicit group: tiers do not map to groups (p0-spikes g)
 ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}")
@@ -365,6 +368,53 @@ def perform(req: Request) -> tuple[str, str]:
     return ("ok" if outcome.ok else "failed"), outcome.detail
 
 
+# --- swarm revive --------------------------------------------------------------------------------
+
+
+def _recent(conn: sqlite3.Connection, session_id: str, now: int) -> int:
+    """Resumes in the last 24 h plus open rows (pending or claimed) for this session."""
+    return conn.execute(
+        "SELECT COUNT(*) FROM resumes WHERE agent='agy' AND session_id=? "
+        "AND (started_at>? OR result IS NULL)",
+        (session_id, now - DAY),
+    ).fetchone()[0]
+
+
+def revive_swarm(conn: sqlite3.Connection, root: str, now: int) -> int:
+    """After a root resumes, queue its stopped members as pending request rows.
+
+    Queued rows go through the same path as factoryd's requests on a later tick: claim, user
+    cancel, liveness probe, the per-tick cap and one result row each. A member with an open
+    row is skipped, so it is never sent twice.
+    """
+    members = conn.execute(
+        "SELECT session_id FROM sessions WHERE agent='agy' AND root_session_id=? "
+        "AND session_id<>? AND state='stopped' ORDER BY updated_at, session_id",
+        (root, root),
+    ).fetchall()
+    queued = 0
+    for (member,) in members:
+        if queued >= SWARM_MAX:
+            break
+        if not valid_id(member) or _recent(conn, member, now) >= RESUME_BUDGET:
+            continue
+        open_row = conn.execute(
+            "SELECT 1 FROM resumes WHERE agent='agy' AND session_id=? AND result IS NULL",
+            (member,),
+        ).fetchone()
+        if open_row:
+            continue
+        conn.execute(
+            "INSERT INTO resumes (agent, session_id, cause, template, due_at) "
+            "VALUES ('agy',?,'swarm_revive','continue_turn',?)",
+            (member, now),
+        )
+        queued += 1
+    if queued:
+        log.info("swarm members queued: %s", queued)
+    return queued
+
+
 # --- the tick ------------------------------------------------------------------------------------
 
 
@@ -394,6 +444,8 @@ def tick(now: int | None = None) -> list[tuple[int, str]]:
             finish(conn, req.id, result, detail)
             log.info("request row %s: %s", req.id, result)
             done.append((req.id, result))
+            if result == "ok" and req.template != "fresh_from_state":
+                revive_swarm(conn, req.session_id, now)
     finally:
         conn.close()
     return done
