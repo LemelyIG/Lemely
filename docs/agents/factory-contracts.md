@@ -160,6 +160,8 @@ class Adapter(Protocol):
 
 agy desktop ids are not resumable from `agy -p` (p0-spikes c). `factoryd` writes a request row; the sidecar performs it and writes the `Result` back to `resumes` (P1.5).
 
+Request rows use no extra `result` value. A pending request is a row with agent `agy`, `due_at` set, and `result` and `started_at` both NULL. The sidecar claims it atomically with `UPDATE … SET started_at=now WHERE id=? AND started_at IS NULL`, then writes one of the enumerated results plus `detail`. It writes `dry_run` without calling agentapi unless the host sets `LEMELY_RECOVERY_LIVE=1`. The sidecar closes its own claims that still have no result after 600 s as `failed`/`interrupted`, and requests more than 6 h past `due_at` as `failed`/`expired`.
+
 Fixed prompt templates (the only text `factoryd` sends; `{…}` are ids/paths only):
 
 | Name | Text |
