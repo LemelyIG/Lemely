@@ -151,13 +151,45 @@ def _decide(
     gate: int | None,
     gate_failed: bool,
     compound: bool,
+    active: bool,
 ) -> tuple[str | None, bool]:
-    """Evaluate and persist the ordered decisions in the caller's short transaction."""
+    """Evaluate and persist the ordered decisions in the caller's short transaction.
+
+    The no-progress breaker counts only automated continuations: the previous stop in
+    this scope returned a message (the one-shot `continued` flag) or the native
+    continuation flag is set. A stop after a human-driven turn resets the breaker.
+    """
     now = int(time.time())
+    automated = active or db.get_budget(conn, scope, "continued") is not None
+    db.reset_budget(conn, scope, "continued")
+    message, noprogress = _rules(
+        conn, agent, session, scope, state, progress, gate, gate_failed, compound, automated, now
+    )
+    if message:
+        db.save_budget(conn, scope, "continued", 1, now)
+    return message, noprogress
+
+
+def _rules(
+    conn: sqlite3.Connection,
+    agent: str,
+    session: str,
+    scope: str,
+    state: Path | None,
+    progress: int | None,
+    gate: int | None,
+    gate_failed: bool,
+    compound: bool,
+    automated: bool,
+    now: int,
+) -> tuple[str | None, bool]:
     if gate is None:
         db.reset_budget(conn, scope, "gate_sig")
     elif gate_failed:
-        # Counters bound native re-entry: three gate blocks, then one noprogress stop.
+        # Counters bound native re-entry: three gate blocks, then one noprogress stop,
+        # per failing tree; a new failing tree starts its own three retries.
+        if db.get_budget(conn, scope, "gate_fail_sig") != (1, gate):
+            db.reset_budget(conn, scope, "gate_retry")
         db.save_budget(conn, scope, "gate_fail_sig", 1, gate)
         retries = db.bump_budget(conn, scope, "gate_retry", now)
         return (GATE_MESSAGE, False) if retries <= 3 else (None, retries == 4)
@@ -173,7 +205,8 @@ def _decide(
             changed = previous != (1, progress)
             if changed:
                 db.save_budget(conn, scope, "progress_sig", 1, progress)
-            turns = db.observe_breaker(conn, agent, session, changed)
+            # A human-driven turn is not a stuck loop: it resets the count like progress.
+            turns = db.observe_breaker(conn, agent, session, changed or not automated)
             if previous is not None and changed:
                 if db.bump_budget(conn, initiative, "keep_going", now) <= 5:
                     return KEEP_GOING_MESSAGE, False
@@ -261,7 +294,16 @@ def _evaluate(
             compound = (state is not None or roots[0] != roots[-1]) and root_session is None
             with db.txn(conn):
                 message, noprogress = _decide(
-                    conn, agent, session, scope, state, progress, gate, gate_failed, compound
+                    conn,
+                    agent,
+                    session,
+                    scope,
+                    state,
+                    progress,
+                    gate,
+                    gate_failed,
+                    compound,
+                    active,
                 )
     if noprogress:
         _noprogress(agent, session, root_session, workdir)
