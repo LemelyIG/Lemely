@@ -29,8 +29,9 @@ def test_spool_writer_and_shim_suite():
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
-def test_opencode_spool_plugin():
-    script = ROOT / "tests/test_recovery_opencode_spool.mjs"
+@pytest.mark.parametrize("name", ["spool", "stop"])
+def test_opencode_spool_plugin(name):
+    script = ROOT / f"tests/test_recovery_opencode_{name}.mjs"
     done = subprocess.run(["node", str(script)], capture_output=True, text=True, check=False)
     assert done.returncode == 0, done.stderr
 
@@ -52,7 +53,11 @@ def test_hook_registrations_point_at_the_shim_and_keep_existing_entries():
     assert any(f'{HOOK}" claude' in c for c in _commands(claude["StopFailure"]))
     assert any(f'{HOOK}" codex' in c for c in _commands(codex["PostModelRequest"]))
     assert any(f'{HOOK}" codex' in c for c in _commands(codex["Interrupt"]))
-    assert any(f'{HOOK}" agy' in c for c in _commands(agy["lemely-spool-events"]["Stop"]))
+    # P1.4: the shared stop hook replaced the agy Stop shim and still spools agy errors.
+    stop = 'scripts/agent/recovery" stop-hook'
+    assert any(f"{stop} agy" in c for c in _commands(agy["lemely-spool-events"]["Stop"]))
+    assert any(f"{stop} claude" in c for c in _commands(claude["Stop"]))
+    assert any(f"{stop} codex" in c for c in _commands(codex["Stop"]))
     assert any(f'{HOOK}" claude Notification' in c for c in _commands(claude["Notification"]))
     assert claude["Notification"][0]["matcher"] == "quota_auto_resume.*"
 
