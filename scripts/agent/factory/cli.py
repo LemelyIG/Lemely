@@ -13,7 +13,7 @@ import time
 from contextlib import closing
 from typing import TYPE_CHECKING
 
-from . import db, resume, spool
+from . import alerts, db, resume, spool
 
 if TYPE_CHECKING:
     import sqlite3
@@ -21,6 +21,7 @@ if TYPE_CHECKING:
 
 TICK_SECONDS = 60
 MAX_INGEST = 200  # per tick; a stale spool burst drains over several ticks
+MAX_ALERTS = 20  # queued alert rows sent per tick
 LATER = {"status": "P1.8", "admit": "P1.9", "dispatch": "Phase 3"}
 
 
@@ -64,6 +65,31 @@ def heartbeat(live: bool, decisions: int, error: str | None) -> None:
     os.replace(tmp, path)
 
 
+def alert_config() -> alerts.Config:
+    """`~/.config/lemely/factory.toml`; `LEMELY_FACTORY_CONFIG` overrides it (tests, admit)."""
+    return alerts.load_config(os.environ.get("LEMELY_FACTORY_CONFIG") or None)
+
+
+def send_alerts(conn: sqlite3.Connection) -> int:
+    """Send alert rows queued by resume (channel NULL, sent 0); return how many were delivered.
+
+    Pages are sent live even while resumes are dry-run (owner decision 2026-12-21): they only
+    inform. Each queued row is claimed once; a failed send is recorded (-1), not retried.
+    """
+    rows = conn.execute(
+        'SELECT id, ts, "class", cause, session_id FROM alerts '
+        "WHERE channel IS NULL AND sent = 0 ORDER BY id LIMIT ?",
+        (MAX_ALERTS,),
+    ).fetchall()
+    if not rows:
+        return 0
+    conn.executemany("UPDATE alerts SET channel = 'queue' WHERE id = ?", [(r[0],) for r in rows])
+    conn.commit()
+    channels = alerts.build_channels(alert_config(), alerts.urllib_transport)
+    signals = [{"cause": cause, "ts": ts, "session_id": sid} for _, ts, _, cause, sid in rows]
+    return len(alerts.dispatch(signals, conn, channels, live=True))
+
+
 def adapters_for_run() -> dict[str, resume.Adapter]:
     """Real adapters (P1.2, `factory.adapters`); a missing package means nothing can be resumed."""
     try:
@@ -91,6 +117,10 @@ def run(args: argparse.Namespace) -> int:
             return 1
         with closing(db.connect()) as conn:
             adapters = adapters_for_run()
+            # Off-host dead-man's switch (contract section 9): pinged from this loop only.
+            beat = alerts.Heartbeat(
+                alerts.heartbeat_url_getter(alert_config), alerts.urllib_transport
+            )
             while True:
                 decisions: list[dict] = []
                 error = None
@@ -102,8 +132,16 @@ def run(args: argparse.Namespace) -> int:
                 if args.admit:  # shadow admission writes decisions_shadow only
                     from . import admit
 
-                    admit.tick(conn)
+                    try:  # a shadow failure must not stop the loop or its heartbeat
+                        admit.tick(conn)
+                    except Exception as exc:
+                        logging.getLogger("factoryd").error("admit failed: %s", type(exc).__name__)
                 heartbeat(live, len(decisions), error)
+                beat.beat()  # never raises; independent of alert sends
+                try:
+                    send_alerts(conn)
+                except Exception as exc:
+                    logging.getLogger("factoryd").error("alerts failed: %s", type(exc).__name__)
                 mode = "live" if live else "dry-run"
                 print(f"tick: {len(decisions)} decision(s), {mode}", flush=True)
                 if args.once:

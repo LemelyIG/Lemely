@@ -10,7 +10,7 @@ StartLimitIntervalSec=0
 Type=simple
 WorkingDirectory=%h/Code/Lemely
 Environment=LEMELY_RECOVERY_HOST=1
-ExecStart=/usr/bin/python3 %h/Code/Lemely/scripts/agent/factoryd run
+ExecStart=/usr/bin/python3 %h/Code/Lemely/scripts/agent/factoryd run --admit
 Restart=always
 RestartSec=30
 NoNewPrivileges=yes

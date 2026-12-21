@@ -1,4 +1,4 @@
-# ruff: noqa: ANN002, ANN201
+# ruff: noqa: ANN001, ANN002, ANN201, ANN202
 import contextlib
 import io
 import json
@@ -38,6 +38,7 @@ class CliTest(unittest.TestCase):
             "LEMELY_FACTORY_ROOT": "/w",
             "LEMELY_FACTORY_EXTRA_ROOTS": "",
         }
+        env["LEMELY_FACTORY_CONFIG"] = str(self.root / "factory.toml")  # absent: no network
         patch = mock.patch.dict(os.environ, env)
         patch.start()
         self.addCleanup(patch.stop)
@@ -126,6 +127,35 @@ class CliTest(unittest.TestCase):
         self.assertEqual(self.call("breaker", "reset", "s1")[:2], (0, "cleared 1\n"))
         self.assertEqual(db.get_session(conn, "agy", "s1").state, "live")
         self.assertEqual(self.call("breaker", "reset", "nope")[0], 1)
+
+    def config(self, text):
+        path = self.root / "factory.toml"
+        path.write_text(text, encoding="utf-8")
+        path.chmod(0o600)
+
+    def test_run_pings_the_heartbeat_and_sends_queued_pages(self):
+        self.config('heartbeat_url = "https://hc-ping.com/t"\n[simplepush]\nkey = "k"\n')
+        conn = db.connect()
+        self.addCleanup(conn.close)
+        self.assertTrue(db.add_alert(conn, 1, "page", "needs_human", "s1"))
+        conn.commit()
+        calls = []
+
+        def transport(method, url, headers, body):
+            calls.append((method, url.split("/")[2]))
+            return True
+
+        with mock.patch.object(cli.alerts, "urllib_transport", transport):
+            self.assertEqual(self.call("run", "--once")[0], 0)
+            self.assertEqual(cli.send_alerts(conn), 0)  # claimed once, not resent
+        self.assertEqual(calls, [("GET", "hc-ping.com"), ("POST", "api.simplepush.io")])
+        sent = conn.execute("SELECT channel, sent FROM alerts WHERE sent != 0").fetchall()
+        self.assertEqual([tuple(r) for r in sent], [("simplepush", 1)])
+
+    def test_run_without_config_makes_no_network_call(self):
+        with mock.patch.object(cli.alerts, "urllib_transport") as transport:
+            self.assertEqual(self.call("run", "--once")[0], 0)
+        transport.assert_not_called()
 
     def test_later_commands_say_not_implemented(self):
         code, out, _ = self.call("dispatch")
