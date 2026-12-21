@@ -264,6 +264,49 @@ class Redaction(unittest.TestCase):
         text = "on 2026-12-19 we merged 12 PRs at 22:37:02 across 1200 lines"
         self.assertEqual(fb.redact(text), text)
 
+    def test_benign_numbers_and_shas_are_kept(self):
+        sha = "3f9c2a1b7d4e5f60718293a4b5c6d7e8f9012345"
+        cases = (
+            f"merged as {sha}",
+            f"commit {sha} broke it",
+            f"HEAD is `{sha}`",
+            f"pin actions/checkout@{sha}",
+            "started at 1797876863 and again at 1012345678",
+            "see PR #604 and issue 12345678901",
+            "bump to v2.3.2 then 10.12.345",
+            "serve on port 8080",
+            "short sha 3f9c2a1 is fine",
+        )
+        for text in cases:
+            with self.subTest(text=text):
+                self.assertEqual(fb.redact(text), text)
+
+    def test_sensitive_numbers_and_hex_still_masked(self):
+        sha = "3f9c2a1b7d4e5f60718293a4b5c6d7e8f9012345"
+        cases = (
+            ("value " + "ab" * 32 + " end", "ab" * 32),
+            ("sha256 " + "cd" * 32, "cd" * 32),
+            (f"token {sha}", sha),
+            ("token" + f"={sha}", sha),
+            (f"commit secret {sha}", sha),
+            (sha, sha),
+            ("+20 10 1234 5678", "1234 5678"),
+            ("0020 1012345678", "1012345678"),
+            ("01012345678", "01012345678"),
+            ("call 010-1234-5678", "1234-5678"),
+            ("+1 (555) 123-4567", "123-4567"),
+        )
+        for text, leaked in cases:
+            with self.subTest(text=text):
+                self.assertNotIn(leaked, fb.redact(text))
+
+    def test_shield_marker_in_input_cannot_restore_secrets(self):
+        sha = "3f9c2a1b7d4e5f60718293a4b5c6d7e8f9012345"
+        out = fb.redact(f"\x000\x00 commit {sha} and {'ef' * 20}")
+        self.assertIn(sha, out)
+        self.assertNotIn("ef" * 20, out)
+        self.assertNotIn("\x00", out)
+
     def test_ordinary_text_survives(self):
         text = "Please rename scripts/agent/feedback and keep PRs under 800 lines."
         self.assertEqual(fb.redact(text), text)

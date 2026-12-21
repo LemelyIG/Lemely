@@ -43,8 +43,19 @@ SYNTHETIC = (
 )
 SUBAGENT_KEYS = ("agent_id", "agent_type", "parent_session_id", "parentSessionId", "parentID")
 
-_RULES: tuple[tuple[re.Pattern[str], str], ...] = tuple(
-    (re.compile(pattern, flags), repl)
+# A full lowercase 40-hex git SHA is kept only right after a git word (commit, sha,
+# merge/merged as, HEAD, revert, cherry-pick, fixup; optionally then is/was/at) or "@".
+# It is shielded after the secret-keyword rules and before the hex/long-token rules,
+# so "token=<sha>" and bare 40-hex strings are still masked.
+_GIT_SHA = re.compile(
+    r"(?:\b(?i:commit|sha1?|merged?(?:\s+as)?|head|revert(?:ed|s)?|cherry-pick(?:ed)?|fixup)"
+    r"\b(?:\s+(?:is|was|at))?[\s:#=`'\"]{0,3}|@)([0-9a-f]{40})\b"
+)
+_GIT_SHA_SLOT = (None, "", 0)
+_SHIELD = "\x00"
+
+_RULES: tuple[tuple[re.Pattern[str] | None, str], ...] = tuple(
+    (None if pattern is None else re.compile(pattern, flags), repl)
     for pattern, repl, flags in (
         (
             r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)",
@@ -67,9 +78,13 @@ _RULES: tuple[tuple[re.Pattern[str], str], ...] = tuple(
             r"\1=[secret]",
             re.I,
         ),
-        # Phone numbers: international (+), North American, and Egyptian mobile.
+        _GIT_SHA_SLOT,
+        # Phone numbers. International form needs the leading "+"; North American needs
+        # separators; Egyptian mobile needs its trunk/country prefix (0, +20 or 0020) so
+        # bare 10-digit numbers such as unix timestamps are kept.
         (
-            r"(?<![\w.])(?:\+\d[\d\s().-]{8,}\d|\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}|0?1[0125]\d{8})(?![\w])",
+            r"(?<![\w.])(?:\+\d[\d\s().-]{8,}\d|\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}"
+            r"|(?:(?:\+|00)20[\s.-]?|0)1[0125](?:[\s.-]?\d){8})(?![\w])",
             "[phone]",
             0,
         ),
@@ -86,8 +101,22 @@ _RULES: tuple[tuple[re.Pattern[str], str], ...] = tuple(
 
 def redact(text: str) -> str:
     """Mask secrets, emails, tokens and the home-directory user; cap at MAX_TEXT chars."""
+    text = text.replace(_SHIELD, "")
+    kept: list[str] = []
+
+    def shield(match: re.Match[str]) -> str:
+        kept.append(match.group(1))
+        start, end = match.span(1)
+        whole = match.group(0)
+        offset = match.start()
+        return (
+            whole[: start - offset] + f"{_SHIELD}{len(kept) - 1}{_SHIELD}" + whole[end - offset :]
+        )
+
     for pattern, repl in _RULES:
-        text = pattern.sub(repl, text)
+        text = _GIT_SHA.sub(shield, text) if pattern is None else pattern.sub(repl, text)
+    for i, sha in enumerate(kept):
+        text = text.replace(f"{_SHIELD}{i}{_SHIELD}", sha, 1)
     return text[:MAX_TEXT]
 
 
