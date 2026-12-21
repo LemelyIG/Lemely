@@ -44,12 +44,16 @@ SYNTHETIC = (
 SUBAGENT_KEYS = ("agent_id", "agent_type", "parent_session_id", "parentSessionId", "parentID")
 
 # A full lowercase 40-hex git SHA is kept only right after a git word (commit, sha,
-# merge/merged as, HEAD, revert, cherry-pick, fixup; optionally then is/was/at) or "@".
-# It is shielded after the secret-keyword rules and before the hex/long-token rules,
-# so "token=<sha>" and bare 40-hex strings are still masked.
+# merge/merged as, HEAD, revert, cherry-pick, fixup; optionally then is/was/at) or in an
+# owner/repo@<sha> ref, and never within 20 chars after a secret keyword. It is shielded
+# after the secret-keyword rules and before the hex/long-token rules, so "token=<sha>",
+# "token sha <sha>", "git@<sha>" and bare 40-hex strings are still masked.
 _GIT_SHA = re.compile(
     r"(?:\b(?i:commit|sha1?|merged?(?:\s+as)?|head|revert(?:ed|s)?|cherry-pick(?:ed)?|fixup)"
-    r"\b(?:\s+(?:is|was|at))?[\s:#=`'\"]{0,3}|@)([0-9a-f]{40})\b"
+    r"\b(?:\s+(?:is|was|at))?[\s:#=`'\"]{0,3}|\b[\w.-]+/[\w.-]+@)([0-9a-f]{40})\b"
+)
+_SECRET_NEAR = re.compile(
+    r"secret|token|passw(?:or)?d|api[_ -]?key|authorization|credential|bearer", re.I
 )
 _GIT_SHA_SLOT = (None, "", 0)
 _SHIELD = "\x00"
@@ -105,6 +109,8 @@ def redact(text: str) -> str:
     kept: list[str] = []
 
     def shield(match: re.Match[str]) -> str:
+        if _SECRET_NEAR.search(match.string, max(0, match.start() - 20), match.start(1)):
+            return match.group(0)
         kept.append(match.group(1))
         start, end = match.span(1)
         whole = match.group(0)

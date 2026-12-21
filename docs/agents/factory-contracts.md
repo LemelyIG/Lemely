@@ -258,7 +258,7 @@ File `~/.local/share/lemely/feedback/events.jsonl` (dir 0700, file 0600), one JS
 | `agent`, `session_id`, `root_session_id`, `cwd` | str | as §2 |
 | `initiative` | str\|null | binding resolution |
 | `turn_index` | int | harness turn number |
-| `text` | str | the owner's typed turn, redacted (secrets/emails/tokens/phones masked; a 40-hex git SHA right after a git word such as commit, merged as or HEAD, or after `@`, is kept while other long hex is masked; phones need a `+`, separators, or an Egyptian 0/+20/0020 prefix, so timestamps and versions survive), ≤4,000 chars. Local and private; never copied into repo, DB, status or alerts |
+| `text` | str | the owner's typed turn, redacted (secrets/emails/tokens/phones masked; a 40-hex git SHA right after a git word such as commit, merged as or HEAD, or in an `owner/repo@<sha>` ref, and not near a secret keyword, is kept while other long hex is masked; phones need a `+`, separators, or an Egyptian 0/+20/0020 prefix, so timestamps and versions survive), ≤4,000 chars. Local and private; never copied into repo, DB, status or alerts |
 | `turn_class` | null | always `null` in `events.jsonl` (append-only); the nightly T0 classifier writes the class (`approval`\|`correction`\|`preference`\|`question`\|`new_task`\|`nudge`\|`other`) to `feedback_index` only |
 
 `feedback_index` (§3) mirrors ids and class only.

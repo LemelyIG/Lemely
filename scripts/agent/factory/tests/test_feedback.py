@@ -271,6 +271,7 @@ class Redaction(unittest.TestCase):
             f"commit {sha} broke it",
             f"HEAD is `{sha}`",
             f"pin actions/checkout@{sha}",
+            f"commit {sha} then commit {sha[::-1]}",
             "started at 1797876863 and again at 1012345678",
             "see PR #604 and issue 12345678901",
             "bump to v2.3.2 then 10.12.345",
@@ -289,6 +290,12 @@ class Redaction(unittest.TestCase):
             (f"token {sha}", sha),
             ("token" + f"={sha}", sha),
             (f"commit secret {sha}", sha),
+            (f"token sha {sha}", sha),
+            (f"my api key, commit {sha}", sha),
+            (f"Bearer HEAD {sha}", sha),
+            (f"secret @{sha}", sha),
+            (f"git@{sha}", sha),
+            (f"x @{sha}", sha),
             (sha, sha),
             ("+20 10 1234 5678", "1234 5678"),
             ("0020 1012345678", "1012345678"),
@@ -306,6 +313,7 @@ class Redaction(unittest.TestCase):
         self.assertIn(sha, out)
         self.assertNotIn("ef" * 20, out)
         self.assertNotIn("\x00", out)
+        self.assertEqual(fb.redact("\x000\x00"), "0")
 
     def test_ordinary_text_survives(self):
         text = "Please rename scripts/agent/feedback and keep PRs under 800 lines."
