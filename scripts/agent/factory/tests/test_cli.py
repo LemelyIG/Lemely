@@ -6,6 +6,7 @@ import os
 import sqlite3
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -137,7 +138,7 @@ class CliTest(unittest.TestCase):
         self.config('heartbeat_url = "https://hc-ping.com/t"\n[simplepush]\nkey = "k"\n')
         conn = db.connect()
         self.addCleanup(conn.close)
-        self.assertTrue(db.add_alert(conn, 1, "page", "needs_human", "s1"))
+        self.assertTrue(db.add_alert(conn, int(time.time()), "page", "needs_human", "s1"))
         conn.commit()
         calls = []
 
@@ -147,10 +148,60 @@ class CliTest(unittest.TestCase):
 
         with mock.patch.object(cli.alerts, "urllib_transport", transport):
             self.assertEqual(self.call("run", "--once")[0], 0)
-            self.assertEqual(cli.send_alerts(conn), 0)  # claimed once, not resent
+            self.assertEqual(cli.send_alerts(conn), 0)  # delivered once, not resent
         self.assertEqual(calls, [("GET", "hc-ping.com"), ("POST", "api.simplepush.io")])
         sent = conn.execute("SELECT channel, sent FROM alerts WHERE sent != 0").fetchall()
         self.assertEqual([tuple(r) for r in sent], [("simplepush", 1)])
+
+    def queued_page(self):
+        self.config('[simplepush]\nkey = "k"\n')
+        conn = db.connect()
+        self.addCleanup(conn.close)
+        db.add_alert(conn, 1000, "page", "blocked", "s1")
+        conn.commit()
+        return conn
+
+    def send_at(self, conn, now, ok):
+        calls = []
+
+        def transport(method, url, headers, body):
+            calls.append(method)
+            return ok
+
+        with (
+            mock.patch.object(cli.alerts, "urllib_transport", transport),
+            mock.patch.object(cli.time, "time", return_value=now),
+        ):
+            return cli.send_alerts(conn), len(calls)
+
+    def queue_state(self, conn):
+        return conn.execute("SELECT channel FROM alerts WHERE id = 1").fetchone()[0]
+
+    def test_failed_page_is_retried_after_backoff(self):
+        conn = self.queued_page()
+        self.assertEqual(self.send_at(conn, 1000, False), (0, 1))
+        self.assertIsNone(self.queue_state(conn))  # still queued
+        self.assertEqual(self.send_at(conn, 1299, True), (0, 0))  # inside the 5 min backoff
+        self.assertEqual(self.send_at(conn, 1300, True), (1, 1))
+        self.assertEqual(self.queue_state(conn), "queue_done")
+        self.assertEqual(self.send_at(conn, 1400, True), (0, 0))
+
+    def test_page_gives_up_after_max_attempts(self):
+        conn = self.queued_page()
+        for now in (1000, 1300, 2200, 5800):  # backoff 5, 15, 60 min
+            self.assertEqual(self.send_at(conn, now, False), (0, 1))
+        self.assertEqual(self.queue_state(conn), "queue_failed")
+        self.assertEqual(self.send_at(conn, 20000, True), (0, 0))
+
+    def test_config_error_leaves_the_page_queued(self):
+        conn = self.queued_page()
+        with (
+            mock.patch.object(cli.alerts, "build_channels", side_effect=OSError),
+            self.assertRaises(OSError),
+        ):
+            cli.send_alerts(conn)
+        self.assertIsNone(self.queue_state(conn))
+        self.assertEqual(self.send_at(conn, 1000, True), (1, 1))
 
     def test_run_without_config_makes_no_network_call(self):
         with mock.patch.object(cli.alerts, "urllib_transport") as transport:

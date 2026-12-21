@@ -273,7 +273,7 @@ Egress: the classifier is dry-run by default and sends nothing. With `--live` (o
 | `digest` | resumes done, PRs merged, stalls cleared, approvals pending | Slack + live-view PWA push; morning digest 08:00 Africa/Cairo |
 | `silent` | everything else | status.json only |
 
-Dedupe: one page per `(cause, session_id)` per 6 h (`alerts.dedupe_key`). Quiet hours 23:00–08:00 hold `digest`, never `page`.
+Dedupe: one page per `(cause, session_id)` per 6 h (`alerts.dedupe_key`). Quiet hours 23:00–08:00 hold `digest`, never `page`. `factoryd run` sends the page rows that resume queues (`channel` NULL) every tick, live even in dry-run and while STOP exists (pages only inform); a queued row stays queued until delivered, 4 failed attempts (backoff 5/15/60 min) or 6 h, then is marked `queue_done`, `queue_failed` or `queue_expired`.
 
 Payload (identical across channels; ids only, never repo or prompt text):
 

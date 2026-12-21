@@ -74,20 +74,57 @@ def send_alerts(conn: sqlite3.Connection) -> int:
     """Send alert rows queued by resume (channel NULL, sent 0); return how many were delivered.
 
     Pages are sent live even while resumes are dry-run (owner decision 2026-12-21): they only
-    inform. Each queued row is claimed once; a failed send is recorded (-1), not retried.
+    inform. A queued row stays queued until it is delivered, has used MAX_ATTEMPTS failed sends,
+    or is older than the 6 h dedupe window; `alerts._allowed` spaces the retries (5/15/60 min)
+    and rows skipped by the per-tick send budget are simply tried again next tick.
     """
     rows = conn.execute(
-        'SELECT id, ts, "class", cause, session_id FROM alerts '
+        "SELECT id, ts, cause, session_id FROM alerts "
         "WHERE channel IS NULL AND sent = 0 ORDER BY id LIMIT ?",
         (MAX_ALERTS,),
     ).fetchall()
     if not rows:
         return 0
-    conn.executemany("UPDATE alerts SET channel = 'queue' WHERE id = ?", [(r[0],) for r in rows])
-    conn.commit()
-    channels = alerts.build_channels(alert_config(), alerts.urllib_transport)
-    signals = [{"cause": cause, "ts": ts, "session_id": sid} for _, ts, _, cause, sid in rows]
-    return len(alerts.dispatch(signals, conn, channels, live=True))
+    channels = alerts.build_channels(alert_config(), alerts.urllib_transport)  # before any write
+    now = int(time.time())
+
+    def outcome(ts: int, cause: str, sid: str | None) -> str | None:
+        """Why the queued row is finished ('done', 'failed', 'expired'), or None if still due."""
+        key = alerts.classify({"cause": cause, "ts": ts, "session_id": sid}, now).dedupe_key
+        if conn.execute(
+            "SELECT 1 FROM alerts WHERE dedupe_key = ? AND sent = 1 AND ts >= ? LIMIT 1",
+            (key, ts),
+        ).fetchone():
+            return "done"
+        fails = conn.execute(
+            "SELECT COUNT(DISTINCT ts) FROM alerts WHERE dedupe_key = ? AND sent = -1 AND ts >= ?",
+            (key, ts),
+        ).fetchone()[0]
+        if fails >= alerts.MAX_ATTEMPTS:
+            return "failed"
+        return "expired" if now - ts > alerts.PAGE_DEDUPE_SECONDS else None
+
+    def retire() -> list[tuple[int, int, str, str | None]]:
+        """Mark finished rows `queue_<outcome>`; return the rows still due."""
+        due = []
+        for row_id, ts, cause, sid in rows:
+            done = outcome(ts, cause, sid)
+            if done:
+                conn.execute(
+                    "UPDATE alerts SET channel = ? WHERE id = ?", (f"queue_{done}", row_id)
+                )
+            else:
+                due.append((row_id, ts, cause, sid))
+        conn.commit()
+        return due
+
+    rows = retire()
+    signals = [{"cause": cause, "ts": ts, "session_id": sid} for _, ts, cause, sid in rows]
+    delivered = len(alerts.dispatch(signals, conn, channels, live=True, now=now))
+    pending = len(retire())
+    if delivered or pending:
+        logging.getLogger("factoryd").info("alerts: %d delivered, %d pending", delivered, pending)
+    return delivered
 
 
 def adapters_for_run() -> dict[str, resume.Adapter]:
