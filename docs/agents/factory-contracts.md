@@ -100,7 +100,7 @@ Existing hook config files that P1.3 extends: `.claude/settings.json`, `.codex/h
 | `decisions_shadow` | `id` PK, `ts` INT, `module` TEXT (`resume`\|`admit`), `record` TEXT (JSON, §10) | dry-run and shadow decisions |
 | `metrics_runs` | `id` PK, `ts` INT, `name` TEXT, `window_from` INT, `window_to` INT, `out_path` TEXT | P1.6 run log |
 | `feedback_index` | `event_id` TEXT PK, `ts` INT, `agent`, `session_id`, `turn_class` TEXT NULL, `classified_at` INT NULL | index over §8 file, no text |
-| `alerts` | `id` PK, `ts` INT, `class` TEXT, `cause` TEXT, `session_id`, `channel` TEXT, `dedupe_key` TEXT, `sent` INT | dedupe §9; `sent`: 1 delivered, 0 dry-run/held/stub, -1 failed live attempt (failed attempts count toward dedupe and the per-6 h attempt cap) |
+| `alerts` | `id` PK, `ts` INT, `class` TEXT, `cause` TEXT, `session_id`, `channel` TEXT, `dedupe_key` TEXT, `sent` INT | dedupe §9; `sent` and `channel` codes in §9 |
 
 Initiative lookup reuses `scripts/agent/recovery` binding resolution (flag → `LEMELY_AGENT_INITIATIVE` → binding → `ACTIVE` → index).
 
@@ -285,6 +285,46 @@ Payload (identical across channels; ids only, never repo or prompt text):
 Heartbeat: every 60 s `factoryd run` sends a GET to the off-host dead-man's-switch URL (Healthchecks.io check; Cloudflare Worker cron checks it), read from `~/.config/lemely/factory.toml` key `heartbeat_url` (0600, never in repo). Missing heartbeat pages via all paging channels from off-host. Channel credentials live only in that file, which must be mode 0600 and owned by the user.
 
 `factory.toml` keys: top-level `heartbeat_url`; `[simplepush] key` (the app API token); `[slack] webhook_url`; `[telegram] bot_token, chat_id`. Every configured URL must be `https` and its host allowlisted: `heartbeat_url` host is `hc-ping.com`, `*.workers.dev` or `*.lemelyig.com`; Slack, Telegram and Simplepush endpoints are fixed in code (`hooks.slack.com`, `api.telegram.org`, `api.simplepu.sh`). Anything else is refused. Digest text is counts and ids only, never free text. Sends have a ≤3 s timeout and a per-tick budget, and the heartbeat is independent of channel sends. Transport errors are never logged with the URL or token.
+
+`factory.toml` format (placeholders only; real values never in the repo):
+
+```toml
+heartbeat_url = "https://hc-ping.com/<check-uuid>"   # or https://<name>.workers.dev/… or https://<name>.lemelyig.com/…
+
+[simplepush]
+key = "<Simplepush app API token>"   # sent as the API-Token header to the v1 JSON API, priority 4
+
+[slack]
+webhook_url = "https://hooks.slack.com/services/<…>"
+
+[telegram]
+bot_token = "<digits>:<token>"
+chat_id = "<numeric id or @channel>"
+```
+
+- Path `~/.config/lemely/factory.toml`; `LEMELY_FACTORY_CONFIG` overrides it (tests, admit).
+- The file must be a regular file, mode exactly 0600 and owned by the current user; otherwise, or if it is not valid TOML, the factory runs unconfigured (no channels, no heartbeat) and never raises.
+- `heartbeat_url` and `webhook_url` must be `https`, port 443, with no embedded credentials; the heartbeat host is `hc-ping.com` exactly or ends in `.workers.dev` / `.lemelyig.com`; the Slack host is `hooks.slack.com`. Telegram `bot_token` and `chat_id` must match fixed patterns. A section that fails validation is skipped; the others still work.
+- Simplepush posts JSON (`title`, `content`, `priority: 4`) to `https://api.simplepu.sh/v1/notifications/json`. Telegram posts to `api.telegram.org/bot<token>/sendMessage`. Redirects are never followed.
+
+`alerts.sent` codes:
+
+| `sent` | Meaning |
+|---|---|
+| 1 | delivered on that channel; for `held` rows, covered by a delivered morning digest |
+| 0 | pending: queued by resume (`channel` NULL), dry-run, held overnight (`held`) or stub (`pwa_push_stub`) |
+| -1 | failed live attempt (counts toward the 5/15/60 min backoff and the 4-per-6 h attempt cap) |
+
+`alerts.channel` values:
+
+| `channel` | Meaning |
+|---|---|
+| NULL | page queued by resume, picked up by `factoryd run` (`send_alerts`) |
+| `simplepush`, `telegram`, `slack` | one send attempt on that channel |
+| `pwa_push_stub` | PWA push stub recorded (nothing delivered, `sent` 0) |
+| `none` | no channel was available (dry-run: `sent` 0; live: `sent` -1) |
+| `held` | digest event held by quiet hours; folded into the next morning digest. At most 50 are listed per digest (`held`); `held_more` counts the rest, which stay `sent` 0 for the following digest |
+| `queue_done`, `queue_failed`, `queue_expired`, `queue_skipped` | retired queue row: delivered, 4 failed attempts, older than 6 h, or not a page cause |
 
 ## 10. Admission shadow record (P1.9)
 

@@ -628,14 +628,18 @@ def dispatch_payload(
     return out
 
 
-def held_events(conn: sqlite3.Connection) -> list[dict[str, str | None]]:
-    """Digest events held overnight (cause + session id only), oldest first, capped."""
+def held_events(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    """Digest events held overnight, oldest first, capped at MAX_HELD_IN_DIGEST.
+
+    Each is ``{"id", "cause", "session_id"}``; ``id`` is the alerts row id for ``flush_held``
+    and is never copied into the digest.
+    """
     rows = conn.execute(
-        "SELECT cause, session_id FROM alerts WHERE channel = 'held' AND sent = 0 "
+        "SELECT id, cause, session_id FROM alerts WHERE channel = 'held' AND sent = 0 "
         "ORDER BY id LIMIT ?",
         (MAX_HELD_IN_DIGEST,),
     )
-    return [{"cause": r[0], "session_id": r[1]} for r in rows]
+    return [{"id": r[0], "cause": r[1], "session_id": r[2]} for r in rows]
 
 
 def held_count(conn: sqlite3.Connection) -> int:
@@ -643,11 +647,25 @@ def held_count(conn: sqlite3.Connection) -> int:
     return int(row[0])
 
 
-def flush_held(conn: sqlite3.Connection) -> int:
-    """Mark held digest rows as covered by a delivered morning digest; return how many."""
-    cur = conn.execute("UPDATE alerts SET sent = 1 WHERE channel = 'held' AND sent = 0")
+def flush_held(conn: sqlite3.Connection, ids: Iterable[int] | None = None) -> int:
+    """Mark held digest rows as covered by a delivered morning digest; return how many.
+
+    With ``ids``, only those rows (the ones the digest listed); the rest stay held for the
+    next digest. Without, every held row.
+    """
+    if ids is None:
+        cur = conn.execute("UPDATE alerts SET sent = 1 WHERE channel = 'held' AND sent = 0")
+        conn.commit()
+        return cur.rowcount
+    count = 0
+    for row_id in ids:
+        cur = conn.execute(
+            "UPDATE alerts SET sent = 1 WHERE id = ? AND channel = 'held' AND sent = 0",
+            (row_id,),
+        )
+        count += cur.rowcount
     conn.commit()
-    return cur.rowcount
+    return count
 
 
 def send_morning_digest(
@@ -658,11 +676,16 @@ def send_morning_digest(
     live: bool = False,
     now: int | None = None,
 ) -> list[tuple[str, dict[str, Any]]]:
-    """Build the digest (folding in held overnight events), send it, flush held on delivery."""
-    digest = build_digest(status, since_epoch, held_events(conn))
+    """Build the digest (folding in held overnight events), send it, flush held on delivery.
+
+    Only the held rows listed in the delivered digest are flushed; any beyond
+    MAX_HELD_IN_DIGEST stay held and are counted in ``held_more`` until a later digest.
+    """
+    held = held_events(conn)
+    digest = build_digest(status, since_epoch, held, held_total=held_count(conn))
     out = dispatch_payload(digest, conn, channels, live=live, now=now)
     if live and out:
-        flush_held(conn)
+        flush_held(conn, [h["id"] for h in held])
     return out
 
 
@@ -688,11 +711,14 @@ def build_digest(
     status: Mapping[str, Any],
     since_epoch: int,
     held: Sequence[Mapping[str, Any]] = (),
+    held_total: int | None = None,
 ) -> dict[str, Any]:
     """Short ids-only digest from the contract section 7 status.json structure.
 
     Free text from status.json (headline, titles, feed text) is never copied; the headline is
     rebuilt from counts. ``held`` is ``held_events(conn)``: overnight cause + session ids.
+    ``held_total`` is ``held_count(conn)``; ``held_more`` is how many are still held beyond
+    the ones listed (they go into a later digest).
     """
     health = status.get("health") if isinstance(status.get("health"), Mapping) else {}
     ts = _parse_ts(status.get("generated_at"), int(time.time()))
@@ -727,13 +753,14 @@ def build_digest(
         for h in held
         if isinstance(h, Mapping)
     ][:MAX_HELD_IN_DIGEST]
+    total = max(_int(held_total), len(held_ids))
     stalled, breakers = _int(health.get("stalled_lanes")), _int(health.get("breakers_tripped"))
     return {
         "v": 1,
         "class": "digest",
         "cause": "morning_digest",
         "ts": _iso(ts),
-        "headline": _counts_headline(len(waiting), len(prs), stalled, breakers, len(held_ids)),
+        "headline": _counts_headline(len(waiting), len(prs), stalled, breakers, total),
         "waiting_on_you": waiting,
         "prs": prs,
         "health": {
@@ -744,5 +771,6 @@ def build_digest(
         },
         "feed_events": feed,
         "held": held_ids,
+        "held_more": total - len(held_ids),
         "action": "factoryd status",
     }
