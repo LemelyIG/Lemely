@@ -3,6 +3,16 @@ import { execFile } from "node:child_process";
 
 const HOOK_TIMEOUT_MS = 550_000;
 
+// OpenCode 2.3.2 ends a turn with session.execution.succeeded (no session.idle on the bus);
+// failed and interrupted turns are never continued. session.idle/session.error are the
+// pre-2.3 equivalents.
+const DONE = new Set(["session.execution.succeeded", "session.idle"]);
+const FAILED = new Set(["session.execution.failed", "session.execution.interrupted", "session.error"]);
+
+// Tag every continuation so the feedback plugin (and any other reader) knows it is not
+// owner-typed input.
+export const CONTINUATION_METADATA = Object.freeze({ lemely: { source: "stop-hook" } });
+
 export function readStop(root, payload) {
   return new Promise((resolve) => {
     const child = execFile(
@@ -23,12 +33,13 @@ export function readStop(root, payload) {
 }
 
 export async function startStop(ctx, decide) {
-  if (typeof ctx?.event?.subscribe !== "function" || typeof ctx?.client?.session?.prompt !== "function") return;
+  const session = ctx?.session;
+  if (typeof ctx?.event?.subscribe !== "function" || typeof session?.prompt !== "function") return;
   const location = ctx.location;
   const continued = new Map();
   const pending = new Map();
-  const errored = new Set();
-  async function stop(sessionID, directory, workspace, active) {
+  const failed = new Set();
+  async function stop(sessionID, directory, active) {
     if (pending.has(sessionID)) return;
     const token = Symbol();
     pending.set(sessionID, token);
@@ -40,10 +51,9 @@ export async function startStop(ctx, decide) {
       const clearOnError = () => {
         if (continued.get(sessionID) === token) continued.delete(sessionID);
       };
-      // Keep draining the bus while the SDK waits on the next model turn.
-      void Promise.resolve(ctx.client.session.prompt({
-        sessionID, directory, workspace, parts: [{ type: "text", text: message }],
-      })).then((result) => { if (result?.error) clearOnError(); }, clearOnError);
+      // Keep draining the bus while the next model turn runs.
+      void Promise.resolve(session.prompt({ sessionID, text: message, metadata: CONTINUATION_METADATA }))
+        .then((result) => { if (result?.error) clearOnError(); }, clearOnError);
     } catch {
       if (continued.get(sessionID) === token) continued.delete(sessionID);
     } finally {
@@ -59,14 +69,14 @@ export async function startStop(ctx, decide) {
       const sessionID = fields?.sessionID;
       const directory = event?.location?.directory ?? fields?.directory ?? location?.directory;
       if (typeof sessionID !== "string" || typeof directory !== "string") continue;
-      if (event.type === "session.error") {
-        // The existing spool listener records both error and its subsequent idle.
+      if (FAILED.has(event.type)) {
         pending.delete(sessionID);
         continued.delete(sessionID);
-        errored.add(sessionID);
-      } else if (event.type === "session.idle" && !errored.delete(sessionID)) {
+        // Pre-2.3 session.error is followed by its own session.idle; skip that one.
+        if (event.type === "session.error") failed.add(sessionID);
+      } else if (DONE.has(event.type) && !failed.delete(sessionID)) {
         const active = continued.delete(sessionID);
-        void stop(sessionID, directory, location?.workspaceID, active);
+        void stop(sessionID, directory, active);
       }
     }
   } catch {}
