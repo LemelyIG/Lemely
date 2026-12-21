@@ -149,7 +149,7 @@ class CliTest(unittest.TestCase):
         with mock.patch.object(cli.alerts, "urllib_transport", transport):
             self.assertEqual(self.call("run", "--once")[0], 0)
             self.assertEqual(cli.send_alerts(conn), 0)  # delivered once, not resent
-        self.assertEqual(calls, [("GET", "hc-ping.com"), ("POST", "api.simplepush.io")])
+        self.assertEqual(calls, [("GET", "hc-ping.com"), ("POST", "api.simplepu.sh")])
         sent = conn.execute("SELECT channel, sent FROM alerts WHERE sent != 0").fetchall()
         self.assertEqual([tuple(r) for r in sent], [("simplepush", 1)])
 

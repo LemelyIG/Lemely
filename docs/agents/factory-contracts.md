@@ -284,7 +284,7 @@ Payload (identical across channels; ids only, never repo or prompt text):
 
 Heartbeat: every 60 s `factoryd run` sends a GET to the off-host dead-man's-switch URL (Healthchecks.io check; Cloudflare Worker cron checks it), read from `~/.config/lemely/factory.toml` key `heartbeat_url` (0600, never in repo). Missing heartbeat pages via all paging channels from off-host. Channel credentials live only in that file, which must be mode 0600 and owned by the user.
 
-`factory.toml` keys: top-level `heartbeat_url`; `[simplepush] key`; `[slack] webhook_url`; `[telegram] bot_token, chat_id`. Every configured URL must be `https` and its host allowlisted: `heartbeat_url` host is `hc-ping.com`, `*.workers.dev` or `*.lemelyig.com`; Slack, Telegram and Simplepush endpoints are fixed in code (`hooks.slack.com`, `api.telegram.org`, `api.simplepush.io`). Anything else is refused. Digest text is counts and ids only, never free text. Sends have a ≤3 s timeout and a per-tick budget, and the heartbeat is independent of channel sends. Transport errors are never logged with the URL or token.
+`factory.toml` keys: top-level `heartbeat_url`; `[simplepush] key` (the app API token); `[slack] webhook_url`; `[telegram] bot_token, chat_id`. Every configured URL must be `https` and its host allowlisted: `heartbeat_url` host is `hc-ping.com`, `*.workers.dev` or `*.lemelyig.com`; Slack, Telegram and Simplepush endpoints are fixed in code (`hooks.slack.com`, `api.telegram.org`, `api.simplepu.sh`). Anything else is refused. Digest text is counts and ids only, never free text. Sends have a ≤3 s timeout and a per-tick budget, and the heartbeat is independent of channel sends. Transport errors are never logged with the URL or token.
 
 ## 10. Admission shadow record (P1.9)
 

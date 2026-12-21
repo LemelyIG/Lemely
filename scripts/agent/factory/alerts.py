@@ -297,22 +297,27 @@ class Simplepush:
     """Urgent phone push (page channel)."""
 
     name = "simplepush"
-    URL = "https://api.simplepush.io/send"
+    URL = "https://api.simplepu.sh/v1/notifications/json"
 
     def __init__(self, creds: Mapping[str, Any], transport: Transport = urllib_transport) -> None:
-        self._key = _str(creds, "key")
+        self._token = _str(creds, "key")
         self._transport = transport
 
     def send(self, payload: Mapping[str, Any]) -> bool:
-        if not self._key:
+        if not self._token:
             return False
-        fields = {
-            "key": self._key,
-            "title": f"factory {payload.get('cause')}",
-            "msg": format_text(payload),
-            "event": "urgent",
-        }
-        return _post_form(self._transport, self.URL, fields)
+        headers = {"API-Token": self._token, "Content-Type": "application/json"}
+        body = json.dumps(
+            {
+                "title": f"factory {payload.get('cause')}",
+                "content": format_text(payload),
+                "priority": 4,
+            }
+        ).encode()
+        try:
+            return bool(self._transport("POST", self.URL, headers, body))
+        except Exception:
+            return False
 
 
 class SlackWebhook:

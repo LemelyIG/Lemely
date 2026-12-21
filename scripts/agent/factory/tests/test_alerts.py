@@ -1,6 +1,6 @@
 """Tests for factory.alerts. No network: every transport is a fake."""
 
-# ruff: noqa: ANN001, ANN002, ANN201, ANN202, RUF059
+# ruff: noqa: ANN001, ANN002, ANN201, ANN202
 
 from __future__ import annotations
 
@@ -339,11 +339,16 @@ class ChannelTests(unittest.TestCase):
         self.assertTrue(ch.send(self.payload))
         method, url, headers, body = t.calls[0]
         self.assertEqual(method, "POST")
-        self.assertIn("simplepush.io", url)
-        self.assertIn(b"key=KEY123", body)
-        self.assertIn(b"event=urgent", body)
-        self.assertNotIn(SID.encode(), b"")  # sanity
-        self.assertIn(b"blocked", body)
+        self.assertEqual(url, "https://api.simplepu.sh/v1/notifications/json")
+        self.assertEqual(headers, {"API-Token": "KEY123", "Content-Type": "application/json"})
+        self.assertEqual(
+            json.loads(body),
+            {
+                "title": "factory blocked",
+                "content": alerts.format_text(self.payload),
+                "priority": 4,
+            },
+        )
 
     def test_slack_request_is_json_with_payload_text(self) -> None:
         t = FakeTransport()
