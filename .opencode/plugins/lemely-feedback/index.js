@@ -5,10 +5,18 @@
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
+// OpenCode 2.3 calls the `prompt` hook with
+// `{sessionID, messageID, prompt: {text, files}, delivery}`; older shapes carried the
+// text directly or as message parts.
 export function promptText(event) {
   if (!event || event.synthetic) return undefined;
-  if (typeof event.text === "string") return event.text;
-  if (typeof event.prompt === "string") return event.prompt;
+  const prompt = event.prompt;
+  if (prompt && typeof prompt === "object") {
+    if (prompt.synthetic) return undefined;
+    return typeof prompt.text === "string" && prompt.text ? prompt.text : undefined;
+  }
+  if (typeof event.text === "string") return event.text || undefined;
+  if (typeof prompt === "string") return prompt || undefined;
   const parts = Array.isArray(event.parts) ? event.parts : [];
   const text = parts
     .filter((part) => part?.type === "text" && !part.synthetic)
@@ -23,6 +31,15 @@ export function payloadFor(event, ctx, cwd) {
   if (!text || typeof session !== "string" || !session) return undefined;
   if (event?.parentID || ctx?.session?.parentID) return undefined; // subagent session
   return { sessionID: session, text, cwd, type: "prompt" };
+}
+
+// The hook event has no parentID: subagent prompts fire it too. Look the session up
+// and forward only when it is a root session; any lookup failure forwards nothing.
+export async function isRootSession(ctx, sessionID) {
+  const get = ctx?.session?.get;
+  if (typeof get !== "function") return false;
+  const info = await get.call(ctx.session, { sessionID });
+  return Boolean(info) && typeof info === "object" && !info.parentID;
 }
 
 function send(root, payload) {
@@ -49,7 +66,12 @@ export function createFeedbackPlugin({ root, forward = send, cwd = process.cwd()
       await hook.call(ctx.session, "prompt", (event) => {
         try {
           const payload = payloadFor(event, context, cwd);
-          if (payload) forward(root, payload);
+          if (!payload) return;
+          isRootSession(context, payload.sessionID)
+            .then((owner) => {
+              if (owner) forward(root, payload);
+            })
+            .catch(() => {});
         } catch {
           // never disturb the session
         }
