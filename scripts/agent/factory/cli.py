@@ -21,7 +21,6 @@ if TYPE_CHECKING:
 
 TICK_SECONDS = 60
 MAX_INGEST = 200  # per tick; a stale spool burst drains over several ticks
-MAX_ALERTS = 20  # queued alert rows sent per tick
 LATER = {"status": "P1.8", "admit": "P1.9", "dispatch": "Phase 3"}
 
 
@@ -78,10 +77,10 @@ def send_alerts(conn: sqlite3.Connection) -> int:
     or is older than the 6 h dedupe window; `alerts._allowed` spaces the retries (5/15/60 min)
     and rows skipped by the per-tick send budget are simply tried again next tick.
     """
+    # No LIMIT: rows backing off must not starve new pages; the 6 h expiry bounds the queue.
     rows = conn.execute(
         "SELECT id, ts, cause, session_id FROM alerts "
-        "WHERE channel IS NULL AND sent = 0 ORDER BY id LIMIT ?",
-        (MAX_ALERTS,),
+        "WHERE channel IS NULL AND sent = 0 ORDER BY id",
     ).fetchall()
     if not rows:
         return 0
@@ -89,11 +88,14 @@ def send_alerts(conn: sqlite3.Connection) -> int:
     now = int(time.time())
 
     def outcome(ts: int, cause: str, sid: str | None) -> str | None:
-        """Why the queued row is finished ('done', 'failed', 'expired'), or None if still due."""
-        key = alerts.classify({"cause": cause, "ts": ts, "session_id": sid}, now).dedupe_key
+        """Why the queued row is finished (done/failed/expired/skipped), or None if still due."""
+        alert = alerts.classify({"cause": cause, "ts": ts, "session_id": sid}, now)
+        if alert.klass != "page":
+            return "skipped"
+        key = alert.dedupe_key
         if conn.execute(
             "SELECT 1 FROM alerts WHERE dedupe_key = ? AND sent = 1 AND ts >= ? LIMIT 1",
-            (key, ts),
+            (key, min(ts, now - alerts.PAGE_DEDUPE_SECONDS)),
         ).fetchone():
             return "done"
         fails = conn.execute(

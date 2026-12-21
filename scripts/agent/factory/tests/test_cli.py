@@ -193,6 +193,28 @@ class CliTest(unittest.TestCase):
         self.assertEqual(self.queue_state(conn), "queue_failed")
         self.assertEqual(self.send_at(conn, 20000, True), (0, 0))
 
+    def test_backing_off_rows_do_not_starve_new_pages(self):
+        conn = self.queued_page()
+        self.send_at(conn, 1000, False)  # s1 now backing off
+        for i in range(25):
+            db.add_alert(conn, 1001 + i, "page", "blocked", f"old{i}")
+        conn.commit()
+        self.send_at(conn, 1030, False)  # all fail, all backing off
+        db.add_alert(conn, 1040, "page", "needs_human", "new")
+        conn.commit()
+        self.send_at(conn, 1050, True)
+        row = conn.execute("SELECT channel FROM alerts WHERE session_id = 'new' AND sent = 0")
+        self.assertEqual(row.fetchone()[0], "queue_done")
+
+    def test_non_page_cause_is_retired_at_once(self):
+        self.config('[simplepush]\nkey = "k"\n')
+        conn = db.connect()
+        self.addCleanup(conn.close)
+        db.add_alert(conn, 1000, "page", "resume_done", "s1")
+        conn.commit()
+        self.assertEqual(self.send_at(conn, 1000, True)[1], 0)
+        self.assertEqual(self.queue_state(conn), "queue_skipped")
+
     def test_config_error_leaves_the_page_queued(self):
         conn = self.queued_page()
         with (
