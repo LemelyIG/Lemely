@@ -25,6 +25,10 @@ GATE_MESSAGE = "The lane gate failed. Fix the failures, then run the gate again.
 KEEP_GOING_MESSAGE = "Continue with the next step recorded in STATE.md."
 COMPOUND_MESSAGE = "Record any reusable lesson per the compound step, then stop."
 GATE_TIMEOUT = 530
+# A pending `continued` flag older than this is stale (e.g. the continuation was cancelled
+# before reaching the database); expiring treats the next stop as human, which fails safe.
+CONTINUED_TTL = 20 * 60
+RETRY, FINAL = 1, 2  # `continued` kinds: keep-going/gate retry vs. compound final message
 NEXT_STEP = re.compile(r"^#{1,6}[ \t]+Next step[ \t]*\r?$", re.MULTILINE | re.IGNORECASE)
 HEADING = re.compile(r"^#{1,6}[ \t]+", re.MULTILINE)
 
@@ -160,13 +164,18 @@ def _decide(
     continuation flag is set. A stop after a human-driven turn resets the breaker.
     """
     now = int(time.time())
-    automated = active or db.get_budget(conn, scope, "continued") is not None
+    pending = db.get_budget(conn, scope, "continued")
+    if pending is not None and (pending[1] or 0) < now - CONTINUED_TTL:
+        pending = None
     db.reset_budget(conn, scope, "continued")
+    # A stop after the compound (final) message is a normal finish, never a stuck loop.
+    automated = (active or pending is not None) and (pending is None or pending[0] != FINAL)
     message, noprogress = _rules(
         conn, agent, session, scope, state, progress, gate, gate_failed, compound, automated, now
     )
     if message:
-        db.save_budget(conn, scope, "continued", 1, now)
+        kind = FINAL if message == COMPOUND_MESSAGE else RETRY
+        db.save_budget(conn, scope, "continued", kind, now)
     return message, noprogress
 
 
@@ -188,7 +197,8 @@ def _rules(
     elif gate_failed:
         # Counters bound native re-entry: three gate blocks, then one noprogress stop,
         # per failing tree; a new failing tree starts its own three retries.
-        if db.get_budget(conn, scope, "gate_fail_sig") != (1, gate):
+        # A human-driven stop also starts a fresh window: only automated stops advance the cap.
+        if not automated or db.get_budget(conn, scope, "gate_fail_sig") != (1, gate):
             db.reset_budget(conn, scope, "gate_retry")
         db.save_budget(conn, scope, "gate_fail_sig", 1, gate)
         retries = db.bump_budget(conn, scope, "gate_retry", now)

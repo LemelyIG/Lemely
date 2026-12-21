@@ -339,6 +339,69 @@ class StopHookTest(unittest.TestCase):
         self.assertEqual(self.raw("agy", '{"conversationId": "test-session"}'), "")
 
 
+class DecideTest(unittest.TestCase):
+    """Drive `_decide` directly for sequences the CLI fixture cannot reach."""
+
+    def setUp(self) -> None:
+        from scripts.agent.factory import stophook
+
+        temporary = TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.conn = db.connect(Path(temporary.name) / "test.db")
+        self.addCleanup(self.conn.close)
+        self.stophook = stophook
+        self.state = Path(temporary.name) / "test-initiative" / "STATE.md"
+
+    def decide(
+        self, progress: int, *, active: bool = False, compound: bool = True, gate: int | None = None
+    ) -> tuple[str | None, bool]:
+        with db.txn(self.conn):
+            return self.stophook._decide(
+                self.conn,
+                "claude",
+                "test-session",
+                "test-scope",
+                self.state,
+                progress,
+                gate,
+                gate is not None,
+                compound,
+                active,
+            )
+
+    def test_human_stop_on_failing_tree_never_caps_gate_retry(self) -> None:
+        gate = self.stophook.GATE_MESSAGE
+        self.assertEqual(self.decide(1, gate=7), (gate, False))
+        for _ in range(2):
+            self.assertEqual(self.decide(1, gate=7, active=True), (gate, False))
+        for _ in range(4):  # human stops on the same failing tree: fresh window, no page
+            # The continuation ended without a stop (cancelled), then a human turn followed.
+            db.reset_budget(self.conn, "test-scope", "continued")
+            self.assertEqual(self.decide(1, gate=7), (gate, False))
+        for _ in range(2):
+            self.assertEqual(self.decide(1, gate=7, active=True), (gate, False))
+        self.assertEqual(self.decide(1, gate=7, active=True), (None, True))
+        self.assertEqual(self.decide(1, gate=7, active=True), (None, False))
+
+    def test_stop_after_compound_message_does_not_count(self) -> None:
+        self.assertEqual(self.decide(1, compound=False), (None, False))
+        self.assertEqual(self.decide(2), (self.stophook.KEEP_GOING_MESSAGE, False))
+        self.assertEqual(self.decide(2, active=True), (self.stophook.COMPOUND_MESSAGE, False))
+        self.assertEqual(self.decide(2, active=True), (None, False))
+        self.assertEqual(self.decide(2), (None, False))
+
+    def test_stale_continued_flag_expires(self) -> None:
+        self.assertEqual(self.decide(1, compound=False), (None, False))
+        self.assertEqual(self.decide(2, compound=False), (self.stophook.KEEP_GOING_MESSAGE, False))
+        self.assertEqual(self.decide(2, active=True, compound=False), (None, False))
+        message = self.stophook.GATE_MESSAGE
+        self.assertEqual(self.decide(2, active=True, compound=False, gate=9), (message, False))
+        # The continuation is cancelled before reaching the database; the flag goes stale.
+        old = int(time.time()) - self.stophook.CONTINUED_TTL - 1
+        self.conn.execute("UPDATE budgets SET window_start=? WHERE kind='continued'", (old,))
+        self.assertEqual(self.decide(2, compound=False), (None, False))
+
+
 class BudgetHelpersTest(unittest.TestCase):
     def test_bump_preserves_window_and_reset_is_idempotent(self) -> None:
         with (
