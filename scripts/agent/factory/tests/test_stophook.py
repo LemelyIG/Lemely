@@ -247,9 +247,15 @@ class StopHookTest(unittest.TestCase):
         self.addCleanup(setattr, stophook, "GATE_TIMEOUT", original)
         with self.assertRaises(subprocess.TimeoutExpired):
             stophook._run_gate(script, self.root)
-        stat = Path(f"/proc/{int(pidfile.read_text())}/stat")
+        pid = pidfile.read_text().strip() if pidfile.exists() else ""
+        if not pid:  # killed before the child was even forked: nothing left to survive
+            return
+        stat = Path(f"/proc/{int(pid)}/stat")
         for _ in range(100):
-            if not stat.exists() or stat.read_text().rsplit(")", 1)[1].split()[0] == "Z":
+            try:  # the child may exit between checks: a vanished /proc entry means dead
+                if stat.read_text().rsplit(")", 1)[1].split()[0] == "Z":
+                    break
+            except (FileNotFoundError, ProcessLookupError):
                 break
             time.sleep(0.02)
         else:

@@ -271,6 +271,11 @@ jobs:
       - name: pre-commit
         run: pre-commit run --all-files --show-diff-on-failure
 
+      # Agent factory (scripts/agent/factory) is stdlib-only and outside the
+      # pytest tree; about 15 s, so it rides this job rather than adding one.
+      - name: Factory tests
+        run: python -W default -m unittest discover -s scripts/agent/factory/tests -t .
+
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
