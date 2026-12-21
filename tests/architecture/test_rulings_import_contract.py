@@ -13,12 +13,11 @@ guarantee without a test noticing.
 
 from __future__ import annotations
 
-import shutil
 import subprocess
 import sys
 from pathlib import Path
 
-from tests.architecture.lint_imports_lock import lint_imports_lock
+from tests.architecture.lint_imports_lock import lint_imports_lock, lint_imports_on_copy
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _SCRATCH_MODULE = _REPO_ROOT / "lemely" / "labelling" / "_scratch_rulings_violation.py"
@@ -66,32 +65,19 @@ def test_a_deliberate_violation_is_caught_and_the_real_package_stays_clean(tmp_p
 
 
 def _plant_lint_and_clean(tmp_path: Path) -> None:
-    # Defensive: a prior crashed run of this test may have left the scratch
-    # module behind (lint-imports does static analysis of the installed
-    # package tree and cannot be pointed at a tmp_path copy of it).
-    _SCRATCH_MODULE.unlink(missing_ok=True)
-
-    staged = tmp_path / "_scratch_rulings_violation.py"
-    staged.write_text(_SCRATCH_MODULE_SOURCE, encoding="utf-8")
-    shutil.move(str(staged), str(_SCRATCH_MODULE))
-    try:
-        dirty_result = subprocess.run(
-            [_lint_imports_command()],
-            capture_output=True,
-            text=True,
-            check=False,
-            cwd=_REPO_ROOT,
-        )
-        assert dirty_result.returncode != 0, (
-            "expected lint-imports to fail on a deliberate rulings-module -> "
-            f"correction-pipeline import, got:\n{dirty_result.stdout}\n{dirty_result.stderr}"
-        )
-        assert (
-            "lemely.labelling._scratch_rulings_violation -> lemely.core.correction"
-            in dirty_result.stdout
-        )
-    finally:
-        _SCRATCH_MODULE.unlink(missing_ok=True)
+    # Planted into a tmp_path copy of lemely/, never the real tree, so source
+    # scans elsewhere in the suite cannot race this file.
+    dirty_result = lint_imports_on_copy(
+        tmp_path, "labelling/_scratch_rulings_violation.py", _SCRATCH_MODULE_SOURCE
+    )
+    assert dirty_result.returncode != 0, (
+        "expected lint-imports to fail on a deliberate rulings-module -> "
+        f"correction-pipeline import, got:\n{dirty_result.stdout}\n{dirty_result.stderr}"
+    )
+    assert (
+        "lemely.labelling._scratch_rulings_violation -> lemely.core.correction"
+        in dirty_result.stdout
+    )
 
     assert not _SCRATCH_MODULE.exists()
     clean_result = subprocess.run(
