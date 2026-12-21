@@ -264,7 +264,7 @@ def _recent(conn: sqlite3.Connection, s: SessionRow, now: int) -> int:
     ).fetchone()[0]
 
 
-def compute_sig(s: SessionRow) -> str | None:
+def compute_sig(s: SessionRow, *, state_path: Path | None = None) -> str | None:
     """Progress signature: git HEAD + STATE.md mtime (+ PR head when P1.8 supplies one).
 
     None when it cannot be known (not a git checkout): the breaker then stays out of the way.
@@ -281,7 +281,9 @@ def compute_sig(s: SessionRow) -> str | None:
         return None
     if head.returncode != 0 or not head.stdout.strip():
         return None
-    state = Path(s.cwd or ".") / ".superpowers/sdd" / (s.initiative or "-") / "STATE.md"
+    state = (
+        state_path or Path(s.cwd or ".") / ".superpowers/sdd" / (s.initiative or "-") / "STATE.md"
+    )
     try:
         mtime = str(state.stat().st_mtime_ns)
     except OSError:

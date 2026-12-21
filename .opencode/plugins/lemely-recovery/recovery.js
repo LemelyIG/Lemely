@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import { startSpool } from "./spool.js";
+import { readStop, startStop } from "./stop.js";
 
 const TIMEOUT_MS = 5000;
 const MAX_BUFFER = 1024 * 1024;
@@ -54,6 +55,7 @@ export function createRecoveryPlugin({ root, command }) {
       context = ctx;
       // Write-only recovery spool: session.error and idle-after-error (spool.js).
       startSpool(ctx);
+      void startStop(ctx, (payload) => readStop(root, payload));
       const hook = ctx?.session?.hook;
       if (typeof hook !== "function") return;
       await hook.call(ctx.session, "context", inject);

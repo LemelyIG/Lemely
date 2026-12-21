@@ -845,6 +845,8 @@ def parse_args() -> argparse.Namespace:
     native = commands.add_parser("hook", help="return a native context hook response")
     native.add_argument("agent", choices=AGENTS)
     native.add_argument("event", nargs="?")
+    stop = commands.add_parser("stop-hook", help="handle native Stop decisions")
+    stop.add_argument("agent", choices=AGENTS)
     for name in ("quota", "resume", "run", "cancel", "timed-resume"):
         cmd = commands.add_parser(name)
         cmd.add_argument("agent", choices=AGENTS)
@@ -883,6 +885,10 @@ def main() -> int:
     args = parse_args()
     cwd = Path.cwd()
     try:
+        if args.command == "stop-hook":
+            from factory import stophook
+
+            return stophook.main(args.agent, cwd, args.initiative, worktree_roots, state_path)
         if args.command == "hook":
             payload = json.load(sys.stdin)
             if not isinstance(payload, dict):
