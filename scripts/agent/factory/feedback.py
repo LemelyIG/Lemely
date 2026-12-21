@@ -40,6 +40,13 @@ SYNTHETIC = (
     "[request interrupted",
     "caveat: the messages below",
     "this session is being continued from a previous conversation",
+    # Lemely's own continuations (stophook.*_MESSAGE, resume.TEMPLATES); kept in sync by tests.
+    "the lane gate failed. fix the failures, then run the gate again.",
+    "continue with the next step recorded in state.md.",
+    "record any reusable lesson per the compound step, then stop.",
+    "recovery resume after ",
+    "continue the interrupted turn. reconcile first",
+    "new session continuing initiative ",
 )
 SUBAGENT_KEYS = ("agent_id", "agent_type", "parent_session_id", "parentSessionId", "parentID")
 

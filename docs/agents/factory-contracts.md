@@ -248,7 +248,9 @@ Optional display fields (additive, `v` stays `1`; a reader treats an absent fiel
 
 ## 8. Feedback events (P1.7)
 
-File `~/.local/share/lemely/feedback/events.jsonl` (dir 0700, file 0600), one JSON per line, appended with `O_APPEND`. Typed owner turns only: agy `PreInvocation` with `invocationNum==0` and root conversation only; Claude/Codex `UserPromptSubmit`; OpenCode `prompt`. Hooks are async, <50 ms.
+File `~/.local/share/lemely/feedback/events.jsonl` (dir 0700, file 0600), one JSON per line, appended with `O_APPEND`. Typed owner turns only: agy `PreInvocation` with `invocationNum==0` and root conversation only; Claude/Codex `UserPromptSubmit`; OpenCode `prompt`. Hooks are async, <50 ms. Every harness drops Lemely's own continuation texts (stop-hook `GATE`/`KEEP_GOING`/`COMPOUND` messages and resume templates).
+
+OpenCode 2.3.2's `prompt` hook carries `{sessionID, messageID, prompt, metadata?, delivery}` for every prompt, typed or not, and `delivery` (`steer`|`queue`) is timing, not origin. The plugin forwards only root sessions (`session.get` has no `parentID`) whose prompt has no `metadata` (automations and goals set it). Known gap: untagged programmatic prompts on a root session, meaning slash-command template expansions and other plugins' `session.prompt` calls, look the same as typed input and are captured. Lemely code that sends prompts should set `metadata.lemely` so they are skipped.
 
 | Field | Type | Notes |
 |---|---|---|
