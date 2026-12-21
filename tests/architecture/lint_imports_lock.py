@@ -1,9 +1,10 @@
 """A cross-process lock for tests that shell out to ``lint-imports`` (#98).
 
 ``lint-imports`` statically analyses the **real** installed package tree, so
-a test that proves a contract fires has to plant its deliberate violation
-inside ``lemely/`` itself — there is no way to point the linter at a
-``tmp_path`` copy. That makes the package tree shared mutable state.
+a test that proves a contract fires used to plant its deliberate violation
+inside ``lemely/`` itself, making the package tree shared mutable state.
+Planters now use ``lint_imports_on_copy`` below, which plants into a
+``tmp_path`` copy; the lock still serialises reads of the real tree.
 
 Under ``pytest -n auto`` those tests land on different worker processes and
 interleave: while one worker has its scratch violation staged,
@@ -26,6 +27,10 @@ the collision frequent enough to turn a gate red.
 from __future__ import annotations
 
 import fcntl
+import os
+import shutil
+import subprocess
+import sys
 from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -47,3 +52,30 @@ def lint_imports_lock() -> Iterator[None]:
             yield
         finally:
             fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+
+
+def lint_imports_on_copy(
+    tmp_path: Path, scratch_relpath: str, source: str
+) -> subprocess.CompletedProcess[str]:
+    """Run ``lint-imports`` on a ``tmp_path`` copy of ``lemely/`` with a planted module.
+
+    The real tree is never written, so tests that scan ``lemely/`` cannot see a
+    scratch file appear or vanish mid-walk. ``PYTHONPATH`` puts the copy ahead
+    of the editable install, and ``cwd`` makes it read the copied pyproject.
+    """
+    shutil.copytree(
+        _REPO_ROOT / "lemely",
+        tmp_path / "lemely",
+        ignore=shutil.ignore_patterns("__pycache__", "_scratch_*"),
+    )
+    shutil.copy2(_REPO_ROOT / "pyproject.toml", tmp_path / "pyproject.toml")
+    (tmp_path / "lemely" / scratch_relpath).write_text(source, encoding="utf-8")
+    script = Path(sys.executable).parent / "lint-imports"
+    return subprocess.run(
+        [str(script) if script.exists() else "lint-imports"],
+        capture_output=True,
+        text=True,
+        check=False,
+        cwd=tmp_path,
+        env={**os.environ, "PYTHONPATH": str(tmp_path)},
+    )
