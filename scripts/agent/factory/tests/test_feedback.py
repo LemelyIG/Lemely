@@ -153,6 +153,35 @@ class CaptureRules(Base):
             self.assertFalse(fb.capture("agy", agy(text=text), self.env), text)
         self.assertEqual(self.events(), [])
 
+    def test_lemely_continuations_never_captured(self):
+        from factory import resume, stophook
+
+        texts = [stophook.GATE_MESSAGE, stophook.KEEP_GOING_MESSAGE, stophook.COMPOUND_MESSAGE]
+        fields = {
+            "cause": "quota",
+            "state_path": "/s/STATE.md",
+            "initiative": "i",
+            "worktree": "/w",
+        }
+        texts += [template.format(**fields) for template in resume.TEMPLATES.values()]
+        for text in texts:
+            for agent, payload in (
+                ("claude", claude(prompt=text)),
+                ("agy", agy(text=text)),
+                ("opencode", {"sessionID": "ses_1", "text": text, "cwd": "/x"}),
+            ):
+                self.assertFalse(fb.capture(agent, payload, self.env), (agent, text))
+        self.assertEqual(self.events(), [])
+
+    def test_opencode_plugin_payload_maps_to_ledger_fields(self):
+        payload = {"sessionID": "ses_1", "text": "hello", "cwd": "/x", "type": "prompt"}
+        self.assertTrue(fb.capture("opencode", payload, self.env))
+        event = self.events()[0]
+        self.assertEqual(event["session_id"], "ses_1")
+        self.assertIsNone(event["root_session_id"])  # the plugin forwards root sessions only
+        self.assertEqual(event["turn_index"], -1)  # the hook carries no turn number
+        self.assertEqual(event["text"], "hello")
+
     def test_agy_user_request_wrapper_is_stripped(self):
         fb.capture("agy", agy("<USER_REQUEST>\nfix the bug\n</USER_REQUEST>"), self.env)
         self.assertEqual(self.events()[0]["text"], "fix the bug")
