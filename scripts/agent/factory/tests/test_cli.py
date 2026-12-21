@@ -131,6 +131,15 @@ class CliTest(unittest.TestCase):
         code, out, _ = self.call("dispatch")
         self.assertEqual((code, out), (0, "dispatch: not implemented (Phase 3)\n"))
 
+    def test_status_runs_through_the_cli(self):
+        fixture = Path(__file__).parent / "fixtures" / "status_mock.json"
+        out_dir = self.root / "status"
+        code, _, err = self.call(
+            "status", "--format", "md", "--from-json", str(fixture), "--out", str(out_dir)
+        )
+        self.assertEqual((code, err), (0, ""))
+        self.assertTrue((out_dir / "status.md").exists())
+
 
 if __name__ == "__main__":
     unittest.main()
