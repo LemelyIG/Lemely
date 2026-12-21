@@ -1,0 +1,25 @@
+{
+  "command": "python3",
+  "args": ["@SIDECAR_DIR@/sidecar.py"],
+  "restart_policy": "always",
+  "display_name": "Lemely Recovery",
+  "description": "Performs agy desktop resume requests queued by factoryd: continues the conversation with a fixed recovery prompt, or starts a fresh one from STATE.md, and records the result.",
+  "env": {
+    "LEMELY_RECOVERY_HOST": "1"
+  },
+  "sandbox": {
+    "read_only_paths": [
+      "@HOME@/.gemini/antigravity/conversation_summaries.db",
+      "@HOME@/.gemini/antigravity/conversation_summaries.db-wal",
+      "@HOME@/.gemini/antigravity/conversation_summaries.db-shm",
+      "@HOME@/.gemini/antigravity/presence",
+      "@HOME@/.local/state/lemely/recovery/spool",
+      "@HOME@/.gemini/antigravity/bin/agentapi",
+      "@SIDECAR_DIR@"
+    ],
+    "read_write_paths": [
+      "@HOME@/.local/state/lemely/factory"
+    ],
+    "allowed_http_hosts": ["127.0.0.1:3425"]
+  }
+}

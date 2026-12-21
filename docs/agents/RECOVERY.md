@@ -47,6 +47,12 @@ Run `python3 scripts/agent/recovery watch` to check due events, or `watch --wait
 
 Each lane has an attempt number, starting at 1. The `replace` event increments it and prints `replace <lane> attempt=<n>`; the replacement attempt gets its own stall clock (nudge after 15 minutes without progress). Give the replacement its number and have it report with `lane <lane> progress --attempt <n>` (also for `done` and `blocked`). Events without `--attempt` count as attempt 1, and events carrying any attempt other than the current one are ignored, so a superseded agent cannot reset the replacement's watchdog or close the lane. After three replacements (attempt 4) a further stall marks the lane blocked and prints `blocked <lane> attempt=4`; escalate to the user.
 
+## agy desktop sidecar
+
+`factoryd` cannot post into an Antigravity desktop conversation, so agy desktop resumes go through the `lemely-recovery` sidecar. Run `scripts/agent/sidecar/install --check` to render and validate its config, then `scripts/agent/sidecar/install` to copy it into `~/.gemini/config/sidecars/lemely-recovery/`. Re-running the installer is safe and rewrites only changed files. It never enables the sidecar: turn it on once in Antigravity's Automations settings. The sidecar polls every 30 s and does nothing without `LEMELY_RECOVERY_HOST=1` (set in its config) or while `~/.local/state/lemely/factory/STOP` exists. It records `dry_run` results until `LEMELY_RECOVERY_LIVE=1` is added to the installed config's `env`.
+
+The sandbox reads the desktop index, presence locks, spool, `agentapi` binary and the sidecar folder; it writes only the factory state directory, because claiming and closing rows writes `factory.db`. Swarm members of a resumed root are queued as new request rows and go through the same checks. Each request row in the `resumes` table of `~/.local/state/lemely/factory/factory.db` ends with a result and a short detail. A claim still unfinished after 10 minutes is closed as `failed`/`interrupted`. A request more than 6 hours past due, because the desktop was closed, is closed as `failed`/`expired` instead of being replayed. To stop it, disable the sidecar in Automations or create the STOP file.
+
 ## Native context hooks
 
 Hooks supply context, not process supervision; missing state or unsupported events produce no injection. Confirm the relevant harness loads the checkout configuration, and read STATE.md manually if it does not.

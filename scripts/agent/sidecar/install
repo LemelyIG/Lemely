@@ -1,0 +1,148 @@
+#!/usr/bin/env python3
+"""Install the lemely-recovery sidecar into ~/.gemini/config/sidecars/ (factory P1.5).
+
+Renders sidecar.json for this user, validates it against the documented schema, and copies
+it with sidecar.py (copies, not links: worktrees are ephemeral). Idempotent: unchanged files
+are not rewritten. It never enables the sidecar; the owner turns it on once in Automations.
+
+    scripts/agent/sidecar/install            # install or update
+    scripts/agent/sidecar/install --check    # render and validate only
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import tempfile
+from pathlib import Path
+from typing import Any
+
+SOURCE = Path(__file__).resolve().parent / "lemely-recovery"
+NAME = "lemely-recovery"
+DISPLAY = "Lemely Recovery"
+# Documented sidecar.json fields (antigravity.google/docs/sidecars.md) plus `sandbox`
+# (automation skill, verifying_delivery: read_only_paths, read_write_paths, allowed_http_hosts).
+KEYS = {
+    "command",
+    "builtin",
+    "args",
+    "restart_policy",
+    "description",
+    "env",
+    "display_name",
+    "agent_permissions",
+    "arguments",
+    "sandbox",
+}
+SANDBOX_KEYS = {"read_only_paths", "read_write_paths", "allowed_http_hosts"}
+POLICIES = {"always", "on-failure", "never"}
+HOSTS = ["127.0.0.1:3425"]
+
+
+def render(home: Path, dest: Path) -> dict[str, Any]:
+    """The repo template with @HOME@ and @SIDECAR_DIR@ filled in."""
+    text = (SOURCE / "sidecar.json").read_text(encoding="utf-8")
+    text = text.replace("@SIDECAR_DIR@", str(dest)).replace("@HOME@", str(home))
+    return json.loads(text)
+
+
+def _strings(value: object) -> bool:
+    return isinstance(value, list) and all(isinstance(v, str) for v in value)
+
+
+def _path_errors(paths: object, home: Path) -> list[str]:
+    if not _strings(paths):
+        return ["sandbox paths must be a list of strings"]
+    banned = {home, home / ".gemini", home / ".gemini/antigravity", home / ".gemini/config"}
+    errors = []
+    for raw in paths:  # type: ignore[union-attr]
+        path = Path(raw)
+        if not path.is_absolute():
+            errors.append(f"not absolute: {raw}")
+        elif path in banned or any(b.is_relative_to(path) for b in banned):
+            errors.append(f"too broad: {raw}")
+    return errors
+
+
+def validate(config: object, home: Path) -> list[str]:
+    """Schema errors for a rendered sidecar.json; empty when valid."""
+    if not isinstance(config, dict):
+        return ["not an object"]
+    errors = [f"unknown key: {k}" for k in sorted(set(config) - KEYS)]
+    if ("command" in config) == ("builtin" in config):
+        errors.append("exactly one of command or builtin")
+    if "args" in config and not _strings(config["args"]):
+        errors.append("args must be a list of strings")
+    if config.get("restart_policy", "always") not in POLICIES:
+        errors.append("restart_policy must be always, on-failure or never")
+    env = config.get("env", {})
+    if not isinstance(env, dict) or not all(
+        isinstance(k, str) and isinstance(v, str) for k, v in env.items()
+    ):
+        errors.append("env must map strings to strings")
+    sandbox = config.get("sandbox", {})
+    if not isinstance(sandbox, dict):
+        return [*errors, "sandbox must be an object"]
+    errors += [f"unknown sandbox key: {k}" for k in sorted(set(sandbox) - SANDBOX_KEYS)]
+    for key in ("read_only_paths", "read_write_paths"):
+        if key in sandbox:
+            errors += _path_errors(sandbox[key], home)
+    if sandbox.get("allowed_http_hosts", HOSTS) != HOSTS:
+        errors.append("allowed_http_hosts must be exactly 127.0.0.1:3425")
+    text = json.dumps(config)
+    if "@HOME@" in text or "@SIDECAR_DIR@" in text:
+        errors.append("unrendered placeholder")
+    return errors
+
+
+def _write_if_changed(path: Path, data: bytes, mode: int) -> bool:
+    if path.exists() and not path.is_symlink() and path.read_bytes() == data:
+        return False
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.chmod(tmp, mode)
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+    return True
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Install or check; exit 1 on a schema error."""
+    parser = argparse.ArgumentParser(prog="sidecar/install")
+    parser.add_argument("--check", action="store_true", help="validate only, write nothing")
+    parser.add_argument("--home", type=Path, default=Path.home(), help=argparse.SUPPRESS)
+    parser.add_argument("--dest", type=Path, default=None, help="install dir (default: config)")
+    args = parser.parse_args(argv)
+    home = args.home.resolve()
+    dest = args.dest or home / ".gemini/config/sidecars" / NAME
+    config = render(home, dest)
+    errors = validate(config, home)
+    if errors:
+        for error in errors:
+            print(f"sidecar.json: {error}", file=sys.stderr)
+        return 1
+    if args.check:
+        print("sidecar.json: valid")
+        return 0
+    dest.mkdir(parents=True, exist_ok=True)
+    dest.chmod(0o700)
+    body = (json.dumps(config, indent=2) + "\n").encode()
+    changed = _write_if_changed(dest / "sidecar.json", body, 0o600)
+    script = (SOURCE / "sidecar.py").read_bytes()
+    changed += _write_if_changed(dest / "sidecar.py", script, 0o700)
+    state = f"updated {changed} file(s)" if changed else "unchanged"
+    print(f"{NAME}: {state} in {dest}")
+    print(f"Enable '{DISPLAY}' once in the Automations page; this installer never enables it.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
