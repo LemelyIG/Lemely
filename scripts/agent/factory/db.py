@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple
 
@@ -134,6 +134,61 @@ def connect(path: Path | None = None) -> sqlite3.Connection:
     conn.execute("PRAGMA busy_timeout=5000")
     migrate(conn)
     return conn
+
+
+def connect_existing() -> sqlite3.Connection:
+    """Open an initialized store without creating files or waiting on a writer."""
+    path = db_path().absolute().as_uri()
+    conn = sqlite3.connect(f"{path}?mode=rw", uri=True, isolation_level=None, timeout=0.02)
+    try:
+        if conn.execute("PRAGMA user_version").fetchone()[0] != len(MIGRATIONS):
+            raise sqlite3.DatabaseError("factory database has an unsupported schema")
+    except BaseException:
+        conn.close()
+        raise
+    return conn
+
+
+def get_budget(conn: sqlite3.Connection, scope: str, kind: str) -> tuple[int, int | None] | None:
+    row = conn.execute(
+        "SELECT count, window_start FROM budgets WHERE scope=? AND kind=?", (scope, kind)
+    ).fetchone()
+    return (row[0], row[1]) if row else None
+
+
+def save_budget(conn: sqlite3.Connection, scope: str, kind: str, count: int, start: int) -> None:
+    conn.execute(
+        "INSERT INTO budgets (scope, kind, count, window_start) VALUES (?, ?, ?, ?) "
+        "ON CONFLICT(scope, kind) DO UPDATE SET "
+        "count=excluded.count, window_start=excluded.window_start",
+        (scope, kind, count, start),
+    )
+
+
+def bump_budget(conn: sqlite3.Connection, scope: str, kind: str, now: int) -> int:
+    """Increment atomically, joining the caller's transaction when one is open."""
+    with nullcontext() if conn.in_transaction else txn(conn):
+        return conn.execute(
+            "INSERT INTO budgets (scope, kind, count, window_start) VALUES (?, ?, 1, ?) "
+            "ON CONFLICT(scope, kind) DO UPDATE SET count=count+1 RETURNING count",
+            (scope, kind, now),
+        ).fetchone()[0]
+
+
+def reset_budget(conn: sqlite3.Connection, scope: str, kind: str) -> None:
+    conn.execute("DELETE FROM budgets WHERE scope=? AND kind=?", (scope, kind))
+
+
+def observe_breaker(conn: sqlite3.Connection, agent: str, session: str, changed: bool) -> int:
+    """Record progress or another unchanged turn, preserving the daemon's trip metadata."""
+    count = 0 if changed else 1
+    return conn.execute(
+        "INSERT INTO breaker (agent, session_id, noprogress_turns) VALUES (?, ?, ?) "
+        "ON CONFLICT(agent, session_id) DO UPDATE SET "
+        "noprogress_turns=CASE WHEN excluded.noprogress_turns=0 THEN 0 "
+        "ELSE min(noprogress_turns+1, 3) END RETURNING noprogress_turns",
+        (agent, session, count),
+    ).fetchone()[0]
 
 
 def get_session(conn: sqlite3.Connection, agent: str, session_id: str) -> SessionRow | None:

@@ -12,8 +12,8 @@
     "Stop": [
       {
         "type": "command",
-        "command": "python3 \"$(git rev-parse --show-toplevel)/scripts/agent/hooks/spool-event\" agy Stop || true",
-        "timeout": 5
+        "command": "python3 \"$(git rev-parse --show-toplevel)/scripts/agent/recovery\" stop-hook agy || true",
+        "timeout": 550
       }
     ]
   },

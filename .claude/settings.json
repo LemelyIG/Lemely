@@ -56,6 +56,17 @@
         ]
       }
     ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PROJECT_DIR:-.}/scripts/agent/recovery\" stop-hook claude || true",
+            "timeout": 550
+          }
+        ]
+      }
+    ],
     "StopFailure": [
       {
         "hooks": [
