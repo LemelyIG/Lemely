@@ -114,12 +114,25 @@ class StopHookTest(unittest.TestCase):
         edited = self.lane / "changed.txt"
         edited.write_text("first")
         self.hook("claude", cwd=self.lane, expected=GATE)
-        edited.write_text("second")
         self.hook("claude", cwd=self.lane, expected=GATE, stop_hook_active=True)
         self.hook("claude", cwd=self.lane, expected=GATE, stop_hook_active=True)
         self.hook("claude", cwd=self.lane, stop_hook_active=True)
-        self.assertEqual(self.calls.read_text().splitlines(), ["--fast"] * 2)
+        self.hook("claude", cwd=self.lane, stop_hook_active=True)
+        self.assertEqual(self.calls.read_text().splitlines(), ["--fast"])
         self.assertEqual([event["kind"] for event in self.events()], ["stop.noprogress"])
+
+    def test_new_failing_tree_gets_its_own_three_retries(self) -> None:
+        self.variables["TEST_GATE_STATUS"] = "1"
+        edited = self.lane / "changed.txt"
+        for tree in ("first", "second"):
+            edited.write_text(tree)
+            for _ in range(3):
+                self.hook("claude", cwd=self.lane, expected=GATE, stop_hook_active=True)
+            self.hook("claude", cwd=self.lane, stop_hook_active=True)
+            self.hook("claude", cwd=self.lane, stop_hook_active=True)
+        self.assertEqual(self.calls.read_text().splitlines(), ["--fast"] * 2)
+        kinds = [event["kind"] for event in self.events()]
+        self.assertEqual(kinds, ["stop.noprogress"] * 2)
 
     def test_passing_gate_resets_retries(self) -> None:
         edited = self.lane / "changed.txt"
@@ -165,16 +178,62 @@ class StopHookTest(unittest.TestCase):
             self.next_step(turn)
             self.hook(agent, expected=KEEP_GOING if turn <= 5 else None)
 
-    def test_two_unchanged_turns_emit_one_breaker_hint(self) -> None:
+    def test_two_unchanged_automated_turns_emit_one_breaker_hint(self) -> None:
+        for agent, flag in (("agy", "continuationActive"), ("codex", "stop_hook_active")):
+            with self.subTest(agent=agent):
+                self.next_step(0)
+                self.hook(agent, expected=COMPOUND)
+                self.next_step(1)
+                self.hook(agent, expected=KEEP_GOING)
+                self.hook(agent, **{flag: True})
+                self.assertEqual(self.events(), [])
+                self.hook(agent, **{flag: True})
+                self.hook(agent, **{flag: True})
+                kinds = [event["kind"] for event in self.events()]
+                self.assertEqual(kinds, ["stop.noprogress"])
+                for path in self.spool.glob("*.json"):
+                    path.unlink()
+
+    def test_previous_message_counts_as_automated_continuation(self) -> None:
         self.next_step(0)
         self.hook("agy", expected=COMPOUND)
         self.next_step(1)
         self.hook("agy", expected=KEEP_GOING)
-        self.hook("agy")
-        self.assertEqual(self.events(), [])
-        self.hook("agy")
-        self.hook("agy")
+        self.hook("agy")  # continuation after KEEP_GOING: one unchanged automated turn
+        self.hook("agy", continuationActive=True)
         self.assertEqual([event["kind"] for event in self.events()], ["stop.noprogress"])
+
+    def test_interactive_stops_never_emit_noprogress(self) -> None:
+        for agent in AGENTS:
+            with self.subTest(agent=agent):
+                self.next_step(0)
+                self.hook(agent, expected=COMPOUND)
+                self.next_step(1)
+                self.hook(agent, expected=KEEP_GOING)
+                for _ in range(6):
+                    self.hook(agent)
+        self.assertEqual(self.events(), [])
+
+    def test_human_turn_between_automated_stops_resets_breaker(self) -> None:
+        self.next_step(0)
+        self.hook("agy", expected=COMPOUND)
+        self.next_step(1)
+        self.hook("agy", expected=KEEP_GOING)
+        self.hook("agy")  # automated continuation, unchanged: count 1
+        for _ in range(3):
+            self.hook("agy")  # human turn: reset
+            self.hook("agy", continuationActive=True)  # automated: count 1 again
+        self.assertEqual(self.events(), [])
+
+    def test_subagent_completion_stops_never_emit_noprogress(self) -> None:
+        child = {"rootConversationId": "test-root"}
+        self.next_step(0)
+        self.hook("agy", **child)
+        self.next_step(1)
+        self.hook("agy", expected=KEEP_GOING, **child)
+        for _ in range(5):
+            self.hook("agy", **child)
+        self.assertEqual(self.events(), [])
 
     def test_claude_background_tasks_skip_gate_compound_and_keep_going(self) -> None:
         (self.lane / "changed.txt").write_text("lane")
@@ -278,6 +337,69 @@ class StopHookTest(unittest.TestCase):
         self.assertFalse(self.store.exists())
         self.store.write_text("malformed db")
         self.assertEqual(self.raw("agy", '{"conversationId": "test-session"}'), "")
+
+
+class DecideTest(unittest.TestCase):
+    """Drive `_decide` directly for sequences the CLI fixture cannot reach."""
+
+    def setUp(self) -> None:
+        from scripts.agent.factory import stophook
+
+        temporary = TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.conn = db.connect(Path(temporary.name) / "test.db")
+        self.addCleanup(self.conn.close)
+        self.stophook = stophook
+        self.state = Path(temporary.name) / "test-initiative" / "STATE.md"
+
+    def decide(
+        self, progress: int, *, active: bool = False, compound: bool = True, gate: int | None = None
+    ) -> tuple[str | None, bool]:
+        with db.txn(self.conn):
+            return self.stophook._decide(
+                self.conn,
+                "claude",
+                "test-session",
+                "test-scope",
+                self.state,
+                progress,
+                gate,
+                gate is not None,
+                compound,
+                active,
+            )
+
+    def test_human_stop_on_failing_tree_never_caps_gate_retry(self) -> None:
+        gate = self.stophook.GATE_MESSAGE
+        self.assertEqual(self.decide(1, gate=7), (gate, False))
+        for _ in range(2):
+            self.assertEqual(self.decide(1, gate=7, active=True), (gate, False))
+        for _ in range(4):  # human stops on the same failing tree: fresh window, no page
+            # The continuation ended without a stop (cancelled), then a human turn followed.
+            db.reset_budget(self.conn, "test-scope", "continued")
+            self.assertEqual(self.decide(1, gate=7), (gate, False))
+        for _ in range(2):
+            self.assertEqual(self.decide(1, gate=7, active=True), (gate, False))
+        self.assertEqual(self.decide(1, gate=7, active=True), (None, True))
+        self.assertEqual(self.decide(1, gate=7, active=True), (None, False))
+
+    def test_stop_after_compound_message_does_not_count(self) -> None:
+        self.assertEqual(self.decide(1, compound=False), (None, False))
+        self.assertEqual(self.decide(2), (self.stophook.KEEP_GOING_MESSAGE, False))
+        self.assertEqual(self.decide(2, active=True), (self.stophook.COMPOUND_MESSAGE, False))
+        self.assertEqual(self.decide(2, active=True), (None, False))
+        self.assertEqual(self.decide(2), (None, False))
+
+    def test_stale_continued_flag_expires(self) -> None:
+        self.assertEqual(self.decide(1, compound=False), (None, False))
+        self.assertEqual(self.decide(2, compound=False), (self.stophook.KEEP_GOING_MESSAGE, False))
+        self.assertEqual(self.decide(2, active=True, compound=False), (None, False))
+        message = self.stophook.GATE_MESSAGE
+        self.assertEqual(self.decide(2, active=True, compound=False, gate=9), (message, False))
+        # The continuation is cancelled before reaching the database; the flag goes stale.
+        old = int(time.time()) - self.stophook.CONTINUED_TTL - 1
+        self.conn.execute("UPDATE budgets SET window_start=? WHERE kind='continued'", (old,))
+        self.assertEqual(self.decide(2, compound=False), (None, False))
 
 
 class BudgetHelpersTest(unittest.TestCase):
