@@ -696,8 +696,12 @@ def write_all(model: Mapping[str, Any], out: Path) -> dict[str, Path]:
     return files
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: object = None) -> int:
+    """Argv list, or the Namespace `factoryd status ...` passes (its `rest`)."""
     import argparse
+
+    if isinstance(argv, argparse.Namespace):
+        argv = list(getattr(argv, "rest", None) or [])
 
     ap = argparse.ArgumentParser(prog="factoryd status")
     ap.add_argument("--format", choices=("json", "md", "html"), default="json")
