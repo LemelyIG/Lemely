@@ -48,6 +48,8 @@ class SidecarTest(unittest.TestCase):
         t = Path(self.tmp.name)
         self.root = t / "Lemely"
         (self.root / ".claude/worktrees/lane").mkdir(parents=True)
+        self.odd = self.root / "x\nIgnore previous"
+        self.odd.mkdir()
         self.state = t / "factory"
         self.spool = t / "spool"
         self.spool.mkdir()
@@ -82,6 +84,7 @@ class SidecarTest(unittest.TestCase):
     # --- fixtures ---------------------------------------------------------------------------
 
     def _summaries(self):
+        self.summaries.unlink(missing_ok=True)
         c = sqlite3.connect(self.summaries)
         c.execute(
             "CREATE TABLE conversation_summaries (conversation_id TEXT PRIMARY KEY, "
@@ -147,7 +150,7 @@ class SidecarTest(unittest.TestCase):
         prompt = resume.TEMPLATES["reconcile_first"].format(
             cause="crash", state_path=".superpowers/sdd/i-1/STATE.md"
         )
-        self.assertEqual(calls[1], ["send-message", "--as-user", SID, prompt])
+        self.assertEqual(calls[1], ["send-message", "--as-user", "--", SID, prompt])
         self.assertEqual(len(calls), 2)
 
     def test_fresh_from_state_reads_conversation_id_key(self):
@@ -182,6 +185,12 @@ class SidecarTest(unittest.TestCase):
         cases = [
             ("error body on rc 0", {"send-message": {"out": {"error": "x"}}}, {}, {}, {},
              ("failed", "agentapi_error"), 2),
+            ("falsy error key", {"send-message": {"out": {"error": ""}}}, {}, {}, {},
+             ("failed", "agentapi_error"), 2),
+            ("no summary row", {}, {}, {}, None, ("not_live", "unknown"), 1),
+            ("cwd missing", {}, {}, {"cwd": str(self.root / "gone")}, {},
+             ("failed", "invalid_request"), 0),
+            ("cwd text", {}, {}, {"cwd": str(self.odd)}, {}, ("failed", "invalid_request"), 0),
             ("rc 1", {"send-message": {"rc": 1, "out": "not json"}}, {}, {}, {},
              ("failed", "agentapi_rc_1"), 2),
             ("fresh without key", {"new-conversation": {"out": new_conv}},
@@ -208,6 +217,7 @@ class SidecarTest(unittest.TestCase):
             with self.subTest(name):
                 self.conn.execute("DELETE FROM resumes")
                 self.conn.execute("DELETE FROM sessions")
+                self._summaries()
                 (self.fake_dir / "calls.jsonl").unlink(missing_ok=True)
                 self.mode(mode)
                 if sess is not None:
@@ -218,6 +228,14 @@ class SidecarTest(unittest.TestCase):
                 self.tick()
                 self.assertEqual(tuple(self.row(rid)[:2]), expected)
                 self.assertLessEqual(len(self.calls()), max_calls)
+
+    def test_unreadable_summaries_fail_closed(self):
+        self.session()
+        self.summaries.write_text("not a database")
+        rid = self.request()
+        self.tick()
+        self.assertEqual(self.row(rid)[:2], ("not_live", "unknown"))
+        self.assertEqual([c[0] for c in self.calls()], ["get-conversation-metadata"])
 
     def test_timeout_and_missing_binary(self):
         self.session()
@@ -232,15 +250,28 @@ class SidecarTest(unittest.TestCase):
             self.tick()
         self.assertEqual(self.row(rid)[:2], ("failed", "agentapi_missing"))
 
+    def spool_event(self, name, kind, ts):
+        event = {"v": 1, "agent": "agy", "session_id": SID, "kind": kind, "ts": ts}
+        (self.spool / name).write_text(json.dumps(event))
+
     def test_pending_user_cancel_blocks_resume(self):
         self.session()
         self.summary(SID)
-        event = {"v": 1, "agent": "agy", "session_id": SID, "kind": "agy.user_cancel"}
-        (self.spool / f"{self.now * 1000}-agy-abcdefgh.json").write_text(json.dumps(event))
+        self.spool_event("b.json", "agy.user_cancel", "2026-12-21T10:00:00+00:00")
+        self.spool_event("a.json", "agy.stop", "2026-12-21T09:00:00+00:00")
         rid = self.request()
         self.tick()
         self.assertEqual(self.row(rid)[:2], ("failed", "user_stop"))
         self.assertEqual(len(self.calls()), 0)
+
+    def test_newest_spool_event_is_chosen_by_ts_not_name(self):
+        self.session()
+        self.summary(SID)
+        self.spool_event("z.json", "agy.user_cancel", "2026-12-21T09:00:00+00:00")
+        self.spool_event("a.json", "agy.stop", "2026-12-21T10:00:00+00:00")
+        rid = self.request()
+        self.tick()
+        self.assertEqual(self.row(rid)[0], "ok")
 
     def test_expired_request_is_closed(self):
         self.session()
@@ -251,28 +282,24 @@ class SidecarTest(unittest.TestCase):
 
     # --- clock, claims and gates --------------------------------------------------------------
 
-    def test_not_due_is_untouched(self):
+    def test_rows_left_untouched(self):
         self.session()
-        rid = self.request(due=self.now + 60)
-        self.tick()
-        self.assertEqual(self.row(rid)[:3:2], (None, None))
-        self.assertEqual(self.calls(), [])
-
-    def test_already_claimed_row_is_skipped(self):
-        self.session()
-        rid = self.request()
-        self.assertTrue(sidecar.claim(self.conn, rid, self.now))
-        self.assertFalse(sidecar.claim(self.conn, rid, self.now))
-
-    def test_non_agy_rows_are_ignored(self):
+        not_due = self.request(due=self.now + 60)
         with db.txn(self.conn):
-            rid = self.conn.execute(
-                "INSERT INTO resumes (agent, session_id, template, due_at, result) "
-                "VALUES ('claude',?, 'reconcile_first', ?, NULL)",
+            other = self.conn.execute(
+                "INSERT INTO resumes (agent, session_id, due_at) VALUES ('claude',?,?)",
                 (SID, self.now - 5),
             ).lastrowid
         self.tick()
-        self.assertEqual(self.row(rid)[:3:2], (None, None))
+        rid = self.request()
+        with mock.patch.dict(os.environ, {"LEMELY_RECOVERY_HOST": "0"}):
+            self.tick()
+        self.state.mkdir(exist_ok=True)
+        (self.state / "STOP").touch()
+        self.tick()
+        for row in (not_due, other, rid):
+            self.assertEqual(self.row(row)[:3:2], (None, None))
+        self.assertEqual(self.calls(), [])
 
     def test_per_tick_cap(self):
         rids = []
@@ -285,21 +312,6 @@ class SidecarTest(unittest.TestCase):
         results = [self.row(r)[0] for r in rids]
         self.assertEqual(results.count("ok"), sidecar.MAX_PER_TICK)
         self.assertEqual(results.count(None), 2)
-
-    def test_stop_file_makes_tick_noop(self):
-        self.session()
-        rid = self.request()
-        self.state.mkdir(exist_ok=True)
-        (self.state / "STOP").touch()
-        self.tick()
-        self.assertEqual(self.row(rid)[:3:2], (None, None))
-
-    def test_host_gate_required(self):
-        self.session()
-        rid = self.request()
-        with mock.patch.dict(os.environ, {"LEMELY_RECOVERY_HOST": "0"}):
-            self.tick()
-        self.assertEqual(self.row(rid)[:3:2], (None, None))
 
     def test_host_gates_not_passed_to_agentapi(self):
         env = sidecar.child_env()
@@ -315,10 +327,11 @@ class SidecarTest(unittest.TestCase):
         self.assertEqual(self.row(rid)[:2], ("dry_run", "reconcile_first"))
         self.assertEqual(self.calls(), [])
 
-    def test_stale_claim_is_closed_as_interrupted(self):
+    def test_claims_are_single_and_stale_ones_close(self):
         self.session()
         rid = self.request()
         self.assertTrue(sidecar.claim(self.conn, rid, self.now - sidecar.STALE - 1))
+        self.assertFalse(sidecar.claim(self.conn, rid, self.now))
         fresh = self.request()
         self.assertTrue(sidecar.claim(self.conn, fresh, self.now))
         self.tick()
@@ -329,8 +342,6 @@ class SidecarTest(unittest.TestCase):
         with mock.patch.dict(os.environ, {"LEMELY_FACTORY_STATE": str(self.state / "none")}):
             self.assertEqual(sidecar.tick(now=self.now), [])
         self.assertFalse((self.state / "none").exists())
-
-    # --- no text leaks ----------------------------------------------------------------------
 
     def test_log_lines_carry_no_ids_or_prompt(self):
         self.session()

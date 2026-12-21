@@ -24,6 +24,7 @@ import sqlite3
 import subprocess
 import sys
 import time
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -38,13 +39,14 @@ FRESH_MODEL = "group/plan-first-med"  # explicit group: tiers do not map to grou
 ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}")
 INITIATIVE = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
 CAUSE = re.compile(r"[a-z_]{1,32}")
+SAFE_PATH = re.compile(r"/[A-Za-z0-9._/-]{1,255}")  # cwd text that may appear in a prompt
 RUNNING = "CASCADE_RUN_STATUS_RUNNING"
 # Byte-for-byte copy of factory.resume.TEMPLATES; a test keeps them equal.
 TEMPLATES = {
     "reconcile_first": (
         "Recovery resume after {cause}. Before repeating any side effect, reconcile git status, "
-        "open PRs and "
-        'STATE.md ({state_path}), then continue from STATE.md "Next step". Report what was redone.'
+        "open PRs and STATE.md"
+        ' ({state_path}), then continue from STATE.md "Next step". Report what was redone.'
     ),
     "continue_turn": (
         "Continue the interrupted turn. Reconcile first if any command may have half-run."
@@ -57,17 +59,13 @@ TEMPLATES = {
 }
 
 
-class Outcome(NamedTuple):
-    """One agentapi call: ok, a short ids-only detail, and the parsed JSON body."""
-
+class Outcome(NamedTuple):  # one agentapi call: ok, ids-only detail, parsed JSON body
     ok: bool
     detail: str
     body: dict[str, Any] | None
 
 
-class Request(NamedTuple):
-    """A due `resumes` request row joined with its `sessions` row."""
-
+class Request(NamedTuple):  # a due `resumes` request row joined with its `sessions` row
     id: int
     session_id: str
     cause: str | None
@@ -84,27 +82,24 @@ def _home(rel: str) -> Path:
     return Path.home() / rel
 
 
-def state_dir() -> Path:
-    """Where factoryd keeps factory.db and the STOP kill switch."""
-    return Path(os.environ.get("LEMELY_FACTORY_STATE") or _home(".local/state/lemely/factory"))
+def _path(var: str, default: str) -> Path:
+    return Path(os.environ.get(var) or _home(default))
 
 
-def summaries_path() -> Path:
-    """The desktop's conversation index (read-only)."""
-    default = _home(".gemini/antigravity/conversation_summaries.db")
-    return Path(os.environ.get("LEMELY_AGY_SUMMARIES") or default)
+def state_dir() -> Path:  # factory.db and the STOP kill switch
+    return _path("LEMELY_FACTORY_STATE", ".local/state/lemely/factory")
 
 
-def spool_dir() -> Path:
-    """Pending hook events not yet ingested by factoryd."""
-    default = _home(".local/state/lemely/recovery/spool")
-    return Path(os.environ.get("LEMELY_SPOOL_DIR") or default)
+def summaries_path() -> Path:  # the desktop's conversation index (read-only)
+    return _path("LEMELY_AGY_SUMMARIES", ".gemini/antigravity/conversation_summaries.db")
 
 
-def presence_dir() -> Path:
-    """Per-conversation presence locks written by the desktop."""
-    default = _home(".gemini/antigravity/presence")
-    return Path(os.environ.get("LEMELY_AGY_PRESENCE") or default)
+def spool_dir() -> Path:  # hook events not yet ingested by factoryd
+    return _path("LEMELY_SPOOL_DIR", ".local/state/lemely/recovery/spool")
+
+
+def presence_dir() -> Path:  # per-conversation presence locks written by the desktop
+    return _path("LEMELY_AGY_PRESENCE", ".gemini/antigravity/presence")
 
 
 def agentapi_path() -> str | None:
@@ -172,12 +167,11 @@ def run_agentapi(args: list[str]) -> Outcome:
         body = None
     if not isinstance(body, dict):
         body = None
-    error = body.get("error") if body else None
     if done.returncode != 0:
         return Outcome(False, f"agentapi_rc_{done.returncode}", body)
     if body is None:
         return Outcome(False, "bad_output", None)
-    if error:
+    if "error" in body:  # any error key, even falsy, is a failure
         return Outcome(False, "agentapi_error", body)
     return Outcome(True, "ok", body)
 
@@ -189,7 +183,7 @@ def _error_text(outcome: Outcome) -> str:
 
 def send(session_id: str, prompt: str) -> Outcome:
     """Continue a desktop conversation as the user."""
-    return run_agentapi(["send-message", "--as-user", session_id, prompt])
+    return run_agentapi(["send-message", "--as-user", "--", session_id, prompt])
 
 
 def fresh(prompt: str) -> Outcome:
@@ -236,40 +230,43 @@ def summary(session_id: str) -> tuple[str, bool, bool, str] | None:
 
 
 def probe(session_id: str) -> tuple[str, str] | None:
-    """None when resumable, else (result, detail) for the row."""
+    """None when resumable, else (result, detail). Fails closed: an unknown state never sends."""
     meta = run_agentapi(["get-conversation-metadata", session_id])
     if not meta.ok:
         if "not_found" in _error_text(meta):
             return "failed", "session_missing"
         return "failed", "metadata_error" if meta.detail == "agentapi_error" else meta.detail
     info = summary(session_id)
-    if info is not None:
-        status, busy, killed, _parent = info
-        if killed:
-            return "failed", "killed"
-        if status == RUNNING or busy:
-            return "not_live", "running"
+    if info is None:
+        return "not_live", "unknown"
+    status, busy, killed, _parent = info
+    if killed:
+        return "failed", "killed"
+    if status == RUNNING or busy:
+        return "not_live", "running"
     return None
 
 
 def user_cancelled(session_id: str) -> bool:
-    """True when the newest pending spool event for this conversation is a user cancel."""
+    """True when the newest pending spool event (by its `ts`) for this conversation is a cancel."""
     directory = spool_dir()
     try:
-        names = sorted(
-            n for n in os.listdir(directory) if n.endswith(".json") and not n.startswith(".")
-        )
+        names = [n for n in os.listdir(directory) if n.endswith(".json") and not n.startswith(".")]
     except OSError:
         return False
-    latest = None
+    events: list[tuple[float, str, object]] = []
     for name in names:
         try:
             event = json.loads((directory / name).read_text(encoding="utf-8"))
+            if not isinstance(event, dict) or event.get("session_id") != session_id:
+                continue
+            ts = datetime.fromisoformat(str(event.get("ts")))
+            if ts.tzinfo is None:
+                ts = ts.replace(tzinfo=UTC)
         except (OSError, ValueError):
             continue
-        if isinstance(event, dict) and event.get("session_id") == session_id:
-            latest = event.get("kind")
-    return latest == "agy.user_cancel"
+        events.append((ts.timestamp(), name, event.get("kind")))
+    return bool(events) and max(events)[2] == "agy.user_cancel"
 
 
 # --- request rows --------------------------------------------------------------------------------
@@ -326,9 +323,8 @@ def prompt_for(req: Request) -> str | None:
         return None
     if req.cause is not None and not CAUSE.fullmatch(req.cause):
         return None
-    if not req.cwd or not os.path.isabs(req.cwd):
-        return None
-    if not Path(os.path.realpath(req.cwd)).is_relative_to(project_root()):
+    worktree = safe_cwd(req.cwd)
+    if worktree is None:
         return None
     if req.initiative is not None and not INITIATIVE.fullmatch(req.initiative):
         return None
@@ -339,8 +335,18 @@ def prompt_for(req: Request) -> str | None:
         cause=req.cause or "crash",
         state_path=state_path,
         initiative=req.initiative,
-        worktree=req.cwd,
+        worktree=worktree,
     )
+
+
+def safe_cwd(cwd: str | None) -> str | None:
+    """The realpath of an existing directory under the project root, in a plain path charset."""
+    if not cwd or not os.path.isabs(cwd) or not os.path.isdir(cwd):
+        return None
+    real = os.path.realpath(cwd)
+    if not Path(real).is_relative_to(project_root()) or not SAFE_PATH.fullmatch(real):
+        return None
+    return real
 
 
 def perform(req: Request) -> tuple[str, str]:
