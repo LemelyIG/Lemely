@@ -756,6 +756,35 @@ class MorningDigestTests(unittest.TestCase):
             alerts.dispatch([signal("pr_merged", session_id=f"s{i}")], conn, [], True, NIGHT)
         self.assertEqual(len(alerts.held_events(conn)), alerts.MAX_HELD_IN_DIGEST)
 
+    def test_held_beyond_cap_stay_held_for_next_digest(self) -> None:
+        conn = new_db(self)
+        slack = FakeChannel("slack")
+        for i in range(60):
+            alerts.dispatch([signal("pr_merged", session_id=f"s{i}")], conn, [], True, NIGHT)
+        self.assertEqual(alerts.held_count(conn), 60)
+        alerts.send_morning_digest(STATUS, 0, conn, [slack], True, epoch("2026-12-21T06:30:00Z"))
+        sent = slack.sent[0]
+        self.assertEqual(len(sent["held"]), alerts.MAX_HELD_IN_DIGEST)
+        self.assertEqual(sent["held"][0], {"cause": "pr_merged", "session_id": "s0"})
+        self.assertEqual(sent["held_more"], 10)
+        self.assertIn("60 overnight events", sent["headline"])
+        self.assertNotIn("id", sent["held"][0])
+        self.assertEqual(alerts.held_count(conn), 10)  # only the 50 listed were flushed
+        alerts.send_morning_digest(STATUS, 0, conn, [slack], True, epoch("2026-12-22T06:30:00Z"))
+        nxt = slack.sent[1]
+        self.assertEqual(nxt["held"][0], {"cause": "pr_merged", "session_id": "s50"})
+        self.assertEqual((len(nxt["held"]), nxt["held_more"]), (10, 0))
+        self.assertEqual(alerts.held_count(conn), 0)
+
+    def test_flush_held_by_ids_only(self) -> None:
+        conn = new_db(self)
+        for i in range(3):
+            alerts.dispatch([signal("pr_merged", session_id=f"s{i}")], conn, [], True, NIGHT)
+        ids = [h["id"] for h in alerts.held_events(conn)]
+        self.assertEqual(alerts.flush_held(conn, ids[:2]), 2)
+        self.assertEqual(alerts.flush_held(conn, ids[:2]), 0)
+        self.assertEqual(alerts.held_count(conn), 1)
+
     def test_dedupe_on_cairo_date_not_generated_at(self) -> None:
         conn = new_db(self)
         slack = FakeChannel("slack")
