@@ -13,7 +13,7 @@ import time
 from contextlib import closing
 from typing import TYPE_CHECKING
 
-from . import db, resume, spool
+from . import alerts, db, resume, spool
 
 if TYPE_CHECKING:
     import sqlite3
@@ -64,6 +64,71 @@ def heartbeat(live: bool, decisions: int, error: str | None) -> None:
     os.replace(tmp, path)
 
 
+def alert_config() -> alerts.Config:
+    """`~/.config/lemely/factory.toml`; `LEMELY_FACTORY_CONFIG` overrides it (tests, admit)."""
+    return alerts.load_config(os.environ.get("LEMELY_FACTORY_CONFIG") or None)
+
+
+def send_alerts(conn: sqlite3.Connection) -> int:
+    """Send alert rows queued by resume (channel NULL, sent 0); return how many were delivered.
+
+    Pages are sent live even while resumes are dry-run (owner decision 2026-12-21): they only
+    inform. A queued row stays queued until it is delivered, has used MAX_ATTEMPTS failed sends,
+    or is older than the 6 h dedupe window; `alerts._allowed` spaces the retries (5/15/60 min)
+    and rows skipped by the per-tick send budget are simply tried again next tick.
+    """
+    # No LIMIT: rows backing off must not starve new pages; the 6 h expiry bounds the queue.
+    rows = conn.execute(
+        "SELECT id, ts, cause, session_id FROM alerts "
+        "WHERE channel IS NULL AND sent = 0 ORDER BY id",
+    ).fetchall()
+    if not rows:
+        return 0
+    channels = alerts.build_channels(alert_config(), alerts.urllib_transport)  # before any write
+    now = int(time.time())
+
+    def outcome(ts: int, cause: str, sid: str | None) -> str | None:
+        """Why the queued row is finished (done/failed/expired/skipped), or None if still due."""
+        alert = alerts.classify({"cause": cause, "ts": ts, "session_id": sid}, now)
+        if alert is None or alert.klass != "page":
+            return "skipped"
+        key = alert.dedupe_key
+        if conn.execute(
+            "SELECT 1 FROM alerts WHERE dedupe_key = ? AND sent = 1 AND ts >= ? LIMIT 1",
+            (key, min(ts, now - alerts.PAGE_DEDUPE_SECONDS)),
+        ).fetchone():
+            return "done"
+        fails = conn.execute(
+            "SELECT COUNT(DISTINCT ts) FROM alerts WHERE dedupe_key = ? AND sent = -1 AND ts >= ?",
+            (key, ts),
+        ).fetchone()[0]
+        if fails >= alerts.MAX_ATTEMPTS:
+            return "failed"
+        return "expired" if now - ts > alerts.PAGE_DEDUPE_SECONDS else None
+
+    def retire() -> list[tuple[int, int, str, str | None]]:
+        """Mark finished rows `queue_<outcome>`; return the rows still due."""
+        due = []
+        for row_id, ts, cause, sid in rows:
+            done = outcome(ts, cause, sid)
+            if done:
+                conn.execute(
+                    "UPDATE alerts SET channel = ? WHERE id = ?", (f"queue_{done}", row_id)
+                )
+            else:
+                due.append((row_id, ts, cause, sid))
+        conn.commit()
+        return due
+
+    rows = retire()
+    signals = [{"cause": cause, "ts": ts, "session_id": sid} for _, ts, cause, sid in rows]
+    delivered = len(alerts.dispatch(signals, conn, channels, live=True, now=now))
+    pending = len(retire())
+    if delivered or pending:
+        logging.getLogger("factoryd").info("alerts: %d delivered, %d pending", delivered, pending)
+    return delivered
+
+
 def adapters_for_run() -> dict[str, resume.Adapter]:
     """Real adapters (P1.2, `factory.adapters`); a missing package means nothing can be resumed."""
     try:
@@ -91,6 +156,10 @@ def run(args: argparse.Namespace) -> int:
             return 1
         with closing(db.connect()) as conn:
             adapters = adapters_for_run()
+            # Off-host dead-man's switch (contract section 9): pinged from this loop only.
+            beat = alerts.Heartbeat(
+                alerts.heartbeat_url_getter(alert_config), alerts.urllib_transport
+            )
             while True:
                 decisions: list[dict] = []
                 error = None
@@ -102,8 +171,16 @@ def run(args: argparse.Namespace) -> int:
                 if args.admit:  # shadow admission writes decisions_shadow only
                     from . import admit
 
-                    admit.tick(conn)
+                    try:  # a shadow failure must not stop the loop or its heartbeat
+                        admit.tick(conn)
+                    except Exception as exc:
+                        logging.getLogger("factoryd").error("admit failed: %s", type(exc).__name__)
                 heartbeat(live, len(decisions), error)
+                beat.beat()  # never raises; independent of alert sends
+                try:
+                    send_alerts(conn)
+                except Exception as exc:
+                    logging.getLogger("factoryd").error("alerts failed: %s", type(exc).__name__)
                 mode = "live" if live else "dry-run"
                 print(f"tick: {len(decisions)} decision(s), {mode}", flush=True)
                 if args.once:
