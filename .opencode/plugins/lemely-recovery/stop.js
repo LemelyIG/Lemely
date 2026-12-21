@@ -13,6 +13,15 @@ const FAILED = new Set(["session.execution.failed", "session.execution.interrupt
 // owner-typed input.
 export const CONTINUATION_METADATA = Object.freeze({ lemely: { source: "stop-hook" } });
 
+// Only owner (root) sessions are continued; subagent children and unknown sessions are not.
+export async function isRootSession(ctx, sessionID) {
+  const get = ctx?.session?.get;
+  if (typeof get !== "function") return false;
+  const result = await get.call(ctx.session, { sessionID });
+  const info = result && typeof result === "object" && "data" in result ? result.data : result;
+  return Boolean(info) && typeof info === "object" && info.id === sessionID && !info.parentID;
+}
+
 export function readStop(root, payload) {
   return new Promise((resolve) => {
     const child = execFile(
@@ -39,11 +48,15 @@ export async function startStop(ctx, decide) {
   const continued = new Map();
   const pending = new Map();
   const failed = new Set();
+  // Sessions seen emitting session.execution.*: their turn end is execution.succeeded, so a
+  // session.idle for them would be a duplicate end of the same turn.
+  const modern = new Set();
   async function stop(sessionID, directory, active) {
     if (pending.has(sessionID)) return;
     const token = Symbol();
     pending.set(sessionID, token);
     try {
+      if (!(await isRootSession(ctx, sessionID)) || pending.get(sessionID) !== token) return;
       const message = await decide({ sessionID, cwd: directory, stop_hook_active: active });
       // Factory counters bound re-entry, as for the native Stop hooks.
       if (!message || pending.get(sessionID) !== token) return;
@@ -69,12 +82,17 @@ export async function startStop(ctx, decide) {
       const sessionID = fields?.sessionID;
       const directory = event?.location?.directory ?? fields?.directory ?? location?.directory;
       if (typeof sessionID !== "string" || typeof directory !== "string") continue;
-      if (FAILED.has(event.type)) {
+      const type = event.type;
+      if (typeof type === "string" && type.startsWith("session.execution.")) modern.add(sessionID);
+      if (FAILED.has(type)) {
         pending.delete(sessionID);
         continued.delete(sessionID);
-        // Pre-2.3 session.error is followed by its own session.idle; skip that one.
-        if (event.type === "session.error") failed.add(sessionID);
-      } else if (DONE.has(event.type) && !failed.delete(sessionID)) {
+        // Suppress the idle that ends this failed turn (pre-2.3 or mixed runtimes); modern
+        // sessions ignore idle anyway, so their next succeeded turn is not swallowed.
+        if (!modern.has(sessionID)) failed.add(sessionID);
+      } else if (type === "session.idle" && modern.has(sessionID)) {
+        continue;
+      } else if (DONE.has(type) && !failed.delete(sessionID)) {
         const active = continued.delete(sessionID);
         void stop(sessionID, directory, active);
       }
