@@ -75,7 +75,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$(git rev-parse --show-toplevel)/scripts/agent/recovery\" stop-hook codex",
+            "command": "python3 \"$(git rev-parse --show-toplevel)/scripts/agent/recovery\" stop-hook codex || true",
             "timeout": 550
           },
           {

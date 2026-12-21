@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import time
@@ -23,7 +24,7 @@ if TYPE_CHECKING:
 GATE_MESSAGE = "The lane gate failed. Fix the failures, then run the gate again."
 KEEP_GOING_MESSAGE = "Continue with the next step recorded in STATE.md."
 COMPOUND_MESSAGE = "Record any reusable lesson per the compound step, then stop."
-GATE_TIMEOUT = 540
+GATE_TIMEOUT = 530
 NEXT_STEP = re.compile(r"^#{1,6}[ \t]+Next step[ \t]*\r?$", re.MULTILINE | re.IGNORECASE)
 HEADING = re.compile(r"^#{1,6}[ \t]+", re.MULTILINE)
 
@@ -86,18 +87,20 @@ def _gate_lock(script: Path, *, needed: bool) -> Iterator[None]:
 
 
 def _run_gate(script: Path, root: Path) -> bool:
-    return (
-        subprocess.run(
-            [str(script), "--fast"],
-            cwd=root,
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            timeout=GATE_TIMEOUT,
-            check=False,
-        ).returncode
-        == 0
+    process = subprocess.Popen(
+        [str(script), "--fast"],
+        cwd=root,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,  # a timeout also kills runners the gate started
     )
+    try:
+        return process.wait(timeout=GATE_TIMEOUT) == 0
+    except BaseException:
+        os.killpg(process.pid, signal.SIGKILL)
+        process.wait()
+        raise
 
 
 def _has_next_step(state: Path) -> bool:
@@ -147,16 +150,21 @@ def _decide(
     progress: int | None,
     gate: int | None,
     gate_failed: bool,
+    compound: bool,
 ) -> tuple[str | None, bool]:
     """Evaluate and persist the ordered decisions in the caller's short transaction."""
     now = int(time.time())
     if gate is None:
         db.reset_budget(conn, scope, "gate_sig")
+    elif gate_failed:
+        # Counters bound native re-entry: three gate blocks, then one noprogress stop.
+        db.save_budget(conn, scope, "gate_fail_sig", 1, gate)
+        retries = db.bump_budget(conn, scope, "gate_retry", now)
+        return (GATE_MESSAGE, False) if retries <= 3 else (None, retries == 4)
     elif db.get_budget(conn, scope, "gate_sig") != (1, gate):
         db.save_budget(conn, scope, "gate_sig", 1, gate)
-        if gate_failed:
-            retries = db.bump_budget(conn, scope, "gate_retry", now)
-            return (GATE_MESSAGE, False) if retries <= 3 else (None, retries == 4)
+        db.reset_budget(conn, scope, "gate_fail_sig")
+        db.reset_budget(conn, scope, "gate_retry")
 
     if state is not None:
         initiative = f"initiative:{state.parent.name}"
@@ -176,7 +184,7 @@ def _decide(
                 return None, turns == 2
         db.reset_budget(conn, initiative, "keep_going")
 
-    if db.get_budget(conn, scope, "compound") is None:
+    if compound and db.get_budget(conn, scope, "compound") is None:
         db.bump_budget(conn, scope, "compound", now)
         return COMPOUND_MESSAGE, False
     return None, False
@@ -191,6 +199,14 @@ def _evaluate(
     state_path: Callable[..., Path | None],
 ) -> str | None:
     if agent == "agy":
+        # Same record as the former spool-event shim, before any validation or DB access.
+        reported = spool_write.build_event(agent, event, "Stop")
+        if reported and spool_write.write_event(reported) is None:
+            raise OSError("agy stop event could not be stored")
+        if event.get("terminationReason") in ("ERROR", "USER_CANCELED"):
+            return None
+        if event.get("fullyIdle") is False:
+            return None
         session = event.get("conversationId") or event.get("rootConversationId")
         root_session = event.get("rootConversationId")
         active = event.get("continuationActive") is True
@@ -201,23 +217,14 @@ def _evaluate(
         root_session = None
         active = event.get("stop_hook_active") is True
         workdir = event.get("cwd")
+    if agent == "claude" and event.get("background_tasks"):
+        return None
     if not isinstance(session, str) or not spool_write.SESSION_ID.fullmatch(session):
         raise ValueError("invalid stop session")
+    if active and not db.db_path().is_file():
+        return None
 
     scope = "session:" + hashlib.sha256(f"{agent}:{session}".encode()).hexdigest()
-    if agent == "agy" and event.get("terminationReason") in ("ERROR", "USER_CANCELED"):
-        # Error spooling also works on machines where the factory DB has never been created.
-        if active and db.db_path().is_file():
-            with closing(db.connect_existing()) as conn:
-                if db.get_budget(conn, scope, "stop_reentry") is not None:
-                    return None
-        reported = spool_write.build_event(agent, event, "Stop")
-        if reported and spool_write.write_event(reported) is None:
-            raise OSError("agy stop event could not be stored")
-        return None
-    if agent == "agy" and event.get("fullyIdle") is False:
-        return None
-
     if not spool_write.valid_cwd(workdir) or not db.under_roots(workdir):
         raise ValueError("invalid stop working directory")
     if not isinstance(root_session, str) or not spool_write.SESSION_ID.fullmatch(root_session):
@@ -226,25 +233,20 @@ def _evaluate(
         root_session = None
 
     with closing(db.connect_existing()) as conn:
-        if active and db.get_budget(conn, scope, "stop_reentry") is not None:
-            return None
-
         roots = worktree_roots(Path(workdir))
         if roots[-1] != db.allowed_roots()[0]:
             return None
         gate = _gate_signature(roots[0], roots[-1])
         script = roots[0] / "scripts/check.sh"
         needed = gate is not None and db.get_budget(conn, scope, "gate_sig") != (1, gate)
-        with _gate_lock(script, needed=needed):
+        # An unchanged tree reuses its failed result instead of re-running the gate.
+        known = needed and db.get_budget(conn, scope, "gate_fail_sig") == (1, gate)
+        with _gate_lock(script, needed=needed and not known):
             if needed:
                 # Probe for the write lock first: a gate whose result cannot be saved is wasted.
                 with db.txn(conn):
                     pass
-            gate_failed = (
-                needed
-                and db.get_budget(conn, scope, "gate_sig") != (1, gate)
-                and not _run_gate(script, roots[0])
-            )
+            gate_failed = needed and (known or not _run_gate(script, roots[0]))
             state = progress = None
             if not gate_failed:
                 state = state_path(
@@ -253,19 +255,14 @@ def _evaluate(
                     active=True,
                     sessions=((agent, root_session or session),),
                 )
-                waiting = agent == "claude" and event.get("background_tasks")
-                if state and not waiting and _has_next_step(state):
+                if state and _has_next_step(state):
                     progress = _progress(workdir, state, agent, session)
+            # Compound only for initiative work: a bound STATE or a lane, never an agy subagent.
+            compound = (state is not None or roots[0] != roots[-1]) and root_session is None
             with db.txn(conn):
-                if active and db.get_budget(conn, scope, "stop_reentry") is not None:
-                    return None
                 message, noprogress = _decide(
-                    conn, agent, session, scope, state, progress, gate, gate_failed
+                    conn, agent, session, scope, state, progress, gate, gate_failed, compound
                 )
-                if message:
-                    db.save_budget(conn, scope, "stop_reentry", 1, int(time.time()))
-                else:
-                    db.reset_budget(conn, scope, "stop_reentry")
     if noprogress:
         _noprogress(agent, session, root_session, workdir)
     return message

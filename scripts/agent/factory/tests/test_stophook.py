@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 import unittest
 from contextlib import closing
 from pathlib import Path
@@ -97,7 +98,7 @@ class StopHookTest(unittest.TestCase):
     def next_step(self, turn: int) -> None:
         self.state.write_text(f"## Next step\n\n- Continue fixture turn {turn}.\n\n## Notes\n")
 
-    def test_compound_once_and_reentry_guard(self) -> None:
+    def test_compound_once_per_conversation_even_when_reentered(self) -> None:
         for agent in AGENTS:
             with self.subTest(agent=agent):
                 flag = "continuationActive" if agent == "agy" else "stop_hook_active"
@@ -113,13 +114,40 @@ class StopHookTest(unittest.TestCase):
         edited = self.lane / "changed.txt"
         edited.write_text("first")
         self.hook("claude", cwd=self.lane, expected=GATE)
-        self.hook("claude", cwd=self.lane, expected=COMPOUND)
-        self.assertEqual(self.calls.read_text().splitlines(), ["--fast"])
-        for turn in range(2, 5):
-            edited.write_text(str(turn))
-            self.hook("claude", cwd=self.lane, expected=GATE if turn < 4 else None)
-        self.assertEqual(self.calls.read_text().splitlines(), ["--fast"] * 4)
+        edited.write_text("second")
+        self.hook("claude", cwd=self.lane, expected=GATE, stop_hook_active=True)
+        self.hook("claude", cwd=self.lane, expected=GATE, stop_hook_active=True)
+        self.hook("claude", cwd=self.lane, stop_hook_active=True)
+        self.assertEqual(self.calls.read_text().splitlines(), ["--fast"] * 2)
         self.assertEqual([event["kind"] for event in self.events()], ["stop.noprogress"])
+
+    def test_passing_gate_resets_retries(self) -> None:
+        edited = self.lane / "changed.txt"
+        self.variables["TEST_GATE_STATUS"] = "1"
+        for turn in range(3):
+            edited.write_text(str(turn))
+            self.hook("claude", cwd=self.lane, expected=GATE, stop_hook_active=turn > 0)
+        self.variables["TEST_GATE_STATUS"] = "0"
+        edited.write_text("fixed")
+        self.hook("claude", cwd=self.lane, expected=COMPOUND, stop_hook_active=True)
+        self.variables["TEST_GATE_STATUS"] = "1"
+        for turn in range(3):
+            edited.write_text(f"again {turn}")
+            self.hook("claude", cwd=self.lane, expected=GATE, stop_hook_active=True)
+
+    def test_reentered_keep_going_stops_after_five(self) -> None:
+        self.next_step(0)
+        self.hook("codex", expected=COMPOUND)
+        for turn in range(1, 7):
+            self.next_step(turn)
+            self.hook("codex", expected=KEEP_GOING if turn <= 5 else None, stop_hook_active=True)
+
+    def test_compound_needs_initiative_state_or_lane(self) -> None:
+        del self.variables["LEMELY_AGENT_INITIATIVE"]
+        self.hook("claude")
+        self.hook("agy", expected=COMPOUND, cwd=self.lane, workspacePaths=[str(self.lane)])
+        self.variables["LEMELY_AGENT_INITIATIVE"] = "test-initiative"
+        self.hook("agy", rootConversationId="test-root")
 
     def test_passed_gate_falls_through_and_main_checkout_skips_gate(self) -> None:
         (self.repo / "changed.txt").write_text("main")
@@ -148,7 +176,11 @@ class StopHookTest(unittest.TestCase):
         self.hook("agy")
         self.assertEqual([event["kind"] for event in self.events()], ["stop.noprogress"])
 
-    def test_claude_background_tasks_skip_keep_going(self) -> None:
+    def test_claude_background_tasks_skip_gate_compound_and_keep_going(self) -> None:
+        (self.lane / "changed.txt").write_text("lane")
+        self.hook("claude", cwd=self.lane, background_tasks=[{}])
+        self.hook("claude", background_tasks=[{}])
+        self.assertFalse(self.calls.exists())
         self.next_step(0)
         self.hook("claude", expected=COMPOUND)
         self.next_step(1)
@@ -181,17 +213,47 @@ class StopHookTest(unittest.TestCase):
             )
             self.assertEqual(dict(record, ts=None), dict(expected, ts=None))
 
-    def test_reentry_skips_an_error_after_our_continuation(self) -> None:
+    def test_agy_errors_spool_like_the_old_shim_before_any_guard(self) -> None:
         self.hook("agy", expected=COMPOUND)
         self.hook("agy", continuationActive=True, terminationReason="ERROR")
-        self.assertEqual(self.events(), [])
+        with closing(db.connect(self.store)) as conn, db.txn(conn):
+            self.hook("agy", continuationActive=True, terminationReason="USER_CANCELED")
+        self.store.unlink()
+        invalid = {"conversationId": "-invalid", "terminationReason": "ERROR", "cwd": "/x"}
+        self.assertEqual(self.raw("agy", json.dumps(invalid)), "{}")
+        expected = ["agy.stop_error", "agy.user_cancel"]
+        if spool_write.build_event("agy", invalid, "Stop"):
+            expected.append("agy.stop_error")
+        self.assertEqual(sorted(event["kind"] for event in self.events()), sorted(expected))
 
     def test_locked_database_fails_open_without_running_gate(self) -> None:
         (self.lane / "changed.txt").write_text("lane")
         with closing(db.connect(self.store)) as conn, db.txn(conn):
             payload = {"session_id": "test-session", "cwd": str(self.lane)}
             self.assertEqual(self.raw("claude", json.dumps(payload), self.lane), "")
+            payload["stop_hook_active"] = True
+            self.assertEqual(self.raw("claude", json.dumps(payload), self.lane), "")
         self.assertFalse(self.calls.exists())
+
+    def test_gate_timeout_kills_its_process_group(self) -> None:
+        from scripts.agent.factory import stophook
+
+        script = self.root / "slow.sh"
+        pidfile = self.root / "child.pid"
+        script.write_text(f'#!/bin/sh\nsleep 30 &\necho $! > "{pidfile}"\nwait\n')
+        script.chmod(0o755)
+        original = stophook.GATE_TIMEOUT
+        stophook.GATE_TIMEOUT = 0.5
+        self.addCleanup(setattr, stophook, "GATE_TIMEOUT", original)
+        with self.assertRaises(subprocess.TimeoutExpired):
+            stophook._run_gate(script, self.root)
+        stat = Path(f"/proc/{int(pidfile.read_text())}/stat")
+        for _ in range(100):
+            if not stat.exists() or stat.read_text().rsplit(")", 1)[1].split()[0] == "Z":
+                break
+            time.sleep(0.02)
+        else:
+            self.fail("gate child survived the timeout")
 
     def test_not_fully_idle_can_only_spool_an_error(self) -> None:
         self.hook("agy", fullyIdle=False)

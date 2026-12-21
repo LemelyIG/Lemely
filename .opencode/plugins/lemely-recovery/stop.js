@@ -34,7 +34,8 @@ export async function startStop(ctx, decide) {
     pending.set(sessionID, token);
     try {
       const message = await decide({ sessionID, cwd: directory, stop_hook_active: active });
-      if (!message || active || pending.get(sessionID) !== token) return;
+      // Factory counters bound re-entry, as for the native Stop hooks.
+      if (!message || pending.get(sessionID) !== token) return;
       continued.set(sessionID, token);
       const clearOnError = () => {
         if (continued.get(sessionID) === token) continued.delete(sessionID);

@@ -66,6 +66,7 @@ def test_hook_registrations_point_at_the_shim_and_keep_existing_entries():
         _commands(codex["PostModelRequest"])
         + _commands(codex["Interrupt"])
         + _commands(agy["lemely-spool-events"]["Stop"])
+        + [c for c in _commands(claude["Stop"]) + _commands(codex["Stop"]) if "stop-hook" in c]
     ):
         assert entry.endswith(" || true"), entry
 
