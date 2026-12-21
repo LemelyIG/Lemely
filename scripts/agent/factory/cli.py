@@ -90,7 +90,7 @@ def send_alerts(conn: sqlite3.Connection) -> int:
     def outcome(ts: int, cause: str, sid: str | None) -> str | None:
         """Why the queued row is finished (done/failed/expired/skipped), or None if still due."""
         alert = alerts.classify({"cause": cause, "ts": ts, "session_id": sid}, now)
-        if alert.klass != "page":
+        if alert is None or alert.klass != "page":
             return "skipped"
         key = alert.dedupe_key
         if conn.execute(
