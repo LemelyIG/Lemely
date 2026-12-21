@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts/agent"))
 
 from factory.tests.test_feedback import *  # noqa: E402  (collects the TestCase classes)
+from factory.tests.test_feedback_classify import *  # noqa: E402
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
